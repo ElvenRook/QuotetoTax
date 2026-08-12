@@ -1,0 +1,150 @@
+import {
+  forwardRef,
+  useState,
+  type InputHTMLAttributes,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from "react";
+import { cn } from "@/lib/cn";
+import { parsePence, parsePercentToBp, bpToPercentString } from "@/lib/money";
+
+const baseField =
+  "w-full rounded-lg border bg-white px-3 py-2.5 text-base min-h-[44px] text-slate-900 " +
+  "placeholder:text-slate-400 shadow-sm transition-colors " +
+  "border-slate-300 hover:border-slate-400 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600/20 " +
+  "disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed " +
+  "aria-invalid:border-red-500 aria-invalid:focus:ring-red-500/20";
+
+export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
+  invalid?: boolean;
+}
+
+export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
+  { className, invalid, ...rest },
+  ref,
+) {
+  return <input ref={ref} aria-invalid={invalid || undefined} className={cn(baseField, className)} {...rest} />;
+});
+
+export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  invalid?: boolean;
+}
+
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function Textarea(
+  { className, invalid, rows = 3, ...rest },
+  ref,
+) {
+  return (
+    <textarea ref={ref} rows={rows} aria-invalid={invalid || undefined} className={cn(baseField, "min-h-[44px]", className)} {...rest} />
+  );
+});
+
+export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
+  invalid?: boolean;
+}
+
+export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
+  { className, invalid, children, ...rest },
+  ref,
+) {
+  return (
+    <select ref={ref} aria-invalid={invalid || undefined} className={cn(baseField, "appearance-none", className)} {...rest}>
+      {children}
+    </select>
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Money & percent inputs — accept loose UK input, normalise on blur.
+// ---------------------------------------------------------------------------
+
+export interface MoneyInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> {
+  valuePence: number | null;
+  onChange: (pence: number | null) => void;
+  prefix?: string;
+}
+
+export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(function MoneyInput(
+  { valuePence, onChange, prefix = "£", className, onBlur, onFocus, ...rest },
+  ref,
+) {
+  const [buf, setBuf] = useState<string | null>(null);
+
+  const display = buf ?? (valuePence === null || valuePence === undefined ? "" : String(valuePence));
+
+  return (
+    <div className="relative">
+      {prefix ? (
+        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400" aria-hidden>
+          {prefix}
+        </span>
+      ) : null}
+      <input
+        ref={ref}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        value={display}
+        onFocus={(e) => {
+          setBuf(e.target.value);
+          onFocus?.(e);
+        }}
+        onChange={(e) => {
+          const v = e.target.value;
+          setBuf(v);
+        }}
+        onBlur={(e) => {
+          const parsed = parsePence(buf ?? e.target.value);
+          onChange(parsed);
+          setBuf(null);
+          onBlur?.(e);
+        }}
+        className={cn(baseField, prefix && "pl-8", className)}
+        {...rest}
+      />
+    </div>
+  );
+});
+
+export interface PercentInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> {
+  valueBp: number | null;
+  onChange: (bp: number | null) => void;
+}
+
+export const PercentInput = forwardRef<HTMLInputElement, PercentInputProps>(function PercentInput(
+  { valueBp, onChange, className, onBlur, onFocus, ...rest },
+  ref,
+) {
+  const [buf, setBuf] = useState<string | null>(null);
+
+  const display = buf ?? (valueBp === null || valueBp === undefined ? "" : bpToPercentString(valueBp));
+
+  return (
+    <div className="relative">
+      <input
+        ref={ref}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        value={display}
+        onFocus={(e) => {
+          setBuf(e.target.value);
+          onFocus?.(e);
+        }}
+        onChange={(e) => setBuf(e.target.value)}
+        onBlur={(e) => {
+          const parsed = parsePercentToBp(buf ?? e.target.value);
+          onChange(parsed);
+          setBuf(null);
+          onBlur?.(e);
+        }}
+        className={cn(baseField, "pr-7", className)}
+        aria-label={rest["aria-label"]}
+        {...rest}
+      />
+      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-400" aria-hidden>
+        %
+      </span>
+    </div>
+  );
+});

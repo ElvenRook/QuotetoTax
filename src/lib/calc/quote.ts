@@ -1,0 +1,134 @@
+import { mulBp, mulHoursPrice, mulQtyPrice, sum, BP_PER_ONE } from "@/lib/money";
+import type {
+  CalcBreakdown,
+  CalcConfig,
+  CalcItemResult,
+  CalcLineItemInput,
+} from "./types";
+
+/**
+ * Deterministic quotation calculation engine.
+ *
+ * Every money figure here is computed in integer pence via mulBp / mulQtyPrice
+ * (bigint-backed, round-half-up). No floating point touches money.
+ *
+ * Formula order — explicit and auditable:
+ *   1. per-item amount
+ *        LABOUR   : labourHours × labourRatePencePerHour  (when both present)
+ *                   else quantity × unitCostPence
+ *        others   : quantity × unitCostPence
+ *   2. per-item markup (category default or per-item override)
+ *   3. category subtotals   = Σ amounts by category
+ *   4. markupTotal          = Σ per-item markup
+ *   5. baseSubtotal         = Σ (amount + markup)
+ *   6. overhead             = base × overheadPctBp
+ *   7. contingency          = (base + overhead) × contingencyPctBp
+ *   8. discount             = PERCENT: (base+overhead+contingency) × discountBp
+ *                            FIXED   : discountValueBp pence
+ *   9. netSubtotal          = base + overhead + contingency − discount
+ *  10. profit               = net × profitPctBp  (included in the price)
+ *  11. priceExclVat         = net + profit
+ *  12. vat                  = priceExclVat × vatRateBp
+ *  13. grandTotal           = priceExclVat + vat
+ *  14. margin               = profit / priceExclVat
+ *
+ * Items that are not yet confirmed (AI-suggested figures awaiting review)
+ * still count toward totals as zero until confirmed, and are reported in the
+ * breakdown so the owner can verify before finalising.
+ */
+
+export function computeBreakdown(
+  items: CalcLineItemInput[],
+  config: CalcConfig,
+): CalcBreakdown {
+  const itemResults = items.map((it): CalcItemResult => computeItem(it, config));
+
+  const labourSubtotalPence = sumByCategory(itemResults, "LABOUR");
+  const materialSubtotalPence = sumByCategory(itemResults, "MATERIAL");
+  const equipmentSubtotalPence = sumByCategory(itemResults, "EQUIPMENT");
+  const subcontractorSubtotalPence = sumByCategory(itemResults, "SUBCONTRACTOR");
+  const travelSubtotalPence = sumByCategory(itemResults, "TRAVEL");
+  const disposalSubtotalPence = sumByCategory(itemResults, "DISPOSAL");
+  const otherSubtotalPence = sumByCategory(itemResults, "OTHER");
+
+  const markupTotalPence = sum(itemResults.map((r) => r.markupPence));
+  const baseSubtotalPence = sum(itemResults.map((r) => r.totalPence));
+  const overheadPence = mulBp(baseSubtotalPence, config.overheadPctBp);
+  const preContingencyPence = baseSubtotalPence + overheadPence;
+  const contingencyPence = mulBp(preContingencyPence, config.contingencyPctBp);
+  const preDiscountPence = preContingencyPence + contingencyPence;
+
+  const discountPence =
+    config.discountType === "FIXED"
+      ? Math.min(config.discountValueBp, preDiscountPence)
+      : mulBp(preDiscountPence, config.discountValueBp);
+
+  const netSubtotalPence = preDiscountPence - discountPence;
+  const profitPence = mulBp(netSubtotalPence, config.profitPctBp);
+  const priceExclVatPence = netSubtotalPence + profitPence;
+  const vatAmountPence = mulBp(priceExclVatPence, config.vatRateBp);
+  const grandTotalPence = priceExclVatPence + vatAmountPence;
+
+  const estimateProfitMarginBp =
+    priceExclVatPence > 0
+      ? Math.round((profitPence * BP_PER_ONE) / priceExclVatPence)
+      : 0;
+
+  return {
+    labourSubtotalPence,
+    materialSubtotalPence,
+    equipmentSubtotalPence,
+    subcontractorSubtotalPence,
+    travelSubtotalPence,
+    disposalSubtotalPence,
+    otherSubtotalPence,
+    markupTotalPence,
+    baseSubtotalPence,
+    overheadPence,
+    contingencyPence,
+    discountPence,
+    netSubtotalPence,
+    profitPence,
+    priceExclVatPence,
+    vatAmountPence,
+    grandTotalPence,
+    estimateProfitMarginBp,
+    itemResults,
+  };
+}
+
+function computeItem(item: CalcLineItemInput, config: CalcConfig): CalcItemResult {
+  const amountPence =
+    item.category === "LABOUR" &&
+    item.labourHours !== null &&
+    item.labourHours !== undefined &&
+    item.labourRatePencePerHour !== null &&
+    item.labourRatePencePerHour !== undefined
+      ? mulHoursPrice(item.labourHours, item.labourRatePencePerHour)
+      : mulQtyPrice(item.quantity, item.unitCostPence ?? 0);
+
+  const markupBp = resolveMarkup(item, config);
+  const markupPence = mulBp(amountPence, markupBp);
+
+  return {
+    category: item.category,
+    quantity: item.quantity,
+    unit: item.unit,
+    unitCostPence: item.unitCostPence,
+    amountPence,
+    markupPence,
+    totalPence: amountPence + markupPence,
+    isConfirmed: item.isConfirmed,
+  };
+}
+
+function resolveMarkup(item: CalcLineItemInput, config: CalcConfig): number {
+  if (item.markupBp !== null && item.markupBp !== undefined) return item.markupBp;
+  if (item.category === "LABOUR") return config.labourMarkupBp;
+  if (item.category === "MATERIAL") return config.materialMarkupBp;
+  return 0;
+}
+
+function sumByCategory(results: CalcItemResult[], category: string): number {
+  return sum(results.filter((r) => r.category === category).map((r) => r.amountPence));
+}

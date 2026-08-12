@@ -1,0 +1,5 @@
+{
+  "skills": ".opencode/skills",
+  "agents": ".opencode/agents",
+  "instructions": "AGENTS.md"
+}

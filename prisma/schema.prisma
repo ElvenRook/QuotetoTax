@@ -1,0 +1,466 @@
+// Quotation Master — relational data model
+// Money convention: ALL monetary values stored as integer pence (BigInt).
+// Percentages stored as basis points (Int) — 1% = 100bp.
+// Never store money as floats anywhere.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  ARCHIVED
+}
+
+enum LineItemCategory {
+  LABOUR
+  MATERIAL
+  EQUIPMENT
+  SUBCONTRACTOR
+  TRAVEL
+  DISPOSAL
+  OTHER
+}
+
+enum DiscountType {
+  PERCENT
+  FIXED
+}
+
+enum EmailStatus {
+  PENDING
+  SENDING
+  SENT
+  DELIVERED
+  OPENED
+  BOUNCED
+  FAILED
+}
+
+enum AiGenerationStatus {
+  SUCCESS
+  VALIDATION_ERROR
+  MODEL_ERROR
+  CLIENT_ERROR
+}
+
+enum AiGenerationType {
+  GENERATE_QUOTE
+  SUGGEST_LINE_ITEMS
+  IMPROVE_DESCRIPTION
+  DRAFT_SCOPE
+  DRAFT_SCHEDULE
+  DRAFT_METHOD_STATEMENT
+  DRAFT_RISK_ASSESSMENT
+}
+
+enum TemplateKind {
+  EMAIL_SUBJECT
+  EMAIL_BODY
+  QUOTATION_T_AND_C
+}
+
+enum AttachmentKind {
+  QUOTATION_PDF
+  LOGO
+}
+
+// ---------------------------------------------------------------------------
+// Better Auth tables (must keep these names/shapes for the Prisma adapter)
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String    @id @default(cuid())
+  name          String    @default("")
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  sessions     Session[]   @relation("user_sessions")
+  accounts     Account[]   @relation("user_accounts")
+  businesses   Business[]
+  quotations   Quotation[] @relation("quotation_creator")
+  revisions    QuotationRevision[]
+  auditEvents  AuditEvent[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, name: "user_sessions")
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade, name: "user_accounts")
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Domain models
+// ---------------------------------------------------------------------------
+
+model Business {
+  id             String   @id @default(cuid())
+  ownerId        String
+  owner          User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  name           String
+  slug           String   @unique
+  logoData       Bytes?
+  logoMimeType   String?
+  logoSizeBytes  Int?
+  contactName    String?
+  addressLine1   String?
+  addressLine2   String?
+  city           String?
+  county         String?
+  postcode       String?
+  phone          String?
+  email          String?
+  website        String?
+  registrationNo String?
+  vatNumber      String?
+  quoteSeq       Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  deletedAt      DateTime?
+
+  settings      BusinessSettings?
+  clients       Client[]
+  quotations    Quotation[]
+  templates     Template[]
+  attachments   Attachment[]
+  emailRecords  EmailRecord[]
+  aiGenerations AiGeneration[]
+  auditEvents   AuditEvent[]
+
+  @@index([ownerId])
+}
+
+model BusinessSettings {
+  id                       String  @id @default(cuid())
+  businessId               String  @unique
+  business                 Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  currency                 String  @default("GBP")
+
+  // VAT / tax (basis points — 20% VAT = 2000)
+  vatRateBp                Int     @default(2000)
+  vatNumber                String?
+
+  // Payment & validity
+  paymentTerms             String  @default("Payment due within 14 days of the quotation issue date.")
+  validityDays             Int     @default(30)
+
+  // Defaults that populate new quotations
+  defaultLabourMarkupBp    Int     @default(0)
+  defaultMaterialMarkupBp  Int     @default(0)
+  defaultOverheadPctBp     Int     @default(0)
+  defaultProfitPctBp       Int     @default(0)
+  defaultContingencyPctBp  Int     @default(0)
+  defaultDiscountType      DiscountType @default(PERCENT)
+  defaultDiscountValueBp   Int     @default(0)
+  defaultLabourRatePence   BigInt?
+  defaultTermsAndConditions String  @default("Standard terms and conditions apply.")
+  bankDetailsJson          String?
+  quoteNumberFormat        String  @default("QT-{SEQ:5}-{YYYY}")
+  defaultEmailSubject      String  @default("Your quotation {QUOTE_NUMBER}")
+  defaultEmailMessage      String  @default("Dear {CLIENT_NAME},\n\nPlease find attached our quotation {QUOTE_NUMBER} for your consideration.\n\nIf you have any questions, please do not hesitate to contact us.\n\nKind regards,\n{BUSINESS_NAME}")
+
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+}
+
+model Client {
+  id           String   @id @default(cuid())
+  businessId   String
+  business     Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name         String
+  companyName  String?
+  addressLine1 String?
+  addressLine2 String?
+  city         String?
+  county       String?
+  postcode     String?
+  phone        String?
+  email        String?
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  deletedAt    DateTime?
+
+  quotations   Quotation[]
+
+  @@index([businessId, name])
+  @@index([businessId, deletedAt])
+}
+
+model Quotation {
+  id             String       @id @default(cuid())
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  clientId       String
+  client         Client       @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  quoteNumber    String
+  status         QuoteStatus  @default(DRAFT)
+
+  sourceQuotationId String?
+  sourceQuotation   Quotation? @relation("duplicates", fields: [sourceQuotationId], references: [id])
+  duplicates       Quotation[] @relation("duplicates")
+
+  // Job information
+  title           String
+  description     String   @default("")
+  siteAddressLine1 String?
+  siteAddressLine2 String?
+  siteCity        String?
+  sitePostcode    String?
+  siteContact     String?
+  startDate       DateTime?
+  completionDate  DateTime?
+  numWorkers      Int?
+  estimatedManHours Int?
+  workingHours    String?
+  scheduleNotes   String?
+
+  // Costing configuration (snapshot of business defaults at creation, editable)
+  currency        String   @default("GBP")
+  vatRateBp       Int      @default(2000)
+  labourMarkupBp  Int      @default(0)
+  materialMarkupBp Int     @default(0)
+  overheadPctBp   Int      @default(0)
+  profitPctBp     Int      @default(0)
+  contingencyPctBp Int     @default(0)
+  discountType    DiscountType @default(PERCENT)
+  discountValueBp Int      @default(0)
+  paymentTerms    String   @default("Payment due within 14 days of the quotation issue date.")
+  validityDays    Int      @default(30)
+  validUntil      DateTime?
+
+  // AI-drafted content — always requires business owner review before sending
+  summary            String?
+  scopeOfWork        String?
+  scheduleJson       String?
+  methodStatement    String?
+  riskAssessmentJson String?
+  assumptionsJson    String?
+  exclusionsJson     String?
+  aiWarningsJson     String?
+
+  // Total computation snapshot (pence integers, computed by the engine only)
+  labourSubtotalPence      BigInt?
+  materialSubtotalPence    BigInt?
+  equipmentSubtotalPence   BigInt?
+  subcontractorSubtotalPence BigInt?
+  travelSubtotalPence      BigInt?
+  disposalSubtotalPence    BigInt?
+  otherSubtotalPence       BigInt?
+  markupTotalPence         BigInt?
+  overheadPence            BigInt?
+  contingencyPence         BigInt?
+  discountPence            BigInt?
+  netSubtotalPence         BigInt?
+  vatAmountPence           BigInt?
+  grandTotalPence          BigInt?
+  estimatedProfitPence     BigInt?
+  estimateProfitMarginBp   Int?
+  isComputed               Boolean @default(false)
+
+  // Lifecycle timestamps
+  issuedAt     DateTime?
+  sentAt       DateTime?
+  acceptedAt   DateTime?
+  rejectedAt   DateTime?
+  expiredAt    DateTime?
+  archivedAt   DateTime?
+
+  revision        Int      @default(1)
+  createdById     String
+  createdBy       User     @relation(fields: [createdById], references: [id], onDelete: Restrict, name: "quotation_creator")
+  updatedByUserId String?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  lineItems     QuotationLineItem[]
+  revisions     QuotationRevision[]
+  emailRecords  EmailRecord[]
+  aiGenerations AiGeneration[]
+  attachments   Attachment[]
+  auditEvents   AuditEvent[]
+
+  @@unique([businessId, quoteNumber])
+  @@index([businessId, status])
+  @@index([businessId, createdAt])
+  @@index([clientId])
+  @@index([createdById])
+}
+
+model QuotationLineItem {
+  id                 String            @id @default(cuid())
+  quotationId        String
+  quotation          Quotation         @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  category           LineItemCategory
+  description        String
+  quantity           Float             @default(1)
+  unit               String            @default("")
+  unitCostPence      BigInt?
+  labourHours        Float?
+  labourRatePencePerHour BigInt?
+  markupBp           Int?
+  sortOrder          Int               @default(0)
+  isManual           Boolean           @default(true)
+  isAiSuggested      Boolean           @default(false)
+  isConfirmed        Boolean           @default(true)
+  subtotalPence      BigInt?
+  totalPence         BigInt?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@index([quotationId, sortOrder])
+}
+
+model QuotationRevision {
+  id             String   @id @default(cuid())
+  quotationId    String
+  quotation      Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  revisionNumber Int
+  dataJson       String
+  createdById    String?
+  createdBy      User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime @default(now())
+
+  @@unique([quotationId, revisionNumber])
+  @@index([quotationId, createdAt])
+}
+
+model AiGeneration {
+  id          String     @id @default(cuid())
+  businessId  String
+  business    Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  quotationId String?
+  quotation   Quotation? @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  userId      String
+  type        AiGenerationType
+  model       String?
+  prompt      String
+  rawResponse String?
+  validated   String?
+  status      AiGenerationStatus
+  errorCode   String?
+  createdAt   DateTime   @default(now())
+
+  @@index([businessId, createdAt])
+  @@index([quotationId])
+}
+
+model EmailRecord {
+  id                 String      @id @default(cuid())
+  businessId         String
+  business           Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  quotationId        String?
+  quotation          Quotation?  @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  to                 String
+  subject            String
+  body               String?
+  provider           String
+  providerMessageId  String?
+  status             EmailStatus @default(PENDING)
+  error              String?
+  attempts           Int         @default(0)
+  sentAt             DateTime?
+  deliveredAt        DateTime?
+  openedAt           DateTime?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  @@index([businessId, createdAt])
+  @@index([quotationId])
+}
+
+model Template {
+  id          String       @id @default(cuid())
+  businessId  String
+  business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name        String
+  kind        TemplateKind
+  content     String
+  isDefault   Boolean      @default(false)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([businessId, kind, name])
+  @@index([businessId, kind])
+}
+
+model Attachment {
+  id           String         @id @default(cuid())
+  businessId   String
+  business     Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  quotationId  String?
+  quotation    Quotation?     @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  kind         AttachmentKind
+  filename     String
+  contentType  String
+  sizeBytes    Int
+  data         Bytes
+  createdAt    DateTime       @default(now())
+  sha256       String?
+
+  @@index([businessId, kind])
+  @@index([quotationId])
+}
+
+model AuditEvent {
+  id            String    @id @default(cuid())
+  businessId    String?
+  business      Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userId        String?
+  user          User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  quotationId   String?
+  quotation     Quotation? @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  action        String
+  metadataJson  String?
+  ip            String?
+  createdAt     DateTime  @default(now())
+
+  @@index([businessId, createdAt])
+  @@index([quotationId])
+}

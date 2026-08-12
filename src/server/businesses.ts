@@ -1,0 +1,217 @@
+import { db } from "@/server/db";
+import { ApiError } from "@/server/session";
+import type { Prisma, Business } from "@prisma/client";
+
+/**
+ * Business DAO — every query is tenant-scoped by the owning user.
+ * Users can only ever see/create/update their own business.
+ */
+
+export async function getBusinessByOwnerIdOrDefault(ownerId: string): Promise<Business | null> {
+  return db.business.findFirst({
+    where: { ownerId, deletedAt: null },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
+export async function getBusinessIdForOwner(ownerId: string): Promise<string | null> {
+  const business = await getBusinessByOwnerIdOrDefault(ownerId);
+  return business?.id ?? null;
+}
+
+export async function getBusinessWithSettings(ownerId: string) {
+  const business = await db.business.findFirst({
+    where: { ownerId, deletedAt: null },
+    include: { settings: true },
+    orderBy: { createdAt: "asc" },
+  });
+  if (!business) return null;
+  // every business is created with settings, but guard for safety
+  const settings = business.settings ?? (await createDefaultSettings(business.id));
+  return { ...business, settings };
+}
+
+export type BusinessCreateInput = Omit<Prisma.BusinessUncheckedCreateInput, "ownerId" | "slug"> &
+  Partial<Prisma.BusinessSettingsUncheckedCreateInput>;
+
+export async function createBusiness(ownerId: string, input: BusinessCreateInput) {
+  const slug = makeSlug(input.name, ownerId);
+  await assertSlugAvailable(slug);
+  return db.$transaction(async (tx) => {
+    const business = await tx.business.create({
+      data: {
+        ownerId,
+        name: input.name,
+        slug,
+        contactName: input.contactName?.trim() || null,
+        addressLine1: input.addressLine1?.trim() || null,
+        addressLine2: input.addressLine2?.trim() || null,
+        city: input.city?.trim() || null,
+        county: input.county?.trim() || null,
+        postcode: input.postcode?.trim() || null,
+        phone: input.phone?.trim() || null,
+        email: input.email?.trim() || null,
+        website: input.website?.trim() || null,
+        registrationNo: input.registrationNo?.trim() || null,
+        vatNumber: input.vatNumber?.trim() || null,
+      },
+    });
+    await tx.businessSettings.create({
+      data: {
+        ...createDefaultSettingsData(input),
+        businessId: business.id,
+      },
+    });
+    return business;
+  });
+}
+
+function createDefaultSettingsData(
+  input: Partial<Prisma.BusinessSettingsUncheckedCreateInput>,
+): Prisma.BusinessSettingsUncheckedCreateWithoutBusinessInput {
+  return {
+    vatRateBp: typeof input.vatRateBp === "number" ? input.vatRateBp : 2000,
+    validityDays: typeof input.validityDays === "number" ? input.validityDays : 30,
+    ...(input.paymentTerms ? { paymentTerms: input.paymentTerms } : {}),
+    ...(input.quoteNumberFormat ? { quoteNumberFormat: input.quoteNumberFormat } : {}),
+  };
+}
+
+export async function updateBusiness(
+  ownerId: string,
+  data: JsonPatch,
+): Promise<Business> {
+  const existing = await getBusinessByOwnerIdOrDefault(ownerId);
+  if (!existing) throw new ApiError("Business not found", 404);
+
+  const allowed = pick(data, [
+    "name",
+    "contactName",
+    "addressLine1",
+    "addressLine2",
+    "city",
+    "county",
+    "postcode",
+    "phone",
+    "email",
+    "website",
+    "registrationNo",
+    "vatNumber",
+  ]);
+  return db.business.update({
+    where: { id: existing.id },
+    data: sanitizeStrings(allowed),
+  });
+}
+
+export async function updateBusinessSettings(ownerId: string, data: JsonPatch) {
+  const existing = await getBusinessByOwnerIdOrDefault(ownerId);
+  if (!existing) throw new ApiError("Business not found", 404);
+  const allowed = pick(data, [
+    "currency",
+    "vatRateBp",
+    "vatNumber",
+    "paymentTerms",
+    "validityDays",
+    "defaultLabourMarkupBp",
+    "defaultMaterialMarkupBp",
+    "defaultOverheadPctBp",
+    "defaultProfitPctBp",
+    "defaultContingencyPctBp",
+    "defaultDiscountType",
+    "defaultDiscountValueBp",
+    "defaultLabourRatePence",
+    "defaultTermsAndConditions",
+    "bankDetailsJson",
+    "quoteNumberFormat",
+    "defaultEmailSubject",
+    "defaultEmailMessage",
+  ]);
+  const cleaned = sanitizeNumbers(allowed, [
+    "vatRateBp",
+    "validityDays",
+    "defaultLabourMarkupBp",
+    "defaultMaterialMarkupBp",
+    "defaultOverheadPctBp",
+    "defaultProfitPctBp",
+    "defaultContingencyPctBp",
+    "defaultDiscountValueBp",
+  ]);
+  return db.businessSettings.update({
+    where: { businessId: existing.id },
+    data: cleaned,
+  });
+}
+
+export async function setBusinessLogo(ownerId: string, data: Buffer, mimeType: string, sizeBytes: number) {
+  const existing = await getBusinessByOwnerIdOrDefault(ownerId);
+  if (!existing) throw new ApiError("Business not found", 404);
+  return db.business.update({
+    where: { id: existing.id },
+    data: { logoData: new Uint8Array(data), logoMimeType: mimeType, logoSizeBytes: sizeBytes },
+  });
+}
+
+export async function getBusinessLogo(ownerId: string) {
+  const existing = await getBusinessByOwnerIdOrDefault(ownerId);
+  if (!existing?.logoData) return null;
+  return {
+    data: existing.logoData,
+    mimeType: existing.logoMimeType ?? "image/png",
+    sizeBytes: existing.logoSizeBytes ?? 0,
+  };
+}
+
+async function createDefaultSettings(businessId: string) {
+  return db.businessSettings.create({
+    data: { businessId },
+  });
+}
+
+function makeSlug(name: string, ownerId: string): string {
+  const base = (name || "business").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "business";
+  const suffix = ownerId.slice(-6);
+  return `${base}-${suffix}`.slice(0, 80);
+}
+
+async function assertSlugAvailable(slug: string) {
+  const existing = await db.business.findUnique({ where: { slug } });
+  if (existing) throw new ApiError("A business with this name already exists", 409);
+}
+
+// ---- tiny object helpers ------------------------------------------------
+
+type JsonPatch = Record<string, unknown>;
+
+function pick(obj: JsonPatch, keys: string[]): JsonPatch {
+  const out: JsonPatch = {};
+  for (const k of keys) {
+    if (obj[k] !== undefined) out[k] = obj[k];
+  }
+  return out;
+}
+
+function sanitizeStrings(obj: JsonPatch): JsonPatch {
+  const out: JsonPatch = {};
+  for (const [k, v] of Object.entries(obj)) {
+    out[k] = typeof v === "string" ? v.trim() : v;
+  }
+  return out;
+}
+
+function sanitizeNumbers(obj: JsonPatch, intKeys: string[]): JsonPatch {
+  const out: JsonPatch = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (intKeys.includes(k)) {
+      const n = Number(v);
+      out[k] = Number.isInteger(n) ? n : undefined;
+    } else if (k === "defaultLabourRatePence") {
+      out[k] = typeof v === "number" ? BigInt(Math.round(v)) : undefined;
+    } else {
+      out[k] = typeof v === "string" ? v.trim() : v;
+    }
+  }
+  return out;
+}

@@ -1,0 +1,177 @@
+"use client";
+
+import { useMemo } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import Link from "next/link";
+import { LayoutDashboard, FileText, Users, Settings, Plus, LogOut, Menu } from "lucide-react";
+import { cn } from "@/lib/cn";
+import { signOut } from "@/lib/auth-client";
+
+const NAV = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/quotations", label: "Quotations", icon: FileText },
+  { href: "/clients", label: "Clients", icon: Users },
+  { href: "/settings", label: "Settings", icon: Settings },
+] as const;
+
+export function AppShell({
+  businessName,
+  children,
+}: {
+  businessName: string;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const active = useMemo(() => {
+    return (href: string) =>
+      pathname === href || (href !== "/dashboard" && pathname.startsWith(href + "/"));
+  }, [pathname]);
+
+  async function handleSignOut() {
+    await signOut();
+    router.push("/auth/signin");
+    router.refresh();
+  }
+
+  return (
+    <div className="min-h-dvh bg-slate-50">
+      {/* Desktop sidebar */}
+      <aside className="print-hidden fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-slate-200 bg-white lg:flex">
+        <div className="flex items-center gap-2 px-5 py-5">
+          <div className="flex size-9 items-center justify-center rounded-lg bg-primary-700 text-white">
+            <Mark />
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-slate-900">Quotation Master</p>
+            <p className="truncate text-xs text-slate-400">UK quotations, fast</p>
+          </div>
+        </div>
+
+        <nav className="flex-1 px-3 py-2" aria-label="Main navigation">
+          <Link
+            href="/quotations/new"
+            className="mb-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary-700 text-sm font-medium text-white hover:bg-primary-800"
+          >
+            <Plus className="size-4" aria-hidden /> New quotation
+          </Link>
+          <ul className="flex flex-col gap-1">
+            {NAV.map((item) => {
+              const Icon = item.icon;
+              const isActive = active(item.href);
+              return (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    aria-current={isActive ? "page" : undefined}
+                    className={cn(
+                      "flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors",
+                      isActive
+                        ? "bg-primary-50 text-primary-800"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+                    )}
+                  >
+                    <Icon className="size-5" aria-hidden />
+                    {item.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+
+        <div className="border-t border-slate-200 px-4 py-4">
+          <p className="truncate text-xs font-medium text-slate-500">{businessName}</p>
+          <button
+            onClick={handleSignOut}
+            className="mt-2 flex h-9 items-center gap-2 text-sm text-slate-500 hover:text-slate-900"
+            type="button"
+          >
+            <LogOut className="size-4" aria-hidden /> Sign out
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile top bar */}
+      <header className="print-hidden sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 lg:hidden">
+        <Link href="/dashboard" className="flex items-center gap-2">
+          <div className="flex size-8 items-center justify-center rounded-lg bg-primary-700 text-white">
+            <Mark />
+          </div>
+          <span className="text-sm font-semibold text-slate-900">Quotation Master</span>
+        </Link>
+        <button
+          onClick={handleSignOut}
+          className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+          aria-label="Sign out"
+        >
+          <LogOut className="size-5" aria-hidden />
+        </button>
+      </header>
+
+      {/* Content */}
+      <div className="lg:pl-60">
+        <div className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-6 lg:pb-10 lg:pt-8">{children}</div>
+      </div>
+
+      {/* Mobile bottom tab bar */}
+      <nav
+        aria-label="Quick navigation"
+        className="print-hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white lg:hidden"
+      >
+        <div className="flex items-stretch justify-around pb-[env(safe-area-inset-bottom)]">
+          <BottomLink href="/dashboard" label="Home" icon={LayoutDashboard} active={active("/dashboard")} />
+          <BottomLink href="/quotations" label="Quotes" icon={FileText} active={active("/quotations")} />
+          <Link
+            href="/quotations/new"
+            aria-label="New quotation"
+            className="-mt-4 flex size-14 items-center justify-center rounded-full bg-primary-700 text-white shadow-lg"
+          >
+            <Plus className="size-6" aria-hidden />
+          </Link>
+          <BottomLink href="/clients" label="Clients" icon={Users} active={active("/clients")} />
+          <BottomLink href="/settings" label="Settings" icon={Settings} active={active("/settings")} />
+        </div>
+      </nav>
+    </div>
+  );
+}
+
+function BottomLink({
+  href,
+  label,
+  icon: Icon,
+  active,
+}: {
+  href: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  active: boolean;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium",
+        active ? "text-primary-700" : "text-slate-500",
+      )}
+    >
+      <Icon className="size-5" aria-hidden />
+      {label}
+    </Link>
+  );
+}
+
+function Mark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
+      <path d="M9 14l2 2 4-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}

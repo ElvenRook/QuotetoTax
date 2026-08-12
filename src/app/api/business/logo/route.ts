@@ -1,0 +1,75 @@
+import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/server/session";
+import { getBusinessLogo } from "@/server/businesses";
+import { getClientIp, handleApiError, jsonError, jsonOk } from "@/server/api-utils";
+import { setBusinessLogo } from "@/server/businesses";
+import { writeAudit } from "@/server/audit";
+
+const ALLOWED = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
+
+// POST /api/business/logo — upload logo (≤ 2 MB, gender of content sniffed)
+export async function POST(req: NextRequest) {
+  try {
+    const session = await requireApiUser();
+    const form = await req.formData();
+    const file = form.get("logo");
+    if (!(file instanceof File)) return jsonError("No logo file provided", 400);
+
+    const type = (file.type || "").toLowerCase();
+    if (!ALLOWED.includes(type)) {
+      return jsonError("Logo must be PNG, JPEG, WebP or SVG", 400);
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      return jsonError("Logo must be smaller than 2 MB", 400);
+    }
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    if (!sniffMatches(buffer, type)) {
+      return jsonError("File content does not match its declared type", 400);
+    }
+
+    const business = await setBusinessLogo(session.user.id, buffer, type, file.size);
+    await writeAudit({
+      action: "business.logo_update",
+      businessId: business.id,
+      userId: session.user.id,
+      ip: getClientIp(req),
+    });
+    return jsonOk({ updated: true });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+// GET /api/business/logo — serve the logo (authenticated, nosniff)
+export async function GET(_req: NextRequest) {
+  try {
+    const session = await requireApiUser();
+    const logo = await getBusinessLogo(session.user.id);
+    if (!logo) return jsonError("No logo uploaded", 404);
+    const blob = new Blob([logo.data as unknown as ArrayBuffer], { type: logo.mimeType });
+    return new NextResponse(blob, {
+      headers: {
+        "Content-Type": logo.mimeType,
+        "Cache-Control": "private, max-age=3600",
+        "Content-Length": String(logo.sizeBytes),
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": "inline",
+      },
+    });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+function sniffMatches(buffer: Buffer, type: string): boolean {
+  const sig = buffer.subarray(0, 8).toString("hex");
+  if (type === "image/png") return sig.startsWith("89504e470d0a1a0a");
+  if (type === "image/jpeg") return sig.startsWith("ffd8ff");
+  if (type === "image/webp") return sig.startsWith("52494646");
+  if (type === "image/svg+xml") {
+    const head = buffer.subarray(0, 512).toString("utf8").trimStart();
+    return head.startsWith("<svg") || head.startsWith('<?xml');
+  }
+  return false;
+}

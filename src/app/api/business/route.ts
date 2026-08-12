@@ -1,0 +1,152 @@
+import { NextRequest } from "next/server";
+import { requireApiUser } from "@/server/session";
+import {
+  createBusiness,
+  getBusinessWithSettings,
+  updateBusiness,
+  updateBusinessSettings,
+} from "@/server/businesses";
+import { businessCreateSchema, businessUpdateSchema, businessSettingsUpdateSchema } from "@/lib/validators";
+import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
+import { writeAudit } from "@/server/audit";
+
+// GET /api/business — current business + settings
+export async function GET(_req: NextRequest) {
+  try {
+    const session = await requireApiUser();
+    const business = await getBusinessWithSettings(session.user.id);
+    if (!business) {
+      return jsonOk({ business: null, settings: null });
+    }
+    return jsonOk(serializeBusiness(business));
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+// POST /api/business — create business + default settings (onboarding)
+export async function POST(req: NextRequest) {
+  try {
+    const session = await requireApiUser();
+    const body = await readJson(req);
+    const parsed = businessCreateSchema.safeParse(body);
+    if (!parsed.success) return jsonError("Please check the business details", 400, parsed.error.flatten().fieldErrors);
+
+    const business = await createBusiness(session.user.id, parsed.data);
+    await writeAudit({
+      action: "business.create",
+      businessId: business.id,
+      userId: session.user.id,
+      ip: getClientIp(req),
+    });
+
+    const withSettings = await getBusinessWithSettings(session.user.id);
+    return jsonOk(serializeBusiness(withSettings!), 201);
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+// PATCH /api/business — update profile and/or settings
+export async function PATCH(req: NextRequest) {
+  try {
+    const session = await requireApiUser();
+    const body = await readJson(req);
+    const { profile, settings } = splitPatch(body);
+
+    if (profile) {
+      const parsedProfile = businessUpdateSchema.safeParse(profile);
+      if (!parsedProfile.success) {
+        return jsonError("Please check the business details", 400, parsedProfile.error.flatten().fieldErrors);
+      }
+      await updateBusiness(session.user.id, parsedProfile.data);
+    }
+
+    if (settings) {
+      const parsedSettings = businessSettingsUpdateSchema.safeParse(settings);
+      if (!parsedSettings.success) {
+        return jsonError("Please check the business settings", 400, parsedSettings.error.flatten().fieldErrors);
+      }
+      await updateBusinessSettings(session.user.id, parsedSettings.data);
+    }
+
+    await writeAudit({
+      action: "business.update",
+      businessId: (await getBusinessWithSettings(session.user.id))?.id ?? null,
+      userId: session.user.id,
+      ip: getClientIp(req),
+    });
+
+    const withSettings = await getBusinessWithSettings(session.user.id);
+    return jsonOk(serializeBusiness(withSettings!));
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+function splitPatch(body: Record<string, unknown>) {
+  const keys = Object.keys(body);
+  const profileKeys = [
+    "name",
+    "contactName",
+    "addressLine1",
+    "addressLine2",
+    "city",
+    "county",
+    "postcode",
+    "phone",
+    "email",
+    "website",
+    "registrationNo",
+    "vatNumber",
+  ];
+  const defaultSettingsKeys = [
+    "currency",
+    "vatRateBp",
+    "defaultVatRatePct",
+    "defaultLabourMarkupPct",
+    "defaultMaterialMarkupPct",
+    "defaultOverheadPctBp",
+    "defaultProfitPctBp",
+    "defaultContingencyPctBp",
+    "defaultDiscountType",
+    "defaultDiscountValueBp",
+    "defaultLabourRatePence",
+    "defaultTermsAndConditions",
+    "bankDetailsJson",
+    "quoteNumberFormat",
+    "defaultEmailSubject",
+    "defaultEmailMessage",
+    "validityDays",
+    "paymentTerms",
+    "vatNumber",
+  ];
+  const profile: Record<string, unknown> = {};
+  const settings: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(body)) {
+    if (profileKeys.includes(k)) profile[k] = v;
+    else if (defaultSettingsKeys.includes(k)) settings[k] = v;
+  }
+  return { profile: isEmpty(profile) ? null : profile, settings: isEmpty(settings) ? null : settings };
+}
+
+function isEmpty(o: Record<string, unknown>): boolean {
+  return Object.keys(o).length === 0;
+}
+
+function serializeBusiness(b: Awaited<ReturnType<typeof getBusinessWithSettings>>) {
+  if (!b) return { business: null, settings: null };
+  const { settings, ...business } = b;
+  return {
+    business: {
+      ...business,
+      hasLogo: Boolean(business.logoData),
+      logoData: undefined,
+    },
+    settings: settings
+      ? { ...settings, defaultLabourRatePence: settings.defaultLabourRatePence?.toString() ?? null }
+      : null,
+  };
+}
