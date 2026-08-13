@@ -35,6 +35,7 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [finalising, setFinalising] = useState(false);
   const [finalised, setFinalised] = useState(false);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quoteRef = useRef(quote);
@@ -174,6 +175,39 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
     !itemsReady && "at least one confirmed line item",
   ].filter(Boolean) as string[];
 
+  const missingDetails = (() => {
+    if (!quote) return [] as string[];
+    const required: Array<[keyof QuoteDto, string]> = [
+      ["title", "Job title"],
+      ["description", "Job description"],
+      ["siteAddressLine1", "Site address line 1"],
+      ["siteCity", "Site city"],
+      ["sitePostcode", "Site postcode"],
+      ["siteContact", "Site contact"],
+      ["startDate", "Estimated start date"],
+      ["completionDate", "Estimated completion date"],
+      ["numWorkers", "Number of workers"],
+      ["estimatedManHours", "Estimated man-hours"],
+      ["workingHours", "Working hours"],
+      ["scheduleNotes", "Work schedule notes"],
+    ];
+    return required
+      .filter(([k]) => {
+        const v = quote[k];
+        return v === null || v === undefined || v === "";
+      })
+      .map(([, label]) => label);
+  })();
+
+  const goToStep = (i: number) => {
+    if (i > step && step === 0 && missingDetails.length > 0) {
+      setDetailsError(`Complete these required fields before continuing: ${missingDetails.join(", ")}.`);
+      return;
+    }
+    setDetailsError(null);
+    setStep(i);
+  };
+
   async function finalise() {
     if (!quote) return;
     setFinalising(true);
@@ -232,7 +266,7 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
           <button
             key={s.key}
             type="button"
-            onClick={() => setStep(i)}
+            onClick={() => goToStep(i)}
             aria-current={i === step ? "step" : undefined}
             className={cn(
               "whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium transition-colors",
@@ -247,6 +281,11 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
       <div className="space-y-6">
         {step === 0 && (
           <section className="space-y-6" data-step="details">
+            {detailsError ? (
+              <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                {detailsError}
+              </p>
+            ) : null}
             <div>
               <SectionLabel>Client</SectionLabel>
               <div className="mt-2">
@@ -341,7 +380,7 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
           Back
         </Button>
         {step < STEPS.length - 1 ? (
-          <Button disabled={!canContinue} onClick={() => setStep((s) => s + 1)} icon={<ArrowRight className="size-4" aria-hidden />}>
+          <Button disabled={!canContinue} onClick={() => goToStep(step + 1)} icon={<ArrowRight className="size-4" aria-hidden />}>
             Continue
           </Button>
         ) : (
