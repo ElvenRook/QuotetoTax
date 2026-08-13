@@ -160,6 +160,12 @@ export const quotationPatchSchema = z.object({
   paymentTerms: optionalText(1600),
   validityDays: z.number().int().min(1).max(3650).optional(),
   validUntil: dateInputSchema,
+  scopeOfWork: optionalText(5000),
+  methodStatement: optionalText(20_000),
+  scheduleJson: optionalText(50_000),
+  riskAssessmentJson: optionalText(50_000),
+  assumptionsJson: optionalText(50_000),
+  exclusionsJson: optionalText(50_000),
 });
 
 export const quotationCandidateSchema = z.object({

@@ -321,6 +321,12 @@ export interface QuotePatch {
   paymentTerms?: string;
   validityDays?: number;
   validUntil?: Date | null;
+  scopeOfWork?: string | null;
+  methodStatement?: string | null;
+  scheduleJson?: string | null;
+  riskAssessmentJson?: string | null;
+  assumptionsJson?: string | null;
+  exclusionsJson?: string | null;
 }
 
 export async function updateQuote(
@@ -368,6 +374,12 @@ export async function updateQuote(
     if (patch.paymentTerms !== undefined) data.paymentTerms = patch.paymentTerms;
     if (patch.validityDays !== undefined) data.validityDays = patch.validityDays;
     if (patch.validUntil !== undefined) data.validUntil = patch.validUntil;
+    if (patch.scopeOfWork !== undefined) data.scopeOfWork = patch.scopeOfWork;
+    if (patch.methodStatement !== undefined) data.methodStatement = patch.methodStatement;
+    if (patch.scheduleJson !== undefined) data.scheduleJson = patch.scheduleJson;
+    if (patch.riskAssessmentJson !== undefined) data.riskAssessmentJson = patch.riskAssessmentJson;
+    if (patch.assumptionsJson !== undefined) data.assumptionsJson = patch.assumptionsJson;
+    if (patch.exclusionsJson !== undefined) data.exclusionsJson = patch.exclusionsJson;
 
     const updated = await tx.quotation.update({ where: { id: quoteId }, data, include: QUOTE_INCLUDE });
 

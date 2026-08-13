@@ -219,8 +219,23 @@ function PreviewPane({
   onPatch: (patch: Record<string, unknown>) => void;
   onClose: () => void;
 }) {
-  const [applied, setApplied] = useState(false);
+  const [applied, setApplied] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    setApplied(new Set());
+  }, [preview]);
+
+  const mark = (key: string) => setApplied((s) => new Set(s).add(key));
+  const isApplied = (key: string) => applied.has(key);
+
   const lineItems = preview.lineItems as Array<Record<string, unknown>> | undefined;
+  const hazards = preview.hazards as
+    | Array<{ hazard: string; whoMightBeHarmed: string; likelihood: string; severity: string; controls: string }>
+    | undefined;
+  const phases = preview.phases as Array<{ name: string; description?: string }> | undefined;
+  const sections = preview.sections as Array<{ heading: string; body?: string }> | undefined;
+  const assumptions = preview.assumptions as string[] | undefined;
+  const exclusions = preview.exclusions as string[] | undefined;
+  const suggestedEdits = preview.suggestedEdits as string[] | undefined;
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
@@ -257,32 +272,165 @@ function PreviewPane({
           <p className="mt-1 text-sm text-slate-600 whitespace-pre-wrap">{preview.scopeOfWork as string}</p>
         </div>
       ) : null}
-      {preview.hazards ? (
+      {assumptions && assumptions.length > 0 ? (
+        <PreviewList label="Assumptions" items={assumptions} />
+      ) : null}
+      {exclusions && exclusions.length > 0 ? (
+        <PreviewList label="Exclusions" items={exclusions} />
+      ) : null}
+
+      {hazards && hazards.length > 0 ? (
         <div className="mt-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Risk assessment</p>
-          <p className="mt-1 text-xs text-amber-700">
-            Reviewed {(preview.hazards as unknown[]).length} hazards — confirm the controls before sending.
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Risk assessment · {hazards.length} hazard{hazards.length === 1 ? "" : "s"}
           </p>
+          <p className="mt-1 text-xs text-amber-700">Review the controls before sending — this is not a substitute for a site-specific risk assessment.</p>
+          <ul className="mt-2 space-y-3 rounded-lg border border-slate-200 p-3">
+            {hazards.map((h, i) => (
+              <li key={i} className="text-sm">
+                <p className="font-medium text-slate-800">{h.hazard}</p>
+                <p className="mt-0.5 text-xs text-slate-500">Affects: {h.whoMightBeHarmed}</p>
+                <p className="text-xs text-slate-500">
+                  Likelihood {h.likelihood.toLowerCase()} · Severity {h.severity.toLowerCase()}
+                </p>
+                <p className="mt-1 text-xs text-slate-600">Controls: {h.controls}</p>
+              </li>
+            ))}
+          </ul>
         </div>
+      ) : null}
+
+      {phases && phases.length > 0 ? (
+        <div className="mt-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Programme</p>
+          <ol className="mt-1 space-y-2">
+            {phases.map((p, i) => (
+              <li key={i} className="flex gap-2 text-sm">
+                <span className="shrink-0 font-medium text-slate-400">{i + 1}.</span>
+                <span className="text-slate-600">
+                  <span className="font-medium text-slate-800">{p.name}</span>
+                  {p.description ? <span className="block text-xs text-slate-500">{p.description}</span> : null}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+
+      {sections && sections.length > 0 ? (
+        <div className="mt-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Method statement</p>
+          <div className="mt-1 space-y-2">
+            {sections.map((s, i) => (
+              <div key={i} className="text-sm">
+                <p className="font-medium text-slate-800">{s.heading}</p>
+                {s.body ? <p className="mt-0.5 whitespace-pre-wrap text-xs text-slate-600">{s.body}</p> : null}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {suggestedEdits && suggestedEdits.length > 0 ? (
+        <PreviewList label="Suggested edits" items={suggestedEdits} />
       ) : null}
 
       <div className="mt-4 flex flex-wrap gap-2">
         {lineItems ? (
-          <Button size="sm" onClick={() => { onApply({ lineItems }); setApplied(true); }} icon={applied ? <Check className="size-4" aria-hidden /> : <ListPlus className="size-4" aria-hidden />} disabled={applied}>
-            {applied ? "Added to quotation" : "Add line items"}
+          <Button size="sm" onClick={() => { onApply({ lineItems }); mark("items"); }} icon={isApplied("items") ? <Check className="size-4" aria-hidden /> : <ListPlus className="size-4" aria-hidden />} disabled={isApplied("items")}>
+            {isApplied("items") ? "Added to quotation" : "Add line items"}
           </Button>
         ) : null}
         {preview.description && preview.title ? (
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => onPatch({ title: preview.title, description: preview.description })}
-            icon={<Check className="size-4" aria-hidden />}
+            onClick={() => { onPatch({ title: preview.title, description: preview.description }); mark("details"); }}
+            icon={isApplied("details") ? <Check className="size-4" aria-hidden /> : <Check className="size-4" aria-hidden />}
+            disabled={isApplied("details")}
           >
-            Use as job details
+            {isApplied("details") ? "Applied to job details" : "Use as job details"}
+          </Button>
+        ) : null}
+        {preview.description && !preview.title ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => { onPatch({ description: preview.description }); mark("description"); }}
+            icon={isApplied("description") ? <Check className="size-4" aria-hidden /> : <Check className="size-4" aria-hidden />}
+            disabled={isApplied("description")}
+          >
+            {isApplied("description") ? "Applied as description" : "Use description"}
+          </Button>
+        ) : null}
+        {preview.scopeOfWork ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              onPatch({
+                scopeOfWork: preview.scopeOfWork,
+                assumptions: assumptions ? JSON.stringify(assumptions) : null,
+                exclusions: exclusions ? JSON.stringify(exclusions) : null,
+              });
+              mark("scope");
+            }}
+            icon={isApplied("scope") ? <Check className="size-4" aria-hidden /> : <Check className="size-4" aria-hidden />}
+            disabled={isApplied("scope")}
+          >
+            {isApplied("scope") ? "Scope applied" : "Use scope"}
+          </Button>
+        ) : null}
+        {hazards ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => { onPatch({ riskAssessmentJson: JSON.stringify(hazards) }); mark("risk"); }}
+            icon={isApplied("risk") ? <Check className="size-4" aria-hidden /> : <Check className="size-4" aria-hidden />}
+            disabled={isApplied("risk")}
+          >
+            {isApplied("risk") ? "Risk assessment applied" : "Use risk assessment"}
+          </Button>
+        ) : null}
+        {phases ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => { onPatch({ scheduleJson: JSON.stringify(phases) }); mark("schedule"); }}
+            icon={isApplied("schedule") ? <Check className="size-4" aria-hidden /> : <Check className="size-4" aria-hidden />}
+            disabled={isApplied("schedule")}
+          >
+            {isApplied("schedule") ? "Programme applied" : "Use programme"}
+          </Button>
+        ) : null}
+        {sections ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => { onPatch({ methodStatement: JSON.stringify(sections) }); mark("method"); }}
+            icon={isApplied("method") ? <Check className="size-4" aria-hidden /> : <Check className="size-4" aria-hidden />}
+            disabled={isApplied("method")}
+          >
+            {isApplied("method") ? "Method statement applied" : "Use method statement"}
           </Button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+function PreviewList({ label, items }: { label: string; items: string[] }) {
+  return (
+    <div className="mt-2">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <ul className="mt-1 space-y-1">
+        {items.map((it, i) => (
+          <li key={i} className="flex gap-2 text-sm text-slate-600">
+            <span className="shrink-0 text-slate-300">•</span>
+            <span>{it}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

@@ -434,6 +434,12 @@ function fieldsFromQuote(q: QuoteDto) {
     discountValueBp: q.discountValueBp,
     paymentTerms: q.paymentTerms,
     validityDays: q.validityDays,
+    scopeOfWork: q.scopeOfWork,
+    methodStatement: q.methodStatement,
+    scheduleJson: q.scheduleJson,
+    riskAssessmentJson: q.riskAssessmentJson,
+    assumptionsJson: q.assumptionsJson,
+    exclusionsJson: q.exclusionsJson,
   };
 }
 

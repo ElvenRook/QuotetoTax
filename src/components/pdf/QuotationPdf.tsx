@@ -84,6 +84,9 @@ const styles = StyleSheet.create({
   grandValue: { fontSize: 11, fontWeight: "bold", color: "#0f172a" },
   vatRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 2 },
   note: { fontSize: 8.5, color: "#475569", lineHeight: 1.5, marginTop: 4 },
+  methodHeading: { fontSize: 9.5, fontWeight: "bold", color: "#334155", marginTop: 4 },
+  methodIndex: { width: 16, fontWeight: "bold" },
+  methodBody: { flex: 1 },
   terms: { fontSize: 8.5, color: "#475569", lineHeight: 1.5, marginTop: 4 },
   footer: { position: "absolute", bottom: 24, left: 36, right: 36, flexDirection: "row", justifyContent: "space-between", borderTopWidth: 0.5, borderTopColor: "#e2e8f0", paddingTop: 6 },
   footerText: { fontSize: 7.5, color: "#94a3b8" },
@@ -156,7 +159,6 @@ export function QuotationPdf({ quote, business, client, paymentTerms, termsAndCo
             {quote.description ? <Text style={styles.descValue}>{quote.description}</Text> : null}
           </View>
           {quote.scopeOfWork ? <Text style={styles.note}>Scope: {quote.scopeOfWork}</Text> : null}
-          {quote.methodStatement ? <Text style={styles.note}>Method: {quote.methodStatement}</Text> : null}
           {quote.scheduleNotes ? <Text style={styles.note}>Schedule: {quote.scheduleNotes}</Text> : null}
           {quote.siteAddressLine1 || quote.startDate ? (
             <Text style={styles.note}>
@@ -221,6 +223,10 @@ export function QuotationPdf({ quote, business, client, paymentTerms, termsAndCo
               <Text style={styles.grandValue}>{formatPenceAsGBP(quote.grandTotalPence ?? 0)}</Text>
             </View>
           </View>
+
+          <MethodStatementSection value={quote.methodStatement} />
+          <ProgrammeSection value={quote.scheduleJson} />
+          <RiskAssessmentSection value={quote.riskAssessmentJson} />
 
           {quote.assumptionsJson ? <AiList label="Assumptions" value={quote.assumptionsJson} /> : null}
           {quote.exclusionsJson ? <AiList label="Exclusions" value={quote.exclusionsJson} /> : null}
@@ -292,4 +298,74 @@ function safeJson<T>(json: string | null | undefined): T | null {
   } catch {
     return null;
   }
+}
+
+function MethodStatementSection({ value }: { value: string | null }) {
+  if (!value) return null;
+  const sections = safeJson<Array<{ heading?: string; body?: string }>>(value);
+  if (!Array.isArray(sections) || sections.length === 0) {
+    return (
+      <View style={{ marginTop: 8 }}>
+        <Text style={styles.sectionTitle}>Method statement</Text>
+        <Text style={styles.note}>{value}</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={{ marginTop: 8 }}>
+      <Text style={styles.sectionTitle}>Method statement</Text>
+      {sections.map((s, i) => (
+        <View key={i} style={{ marginTop: 4 }}>
+          {s.heading ? <Text style={styles.methodHeading}>{s.heading}</Text> : null}
+          {s.body ? <Text style={styles.note}>{s.body}</Text> : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function ProgrammeSection({ value }: { value: string | null }) {
+  if (!value) return null;
+  const phases = safeJson<Array<{ name?: string; description?: string }>>(value);
+  if (!Array.isArray(phases) || phases.length === 0) return null;
+  return (
+    <View style={{ marginTop: 8 }}>
+      <Text style={styles.sectionTitle}>Programme</Text>
+      {phases.map((p, i) => (
+        <View key={i} style={{ flexDirection: "row", marginTop: 3 }}>
+          <Text style={[styles.cell, styles.methodIndex]}>{i + 1}.</Text>
+          <Text style={[styles.cell, styles.methodBody]}>
+            {p.name}
+            {p.description ? ` — ${p.description}` : ""}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function RiskAssessmentSection({ value }: { value: string | null }) {
+  if (!value) return null;
+  const hazards = safeJson<
+    Array<{ hazard?: string; whoMightBeHarmed?: string; likelihood?: string; severity?: string; controls?: string }>
+  >(value);
+  if (!Array.isArray(hazards) || hazards.length === 0) return null;
+  return (
+    <View style={{ marginTop: 8 }}>
+      <Text style={styles.sectionTitle}>Risk assessment</Text>
+      <Text style={styles.note}>
+        Draft hazards, who might be harmed and controls — review before sending; does not replace a site-specific risk assessment.
+      </Text>
+      {hazards.map((h, i) => (
+        <View key={i} style={{ marginTop: 5 }}>
+          <Text style={styles.methodHeading}>
+            {i + 1}. {h.hazard}
+            {h.likelihood || h.severity ? ` (${h.likelihood?.toLowerCase() ?? ""} likelihood / ${h.severity?.toLowerCase() ?? ""} severity)` : ""}
+          </Text>
+          <Text style={styles.note}>Affects: {h.whoMightBeHarmed || "—"}</Text>
+          <Text style={styles.note}>Controls: {h.controls || "—"}</Text>
+        </View>
+      ))}
+    </View>
+  );
 }
