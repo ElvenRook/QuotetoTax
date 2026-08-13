@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Send, CheckCircle2, XCircle, Archive, Clock, RotateCcw } from "lucide-react";
+import { Send, CheckCircle2, XCircle, Archive, Clock } from "lucide-react";
 import type { QuoteDto } from "@/server/quotations";
 import type { QuoteStatus } from "@prisma/client";
 import { StatusBadge } from "@/components/ui/display";
@@ -28,14 +28,7 @@ const ACTION_BY_STATUS: Partial<Record<QuoteStatus, Array<{ to: QuoteStatus; lab
   ACCEPTED: [{ to: "ARCHIVED", label: "Archive", icon: Archive, variant: "secondary" }],
   REJECTED: [{ to: "ARCHIVED", label: "Archive", icon: Archive, variant: "secondary" }],
   EXPIRED: [{ to: "ARCHIVED", label: "Archive", icon: Archive, variant: "secondary" }],
-  ARCHIVED: [
-    {
-      to: "DRAFT",
-      label: "Restore to draft",
-      icon: RotateCcw,
-      variant: "secondary",
-    },
-  ],
+  ARCHIVED: [],
 };
 
 export function QuoteStatusActions({ quote }: Props) {
