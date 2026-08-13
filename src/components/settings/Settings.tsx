@@ -1,0 +1,435 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { Building2, SlidersHorizontal, FileText, Landmark, Check } from "lucide-react";
+import { Card, Spinner } from "@/components/ui/display";
+import { Button } from "@/components/ui/Button";
+import { Input, Textarea, Select } from "@/components/ui/inputs";
+import { Field } from "@/components/ui/Field";
+import { cn } from "@/lib/cn";
+import { bpToPercentString, parsePercentToBp, formatPenceAsGBP, parsePence } from "@/lib/money";
+
+type Section = "profile" | "defaults" | "terms" | "bank";
+
+interface BusinessData {
+  business: {
+    id: string;
+    name: string;
+    contactName: string | null;
+    addressLine1: string | null;
+    addressLine2: string | null;
+    city: string | null;
+    county: string | null;
+    postcode: string | null;
+    phone: string | null;
+    email: string | null;
+    website: string | null;
+    registrationNo: string | null;
+    vatNumber: string | null;
+  };
+  settings: {
+    vatRateBp: number;
+    paymentTerms: string;
+    validityDays: number;
+    defaultLabourMarkupBp: number;
+    defaultMaterialMarkupBp: number;
+    defaultOverheadPctBp: number;
+    defaultProfitPctBp: number;
+    defaultContingencyPctBp: number;
+    defaultDiscountType: string;
+    defaultDiscountValueBp: number;
+    defaultLabourRatePence: string | null;
+    defaultTermsAndConditions: string;
+    bankDetailsJson: string | null;
+    quoteNumberFormat: string;
+    defaultEmailSubject: string;
+    defaultEmailMessage: string;
+  };
+}
+
+export function Settings() {
+  const router = useRouter();
+  const [section, setSection] = useState<Section>("profile");
+  const [data, setData] = useState<BusinessData | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [profile, setProfile] = useState<Record<string, string>>({});
+  const [settings, setSettings] = useState<Record<string, string | number | null>>({});
+
+  useEffect(() => {
+    let mounted = true;
+    fetch("/api/business")
+      .then(async (res) => {
+        const body = (await res.json()) as { ok?: boolean; error?: string; data?: BusinessData };
+        if (!res.ok || !body.ok) throw new Error(body?.error ?? "Failed to load settings");
+        if (!mounted || !body.data) return;
+        const d = body.data;
+        setData(d);
+        setProfile({
+          name: d.business.name,
+          contactName: d.business.contactName ?? "",
+          addressLine1: d.business.addressLine1 ?? "",
+          addressLine2: d.business.addressLine2 ?? "",
+          city: d.business.city ?? "",
+          county: d.business.county ?? "",
+          postcode: d.business.postcode ?? "",
+          phone: d.business.phone ?? "",
+          email: d.business.email ?? "",
+          website: d.business.website ?? "",
+          registrationNo: d.business.registrationNo ?? "",
+          vatNumber: d.business.vatNumber ?? "",
+        });
+        setSettings({
+          vatRateBp: d.settings.vatRateBp,
+          paymentTerms: d.settings.paymentTerms,
+          validityDays: d.settings.validityDays,
+          defaultLabourMarkupBp: d.settings.defaultLabourMarkupBp,
+          defaultMaterialMarkupBp: d.settings.defaultMaterialMarkupBp,
+          defaultOverheadPctBp: d.settings.defaultOverheadPctBp,
+          defaultProfitPctBp: d.settings.defaultProfitPctBp,
+          defaultContingencyPctBp: d.settings.defaultContingencyPctBp,
+          defaultDiscountType: d.settings.defaultDiscountType,
+          defaultDiscountValueBp: d.settings.defaultDiscountValueBp,
+          defaultLabourRatePence: d.settings.defaultLabourRatePence,
+          defaultTermsAndConditions: d.settings.defaultTermsAndConditions,
+          bankDetailsJson: d.settings.bankDetailsJson,
+          quoteNumberFormat: d.settings.quoteNumberFormat,
+          defaultEmailSubject: d.settings.defaultEmailSubject,
+          defaultEmailMessage: d.settings.defaultEmailMessage,
+        });
+      })
+      .catch((e) => {
+        if (mounted) setError(e instanceof Error ? e.message : "Failed to load settings");
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  if (!data) {
+    return (
+      <div>
+        <h1 className="text-xl font-semibold text-slate-900">Settings</h1>
+        {error ? (
+          <p role="alert" className="mt-6 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+            {error}
+          </p>
+        ) : (
+          <div className="flex justify-center py-16">
+            <Spinner />
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const setP = (k: string, v: string) => setProfile((p) => ({ ...p, [k]: v }));
+  const setS = (k: string, v: string | number) => setSettings((s) => ({ ...s, [k]: v }));
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setSaved(false);
+    setError(null);
+
+    const body: Record<string, unknown> = {
+      name: profile.name?.trim(),
+      contactName: profile.contactName || null,
+      addressLine1: profile.addressLine1 || null,
+      addressLine2: profile.addressLine2 || null,
+      city: profile.city || null,
+      county: profile.county || null,
+      postcode: profile.postcode || null,
+      phone: profile.phone || null,
+      email: profile.email || null,
+      website: profile.website || null,
+      registrationNo: profile.registrationNo || null,
+      vatNumber: profile.vatNumber || null,
+      // settings
+      vatRateBp: Number(settings.vatRateBp) || 2000,
+      validityDays: Number(settings.validityDays) || 30,
+      defaultLabourMarkupBp: toBp(settings.defaultLabourMarkupBp),
+      defaultMaterialMarkupBp: toBp(settings.defaultMaterialMarkupBp),
+      defaultOverheadPctBp: toBp(settings.defaultOverheadPctBp),
+      defaultProfitPctBp: toBp(settings.defaultProfitPctBp),
+      defaultContingencyPctBp: toBp(settings.defaultContingencyPctBp),
+      defaultDiscountType: settings.defaultDiscountType || "PERCENT",
+      defaultDiscountValueBp: Math.round(Number(settings.defaultDiscountValueBp) || 0),
+      defaultLabourRatePence: settings.defaultLabourRatePence
+        ? Number(settings.defaultLabourRatePence)
+        : null,
+      defaultTermsAndConditions: settings.defaultTermsAndConditions,
+      bankDetailsJson: settings.bankDetailsJson,
+      quoteNumberFormat: settings.quoteNumberFormat,
+      defaultEmailSubject: settings.defaultEmailSubject,
+      defaultEmailMessage: settings.defaultEmailMessage,
+      paymentTerms: settings.paymentTerms,
+    };
+
+    try {
+      const res = await fetch("/api/business", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const resp = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !resp.ok) throw new Error(resp.error ?? "Could not save settings");
+      setSaved(true);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save settings");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function toBp(v: unknown): number {
+    if (typeof v !== "string") return Math.round(Number(v) || 0) * 100;
+    const bp = parsePercentToBp(v);
+    return bp ?? 0;
+  }
+
+  return (
+    <div>
+      <h1 className="text-xl font-semibold text-slate-900">Settings</h1>
+      <p className="mt-1 text-sm text-slate-500">
+        These appear on your quotations and emails. Changes apply to new quotations.
+      </p>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[220px_1fr]">
+        <nav className="flex flex-wrap gap-2 lg:flex-col" aria-label="Settings sections">
+          {([
+            ["profile", "Business profile", Building2],
+            ["defaults", "Quotation defaults", SlidersHorizontal],
+            ["terms", "Terms & email", FileText],
+            ["bank", "Bank details", Landmark],
+          ] as Array<[Section, string, typeof Building2]>).map(([key, label, Icon]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setSection(key)}
+              aria-current={section === key ? "page" : undefined}
+              className={cn(
+                "flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
+                section === key
+                  ? "bg-primary-50 text-primary-800"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+              )}
+            >
+              <Icon className="size-4" aria-hidden />
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        <Card className="p-5 sm:p-6">
+          <form onSubmit={submit} noValidate>
+            {section === "profile" ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Business name" htmlFor="name" className="sm:col-span-2">
+                  <Input id="name" required autoComplete="organization" value={profile.name ?? ""} onChange={(e) => setP("name", e.target.value)} />
+                </Field>
+                <Field label="Contact name" htmlFor="contactName" optional>
+                  <Input id="contactName" autoComplete="name" value={profile.contactName ?? ""} onChange={(e) => setP("contactName", e.target.value)} />
+                </Field>
+                <Field label="Phone" htmlFor="phone" optional>
+                  <Input id="phone" type="tel" autoComplete="tel" value={profile.phone ?? ""} onChange={(e) => setP("phone", e.target.value)} />
+                </Field>
+                <Field label="Email" htmlFor="email" optional className="sm:col-span-2">
+                  <Input id="email" type="email" autoComplete="email" value={profile.email ?? ""} onChange={(e) => setP("email", e.target.value)} />
+                </Field>
+                <Field label="Website" htmlFor="website" optional className="sm:col-span-2">
+                  <Input id="website" type="url" autoComplete="url" value={profile.website ?? ""} onChange={(e) => setP("website", e.target.value)} placeholder="https://…" />
+                </Field>
+                <Field label="Address line 1" htmlFor="a1" optional className="sm:col-span-2">
+                  <Input id="a1" autoComplete="address-line1" value={profile.addressLine1 ?? ""} onChange={(e) => setP("addressLine1", e.target.value)} />
+                </Field>
+                <Field label="Address line 2" htmlFor="a2" optional className="sm:col-span-2">
+                  <Input id="a2" autoComplete="address-line2" value={profile.addressLine2 ?? ""} onChange={(e) => setP("addressLine2", e.target.value)} />
+                </Field>
+                <Field label="City" htmlFor="city" optional>
+                  <Input id="city" autoComplete="address-level2" value={profile.city ?? ""} onChange={(e) => setP("city", e.target.value)} />
+                </Field>
+                <Field label="County" htmlFor="county" optional>
+                  <Input id="county" value={profile.county ?? ""} onChange={(e) => setP("county", e.target.value)} />
+                </Field>
+                <Field label="Postcode" htmlFor="postcode" optional>
+                  <Input id="postcode" autoComplete="postal-code" value={profile.postcode ?? ""} onChange={(e) => setP("postcode", e.target.value)} />
+                </Field>
+                <Field label="Company / registration number" htmlFor="regno" optional hint="e.g. Companies House number">
+                  <Input id="regno" value={profile.registrationNo ?? ""} onChange={(e) => setP("registrationNo", e.target.value)} />
+                </Field>
+                <Field label="VAT registration number" htmlFor="vat" optional className="sm:col-span-2">
+                  <Input id="vat" value={profile.vatNumber ?? ""} onChange={(e) => setP("vatNumber", e.target.value)} placeholder="GB 123 4567 89" />
+                </Field>
+              </div>
+            ) : null}
+
+            {section === "defaults" ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="VAT rate (%)" htmlFor="vatRate" hint="UK VAT is 20%">
+                  <Input id="vatRate" inputMode="decimal" value={bpToPercentString(Number(settings.vatRateBp) || 2000)} onChange={(e) => setS("vatRateBp", String(parsePercentToBp(e.target.value) ?? 2000))} />
+                </Field>
+                <Field label="Quotes valid for (days)" htmlFor="validity" hint="Default 30 days">
+                  <Input id="validity" inputMode="numeric" value={String(settings.validityDays ?? 30)} onChange={(e) => setS("validityDays", e.target.value)} />
+                </Field>
+                <Field label="Default labour markup (%)" htmlFor="lm" optional>
+                  <Input id="lm" inputMode="decimal" value={bpToPercentString(Number(settings.defaultLabourMarkupBp) || 0)} onChange={(e) => setS("defaultLabourMarkupBp", e.target.value)} />
+                </Field>
+                <Field label="Default material markup (%)" htmlFor="mm" optional>
+                  <Input id="mm" inputMode="decimal" value={bpToPercentString(Number(settings.defaultMaterialMarkupBp) || 0)} onChange={(e) => setS("defaultMaterialMarkupBp", e.target.value)} />
+                </Field>
+                <Field label="Default overhead (%)" htmlFor="oh" optional>
+                  <Input id="oh" inputMode="decimal" value={bpToPercentString(Number(settings.defaultOverheadPctBp) || 0)} onChange={(e) => setS("defaultOverheadPctBp", e.target.value)} />
+                </Field>
+                <Field label="Default profit (%)" htmlFor="pf" optional>
+                  <Input id="pf" inputMode="decimal" value={bpToPercentString(Number(settings.defaultProfitPctBp) || 0)} onChange={(e) => setS("defaultProfitPctBp", e.target.value)} />
+                </Field>
+                <Field label="Default contingency (%)" htmlFor="ct" optional>
+                  <Input id="ct" inputMode="decimal" value={bpToPercentString(Number(settings.defaultContingencyPctBp) || 0)} onChange={(e) => setS("defaultContingencyPctBp", e.target.value)} />
+                </Field>
+                <Field label="Default discount type" htmlFor="dt">
+                  <Select id="dt" value={String(settings.defaultDiscountType ?? "PERCENT")} onChange={(e) => setS("defaultDiscountType", e.target.value)}>
+                    <option value="PERCENT">Percentage (%)</option>
+                    <option value="FIXED">Fixed amount (£)</option>
+                  </Select>
+                </Field>
+                <Field label="Default discount value" htmlFor="dv" optional hint={String(settings.defaultDiscountType ?? "PERCENT") === "FIXED" ? "In pounds and pence, e.g. 25.00" : "As a percentage, e.g. 5"}>
+                  <Input
+                    id="dv"
+                    inputMode="decimal"
+                    value={String(settings.defaultDiscountType ?? "PERCENT") === "FIXED" ? formatPenceAsGBP(Number(settings.defaultDiscountValueBp) || 0) : bpToPercentString(Number(settings.defaultDiscountValueBp) || 0)}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setS("defaultDiscountValueBp", String(settings.defaultDiscountType ?? "PERCENT") === "FIXED" ? String(parsePence(raw) ?? 0) : String(parsePercentToBp(raw) ?? 0));
+                    }}
+                  />
+                </Field>
+                <Field label="Default labour rate (£/hr)" htmlFor="lr" optional hint="Pre-fill the hourly rate for new labour line items.">
+                  <Input
+                    id="lr"
+                    inputMode="decimal"
+                    value={settings.defaultLabourRatePence ? formatPenceAsGBP(Number(settings.defaultLabourRatePence)) : ""}
+                    onChange={(e) => setS("defaultLabourRatePence", String(parsePence(e.target.value) ?? 0))}
+                  />
+                </Field>
+                <Field label="Quote number format" htmlFor="qf" className="sm:col-span-2" optional hint="Placeholders: {SEQ:5} zero-padded sequence, {YYYY}, {YY}, {MM}">
+                  <Input id="qf" value={String(settings.quoteNumberFormat ?? "QT-{SEQ:5}-{YYYY}")} onChange={(e) => setS("quoteNumberFormat", e.target.value)} />
+                </Field>
+                <Field label="Default payment terms" htmlFor="pt" className="sm:col-span-2">
+                  <Textarea id="pt" rows={2} value={String(settings.paymentTerms ?? "")} onChange={(e) => setS("paymentTerms", e.target.value)} />
+                </Field>
+              </div>
+            ) : null}
+
+            {section === "terms" ? (
+              <div className="grid grid-cols-1 gap-4">
+                <Field label="Standard terms and conditions" htmlFor="tc" hint="Printed at the foot of every quotation PDF.">
+                  <Textarea id="tc" rows={5} value={String(settings.defaultTermsAndConditions ?? "")} onChange={(e) => setS("defaultTermsAndConditions", e.target.value)} />
+                </Field>
+                <Field label="Email subject" htmlFor="es" hint="Placeholders: {QUOTE_NUMBER}, {CLIENT_NAME}, {BUSINESS_NAME}">
+                  <Input id="es" value={String(settings.defaultEmailSubject ?? "Your quotation {QUOTE_NUMBER}")} onChange={(e) => setS("defaultEmailSubject", e.target.value)} />
+                </Field>
+                <Field label="Email message" htmlFor="em" hint="Body used when sending a quotation by email. Same placeholders apply.">
+                  <Textarea id="em" rows={6} value={String(settings.defaultEmailMessage ?? "")} onChange={(e) => setS("defaultEmailMessage", e.target.value)} />
+                </Field>
+              </div>
+            ) : null}
+
+            {section === "bank" ? (
+              <BankDetailsEditor value={String(settings.bankDetailsJson ?? "")} onChange={(v) => setS("bankDetailsJson", v)} />
+            ) : null}
+
+            {error ? (
+              <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                {error}
+              </p>
+            ) : null}
+            {saved ? (
+              <p className="mt-4 flex items-center gap-1.5 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
+                <Check className="size-4" aria-hidden /> Settings saved.
+              </p>
+            ) : null}
+
+            <div className="mt-6">
+              <Button type="submit" loading={saving} loadingLabel="Saving…">
+                Save settings
+              </Button>
+            </div>
+          </form>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function BankDetailsEditor({ value, onChange }: { value: string; onChange: (json: string) => void }) {
+  const [rows, setRows] = useState<Array<{ label: string; value: string }>>(() => {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed.map((r) => ({ label: r.label ?? "", value: r.value ?? "" })) : [{ label: "", value: "" }];
+    } catch {
+      return [{ label: "", value: "" }];
+    }
+  });
+
+  function update(idx: number, key: "label" | "value", v: string) {
+    const next = rows.map((r, i) => (i === idx ? { ...r, [key]: v } : r));
+    setRows(next);
+    onChange(JSON.stringify(next.filter((r) => r.label || r.value)));
+  }
+
+  function addRow() {
+    const next = [...rows, { label: "", value: "" }];
+    setRows(next);
+    onChange(JSON.stringify(next.filter((r) => r.label || r.value)));
+  }
+
+  function removeRow(idx: number) {
+    const next = rows.filter((_, i) => i !== idx);
+    setRows(next.length ? next : [{ label: "", value: "" }]);
+    onChange(JSON.stringify(next.filter((r) => r.label || r.value)));
+  }
+
+  return (
+    <div>
+      <h3 className="text-sm font-semibold text-slate-800">Bank details</h3>
+      <p className="mt-1 text-sm text-slate-500">
+        Shown on your quotation PDF. E.g. sort code, account number, reference.
+      </p>
+      <div className="mt-4 space-y-3">
+        {rows.map((row, i) => (
+          <div key={i} className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              aria-label="Bank detail label"
+              placeholder="Label (e.g. Sort code)"
+              value={row.label}
+              onChange={(e) => update(i, "label", e.target.value)}
+              className="sm:w-56"
+            />
+            <Input
+              aria-label="Bank detail value"
+              placeholder="Value (e.g. 12-34-56)"
+              value={row.value}
+              onChange={(e) => update(i, "value", e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={() => removeRow(i)}
+              className="shrink-0 self-start rounded-lg px-3 py-2.5 text-sm text-red-600 hover:bg-red-50 sm:self-auto"
+              aria-label="Remove bank detail"
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+        <button type="button" onClick={addRow} className="text-sm font-medium text-primary-700 hover:text-primary-800">
+          + Add bank detail
+        </button>
+      </div>
+    </div>
+  );
+}

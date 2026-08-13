@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/server/session";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
+import { rateLimit } from "@/server/rate-limit";
 import { getQuoteForOwner, tenantId } from "@/server/quotations";
 import { runAiAction, recordAiGeneration, sanitiseBrief, AiValidationError, aiConfiguredFlag, aiModelName, aiTypeForAction, type QuoteBrief } from "@/server/ai/service";
 import { AI_SCHEMAS, type AiAction } from "@/server/ai/schemas";
@@ -20,6 +21,13 @@ const bodySchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const session = await requireApiUser();
+
+    // LLM calls cost money — cap per-user rate to prevent runaway abuse.
+    const ip = getClientIp(req) ?? "unknown";
+    const bucketKey = `ai:${session.user.id}:${ip}`;
+    if (!rateLimit(bucketKey, { limit: 30, windowMs: 60_000 })) {
+      return jsonError("Too many AI requests. Please wait a moment and try again.", 429);
+    }
 
     if (!isAiConfigured()) {
       return jsonError("AI assistance is not configured for this instance.", 503);

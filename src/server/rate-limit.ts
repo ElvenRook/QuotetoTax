@@ -1,0 +1,47 @@
+import { NextRequest, NextResponse } from "next/server";
+
+interface WindowEntry {
+  count: number;
+  resetAt: number;
+}
+
+const buckets = new Map<string, WindowEntry>();
+
+function sweep(now: number) {
+  if (buckets.size < 1000) return;
+  for (const [key, entry] of buckets) {
+    if (entry.resetAt <= now) buckets.delete(key);
+  }
+}
+
+/**
+ * Fixed-window in-memory rate limiter, keyed by a bucket key (e.g. "ip:route").
+ * Returns true when the request is allowed; otherwise the caller should return
+ * a 429. In-memory only — sufficient for a single-instance deployment.
+ */
+export function rateLimit(bucketKey: string, opts: { limit: number; windowMs: number }): boolean {
+  const now = Date.now();
+  sweep(now);
+
+  const entry = buckets.get(bucketKey);
+  if (!entry || entry.resetAt <= now) {
+    buckets.set(bucketKey, { count: 1, resetAt: now + opts.windowMs });
+    return true;
+  }
+  entry.count += 1;
+  return entry.count <= opts.limit;
+}
+
+export function rateLimitHeaders(bucketKey: string, opts: { limit: number; windowMs: number }): NextResponse | null {
+  if (rateLimit(bucketKey, opts)) return null;
+  return NextResponse.json(
+    { ok: false, error: "Too many requests. Please try again shortly." },
+    { status: 429 },
+  );
+}
+
+export function clientIp(req: NextRequest): string {
+  const fwd = req.headers.get("x-forwarded-for");
+  if (fwd) return fwd.split(",")[0].trim();
+  return req.headers.get("x-real-ip") ?? "unknown";
+}
