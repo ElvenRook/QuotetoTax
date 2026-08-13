@@ -32,6 +32,9 @@ const nextConfig: NextConfig = {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
   poweredByHeader: false,
+  turbopack: {
+    root: __dirname,
+  },
 };
 
 export default nextConfig;

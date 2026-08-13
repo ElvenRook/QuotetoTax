@@ -130,9 +130,24 @@ describe("computeBreakdown — edge cases", () => {
       [item({ category: "MATERIAL", unitCostPence: 5000, isConfirmed: false })],
       referenceConfig,
     );
-    expect(r.materialSubtotalPence).toBe(5000);
-    // full totals below reflect the confirmation state via config-neutral totals
+    expect(r.materialSubtotalPence).toBe(0);
+    expect(r.netSubtotalPence).toBe(0);
+    expect(r.grandTotalPence).toBe(0);
     expect(r.itemResults[0].isConfirmed).toBe(false);
+    expect(r.itemResults[0].amountPence).toBe(5000);
+  });
+
+  it("mixes confirmed and unconfirmed items correctly in totals", () => {
+    const r = computeBreakdown(
+      [
+        item({ category: "MATERIAL", unitCostPence: 10_000, isConfirmed: true }),
+        item({ category: "MATERIAL", unitCostPence: 50_000, isConfirmed: false }),
+      ],
+      { ...referenceConfig, vatRateBp: 0, overheadPctBp: 0, profitPctBp: 0, contingencyPctBp: 0, discountValueBp: 0 },
+    );
+    expect(r.materialSubtotalPence).toBe(10_000);
+    expect(r.netSubtotalPence).toBe(11_000);
+    expect(r.itemResults).toHaveLength(2);
   });
 
   it("labour prefers hours × rate over qty × unit cost", () => {

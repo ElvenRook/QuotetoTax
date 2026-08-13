@@ -32,9 +32,9 @@ import type {
  *  13. grandTotal           = priceExclVat + vat
  *  14. margin               = profit / priceExclVat
  *
- * Items that are not yet confirmed (AI-suggested figures awaiting review)
- * still count toward totals as zero until confirmed, and are reported in the
- * breakdown so the owner can verify before finalising.
+ * Items that are not yet confirmed (AI-suggested figures awaiting review) count
+ * as zero toward totals until confirmed. They are still reported in itemResults
+ * (with their would-be amounts) so the owner can verify before finalising.
  */
 
 export function computeBreakdown(
@@ -42,17 +42,18 @@ export function computeBreakdown(
   config: CalcConfig,
 ): CalcBreakdown {
   const itemResults = items.map((it): CalcItemResult => computeItem(it, config));
+  const confirmedItems = itemResults.filter((r) => r.isConfirmed);
 
-  const labourSubtotalPence = sumByCategory(itemResults, "LABOUR");
-  const materialSubtotalPence = sumByCategory(itemResults, "MATERIAL");
-  const equipmentSubtotalPence = sumByCategory(itemResults, "EQUIPMENT");
-  const subcontractorSubtotalPence = sumByCategory(itemResults, "SUBCONTRACTOR");
-  const travelSubtotalPence = sumByCategory(itemResults, "TRAVEL");
-  const disposalSubtotalPence = sumByCategory(itemResults, "DISPOSAL");
-  const otherSubtotalPence = sumByCategory(itemResults, "OTHER");
+  const labourSubtotalPence = sumByCategory(confirmedItems, "LABOUR");
+  const materialSubtotalPence = sumByCategory(confirmedItems, "MATERIAL");
+  const equipmentSubtotalPence = sumByCategory(confirmedItems, "EQUIPMENT");
+  const subcontractorSubtotalPence = sumByCategory(confirmedItems, "SUBCONTRACTOR");
+  const travelSubtotalPence = sumByCategory(confirmedItems, "TRAVEL");
+  const disposalSubtotalPence = sumByCategory(confirmedItems, "DISPOSAL");
+  const otherSubtotalPence = sumByCategory(confirmedItems, "OTHER");
 
-  const markupTotalPence = sum(itemResults.map((r) => r.markupPence));
-  const baseSubtotalPence = sum(itemResults.map((r) => r.totalPence));
+  const markupTotalPence = sum(confirmedItems.map((r) => r.markupPence));
+  const baseSubtotalPence = sum(confirmedItems.map((r) => r.totalPence));
   const overheadPence = mulBp(baseSubtotalPence, config.overheadPctBp);
   const preContingencyPence = baseSubtotalPence + overheadPence;
   const contingencyPence = mulBp(preContingencyPence, config.contingencyPctBp);
