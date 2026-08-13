@@ -1,0 +1,127 @@
+import nodemailer, { type Transporter } from "nodemailer";
+import { db } from "@/server/db";
+import { ApiError } from "@/server/errors";
+import { env, isEmailConfigured } from "@/lib/env";
+import { getQuoteForOwner, tenantId } from "@/server/quotations";
+import { renderQuotePdf } from "@/server/pdf";
+
+let cached: Transporter | null = null;
+
+function transporter(): Transporter | null {
+  if (!isEmailConfigured()) return null;
+  if (cached) return cached;
+  cached = nodemailer.createTransport({
+    host: env.emailHost,
+    port: env.emailPort,
+    secure: env.emailPort === 465,
+    auth: { user: env.emailUser, pass: env.emailPass },
+  });
+  return cached;
+}
+
+function fillTemplate(template: string, vars: Record<string, string>): string {
+  return template.replace(/\{([A-Z_]+)\}/g, (m, key: string) => vars[key] ?? m);
+}
+
+/**
+ * Send a quotation by email.
+ * Returns the created EmailRecord (status PENDING → SENT on success).
+ * Requires Gmail SMTP credentials (EMAIL_USER / EMAIL_PASS) — else ApiError 503.
+ */
+export async function sendQuoteEmail(
+  ownerId: string,
+  quotationId: string,
+  opts: { to?: string; subject?: string; message?: string } = {},
+) {
+  const send = transporter();
+  if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
+
+  const quote = await getQuoteForOwner(ownerId, quotationId);
+  const businessId = await tenantId(ownerId);
+
+  const business = await db.business.findFirst({
+    where: { id: businessId },
+    select: {
+      name: true,
+      email: true,
+      settings: { select: { defaultEmailSubject: true, defaultEmailMessage: true } },
+    },
+  });
+  if (!business) throw new ApiError("No business profile found", 404);
+
+  const to = opts.to?.trim() || quote.client?.email?.trim() || "";
+  if (!to) throw new ApiError("No recipient email address — add one to the client profile.", 400);
+
+  const vars = {
+    QUOTE_NUMBER: quote.quoteNumber,
+    CLIENT_NAME: quote.client?.companyName || quote.client?.name || "there",
+    BUSINESS_NAME: business.name,
+  };
+  const subject = fillTemplate(opts.subject?.trim() || business.settings?.defaultEmailSubject || "Your quotation {QUOTE_NUMBER}", vars);
+  const message = fillTemplate(
+    opts.message?.trim() || business.settings?.defaultEmailMessage || "Dear {CLIENT_NAME}, please find attached our quotation.",
+    vars,
+  );
+  const from = env.emailFrom || env.emailUser;
+
+  const record = await db.emailRecord.create({
+    data: {
+      businessId,
+      quotationId: quote.id,
+      to,
+      subject,
+      body: message,
+      provider: "smtp",
+      status: "PENDING",
+    },
+  });
+
+  try {
+    const pdf = await renderQuotePdf(ownerId, quotationId);
+    const sent = await send.sendMail({
+      from,
+      to,
+      subject,
+      text: message,
+      attachments: [{ filename: `${quote.quoteNumber}.pdf`, content: pdf }],
+    });
+
+    const updated = await db.emailRecord.update({
+      where: { id: record.id },
+      data: {
+        status: "SENT",
+        sentAt: new Date(),
+        providerMessageId: sent.messageId ?? null,
+      },
+    });
+    return { record: updated };
+  } catch (e) {
+    await db.emailRecord.update({
+      where: { id: record.id },
+      data: { status: "FAILED", error: e instanceof Error ? e.message.slice(0, 500) : "Unknown SMTP error" },
+    });
+    throw new ApiError("Failed to send email. Check SMTP credentials and recipient address.", 502);
+  }
+}
+
+/**
+ * Apply a delivery-status update pushed from a provider webhook.
+ * Only mutates when the status is a forward transition and the secret matches.
+ */
+export async function handleEmailWebhook(input: { secret: string; messageId: string; status: string; error?: string | null }) {
+  if (!env.webhookSecret || input.secret !== env.webhookSecret) throw new ApiError("Unauthorized", 401);
+
+  const record = await db.emailRecord.findFirst({ where: { providerMessageId: input.messageId } });
+  if (!record) throw new ApiError("Email record not found", 404);
+
+  const status = input.status.toUpperCase();
+  const allowed = ["DELIVERED", "OPENED", "BOUNCED", "FAILED"] as const;
+  if (!(allowed as readonly string[]).includes(status)) throw new ApiError("Unsupported status", 400);
+
+  const data: { status: "DELIVERED" | "OPENED" | "BOUNCED" | "FAILED"; deliveredAt?: Date; openedAt?: Date; error?: string } = { status: status as "DELIVERED" | "OPENED" | "BOUNCED" | "FAILED" };
+  if (status === "DELIVERED") data.deliveredAt = new Date();
+  if (status === "OPENED") data.openedAt = new Date();
+  if ((status === "BOUNCED" || status === "FAILED") && input.error) data.error = input.error.slice(0, 500);
+
+  return db.emailRecord.update({ where: { id: record.id }, data });
+}

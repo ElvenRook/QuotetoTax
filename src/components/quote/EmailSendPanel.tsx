@@ -1,0 +1,88 @@
+"use client";
+
+import { useState } from "react";
+import { Send, MailCheck } from "lucide-react";
+import type { QuoteDto } from "@/server/quotations";
+import { Button } from "@/components/ui/Button";
+import { Field } from "@/components/ui/Field";
+
+export function EmailSendPanel({ quote }: { quote: QuoteDto }) {
+  const [to, setTo] = useState(quote.client?.email ?? "");
+  const [subject, setSubject] = useState(`Your quotation ${quote.quoteNumber}`);
+  const [message, setMessage] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+
+  async function send() {
+    setSending(true);
+    setError(null);
+    setSent(null);
+    try {
+      const res = await fetch(`/api/quotations/${quote.id}/email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to: to || null, subject: subject || null, message: message || null }),
+      });
+      const body = (await res.json()) as { ok?: boolean; error?: string; data?: { emailRecord: { status: string; id: string } } };
+      if (!res.ok || !body.ok) throw new Error(body.error ?? "Could not send the email");
+      setSent(body.data?.emailRecord?.status ?? "SENT");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not send the email");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-4">
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+        <MailCheck className="size-4 text-primary-600" aria-hidden /> Send by email
+      </h3>
+      <p className="mt-1 text-xs text-slate-500">
+        Sends the quotation as a PDF attachment. Requires SMTP (Gmail) to be configured.
+      </p>
+
+      {error ? (
+        <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>
+      ) : null}
+      {sent ? (
+        <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-xs text-green-700">
+          Email sent — status: {sent}.
+        </p>
+      ) : null}
+
+      <div className="mt-3 space-y-3">
+        <Field label="To (recipient)">
+          <input
+            type="email"
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+            placeholder="client@example.com"
+            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+          />
+        </Field>
+        <Field label="Subject">
+          <input
+            type="text"
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+          />
+        </Field>
+        <Field label="Message (optional)">
+          <textarea
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            rows={4}
+            placeholder="Dear client, please find our quotation attached…"
+            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+          />
+        </Field>
+        <Button onClick={() => void send()} loading={sending} loadingLabel="Sending…" icon={<Send className="size-4" aria-hidden />} disabled={!to.trim()}>
+          Send email
+        </Button>
+      </div>
+    </div>
+  );
+}

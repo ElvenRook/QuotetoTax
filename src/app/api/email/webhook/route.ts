@@ -1,0 +1,38 @@
+import { NextRequest } from "next/server";
+import { z } from "zod";
+import { handleEmailWebhook } from "@/server/email";
+import { handleApiError, jsonOk, readJson, getClientIp, jsonError } from "@/server/api-utils";
+import { writeAudit } from "@/server/audit";
+
+const webhookSchema = z.object({
+  secret: z.string().min(1),
+  messageId: z.string().min(1),
+  status: z.string().min(1),
+  error: z.string().nullish(),
+});
+
+// POST /api/email/webhook — provider delivery/opening status updates
+// Secret-gated by WEBHOOK_SECRET. Only forwards status to DELIVERED/OPENED/BOUNCED/FAILED.
+export async function POST(req: NextRequest) {
+  try {
+    const body = await readJson(req);
+    const parsed = webhookSchema.safeParse(body);
+    if (!parsed.success) return jsonError("Invalid webhook payload", 400);
+
+    const record = await handleEmailWebhook({
+      secret: parsed.data.secret,
+      messageId: parsed.data.messageId,
+      status: parsed.data.status,
+      error: parsed.data.error ?? undefined,
+    });
+    await writeAudit({
+      action: `email.webhook.${record.status.toLowerCase()}`,
+      metadata: { emailRecordId: record.id },
+      ip: getClientIp(req),
+    });
+
+    return jsonOk({ emailRecord: record });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}

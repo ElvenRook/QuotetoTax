@@ -1,0 +1,293 @@
+import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
+import type { QuoteDto } from "@/server/quotations";
+import { formatPenceAsGBP, formatBpAsPercent } from "@/lib/money";
+import { formatDate } from "@/lib/format";
+import { CATEGORY_LABELS } from "@/lib/calc/types";
+
+export interface PdfBusinessInfo {
+  name: string;
+  contactName?: string | null;
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  city?: string | null;
+  county?: string | null;
+  postcode?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  website?: string | null;
+  registrationNo?: string | null;
+  vatNumber?: string | null;
+  logoDataUri?: string | null;
+}
+
+export interface PdfClientInfo {
+  name: string;
+  companyName?: string | null;
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  city?: string | null;
+  county?: string | null;
+  postcode?: string | null;
+  email?: string | null;
+  phone?: string | null;
+}
+
+export interface PdfProps {
+  quote: QuoteDto;
+  business: PdfBusinessInfo;
+  client?: PdfClientInfo | null;
+  paymentTerms?: string;
+  termsAndConditions?: string;
+  bankDetailsJson?: string;
+  issuedAt?: Date | null;
+}
+
+const styles = StyleSheet.create({
+  page: {
+    padding: 36,
+    fontSize: 10,
+    color: "#1e293b",
+    fontFamily: "Helvetica",
+  },
+  header: { flexDirection: "row", justifyContent: "space-between", marginBottom: 24 },
+  bizName: { fontSize: 20, fontWeight: "bold", color: "#0f172a" },
+  bizContact: { fontSize: 9, color: "#475569", marginTop: 2, lineHeight: 1.4 },
+  docTitle: { fontSize: 22, fontWeight: "bold", color: "#0f172a", textAlign: "right" },
+  docMeta: { fontSize: 9, color: "#475569", textAlign: "right", marginTop: 4, lineHeight: 1.4 },
+  section: { marginTop: 18 },
+  sectionTitle: { fontSize: 11, fontWeight: "bold", color: "#334155", marginBottom: 6 },
+  grid: { flexDirection: "row" },
+  gridCol: { flex: 1 },
+  label: { fontSize: 8, color: "#94a3b8", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 2 },
+  value: { fontSize: 10, color: "#1e293b", lineHeight: 1.4 },
+  titleBlock: { marginBottom: 10 },
+  titleValue: { fontSize: 13, fontWeight: "bold", color: "#0f172a" },
+  descValue: { fontSize: 9, color: "#475569", lineHeight: 1.5, marginTop: 4 },
+  table: { marginTop: 4 },
+  tableHead: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: "#cbd5e1", paddingBottom: 5, marginBottom: 4 },
+  tableHeadCell: { fontSize: 8, color: "#64748b", textTransform: "uppercase", letterSpacing: 0.4 },
+  tableRow: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: "#e2e8f0", paddingVertical: 4 },
+  cell: { fontSize: 9, color: "#1e293b" },
+  cellDim: { fontSize: 8, color: "#64748b" },
+  colDesc: { flex: 3.2 },
+  colCat: { flex: 1.4 },
+  colQty: { flex: 0.7, textAlign: "right" },
+  colUnit: { flex: 1, textAlign: "right" },
+  colPrice: { flex: 1.2, textAlign: "right" },
+  colAmount: { flex: 1.2, textAlign: "right" },
+  totals: { marginTop: 12, marginLeft: "auto", width: 240 },
+  totalRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 2.5 },
+  totalLabel: { fontSize: 9, color: "#475569" },
+  totalValue: { fontSize: 9, color: "#1e293b", textAlign: "right" },
+  grandRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4, borderTopWidth: 1, borderTopColor: "#334155", marginTop: 4 },
+  grandLabel: { fontSize: 11, fontWeight: "bold", color: "#0f172a" },
+  grandValue: { fontSize: 11, fontWeight: "bold", color: "#0f172a" },
+  vatRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 2 },
+  note: { fontSize: 8.5, color: "#475569", lineHeight: 1.5, marginTop: 4 },
+  terms: { fontSize: 8.5, color: "#475569", lineHeight: 1.5, marginTop: 4 },
+  footer: { position: "absolute", bottom: 24, left: 36, right: 36, flexDirection: "row", justifyContent: "space-between", borderTopWidth: 0.5, borderTopColor: "#e2e8f0", paddingTop: 6 },
+  footerText: { fontSize: 7.5, color: "#94a3b8" },
+  hr: { borderBottomWidth: 0.5, borderBottomColor: "#e2e8f0", marginVertical: 10 },
+  breakInside: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: "#e2e8f0", paddingVertical: 4 },
+});
+
+export function QuotationPdf({ quote, business, client, paymentTerms, termsAndConditions, bankDetailsJson, issuedAt }: PdfProps) {
+  const bank = safeJson<Array<{ label?: string; value?: string }>>(bankDetailsJson);
+  const vat = formatBpAsPercent(quote.vatRateBp);
+
+  return (
+    <Document title={`${quote.quoteNumber} — ${quote.title}`} author={business.name} subject={quote.title}>
+      <Page size="A4" style={styles.page}>
+        {/* Header */}
+        <View style={styles.header} fixed>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.bizName}>{business.name}</Text>
+            <Text style={styles.bizContact}>
+              {[business.contactName, business.addressLine1, business.city, business.county, business.postcode]
+                .filter(Boolean)
+                .join("\n")}
+            </Text>
+            {business.phone ? <Text style={styles.bizContact}>T: {business.phone}</Text> : null}
+            {business.email ? <Text style={styles.bizContact}>{business.email}</Text> : null}
+            {business.website ? <Text style={styles.bizContact}>{business.website}</Text> : null}
+            {business.registrationNo ? <Text style={styles.bizContact}>Company: {business.registrationNo}</Text> : null}
+          </View>
+          <View style={{ alignItems: "flex-end" }}>
+            <Text style={styles.docTitle}>Quotation</Text>
+            <Text style={styles.docMeta}>
+              {`${quote.quoteNumber}\n`}
+              {`Issue date: ${formatDate(issuedAt ?? new Date())}\n`}
+              {quote.validUntil ? `Valid until: ${formatDate(quote.validUntil)}\n` : ""}
+              {`Revision ${quote.revision}`}
+            </Text>
+          </View>
+        </View>
+
+        {/* Client */}
+        {client ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Prepared for</Text>
+            <View style={styles.grid}>
+              <View style={styles.gridCol}>
+                <Text style={styles.value}>
+                  {client.companyName || client.name}
+                  {client.companyName ? `\n${client.name}` : ""}
+                </Text>
+                {client.addressLine1 || client.addressLine2 || client.city || client.postcode ? (
+                  <Text style={styles.value}>
+                    {[client.addressLine1, client.addressLine2].filter(Boolean).join("\n")}
+                    {[client.city, client.county, client.postcode].filter(Boolean).join(", ") ? `\n${[client.city, client.county, client.postcode].filter(Boolean).join(", ")}` : ""}
+                  </Text>
+                ) : null}
+              </View>
+              <View style={styles.gridCol}>
+                {client.phone ? <Text style={styles.value}>T: {client.phone}</Text> : null}
+                {client.email ? <Text style={styles.value}>{client.email}</Text> : null}
+              </View>
+            </View>
+          </View>
+        ) : null}
+
+        {/* Job */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>The job</Text>
+          <View style={styles.titleBlock}>
+            <Text style={styles.titleValue}>{quote.title || "Quotation"}</Text>
+            {quote.description ? <Text style={styles.descValue}>{quote.description}</Text> : null}
+          </View>
+          {quote.scopeOfWork ? <Text style={styles.note}>Scope: {quote.scopeOfWork}</Text> : null}
+          {quote.methodStatement ? <Text style={styles.note}>Method: {quote.methodStatement}</Text> : null}
+          {quote.scheduleNotes ? <Text style={styles.note}>Schedule: {quote.scheduleNotes}</Text> : null}
+          {quote.siteAddressLine1 || quote.startDate ? (
+            <Text style={styles.note}>
+              {[quote.siteAddressLine1, quote.siteCity, quote.sitePostcode].filter(Boolean).join(", ") ? `Site: ${[quote.siteAddressLine1, quote.siteCity, quote.sitePostcode].filter(Boolean).join(", ")}` : ""}
+              {quote.startDate ? ` · Starts: ${formatDate(quote.startDate)}` : ""}
+              {quote.completionDate ? ` · By: ${formatDate(quote.completionDate)}` : ""}
+            </Text>
+          ) : null}
+        </View>
+
+        {/* Line items */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Pricing</Text>
+          <View style={styles.table}>
+            <View style={styles.tableHead}>
+              <Text style={[styles.tableHeadCell, styles.colDesc]}>Description</Text>
+              <Text style={[styles.tableHeadCell, styles.colCat]}>Category</Text>
+              <Text style={[styles.tableHeadCell, styles.colQty]}>Qty</Text>
+              <Text style={[styles.tableHeadCell, styles.colUnit]}>Unit</Text>
+              <Text style={[styles.tableHeadCell, styles.colPrice]}>Unit price</Text>
+              <Text style={[styles.tableHeadCell, styles.colAmount]}>Amount</Text>
+            </View>
+            {quote.lineItems.map((li, i) => (
+              <View key={li.id} style={i === quote.lineItems.length - 1 ? styles.tableRow : styles.breakInside}>
+                <Text style={[styles.cell, styles.colDesc]}>{li.description || "—"}</Text>
+                <Text style={[styles.cellDim, styles.colCat]}>{CATEGORY_LABELS[li.category]}</Text>
+                <Text style={[styles.cell, styles.colQty]}>{li.quantity}</Text>
+                <Text style={[styles.cellDim, styles.colUnit]}>{li.unit}</Text>
+                <Text style={[styles.cell, styles.colPrice]}>
+                  {li.category === "LABOUR"
+                    ? li.labourRatePencePerHour !== null
+                      ? `${formatPenceAsGBP(li.labourRatePencePerHour)}/hr`
+                      : ""
+                    : li.unitCostPence !== null
+                      ? formatPenceAsGBP(li.unitCostPence)
+                      : ""}
+                </Text>
+                <Text style={[styles.cell, styles.colAmount]}>{li.totalPence !== null ? formatPenceAsGBP(li.totalPence) : ""}</Text>
+              </View>
+            ))}
+          </View>
+
+          <View style={styles.totals}>
+            <TotalRow label="Labour" value={quote.labourSubtotalPence} />
+            <TotalRow label="Materials" value={quote.materialSubtotalPence} />
+            <TotalRow label="Equipment & tools" value={quote.equipmentSubtotalPence} />
+            <TotalRow label="Subcontractors" value={quote.subcontractorSubtotalPence} />
+            <TotalRow label="Travel / call-out" value={quote.travelSubtotalPence} />
+            <TotalRow label="Waste / disposal" value={quote.disposalSubtotalPence} />
+            <TotalRow label="Other" value={quote.otherSubtotalPence} />
+            {quote.markupTotalPence ? <TotalRow label="Mark-ups" value={quote.markupTotalPence} /> : null}
+            <TotalRow label="Subtotal" value={quote.netSubtotalPence} strong />
+            {quote.discountPence ? <TotalRow label="Discount" value={-quote.discountPence} /> : null}
+            <View style={styles.vatRow}>
+              <Text style={styles.totalLabel}>VAT ({vat})</Text>
+              <Text style={styles.totalValue}>{formatPenceAsGBP(quote.vatAmountPence ?? 0)}</Text>
+            </View>
+            <View style={styles.grandRow}>
+              <Text style={styles.grandLabel}>Total (incl. VAT)</Text>
+              <Text style={styles.grandValue}>{formatPenceAsGBP(quote.grandTotalPence ?? 0)}</Text>
+            </View>
+          </View>
+
+          {quote.assumptionsJson ? <AiList label="Assumptions" value={quote.assumptionsJson} /> : null}
+          {quote.exclusionsJson ? <AiList label="Exclusions" value={quote.exclusionsJson} /> : null}
+        </View>
+
+        {/* Terms */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Terms</Text>
+          <Text style={styles.terms}>{paymentTerms || quote.paymentTerms}</Text>
+          <Text style={styles.terms}>{termsAndConditions}</Text>
+          {bank && bank.length > 0 ? (
+            <Text style={styles.terms}>
+              {bank.map((b) => (b.label ? `${b.label}: ${b.value}` : b.value)).join("\n")}
+            </Text>
+          ) : null}
+        </View>
+
+        <View style={styles.hr} />
+        <Text style={styles.note}>
+          This quotation is valid until {formatDate(quote.validUntil)}. Acceptance of this quotation constitutes agreement to
+          the terms stated above. Figures are subject to any previously-agreed payment schedule.
+        </Text>
+
+        <View style={styles.footer} fixed>
+          <Text style={styles.footerText}>{business.name}</Text>
+          <Text style={styles.footerText}>{quote.quoteNumber} · rev {quote.revision}</Text>
+          <Text style={styles.footerText}>Page </Text>
+        </View>
+      </Page>
+    </Document>
+  );
+}
+
+function TotalRow({ label, value, strong }: { label: string; value: number | null; strong?: boolean }) {
+  if (value === null || value === undefined) return null;
+  return (
+    <View style={styles.totalRow}>
+      <Text style={strong ? { fontWeight: "bold" } : styles.totalLabel}>{label}</Text>
+      <Text style={strong ? { fontWeight: "bold" } : styles.totalValue}>{formatPenceAsGBP(value)}</Text>
+    </View>
+  );
+}
+
+function AiList({ label, value }: { label: string; value: string }) {
+  let items: string[] = [];
+  try {
+    const parsed = JSON.parse(value);
+    items = Array.isArray(parsed) ? parsed.map(String) : [String(parsed)];
+  } catch {
+    items = [value];
+  }
+  if (items.length === 0) return null;
+  return (
+    <View style={{ marginTop: 8 }}>
+      <Text style={styles.sectionTitle}>{label}</Text>
+      {items.map((it, i) => (
+        <Text key={i} style={styles.note}>
+          • {it}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+function safeJson<T>(json: string | null | undefined): T | null {
+  if (!json) return null;
+  try {
+    return JSON.parse(json) as T;
+  } catch {
+    return null;
+  }
+}

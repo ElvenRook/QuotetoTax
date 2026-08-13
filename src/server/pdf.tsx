@@ -1,0 +1,100 @@
+import { renderToBuffer } from "@react-pdf/renderer";
+import { db } from "@/server/db";
+import { ApiError } from "@/server/errors";
+import { getQuoteForOwner } from "@/server/quotations";
+import { QuotationPdf, type PdfBusinessInfo, type PdfClientInfo } from "@/components/pdf/QuotationPdf";
+
+export type { PdfBusinessInfo, PdfClientInfo };
+
+/**
+ * Render an A4 PDF for the given owner's quotation.
+ * Loads the quote (with client) + business + settings, then renders.
+ * Throws ApiError(404) if the quote/business does not belong to the owner.
+ */
+export async function renderQuotePdf(ownerId: string, quotationId: string): Promise<Buffer> {
+  const quote = await getQuoteForOwner(ownerId, quotationId);
+  if (!quote) throw new ApiError("Quotation not found", 404);
+
+  const business = await db.business.findFirst({
+    where: { ownerId, deletedAt: null },
+    select: {
+      id: true,
+      name: true,
+      contactName: true,
+      addressLine1: true,
+      addressLine2: true,
+      city: true,
+      county: true,
+      postcode: true,
+      phone: true,
+      email: true,
+      website: true,
+      registrationNo: true,
+      vatNumber: true,
+      logoData: true,
+      logoMimeType: true,
+      settings: {
+        select: {
+          vatRateBp: true,
+          vatNumber: true,
+          paymentTerms: true,
+          defaultTermsAndConditions: true,
+          bankDetailsJson: true,
+        },
+      },
+    },
+  });
+
+  if (!business) throw new ApiError("No business profile found", 404);
+
+  const logoDataUri = business.logoData
+    ? `data:${business.logoMimeType ?? "image/png"};base64,${Buffer.from(business.logoData).toString("base64")}`
+    : null;
+
+  const businessInfo: PdfBusinessInfo = {
+    name: business.name,
+    contactName: business.contactName,
+    addressLine1: business.addressLine1,
+    addressLine2: business.addressLine2,
+    city: business.city,
+    county: business.county,
+    postcode: business.postcode,
+    phone: business.phone,
+    email: business.email,
+    website: business.website,
+    registrationNo: business.registrationNo,
+    vatNumber: business.vatNumber,
+    logoDataUri,
+  };
+
+  const clientInfo: PdfClientInfo | null = quote.clientId
+    ? await db.client.findFirst({
+        where: { id: quote.clientId, businessId: business.id, deletedAt: null },
+        select: {
+          name: true,
+          companyName: true,
+          addressLine1: true,
+          addressLine2: true,
+          city: true,
+          county: true,
+          postcode: true,
+          phone: true,
+          email: true,
+        },
+      })
+    : null;
+
+  const pdf = await renderToBuffer(
+    <QuotationPdf
+      quote={quote}
+      business={businessInfo}
+      client={clientInfo}
+      paymentTerms={business.settings?.paymentTerms ?? undefined}
+      termsAndConditions={business.settings?.defaultTermsAndConditions ?? undefined}
+      bankDetailsJson={business.settings?.bankDetailsJson ?? undefined}
+      issuedAt={quote.issuedAt ? new Date(quote.issuedAt) : null}
+    />,
+  );
+
+  return Buffer.from(pdf);
+}

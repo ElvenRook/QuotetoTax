@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, FileCheck2, Info, Loader2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, Download, FileCheck2, Info, Loader2 } from "lucide-react";
 import type { QuoteDto } from "@/server/quotations";
 import { useLiveBreakdown, BreakdownPanel } from "./breakdown";
 import { ClientPicker } from "./ClientPicker";
@@ -10,6 +10,7 @@ import { JobFields } from "./JobFields";
 import { LineItemsEditor } from "./LineItemsEditor";
 import { CostingPanel } from "./CostingPanel";
 import { AiPanel } from "./AiPanel";
+import { EmailSendPanel } from "./EmailSendPanel";
 import { StatusBadge } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
@@ -267,6 +268,7 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
               </ul>
             </div>
             <BreakdownPanel breakdown={breakdown} />
+            <EmailSendPanel quote={quote} />
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-slate-500">
                 Finalising locks the current revision. Editing after finalising creates a new revision.
@@ -279,6 +281,9 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
                 icon={<FileCheck2 className="size-4" aria-hidden />}
               >
                 Finalise quotation
+              </Button>
+              <Button variant="secondary" onClick={() => window.open(`/api/quotations/${quote.id}/pdf`, "_blank")} icon={<Download className="size-4" aria-hidden />}>
+                Download PDF
               </Button>
             </div>
           </section>

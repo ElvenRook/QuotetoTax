@@ -1,0 +1,43 @@
+import { NextRequest } from "next/server";
+import { z } from "zod";
+import { requireApiUser } from "@/server/session";
+import { sendQuoteEmail } from "@/server/email";
+import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
+import { writeAudit } from "@/server/audit";
+
+const emailRequestSchema = z.object({
+  to: z.string().email("Enter a valid email address").nullish(),
+  subject: z.string().trim().max(200).nullish(),
+  message: z.string().trim().max(10000).nullish(),
+});
+
+// POST /api/quotations/[id]/email — send the quotation PDF to a client
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const session = await requireApiUser();
+    const { id } = await params;
+    const body = await readJson(req);
+    const parsed = emailRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Please check the email details", 400, parsed.error.flatten().fieldErrors);
+    }
+
+    const opts = {
+      to: parsed.data.to ?? undefined,
+      subject: parsed.data.subject ?? undefined,
+      message: parsed.data.message ?? undefined,
+    };
+    const { record } = await sendQuoteEmail(session.user.id, id, opts);
+
+    await writeAudit({
+      action: "quotation.email.sent",
+      userId: session.user.id,
+      metadata: { quotationId: id, emailRecordId: record.id, to: record.to },
+      ip: getClientIp(req),
+    });
+
+    return jsonOk({ emailRecord: record });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
