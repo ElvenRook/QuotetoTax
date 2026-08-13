@@ -72,6 +72,11 @@ describe("quotationPatchSchema", () => {
     expect(result.success).toBe(true);
   });
 
+  it("accepts empty-string dates (QuoteEditor autosave sends '' for unset dates)", () => {
+    const result = quotationPatchSchema.safeParse({ startDate: "", completionDate: "" });
+    expect(result.success).toBe(true);
+  });
+
   it("rejects invalid dates", () => {
     expect(quotationPatchSchema.safeParse({ startDate: "13/08/2026" }).success).toBe(false);
   });

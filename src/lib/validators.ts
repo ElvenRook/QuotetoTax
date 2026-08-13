@@ -131,7 +131,7 @@ export const lineItemsSchema = z.array(lineItemSchema).max(500);
 
 const dateInputSchema = z.preprocess(
   (v) => (v === null || v === undefined || v === "" ? undefined : v),
-  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-mm-dd"),
+  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-mm-dd").optional(),
 );
 
 export const quotationPatchSchema = z.object({
@@ -143,8 +143,8 @@ export const quotationPatchSchema = z.object({
   siteCity: optionalText(80),
   sitePostcode: optionalText(16),
   siteContact: optionalText(120),
-  startDate: dateInputSchema.nullish(),
-  completionDate: dateInputSchema.nullish(),
+  startDate: dateInputSchema,
+  completionDate: dateInputSchema,
   numWorkers: z.number().int().min(0).max(500).nullable().optional(),
   estimatedManHours: z.number().int().min(0).max(10_000_000).nullable().optional(),
   workingHours: optionalText(200),
@@ -159,7 +159,7 @@ export const quotationPatchSchema = z.object({
   discountValueBp: z.number().int().min(0).optional(),
   paymentTerms: optionalText(1600),
   validityDays: z.number().int().min(1).max(3650).optional(),
-  validUntil: dateInputSchema.nullish(),
+  validUntil: dateInputSchema,
 });
 
 export const quotationCandidateSchema = z.object({
