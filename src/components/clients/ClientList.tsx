@@ -23,6 +23,8 @@ export function ClientList() {
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(true);
+  const qRef = useRef(q);
+  qRef.current = q;
 
   async function load(query: string) {
     const url = `/api/clients?take=100${query ? `&q=${encodeURIComponent(query)}` : ""}`;
@@ -41,15 +43,28 @@ export function ClientList() {
 
   useEffect(() => {
     mounted.current = true;
-    load("");
+    void load("");
     return () => {
       mounted.current = false;
     };
   }, []);
 
+  // Refresh whenever this page becomes active again — back/forward navigation
+  // (bfcache), tab refocus, or returning after creating/editing a client — so
+  // the list always reflects newly added clients.
+  useEffect(() => {
+    const refresh = () => void load(qRef.current);
+    window.addEventListener("pageshow", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("pageshow", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+
   // debounced search
   useEffect(() => {
-    const t = setTimeout(() => load(q), 250);
+    const t = setTimeout(() => void load(q), 250);
     return () => clearTimeout(t);
   }, [q]);
 
