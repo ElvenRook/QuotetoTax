@@ -49,6 +49,7 @@ export interface CalcBreakdown {
   netSubtotalPence: number;
   profitPence: number;
   priceExclVatPence: number;
+  vatRateBp: number;
   vatAmountPence: number;
   grandTotalPence: number;
   estimateProfitMarginBp: number;

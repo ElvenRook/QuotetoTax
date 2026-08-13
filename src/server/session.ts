@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth, type Session } from "@/server/auth";
 import { getBusinessByOwnerIdOrDefault } from "@/server/businesses";
+import { ApiError } from "@/server/errors";
 import type { Business } from "@prisma/client";
 
 export async function getSession(): Promise<Session | null> {
@@ -43,10 +44,4 @@ export async function requireApiUser(): Promise<Session> {
   return session;
 }
 
-export class ApiError extends Error {
-  status: number;
-  constructor(message: string, status = 400) {
-    super(message);
-    this.status = status;
-  }
-}
+export { ApiError };

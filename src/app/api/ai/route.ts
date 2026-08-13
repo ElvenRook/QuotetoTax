@@ -1,0 +1,99 @@
+import { NextRequest } from "next/server";
+import { z } from "zod";
+import { requireApiUser } from "@/server/session";
+import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
+import { getQuoteForOwner, tenantId } from "@/server/quotations";
+import { runAiAction, recordAiGeneration, sanitiseBrief, AiValidationError, aiConfiguredFlag, aiModelName, aiTypeForAction, type QuoteBrief } from "@/server/ai/service";
+import { AI_SCHEMAS, type AiAction } from "@/server/ai/schemas";
+import { isAiConfigured } from "@/lib/env";
+import { writeAudit } from "@/server/audit";
+
+const bodySchema = z.object({
+  action: z.enum(Object.keys(AI_SCHEMAS) as [AiAction, ...AiAction[]]),
+  quotationId: z.string().min(1).optional(),
+  instructions: z.string().max(2000).optional(),
+  input: z.record(z.string(), z.unknown()).optional(),
+});
+
+// POST /api/ai — run one structured AI action for the signed-in business.
+// Returns validated output only; nothing is written to the quotation here.
+export async function POST(req: NextRequest) {
+  try {
+    const session = await requireApiUser();
+
+    if (!isAiConfigured()) {
+      return jsonError("AI assistance is not configured for this instance.", 503);
+    }
+
+    const body = await readJson(req);
+    const parsed = bodySchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid request", 400, parsed.error.flatten().fieldErrors);
+    }
+    const { action, quotationId, instructions, input } = parsed.data;
+
+    // Load quote context (optional) — tenant-scoped.
+    let brief: QuoteBrief | undefined;
+    if (quotationId) {
+      const quote = await getQuoteForOwner(session.user.id, quotationId);
+      brief = sanitiseBrief({
+        title: quote.title,
+        description: quote.description,
+        siteAddress: [quote.siteAddressLine1, quote.siteCity].filter(Boolean).join(", ") || undefined,
+        clientName: quote.client?.name || quote.client?.companyName || undefined,
+        lineItems: quote.lineItems.map((li) => ({
+          description: li.description,
+          category: li.category,
+          quantity: li.quantity,
+          unit: li.unit,
+          unitCostPence: li.unitCostPence ?? null,
+        })),
+      });
+    }
+
+    const businessId = await tenantId(session.user.id);
+    const promptInput = { ...(input ?? {}), instructions };
+
+    try {
+      const { output, raw } = await runAiAction(action, brief ?? {}, promptInput);
+
+      await recordAiGeneration({
+        businessId,
+        quotationId,
+        userId: session.user.id,
+        type: aiTypeForAction(action),
+        model: aiModelName(),
+        prompt: JSON.stringify({ brief, input: promptInput }),
+        rawResponse: raw,
+        validated: JSON.stringify(output),
+        status: "SUCCESS",
+      });
+
+      await writeAudit({
+        action: `ai.${action}`,
+        userId: session.user.id,
+        quotationId: quotationId ?? null,
+        metadata: { model: aiModelName() },
+        ip: getClientIp(req),
+      });
+
+      return jsonOk({ output, action, model: aiModelName(), configured: aiConfiguredFlag() });
+    } catch (e) {
+      const status = e instanceof AiValidationError ? "VALIDATION_ERROR" : "MODEL_ERROR";
+      const errorCode = e instanceof AiValidationError ? "validation_failed" : "model_error";
+      await recordAiGeneration({
+        businessId,
+        quotationId,
+        userId: session.user.id,
+        type: aiTypeForAction(action),
+        model: aiModelName(),
+        prompt: JSON.stringify({ brief, input: promptInput }),
+        status,
+        errorCode,
+      });
+      throw e;
+    }
+  } catch (e) {
+    return handleApiError(e);
+  }
+}

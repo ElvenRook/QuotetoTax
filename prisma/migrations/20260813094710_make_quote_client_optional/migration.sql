@@ -1,0 +1,86 @@
+-- RedefineTables
+PRAGMA defer_foreign_keys=ON;
+PRAGMA foreign_keys=OFF;
+CREATE TABLE "new_Quotation" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "businessId" TEXT NOT NULL,
+    "clientId" TEXT,
+    "quoteNumber" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'DRAFT',
+    "sourceQuotationId" TEXT,
+    "title" TEXT NOT NULL,
+    "description" TEXT NOT NULL DEFAULT '',
+    "siteAddressLine1" TEXT,
+    "siteAddressLine2" TEXT,
+    "siteCity" TEXT,
+    "sitePostcode" TEXT,
+    "siteContact" TEXT,
+    "startDate" DATETIME,
+    "completionDate" DATETIME,
+    "numWorkers" INTEGER,
+    "estimatedManHours" INTEGER,
+    "workingHours" TEXT,
+    "scheduleNotes" TEXT,
+    "currency" TEXT NOT NULL DEFAULT 'GBP',
+    "vatRateBp" INTEGER NOT NULL DEFAULT 2000,
+    "labourMarkupBp" INTEGER NOT NULL DEFAULT 0,
+    "materialMarkupBp" INTEGER NOT NULL DEFAULT 0,
+    "overheadPctBp" INTEGER NOT NULL DEFAULT 0,
+    "profitPctBp" INTEGER NOT NULL DEFAULT 0,
+    "contingencyPctBp" INTEGER NOT NULL DEFAULT 0,
+    "discountType" TEXT NOT NULL DEFAULT 'PERCENT',
+    "discountValueBp" INTEGER NOT NULL DEFAULT 0,
+    "paymentTerms" TEXT NOT NULL DEFAULT 'Payment due within 14 days of the quotation issue date.',
+    "validityDays" INTEGER NOT NULL DEFAULT 30,
+    "validUntil" DATETIME,
+    "summary" TEXT,
+    "scopeOfWork" TEXT,
+    "scheduleJson" TEXT,
+    "methodStatement" TEXT,
+    "riskAssessmentJson" TEXT,
+    "assumptionsJson" TEXT,
+    "exclusionsJson" TEXT,
+    "aiWarningsJson" TEXT,
+    "labourSubtotalPence" BIGINT,
+    "materialSubtotalPence" BIGINT,
+    "equipmentSubtotalPence" BIGINT,
+    "subcontractorSubtotalPence" BIGINT,
+    "travelSubtotalPence" BIGINT,
+    "disposalSubtotalPence" BIGINT,
+    "otherSubtotalPence" BIGINT,
+    "markupTotalPence" BIGINT,
+    "overheadPence" BIGINT,
+    "contingencyPence" BIGINT,
+    "discountPence" BIGINT,
+    "netSubtotalPence" BIGINT,
+    "vatAmountPence" BIGINT,
+    "grandTotalPence" BIGINT,
+    "estimatedProfitPence" BIGINT,
+    "estimateProfitMarginBp" INTEGER,
+    "isComputed" BOOLEAN NOT NULL DEFAULT false,
+    "issuedAt" DATETIME,
+    "sentAt" DATETIME,
+    "acceptedAt" DATETIME,
+    "rejectedAt" DATETIME,
+    "expiredAt" DATETIME,
+    "archivedAt" DATETIME,
+    "revision" INTEGER NOT NULL DEFAULT 1,
+    "createdById" TEXT NOT NULL,
+    "updatedByUserId" TEXT,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL,
+    CONSTRAINT "Quotation_businessId_fkey" FOREIGN KEY ("businessId") REFERENCES "Business" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "Quotation_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "Client" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT "Quotation_sourceQuotationId_fkey" FOREIGN KEY ("sourceQuotationId") REFERENCES "Quotation" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT "Quotation_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+);
+INSERT INTO "new_Quotation" ("acceptedAt", "aiWarningsJson", "archivedAt", "assumptionsJson", "businessId", "clientId", "completionDate", "contingencyPctBp", "contingencyPence", "createdAt", "createdById", "currency", "description", "discountPence", "discountType", "discountValueBp", "disposalSubtotalPence", "equipmentSubtotalPence", "estimateProfitMarginBp", "estimatedManHours", "estimatedProfitPence", "exclusionsJson", "expiredAt", "grandTotalPence", "id", "isComputed", "issuedAt", "labourMarkupBp", "labourSubtotalPence", "markupTotalPence", "materialMarkupBp", "materialSubtotalPence", "methodStatement", "netSubtotalPence", "numWorkers", "otherSubtotalPence", "overheadPctBp", "overheadPence", "paymentTerms", "profitPctBp", "quoteNumber", "rejectedAt", "revision", "riskAssessmentJson", "scheduleJson", "scheduleNotes", "scopeOfWork", "sentAt", "siteAddressLine1", "siteAddressLine2", "siteCity", "siteContact", "sitePostcode", "sourceQuotationId", "startDate", "status", "subcontractorSubtotalPence", "summary", "title", "travelSubtotalPence", "updatedAt", "updatedByUserId", "validUntil", "validityDays", "vatAmountPence", "vatRateBp", "workingHours") SELECT "acceptedAt", "aiWarningsJson", "archivedAt", "assumptionsJson", "businessId", "clientId", "completionDate", "contingencyPctBp", "contingencyPence", "createdAt", "createdById", "currency", "description", "discountPence", "discountType", "discountValueBp", "disposalSubtotalPence", "equipmentSubtotalPence", "estimateProfitMarginBp", "estimatedManHours", "estimatedProfitPence", "exclusionsJson", "expiredAt", "grandTotalPence", "id", "isComputed", "issuedAt", "labourMarkupBp", "labourSubtotalPence", "markupTotalPence", "materialMarkupBp", "materialSubtotalPence", "methodStatement", "netSubtotalPence", "numWorkers", "otherSubtotalPence", "overheadPctBp", "overheadPence", "paymentTerms", "profitPctBp", "quoteNumber", "rejectedAt", "revision", "riskAssessmentJson", "scheduleJson", "scheduleNotes", "scopeOfWork", "sentAt", "siteAddressLine1", "siteAddressLine2", "siteCity", "siteContact", "sitePostcode", "sourceQuotationId", "startDate", "status", "subcontractorSubtotalPence", "summary", "title", "travelSubtotalPence", "updatedAt", "updatedByUserId", "validUntil", "validityDays", "vatAmountPence", "vatRateBp", "workingHours" FROM "Quotation";
+DROP TABLE "Quotation";
+ALTER TABLE "new_Quotation" RENAME TO "Quotation";
+CREATE INDEX "Quotation_businessId_status_idx" ON "Quotation"("businessId", "status");
+CREATE INDEX "Quotation_businessId_createdAt_idx" ON "Quotation"("businessId", "createdAt");
+CREATE INDEX "Quotation_clientId_idx" ON "Quotation"("clientId");
+CREATE INDEX "Quotation_createdById_idx" ON "Quotation"("createdById");
+CREATE UNIQUE INDEX "Quotation_businessId_quoteNumber_key" ON "Quotation"("businessId", "quoteNumber");
+PRAGMA foreign_keys=ON;
+PRAGMA defer_foreign_keys=OFF;

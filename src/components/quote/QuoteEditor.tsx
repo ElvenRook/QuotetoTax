@@ -1,0 +1,412 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, FileCheck2, Info, Loader2 } from "lucide-react";
+import type { QuoteDto } from "@/server/quotations";
+import { useLiveBreakdown, BreakdownPanel } from "./breakdown";
+import { ClientPicker } from "./ClientPicker";
+import { JobFields } from "./JobFields";
+import { LineItemsEditor } from "./LineItemsEditor";
+import { CostingPanel } from "./CostingPanel";
+import { AiPanel } from "./AiPanel";
+import { StatusBadge } from "@/components/ui/display";
+import { Button } from "@/components/ui/Button";
+import { cn } from "@/lib/cn";
+import { toISODate } from "@/lib/format";
+
+type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
+
+const STEPS = [
+  { key: "details", label: "Details" },
+  { key: "items", label: "Line items" },
+  { key: "costing", label: "Costing" },
+  { key: "ai", label: "AI assistant" },
+  { key: "review", label: "Review" },
+] as const;
+
+export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
+  const router = useRouter();
+  const [quote, setQuote] = useState<QuoteDto | null>(initial ?? null);
+  const [creating, setCreating] = useState(!initial);
+  const [step, setStep] = useState<number>(0);
+  const [saveState, setSaveState] = useState<SaveState>(initial ? "idle" : "dirty");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [finalising, setFinalising] = useState(false);
+  const [finalised, setFinalised] = useState(false);
+
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const quoteRef = useRef(quote);
+  quoteRef.current = quote;
+
+  // Create the draft on first mount (new mode).
+  useEffect(() => {
+    if (initial) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/quotations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body?.error ?? "Could not start a quotation");
+        if (cancelled) return;
+        setQuote(body.data.quote);
+        setSaveState("idle");
+        router.replace(`/quotations/${body.data.quote.id}`);
+      } catch (e) {
+        if (cancelled) return;
+        setSaveError(e instanceof Error ? e.message : "Could not start a quotation");
+        setSaveState("error");
+      } finally {
+        if (!cancelled) setCreating(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [initial, router]);
+
+  function patch(updates: Record<string, unknown>) {
+    setQuote((q) => (q ? { ...q, ...updates } : q));
+    setSaveState((s) => (s === "idle" || s === "saved" ? "dirty" : s));
+    scheduleSave();
+  }
+
+  function scheduleSave() {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void flushSave(), 900);
+  }
+
+  const flushSave = useCallback(async () => {
+    const q = quoteRef.current;
+    if (!q) return;
+    setSaveState((s) => (s === "idle" || s === "dirty" ? "saving" : s));
+    setSaveError(null);
+    try {
+      const res = await fetch(`/api/quotations/${q.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fields: fieldsFromQuote(q), lineItems: q.lineItems }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        setSaveError(body?.error ?? "Could not save changes");
+        setSaveState("error");
+        return;
+      }
+      setQuote((cur) => (cur ? mergeServerTotals(cur, body.data.quote) : cur));
+      setSaveState("saved");
+    } catch {
+      setSaveError("Could not save changes");
+      setSaveState("error");
+    }
+  }, []);
+
+  // Unsaved-changes guard.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (quoteRef.current && saveStateRef.current === "dirty") {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+
+  const saveStateRef = useRef(saveState);
+  saveStateRef.current = saveState;
+
+  const breakdown = useLiveBreakdown(
+    quote?.lineItems ?? [],
+    quote ?? emptyConfig(initial),
+  );
+
+  const stepLabel = (i: number) => STEPS[i]?.label ?? "";
+  const canContinue = quote !== null;
+  const clientReady = Boolean(quote?.client);
+  const confirmedItems = (quote?.lineItems ?? []).filter((it) => it.isConfirmed);
+  const itemsReady = confirmedItems.length > 0;
+  const titleReady = Boolean(quote?.title?.trim());
+
+  async function finalise() {
+    if (!quote) return;
+    setFinalising(true);
+    try {
+      await flushSave();
+      const q = quoteRef.current;
+      if (!q) throw new Error("Could not save changes");
+      const res = await fetch(`/api/quotations/${q.id}/revisions`, { method: "POST" });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body?.error ?? "Could not finalise the quotation");
+      setFinalised(true);
+      setSaveState("idle");
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : "Could not finalise the quotation");
+      setSaveState("error");
+    } finally {
+      setFinalising(false);
+    }
+  }
+
+  if (!quote) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+        {creating ? (
+          <>
+            <Loader2 className="size-8 animate-spin text-slate-400" aria-hidden />
+            <p className="text-sm text-slate-500">Preparing your quotation…</p>
+          </>
+        ) : (
+          <>
+            <AlertTriangle className="size-8 text-red-500" aria-hidden />
+            <p className="max-w-sm text-sm text-slate-600">{saveError ?? "Something went wrong."}</p>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <EditorHeader quote={quote} saveState={saveState} />
+
+      {saveError ? (
+        <p className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <AlertTriangle className="size-4 shrink-0" aria-hidden /> {saveError}
+        </p>
+      ) : null}
+      {finalised ? (
+        <p className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
+          <Check className="size-4 shrink-0" aria-hidden /> Quotation finalised — revision {quote.revision} locked in.
+        </p>
+      ) : null}
+
+      <nav className="flex gap-1 overflow-x-auto pb-1" aria-label="Quotation steps">
+        {STEPS.map((s, i) => (
+          <button
+            key={s.key}
+            type="button"
+            onClick={() => setStep(i)}
+            aria-current={i === step ? "step" : undefined}
+            className={cn(
+              "whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium transition-colors",
+              i === step ? "bg-primary-700 text-white" : "text-slate-600 hover:bg-slate-100",
+            )}
+          >
+            {i + 1}. {s.label}
+          </button>
+        ))}
+      </nav>
+
+      <div className="space-y-6">
+        {step === 0 && (
+          <section className="space-y-6" data-step="details">
+            <div>
+              <SectionLabel>Client</SectionLabel>
+              <div className="mt-2">
+                <ClientPicker
+                  value={quote.client}
+                  onSelect={(c) => patch({ clientId: c.id })}
+                  onClear={() => patch({ clientId: null })}
+                />
+              </div>
+            </div>
+            <div>
+              <SectionLabel>Job details</SectionLabel>
+              <div className="mt-2">
+                <JobFields quote={quote} onPatch={patch} />
+              </div>
+            </div>
+          </section>
+        )}
+
+        {step === 1 && (
+          <section data-step="items">
+            <SectionLabel>Line items</SectionLabel>
+            <p className="mt-1 text-sm text-slate-500">
+              Add materials, labour and other costs. Labour is charged at hours × rate; everything else at quantity × unit cost.
+            </p>
+            <div className="mt-3">
+              <LineItemsEditor items={quote.lineItems} onChange={(items) => patch({ lineItems: items })} />
+            </div>
+          </section>
+        )}
+
+        {step === 2 && (
+          <section data-step="costing">
+            <SectionLabel>Markups & pricing</SectionLabel>
+            <p className="mt-1 text-sm text-slate-500">Totals recompute automatically. All values are applied in pence/basis points.</p>
+            <div className="mt-3">
+              <CostingPanel quote={quote} onPatch={patch} />
+            </div>
+          </section>
+        )}
+
+        {step === 3 && (
+          <section data-step="ai">
+            <SectionLabel>AI assistant</SectionLabel>
+            <p className="mt-1 text-sm text-slate-500">Use AI to draft content for this quotation. You review and confirm everything before it counts.</p>
+            <div className="mt-3">
+              <AiPanel quote={quote} onPatch={patch} />
+            </div>
+          </section>
+        )}
+
+        {step === 4 && (
+          <section data-step="review" className="space-y-6">
+            <div>
+              <SectionLabel>Ready to finalise?</SectionLabel>
+              <ul className="mt-2 space-y-1.5 text-sm">
+                <CheckRow ok={clientReady} label="Client selected" />
+                <CheckRow ok={titleReady} label="Job title set" />
+                <CheckRow ok={itemsReady} label="At least one line item" />
+              </ul>
+            </div>
+            <BreakdownPanel breakdown={breakdown} />
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-slate-500">
+                Finalising locks the current revision. Editing after finalising creates a new revision.
+              </p>
+              <Button
+                onClick={() => void finalise()}
+                loading={finalising}
+                loadingLabel="Finalising…"
+                disabled={!clientReady || !titleReady || !itemsReady}
+                icon={<FileCheck2 className="size-4" aria-hidden />}
+              >
+                Finalise quotation
+              </Button>
+            </div>
+          </section>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between border-t border-slate-200 pt-4">
+        <Button variant="ghost" disabled={step === 0} onClick={() => setStep((s) => s - 1)} icon={<ArrowLeft className="size-4" aria-hidden />}>
+          Back
+        </Button>
+        {step < STEPS.length - 1 ? (
+          <Button disabled={!canContinue} onClick={() => setStep((s) => s + 1)} icon={<ArrowRight className="size-4" aria-hidden />}>
+            Continue
+          </Button>
+        ) : (
+          <span className="text-xs text-slate-400">{stepLabel(step)}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function EditorHeader({ quote, saveState }: { quote: QuoteDto; saveState: SaveState }) {
+  const saveCopy: Record<SaveState, { text: string; className: string }> = {
+    idle: { text: "", className: "" },
+    dirty: { text: "Unsaved changes", className: "text-amber-600" },
+    saving: { text: "Saving…", className: "text-slate-500" },
+    saved: { text: "All changes saved", className: "text-green-600" },
+    error: { text: "Save failed", className: "text-red-600" },
+  };
+  const s = saveCopy[saveState];
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <div className="flex items-center gap-2">
+          <h1 className="text-lg font-semibold text-slate-900">{quote.title || "Untitled quotation"}</h1>
+          <StatusBadge status={quote.status} />
+        </div>
+        <p className="mt-0.5 text-sm text-slate-500">
+          {quote.quoteNumber} · Revision {quote.revision}
+        </p>
+      </div>
+      {s.text ? (
+        <p className={cn("flex items-center gap-1.5 text-xs font-medium", s.className)}>
+          {saveState === "saving" ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Info className="size-3.5" aria-hidden />}
+          {s.text}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{children}</h2>;
+}
+
+function CheckRow({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <li className="flex items-center gap-2">
+      {ok ? <Check className="size-4 text-green-600" aria-hidden /> : <AlertTriangle className="size-4 text-amber-500" aria-hidden />}
+      <span className={ok ? "text-slate-700" : "text-slate-400"}>{label}</span>
+    </li>
+  );
+}
+
+function emptyConfig(initial?: QuoteDto) {
+  return {
+    vatRateBp: initial?.vatRateBp ?? 2000,
+    labourMarkupBp: initial?.labourMarkupBp ?? 0,
+    materialMarkupBp: initial?.materialMarkupBp ?? 0,
+    overheadPctBp: initial?.overheadPctBp ?? 0,
+    profitPctBp: initial?.profitPctBp ?? 0,
+    contingencyPctBp: initial?.contingencyPctBp ?? 0,
+    discountType: initial?.discountType ?? "PERCENT",
+    discountValueBp: initial?.discountValueBp ?? 0,
+  } as const;
+}
+
+function fieldsFromQuote(q: QuoteDto) {
+  return {
+    clientId: q.clientId,
+    title: q.title,
+    description: q.description,
+    siteAddressLine1: q.siteAddressLine1,
+    siteAddressLine2: q.siteAddressLine2,
+    siteCity: q.siteCity,
+    sitePostcode: q.sitePostcode,
+    siteContact: q.siteContact,
+    startDate: toISODate(q.startDate ? new Date(q.startDate) : null),
+    completionDate: toISODate(q.completionDate ? new Date(q.completionDate) : null),
+    numWorkers: q.numWorkers,
+    estimatedManHours: q.estimatedManHours,
+    workingHours: q.workingHours,
+    scheduleNotes: q.scheduleNotes,
+    vatRateBp: q.vatRateBp,
+    labourMarkupBp: q.labourMarkupBp,
+    materialMarkupBp: q.materialMarkupBp,
+    overheadPctBp: q.overheadPctBp,
+    profitPctBp: q.profitPctBp,
+    contingencyPctBp: q.contingencyPctBp,
+    discountType: q.discountType,
+    discountValueBp: q.discountValueBp,
+    paymentTerms: q.paymentTerms,
+    validityDays: q.validityDays,
+  };
+}
+
+function mergeServerTotals(cur: QuoteDto, server: QuoteDto): QuoteDto {
+  return {
+    ...cur,
+    labourSubtotalPence: server.labourSubtotalPence,
+    materialSubtotalPence: server.materialSubtotalPence,
+    equipmentSubtotalPence: server.equipmentSubtotalPence,
+    subcontractorSubtotalPence: server.subcontractorSubtotalPence,
+    travelSubtotalPence: server.travelSubtotalPence,
+    disposalSubtotalPence: server.disposalSubtotalPence,
+    otherSubtotalPence: server.otherSubtotalPence,
+    markupTotalPence: server.markupTotalPence,
+    overheadPence: server.overheadPence,
+    contingencyPence: server.contingencyPence,
+    discountPence: server.discountPence,
+    netSubtotalPence: server.netSubtotalPence,
+    vatAmountPence: server.vatAmountPence,
+    grandTotalPence: server.grandTotalPence,
+    estimatedProfitPence: server.estimatedProfitPence,
+    estimateProfitMarginBp: server.estimateProfitMarginBp,
+    isComputed: server.isComputed,
+    validUntil: server.validUntil,
+    client: server.client,
+  };
+}

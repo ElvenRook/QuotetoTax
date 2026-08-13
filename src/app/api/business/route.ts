@@ -87,7 +87,6 @@ export async function PATCH(req: NextRequest) {
 // ---------------------------------------------------------------------------
 
 function splitPatch(body: Record<string, unknown>) {
-  const keys = Object.keys(body);
   const profileKeys = [
     "name",
     "contactName",

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Search, Pencil, Trash2, Users, FileText } from "lucide-react";
 import { Card, EmptyState, Spinner, PageHeader } from "@/components/ui/display";
-import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 
 interface ClientRow {

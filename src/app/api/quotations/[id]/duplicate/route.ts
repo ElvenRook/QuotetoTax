@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { duplicateQuote, snapshotRevision } from "@/server/quotations";
-import { getClientIp, handleApiError, jsonOk, jsonError } from "@/server/api-utils";
+import { getClientIp, handleApiError, jsonOk } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 
 // POST /api/quotations/[id]/duplicate — new number, new draft, content kept

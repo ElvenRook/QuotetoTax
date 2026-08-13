@@ -1,11 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Search, Plus, User, Building2, Check, X } from "lucide-react";
+import { Search, Plus, User, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 import { Spinner } from "@/components/ui/display";
-import { cn } from "@/lib/cn";
 
 interface PickableClient {
   id: string;

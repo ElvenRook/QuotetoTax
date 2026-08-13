@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/server/session";
-import { getQuoteForOwner, updateQuote, snapshotRevision } from "@/server/quotations";
+import { getQuoteForOwner, updateQuote, type QuoteLineItemInput, type QuotePatch } from "@/server/quotations";
 import { quotationPatchSchema, lineItemsSchema } from "@/lib/validators";
-import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
+import { handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { parseISODate } from "@/lib/format";
 
@@ -26,7 +26,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const { id } = await params;
     const body = await readJson(req);
 
-    let fields: Record<string, unknown> | undefined;
+    let fields: FieldData | undefined;
     if (body.fields !== undefined) {
       const parsedFields = quotationPatchSchema.safeParse(body.fields);
       if (!parsedFields.success) {
@@ -44,7 +44,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const patch = toPatch(fields, session.user.id);
-    const quote = await updateQuote(session.user.id, id, patch, lineItems?.data);
+    const quote = await updateQuote(session.user.id, id, patch, lineItems?.data?.map(normalizeLineItem));
 
     await writeAudit({
       action: "quotation.update",
@@ -76,7 +76,25 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
 
 type FieldData = z.infer<typeof quotationPatchSchema>;
 
-function toPatch(fields: FieldData | undefined, userId: string) {
+type LineItemData = z.infer<typeof lineItemsSchema>[number];
+
+function normalizeLineItem(li: LineItemData): QuoteLineItemInput {
+  return {
+    category: li.category,
+    description: li.description,
+    quantity: li.quantity,
+    unit: li.unit ?? "",
+    unitCostPence: li.unitCostPence ?? null,
+    labourHours: li.labourHours ?? null,
+    labourRatePencePerHour: li.labourRatePencePerHour ?? null,
+    markupBp: li.markupBp ?? null,
+    isManual: li.isManual ?? true,
+    isAiSuggested: li.isAiSuggested ?? false,
+    isConfirmed: li.isConfirmed ?? true,
+  };
+}
+
+function toPatch(fields: FieldData | undefined, userId: string): QuotePatch {
   if (!fields) return {};
   const patch: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(fields)) {
@@ -87,5 +105,5 @@ function toPatch(fields: FieldData | undefined, userId: string) {
     }
   }
   void userId;
-  return patch;
+  return patch as QuotePatch;
 }

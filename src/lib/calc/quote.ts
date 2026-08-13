@@ -90,6 +90,7 @@ export function computeBreakdown(
     netSubtotalPence,
     profitPence,
     priceExclVatPence,
+    vatRateBp: config.vatRateBp,
     vatAmountPence,
     grandTotalPence,
     estimateProfitMarginBp,

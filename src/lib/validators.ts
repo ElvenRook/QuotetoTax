@@ -83,24 +83,6 @@ export const clientSchema = z.object({
 
 export const clientUpdateSchema = clientSchema.partial();
 
-export const lineItemSchema = z.object({
-  id: z.string().optional(),
-  category: z.enum(["LABOUR", "MATERIAL", "EQUIPMENT", "SUBCONTRACTOR", "TRAVEL", "DISPOSAL", "OTHER"]),
-  description: z.string().trim().max(500),
-  quantity: z.number().min(0).max(1_000_000_000).finite(),
-  unit: z.string().trim().max(32).default(""),
-  unitCostPence: penceInt.min(0).nullish(),
-  labourHours: z.number().min(0).max(1_000_000).finite().nullish(),
-  labourRatePencePerHour: penceInt.min(0).nullish(),
-  markupBp: bpInt.nullish(),
-  isConfirmed: z.boolean().optional(),
-  isAiSuggested: z.boolean().optional(),
-});
-
-export const lineItemsUpdateSchema = z.object({
-  lineItems: z.array(lineItemSchema).max(500),
-});
-
 export const percentBpInput = z.string().trim().transform((s, ctx) => {
   const cleaned = s.replace(/%/g, "").replace(/[,\s]/g, "");
   if (!/^-?\d{1,4}(\.\d{1,4})?$/.test(cleaned)) {
@@ -161,8 +143,8 @@ export const quotationPatchSchema = z.object({
   siteCity: optionalText(80),
   sitePostcode: optionalText(16),
   siteContact: optionalText(120),
-  startDate: dateInputSchema.nullable(),
-  completionDate: dateInputSchema.nullable(),
+  startDate: dateInputSchema.nullish(),
+  completionDate: dateInputSchema.nullish(),
   numWorkers: z.number().int().min(0).max(500).nullable().optional(),
   estimatedManHours: z.number().int().min(0).max(10_000_000).nullable().optional(),
   workingHours: optionalText(200),
@@ -177,7 +159,7 @@ export const quotationPatchSchema = z.object({
   discountValueBp: z.number().int().min(0).optional(),
   paymentTerms: optionalText(1600),
   validityDays: z.number().int().min(1).max(3650).optional(),
-  validUntil: dateInputSchema.nullable(),
+  validUntil: dateInputSchema.nullish(),
 });
 
 export const quotationCandidateSchema = z.object({

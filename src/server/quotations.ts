@@ -228,7 +228,7 @@ const QUOTE_INCLUDE = {
   lineItems: { orderBy: { sortOrder: "asc" as const } },
 };
 
-async function resolveBusiness(ownerId: string): Promise<{ businessId: string; settings: NonNullable<Awaited<ReturnType<typeof getBusinessWithSettings>>["settings"] }> {
+async function resolveBusiness(ownerId: string): Promise<{ businessId: string; settings: NonNullable<Awaited<ReturnType<typeof getBusinessWithSettings>>>["settings"] }> {
   const biz = await getBusinessWithSettings(ownerId);
   if (!biz || !biz.settings) throw new ApiError("No business profile found", 404);
   return { businessId: biz.id, settings: biz.settings };
@@ -393,7 +393,13 @@ export async function updateQuote(
           })),
         });
       }
-      finalQuote = await applyTotals(tx, quoteId, finalQuote);
+      // Re-fetch so totals are computed from the just-written items, not the pre-patch set.
+      const withItems = await tx.quotation.findFirst({
+        where: { id: quoteId },
+        include: QUOTE_INCLUDE,
+      });
+      if (!withItems) throw new ApiError("Quotation not found", 404);
+      finalQuote = await applyTotals(tx, quoteId, withItems);
     }
 
     return serializeQuote(finalQuote);
@@ -628,15 +634,6 @@ export async function duplicateQuote(ownerId: string, quoteId: string) {
 // Status
 // ----------------------------------------------------------------------------
 
-const STATUS_TIMESTAMP: Record<QuoteStatus, keyof QuoteDto | null> = {
-  DRAFT: null,
-  SENT: "sentAt",
-  ACCEPTED: "acceptedAt",
-  REJECTED: "rejectedAt",
-  EXPIRED: "expiredAt",
-  ARCHIVED: "archivedAt",
-};
-
 export async function setQuoteStatus(ownerId: string, quoteId: string, status: QuoteStatus) {
   const businessId = await tenantId(ownerId);
   return db.$transaction(async (tx) => {
@@ -787,7 +784,7 @@ export async function getDashboardStats(ownerId: string) {
 
 // ----------------------------------------------------------------------------
 
-async function tenantId(ownerId: string): Promise<string> {
+export async function tenantId(ownerId: string): Promise<string> {
   const { businessId } = await resolveBusiness(ownerId);
   return businessId;
 }

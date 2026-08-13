@@ -1,0 +1,112 @@
+import { z } from "zod";
+
+/**
+ * Zod schemas for AI structured output.
+ *
+ * Every AI response is parsed against these and REJECTED if it does not match.
+ * AI output is never trusted, never used for totals, and always requires owner
+ * review before being applied to a live quotation.
+ *
+ * Money is integer pence; percentages are basis points — the same rules as the
+ * rest of the app. If the model returns something that doesn't fit, the request
+ * fails with a VALIDATION_ERROR instead of corrupting a quotation.
+ */
+
+export const aiLineItemCategory = z.enum([
+  "LABOUR",
+  "MATERIAL",
+  "EQUIPMENT",
+  "SUBCONTRACTOR",
+  "TRAVEL",
+  "DISPOSAL",
+  "OTHER",
+]);
+
+/** A suggested line item. Amounts are optional; totals are NEVER trusted. */
+export const aiLineItemSchema = z.object({
+  category: aiLineItemCategory,
+  description: z.string().trim().min(1).max(500),
+  quantity: z.number().min(0).max(1_000_000).default(1),
+  unit: z.string().trim().max(32).default(""),
+  unitCostPence: z.number().int().min(0).nullish(),
+  labourHours: z.number().min(0).max(1_000_000).nullish(),
+  labourRatePencePerHour: z.number().int().min(0).nullish(),
+  note: z.string().trim().max(500).nullish(),
+});
+
+export const aiLineItemsSchema = z
+  .array(aiLineItemSchema)
+  .max(40)
+  .refine((items) => items.length > 0, "At least one line item is required");
+
+/** Suggested quotation from a job description. */
+export const aiQuoteSuggestionSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(5000),
+  lineItems: aiLineItemsSchema,
+});
+
+/** Suggestions for improving an existing description. */
+export const aiImproveDescriptionSchema = z.object({
+  description: z.string().trim().min(1).max(5000),
+  suggestedEdits: z.array(z.string().trim().min(1).max(300)).max(10),
+});
+
+/** Scope-of-works text + assumptions/exclusions. */
+export const aiScopeOfWorkSchema = z.object({
+  scopeOfWork: z.string().trim().min(1).max(5000),
+  assumptions: z.array(z.string().trim().min(1).max(300)).max(12),
+  exclusions: z.array(z.string().trim().min(1).max(300)).max(12),
+});
+
+/** High-level schedule for the job. */
+export const aiScheduleSchema = z.object({
+  phases: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(120),
+        description: z.string().trim().max(400),
+      }),
+    )
+    .max(12),
+});
+
+/** Method statement for the work. */
+export const aiMethodStatementSchema = z.object({
+  sections: z
+    .array(
+      z.object({
+        heading: z.string().trim().min(1).max(120),
+        body: z.string().trim().min(1).max(1200),
+      }),
+    )
+    .max(16),
+});
+
+/** Risk assessment — always flagged for owner review, never sent unchecked. */
+export const aiRiskAssessmentSchema = z.object({
+  hazards: z
+    .array(
+      z.object({
+        hazard: z.string().trim().min(1).max(300),
+        whoMightBeHarmed: z.string().trim().min(1).max(300),
+        likelihood: z.enum(["LOW", "MEDIUM", "HIGH"]),
+        severity: z.enum(["LOW", "MEDIUM", "HIGH"]),
+        controls: z.string().trim().min(1).max(800),
+      }),
+    )
+    .max(30),
+});
+
+export const AI_SCHEMAS = {
+  generateQuote: aiQuoteSuggestionSchema,
+  suggestLineItems: z.object({ lineItems: aiLineItemsSchema }),
+  improveDescription: aiImproveDescriptionSchema,
+  draftScope: aiScopeOfWorkSchema,
+  draftSchedule: aiScheduleSchema,
+  draftMethodStatement: aiMethodStatementSchema,
+  draftRiskAssessment: aiRiskAssessmentSchema,
+} as const;
+
+export type AiAction = keyof typeof AI_SCHEMAS;
+export type AiOutput<A extends AiAction> = z.infer<(typeof AI_SCHEMAS)[A]>;

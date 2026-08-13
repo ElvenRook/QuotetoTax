@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { LayoutDashboard, FileText, Users, Settings, Plus, LogOut, Menu } from "lucide-react";
+import { LayoutDashboard, FileText, Users, Settings, Plus, LogOut } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { signOut } from "@/lib/auth-client";
 
