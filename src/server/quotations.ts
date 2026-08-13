@@ -644,6 +644,19 @@ export async function setQuoteStatus(ownerId: string, quoteId: string, status: Q
       throw new ApiError("An archived quotation cannot change status — duplicate it instead.", 409);
     }
 
+    // AI review gate: never send a quotation with unconfirmed AI-suggested items.
+    if (status === "SENT") {
+      const pending = await tx.quotationLineItem.count({
+        where: { quotationId: quoteId, isAiSuggested: true, isConfirmed: false },
+      });
+      if (pending > 0) {
+        throw new ApiError(
+          `This quotation has ${pending} AI-suggested line item${pending === 1 ? "" : "s"} that ${pending === 1 ? "has" : "have"} not been reviewed. Confirm or remove them before sending.`,
+          409,
+        );
+      }
+    }
+
     const now = new Date();
     const data: Prisma.QuotationUpdateInput = { status, updatedByUserId: ownerId };
 

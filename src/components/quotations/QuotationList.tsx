@@ -1,0 +1,223 @@
+"use client";
+
+import { useEffect, useState, useCallback } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Plus, Search, FileText, Pencil, Trash2 } from "lucide-react";
+import { Card, EmptyState, Spinner, PageHeader, StatusBadge, QUOTE_STATUS_LABELS } from "@/components/ui/display";
+import { Input, Select } from "@/components/ui/inputs";
+import { Button } from "@/components/ui/Button";
+import { formatPenceAsGBP } from "@/lib/money";
+import { formatDate } from "@/lib/format";
+import type { QuoteDto } from "@/server/quotations";
+import type { QuoteStatus } from "@prisma/client";
+
+const STATUSES: QuoteStatus[] = ["DRAFT", "SENT", "ACCEPTED", "REJECTED", "EXPIRED", "ARCHIVED"];
+const PAGE_SIZE = 10;
+
+interface ListResult {
+  items: QuoteDto[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export function QuotationList() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const [q, setQ] = useState(searchParams.get("q") ?? "");
+  const statusParam = searchParams.get("status") ?? "";
+  const [status, setStatus] = useState<QuoteStatus | "">(
+    (STATUSES as readonly string[]).includes(statusParam) ? (statusParam as QuoteStatus) : "",
+  );
+  const [sort, setSort] = useState<string>(searchParams.get("sort") ?? "updated");
+  const [page, setPage] = useState(parseInt(searchParams.get("page") ?? "1", 10));
+  const [data, setData] = useState<ListResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+    if (q) params.set("q", q);
+    if (status) params.set("status", status);
+    params.set("sort", sort);
+    params.set("page", String(page));
+    try {
+      const res = await fetch(`/api/quotations?${params.toString()}`);
+      const body = (await res.json()) as { ok?: boolean; error?: string; data?: ListResult };
+      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Failed to load quotations");
+      setData(body.data ?? null);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load quotations");
+    }
+  }, [q, status, sort, page]);
+
+  useEffect(() => {
+    const t = setTimeout(() => void load(), 200);
+    return () => clearTimeout(t);
+  }, [load]);
+
+  function syncUrl() {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (status) params.set("status", status);
+    if (sort !== "updated") params.set("sort", sort);
+    if (page > 1) params.set("page", String(page));
+    const qs = params.toString();
+    const href = qs ? `/quotations?${qs}` : "/quotations";
+    router.replace(href, { scroll: false });
+    void navigator.clipboard?.writeText(`${window.location.origin}${href}`);
+  }
+
+  async function archive(id: string, title: string) {
+    if (!window.confirm(`Archive "${title}"? It will be hidden from the active list but kept on record.`)) return;
+    await fetch(`/api/quotations/${id}`, { method: "DELETE" });
+    void load();
+  }
+
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
+
+  return (
+    <div>
+      <PageHeader
+        title="Quotations"
+        description={data ? `${data.total} quotation${data.total === 1 ? "" : "s"}` : "Your quotation history."}
+        actions={
+          <Link href="/quotations/new" className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary-700 px-4 text-sm font-medium text-white hover:bg-primary-800">
+            <Plus className="size-4" aria-hidden /> New quotation
+          </Link>
+        }
+      />
+
+      <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+          <Input
+            aria-label="Search quotations"
+            placeholder="Search by title, number, client…"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(1);
+            }}
+            className="pl-9"
+          />
+        </div>
+        <Select
+          aria-label="Filter by status"
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value as QuoteStatus | "");
+            setPage(1);
+          }}
+          className="min-w-[150px]"
+        >
+          <option value="">All statuses</option>
+          {STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {QUOTE_STATUS_LABELS[s]}
+            </option>
+          ))}
+        </Select>
+        <Select
+          aria-label="Sort by"
+          value={sort}
+          onChange={(e) => {
+            setSort(e.target.value);
+            setPage(1);
+          }}
+          className="min-w-[140px]"
+        >
+          <option value="updated">Recently updated</option>
+          <option value="created">Newest</option>
+          <option value="value">Highest value</option>
+        </Select>
+      </div>
+
+      <button type="button" onClick={syncUrl} className="mt-2 text-xs text-slate-400 underline-offset-2 hover:underline">
+        Copy link to this view
+      </button>
+
+      <div className="mt-4">
+        {!data ? (
+          <div className="flex justify-center py-16">
+            <Spinner />
+          </div>
+        ) : data.items.length === 0 ? (
+          <EmptyState
+            icon={<FileText className="size-8" />}
+            title={q || status ? "No quotations match your filters" : "No quotations yet"}
+            description={
+              q || status
+                ? "Try clearing the search or status filter."
+                : "Create your first quotation — it will appear here."
+            }
+            action={
+              !q && !status ? (
+                <Link href="/quotations/new" className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary-700 px-4 text-sm font-medium text-white hover:bg-primary-800">
+                  <Plus className="size-4" aria-hidden /> New quotation
+                </Link>
+              ) : undefined
+            }
+          />
+        ) : (
+          <>
+            <Card className="divide-y divide-slate-100">
+              {data.items.map((quote) => (
+                <div key={quote.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+                  <Link href={`/quotations/${quote.id}`} className="min-w-0 flex-1 transition-colors hover:opacity-80">
+                    <p className="truncate text-sm font-medium text-slate-900">{quote.title || quote.quoteNumber}</p>
+                    <p className="text-xs text-slate-500">
+                      {quote.quoteNumber} · {quote.client ? quote.client.companyName || quote.client.name : "No client"} · updated {formatDate(quote.updatedAt)}
+                    </p>
+                  </Link>
+                  {quote.grandTotalPence !== null ? (
+                    <span className="text-sm font-semibold text-slate-900">{formatPenceAsGBP(quote.grandTotalPence)}</span>
+                  ) : null}
+                  <StatusBadge status={quote.status} />
+                  <div className="flex items-center gap-1">
+                    <Link
+                      href={`/quotations/${quote.id}`}
+                      className="flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                      aria-label={`Edit ${quote.title || quote.quoteNumber}`}
+                    >
+                      <Pencil className="size-4" aria-hidden />
+                    </Link>
+                    <button
+                      onClick={() => archive(quote.id, quote.title || quote.quoteNumber)}
+                      className="flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600"
+                      aria-label={`Archive ${quote.title || quote.quoteNumber}`}
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </Card>
+
+            {totalPages > 1 ? (
+              <div className="mt-4 flex items-center justify-between">
+                <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                  Previous
+                </Button>
+                <span className="text-sm text-slate-500">
+                  Page {page} of {totalPages}
+                </span>
+                <Button variant="secondary" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
+                  Next
+                </Button>
+              </div>
+            ) : null}
+          </>
+        )}
+
+        {error ? (
+          <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
