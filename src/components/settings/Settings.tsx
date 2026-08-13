@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Building2, SlidersHorizontal, FileText, Landmark, Check } from "lucide-react";
 import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
-import { Input, Textarea, Select } from "@/components/ui/inputs";
+import { Input, Textarea, Select, PercentInput, MoneyInput } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 import { cn } from "@/lib/cn";
 import { bpToPercentString, parsePercentToBp, formatPenceAsGBP, parsePence } from "@/lib/money";
@@ -151,11 +151,11 @@ export function Settings() {
       // settings
       vatRateBp: Number(settings.vatRateBp) || 2000,
       validityDays: Number(settings.validityDays) || 30,
-      defaultLabourMarkupBp: toBp(settings.defaultLabourMarkupBp),
-      defaultMaterialMarkupBp: toBp(settings.defaultMaterialMarkupBp),
-      defaultOverheadPctBp: toBp(settings.defaultOverheadPctBp),
-      defaultProfitPctBp: toBp(settings.defaultProfitPctBp),
-      defaultContingencyPctBp: toBp(settings.defaultContingencyPctBp),
+      defaultLabourMarkupBp: Number(settings.defaultLabourMarkupBp) || 0,
+      defaultMaterialMarkupBp: Number(settings.defaultMaterialMarkupBp) || 0,
+      defaultOverheadPctBp: Number(settings.defaultOverheadPctBp) || 0,
+      defaultProfitPctBp: Number(settings.defaultProfitPctBp) || 0,
+      defaultContingencyPctBp: Number(settings.defaultContingencyPctBp) || 0,
       defaultDiscountType: settings.defaultDiscountType || "PERCENT",
       defaultDiscountValueBp: Math.round(Number(settings.defaultDiscountValueBp) || 0),
       defaultLabourRatePence: settings.defaultLabourRatePence
@@ -184,12 +184,6 @@ export function Settings() {
     } finally {
       setSaving(false);
     }
-  }
-
-  function toBp(v: unknown): number {
-    if (typeof v !== "string") return Math.round(Number(v) || 0) * 100;
-    const bp = parsePercentToBp(v);
-    return bp ?? 0;
   }
 
   return (
@@ -271,25 +265,25 @@ export function Settings() {
             {section === "defaults" ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="VAT rate (%)" htmlFor="vatRate" hint="UK VAT is 20%">
-                  <Input id="vatRate" inputMode="decimal" value={bpToPercentString(Number(settings.vatRateBp) || 2000)} onChange={(e) => setS("vatRateBp", String(parsePercentToBp(e.target.value) ?? 2000))} />
+                  <PercentInput id="vatRate" valueBp={Number(settings.vatRateBp) || 2000} onChange={(bp) => setS("vatRateBp", bp ?? 2000)} />
                 </Field>
                 <Field label="Quotes valid for (days)" htmlFor="validity" hint="Default 30 days">
                   <Input id="validity" inputMode="numeric" value={String(settings.validityDays ?? 30)} onChange={(e) => setS("validityDays", e.target.value)} />
                 </Field>
                 <Field label="Default labour markup (%)" htmlFor="lm" optional>
-                  <Input id="lm" inputMode="decimal" value={bpToPercentString(Number(settings.defaultLabourMarkupBp) || 0)} onChange={(e) => setS("defaultLabourMarkupBp", e.target.value)} />
+                  <PercentInput id="lm" valueBp={Number(settings.defaultLabourMarkupBp) || 0} onChange={(bp) => setS("defaultLabourMarkupBp", bp ?? 0)} />
                 </Field>
                 <Field label="Default material markup (%)" htmlFor="mm" optional>
-                  <Input id="mm" inputMode="decimal" value={bpToPercentString(Number(settings.defaultMaterialMarkupBp) || 0)} onChange={(e) => setS("defaultMaterialMarkupBp", e.target.value)} />
+                  <PercentInput id="mm" valueBp={Number(settings.defaultMaterialMarkupBp) || 0} onChange={(bp) => setS("defaultMaterialMarkupBp", bp ?? 0)} />
                 </Field>
                 <Field label="Default overhead (%)" htmlFor="oh" optional>
-                  <Input id="oh" inputMode="decimal" value={bpToPercentString(Number(settings.defaultOverheadPctBp) || 0)} onChange={(e) => setS("defaultOverheadPctBp", e.target.value)} />
+                  <PercentInput id="oh" valueBp={Number(settings.defaultOverheadPctBp) || 0} onChange={(bp) => setS("defaultOverheadPctBp", bp ?? 0)} />
                 </Field>
                 <Field label="Default profit (%)" htmlFor="pf" optional>
-                  <Input id="pf" inputMode="decimal" value={bpToPercentString(Number(settings.defaultProfitPctBp) || 0)} onChange={(e) => setS("defaultProfitPctBp", e.target.value)} />
+                  <PercentInput id="pf" valueBp={Number(settings.defaultProfitPctBp) || 0} onChange={(bp) => setS("defaultProfitPctBp", bp ?? 0)} />
                 </Field>
                 <Field label="Default contingency (%)" htmlFor="ct" optional>
-                  <Input id="ct" inputMode="decimal" value={bpToPercentString(Number(settings.defaultContingencyPctBp) || 0)} onChange={(e) => setS("defaultContingencyPctBp", e.target.value)} />
+                  <PercentInput id="ct" valueBp={Number(settings.defaultContingencyPctBp) || 0} onChange={(bp) => setS("defaultContingencyPctBp", bp ?? 0)} />
                 </Field>
                 <Field label="Default discount type" htmlFor="dt">
                   <Select id="dt" value={String(settings.defaultDiscountType ?? "PERCENT")} onChange={(e) => setS("defaultDiscountType", e.target.value)}>
@@ -309,11 +303,10 @@ export function Settings() {
                   />
                 </Field>
                 <Field label="Default labour rate (£/hr)" htmlFor="lr" optional hint="Pre-fill the hourly rate for new labour line items.">
-                  <Input
+                  <MoneyInput
                     id="lr"
-                    inputMode="decimal"
-                    value={settings.defaultLabourRatePence ? formatPenceAsGBP(Number(settings.defaultLabourRatePence)) : ""}
-                    onChange={(e) => setS("defaultLabourRatePence", String(parsePence(e.target.value) ?? 0))}
+                    valuePence={settings.defaultLabourRatePence ? Number(settings.defaultLabourRatePence) : null}
+                    onChange={(pence) => setS("defaultLabourRatePence", pence === null ? "" : String(pence))}
                   />
                 </Field>
                 <Field label="Quote number format" htmlFor="qf" className="sm:col-span-2" optional hint="Placeholders: {SEQ:5} zero-padded sequence, {YYYY}, {YY}, {MM}">

@@ -101,6 +101,15 @@ export function formatPenceAsGBP(pence: Money): string {
   return fmtInt(pence);
 }
 
+/** Format pence as a plain pounds-and-pence string for an input, e.g. 2500 -> "25.00" (no £ symbol). */
+export function penceToInputString(pence: Money): string {
+  const sign = pence < 0 ? "-" : "";
+  const abs = Math.abs(pence);
+  const pounds = Math.floor(abs / 100);
+  const p = abs % 100;
+  return `${sign}${pounds.toLocaleString("en-GB")}.${String(p).padStart(2, "0")}`;
+}
+
 function fmtInt(pence: Money): string {
   const sign = pence < 0 ? "-" : "";
   const abs = Math.abs(pence);

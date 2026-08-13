@@ -6,7 +6,7 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { cn } from "@/lib/cn";
-import { parsePence, parsePercentToBp, bpToPercentString } from "@/lib/money";
+import { parsePence, parsePercentToBp, bpToPercentString, penceToInputString } from "@/lib/money";
 
 const baseField =
   "w-full rounded-lg border bg-white px-3 py-2.5 text-base min-h-[44px] text-slate-900 " +
@@ -70,7 +70,7 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(function
 ) {
   const [buf, setBuf] = useState<string | null>(null);
 
-  const display = buf ?? (valuePence === null || valuePence === undefined ? "" : String(valuePence));
+  const display = buf ?? (valuePence === null || valuePence === undefined ? "" : penceToInputString(valuePence));
 
   return (
     <div className="relative">

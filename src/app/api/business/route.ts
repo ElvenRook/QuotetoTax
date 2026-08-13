@@ -104,9 +104,8 @@ function splitPatch(body: Record<string, unknown>) {
   const defaultSettingsKeys = [
     "currency",
     "vatRateBp",
-    "defaultVatRatePct",
-    "defaultLabourMarkupPct",
-    "defaultMaterialMarkupPct",
+    "defaultLabourMarkupBp",
+    "defaultMaterialMarkupBp",
     "defaultOverheadPctBp",
     "defaultProfitPctBp",
     "defaultContingencyPctBp",

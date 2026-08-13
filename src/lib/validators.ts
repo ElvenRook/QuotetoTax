@@ -17,8 +17,15 @@ export const optionalEmail = z.preprocess(
 );
 
 export const optionalUrl = z.preprocess(
-  (v) => (v === undefined || v === "" ? undefined : v),
+  (v) => (v === undefined || v === null || v === "" ? undefined : v),
   z.url().max(2048).optional(),
+);
+
+// Loose UK phone: digits, spaces, + - ( ) . and an optional x/ext extension.
+// Requires at least one digit, so free-text won't pass.
+export const optionalPhone = z.preprocess(
+  (v) => (v === undefined || v === null || v === "" ? undefined : v),
+  z.string().trim().max(32).regex(/^(?=.*\d)[0-9+()\s.\-]*(ext|x)?\s*\d*$/i, "Invalid phone number").optional(),
 );
 
 export const bpInt = z.number().int().min(0).max(100_000); // 0..1000%
@@ -32,10 +39,7 @@ export const businessCreateSchema = z.object({
   city: optionalText(80),
   county: optionalText(80),
   postcode: optionalText(16),
-  phone: z.preprocess(
-    (v) => (v === undefined || v === null || v === "" ? undefined : v),
-    z.string().trim().max(32).regex(/^[+()0-9\s-]*$/, "Invalid phone number").optional(),
-  ),
+  phone: optionalPhone,
   email: optionalEmail,
   website: optionalUrl,
   registrationNo: optionalText(64),
@@ -73,10 +77,7 @@ export const clientSchema = z.object({
   city: optionalText(80),
   county: optionalText(80),
   postcode: optionalText(16),
-  phone: z.preprocess(
-    (v) => (v === undefined || v === null || v === "" ? undefined : v),
-    z.string().trim().max(32).regex(/^[+()0-9\s-]*$/, "Invalid phone number").optional(),
-  ),
+  phone: optionalPhone,
   email: optionalEmail,
   notes: optionalText(4000),
 });

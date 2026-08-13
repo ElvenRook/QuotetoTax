@@ -208,7 +208,7 @@ function sanitizeNumbers(obj: JsonPatch, intKeys: string[]): JsonPatch {
       const n = Number(v);
       out[k] = Number.isInteger(n) ? n : undefined;
     } else if (k === "defaultLabourRatePence") {
-      out[k] = typeof v === "number" ? BigInt(Math.round(v)) : undefined;
+      out[k] = v === null ? null : typeof v === "number" ? BigInt(Math.round(v)) : undefined;
     } else {
       out[k] = typeof v === "string" ? v.trim() : v;
     }
