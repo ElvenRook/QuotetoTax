@@ -412,7 +412,7 @@ function BankDetailsEditor({ value, onChange }: { value: string; onChange: (json
             <button
               type="button"
               onClick={() => removeRow(i)}
-              className="shrink-0 self-start rounded-lg px-3 py-2.5 text-sm text-red-600 hover:bg-red-50 sm:self-auto"
+              className="flex h-11 shrink-0 items-center self-start rounded-lg px-3 text-sm text-red-600 hover:bg-red-50 sm:self-auto"
               aria-label="Remove bank detail"
             >
               Remove

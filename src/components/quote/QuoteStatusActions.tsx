@@ -15,8 +15,8 @@ interface Props {
 const ACTION_BY_STATUS: Partial<Record<QuoteStatus, Array<{ to: QuoteStatus; label: string; icon: typeof Send; variant: "primary" | "secondary" | "danger" }>>> = {
   DRAFT: [
     { to: "SENT", label: "Mark as sent", icon: Send, variant: "primary" },
-    { to: "ACCEPTED", label: "Accept", icon: CheckCircle2, variant: "secondary" },
-    { to: "REJECTED", label: "Reject", icon: XCircle, variant: "secondary" },
+    { to: "ACCEPTED", label: "Accepted", icon: CheckCircle2, variant: "secondary" },
+    { to: "REJECTED", label: "Rejected", icon: XCircle, variant: "secondary" },
     { to: "ARCHIVED", label: "Archive", icon: Archive, variant: "secondary" },
   ],
   SENT: [
@@ -74,7 +74,7 @@ export function QuoteStatusActions({ quote }: Props) {
           <Button
             key={a.to}
             variant={a.variant}
-            size="sm"
+            size="md"
             loading={busy === a.to}
             loadingLabel={a.label}
             onClick={() => void change(a.to)}

@@ -93,7 +93,7 @@ export function AppShell({
       </aside>
 
       {/* Mobile top bar */}
-      <header className="print-hidden sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 lg:hidden">
+      <header className="print-hidden sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-slate-200 bg-white px-4 pt-[env(safe-area-inset-top)] lg:hidden">
         <Link href="/dashboard" className="flex items-center gap-2">
           <div className="flex size-8 items-center justify-center rounded-lg bg-primary-700 text-white">
             <Mark />

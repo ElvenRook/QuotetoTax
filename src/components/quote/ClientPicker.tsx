@@ -99,7 +99,7 @@ export const ClientPicker = memo(function ClientPicker({
           <button
             type="button"
             onClick={() => { onClear(); setOpen(true); }}
-            className="flex size-9 items-center justify-center rounded text-slate-500 hover:bg-slate-200"
+            className="flex size-11 items-center justify-center rounded text-slate-500 hover:bg-slate-200"
             aria-label="Change client"
           >
             <X className="size-4" aria-hidden />
@@ -139,7 +139,7 @@ export const ClientPicker = memo(function ClientPicker({
                       setOpen(false);
                       setQ("");
                     }}
-                    className="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-slate-50"
+                    className="flex w-full items-center gap-2 px-3 py-3 text-left hover:bg-slate-50"
                   >
                     <User className="size-4 shrink-0 text-slate-400" aria-hidden />
                     <span className="min-w-0 flex-1">
@@ -169,10 +169,10 @@ export const ClientPicker = memo(function ClientPicker({
               </div>
               {error ? <p className="mt-2 text-xs text-red-600">{error}</p> : null}
               <div className="mt-2 flex gap-2">
-                <Button type="submit" size="sm">
+                <Button type="submit" size="md">
                   Add and select
                 </Button>
-                <Button type="button" size="sm" variant="secondary" onClick={() => setAdding(false)}>
+                <Button type="button" size="md" variant="secondary" onClick={() => setAdding(false)}>
                   Cancel
                 </Button>
               </div>

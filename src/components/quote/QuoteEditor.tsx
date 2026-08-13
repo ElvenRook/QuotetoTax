@@ -269,7 +269,7 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
             onClick={() => goToStep(i)}
             aria-current={i === step ? "step" : undefined}
             className={cn(
-              "whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium transition-colors",
+              "flex min-h-11 items-center whitespace-nowrap rounded-full px-3 py-2 text-sm font-medium transition-colors",
               i === step ? "bg-primary-700 text-white" : "text-slate-600 hover:bg-slate-100",
             )}
           >

@@ -198,14 +198,14 @@ const LineItemRow = memo(function LineItemRow({
                 type="button"
                 onClick={() => onToggleOpen(it.id)}
                 aria-label="Collapse item"
-                className="flex size-10 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                className="flex size-11 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-600"
               >
                 <ChevronDown className="size-4" aria-hidden />
               </button>
               <button
                 type="button"
                 onClick={() => onRemove(it.id)}
-                className="flex size-10 shrink-0 items-center justify-center rounded text-red-500 hover:bg-red-50"
+                className="flex size-11 shrink-0 items-center justify-center rounded text-red-500 hover:bg-red-50"
                 aria-label={`Remove ${it.description || "this line item"}`}
               >
                 <Trash2 className="size-4" aria-hidden />
@@ -269,7 +269,7 @@ const LineItemRow = memo(function LineItemRow({
                 type="button"
                 onClick={() => onPatch(it.id, { markupBp: it.markupBp !== null ? null : 0 })}
                 className={cn(
-                  "rounded px-1.5 py-0.5 font-medium",
+                  "flex min-h-11 items-center rounded px-2 font-medium",
                   it.markupBp !== null ? "bg-primary-50 text-primary-700" : "text-slate-400 hover:text-slate-600",
                 )}
               >
@@ -304,7 +304,7 @@ const LineItemRow = memo(function LineItemRow({
             className="flex min-w-0 flex-1 items-center gap-3 text-left"
           >
             <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
-            <span className="w-24 shrink-0 truncate text-xs font-medium text-slate-500 sm:w-32">{CATEGORY_LABELS[it.category]}</span>
+            <span className="w-20 shrink-0 truncate text-xs font-medium text-slate-500 sm:w-32">{CATEGORY_LABELS[it.category]}</span>
             <span className="min-w-0 flex-1 truncate text-sm text-slate-800">{it.description || "Untitled item"}</span>
           </button>
           {it.isAiSuggested ? (
@@ -331,7 +331,7 @@ const LineItemRow = memo(function LineItemRow({
           <button
             type="button"
             onClick={() => onRemove(it.id)}
-            className="flex size-9 shrink-0 items-center justify-center rounded text-red-500 hover:bg-red-50"
+            className="flex size-11 shrink-0 items-center justify-center rounded text-red-500 hover:bg-red-50"
             aria-label={`Remove ${it.description || "this line item"}`}
           >
             <Trash2 className="size-4" aria-hidden />
@@ -353,7 +353,7 @@ function AddLine({ onAdd }: { onAdd: (c: LineItemCategory) => void }) {
           </option>
         ))}
       </Select>
-      <Button type="button" variant="secondary" size="sm" onClick={() => onAdd(cat)} icon={<Plus className="size-4" aria-hidden />}>
+      <Button type="button" variant="secondary" size="md" onClick={() => onAdd(cat)} icon={<Plus className="size-4" aria-hidden />}>
         Add line
       </Button>
     </div>

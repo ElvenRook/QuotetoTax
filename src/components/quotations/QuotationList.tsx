@@ -179,14 +179,14 @@ export function QuotationList() {
                   <div className="flex items-center gap-1">
                     <Link
                       href={`/quotations/${quote.id}`}
-                      className="flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                      className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                       aria-label={`Edit ${quote.title || quote.quoteNumber}`}
                     >
                       <Pencil className="size-4" aria-hidden />
                     </Link>
                     <button
                       onClick={() => archive(quote.id, quote.title || quote.quoteNumber)}
-                      className="flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600"
+                      className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600"
                       aria-label={`Archive ${quote.title || quote.quoteNumber}`}
                     >
                       <Trash2 className="size-4" aria-hidden />
@@ -198,13 +198,13 @@ export function QuotationList() {
 
             {totalPages > 1 ? (
               <div className="mt-4 flex items-center justify-between">
-                <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                <Button variant="secondary" size="md" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
                   Previous
                 </Button>
                 <span className="text-sm text-slate-500">
                   Page {page} of {totalPages}
                 </span>
-                <Button variant="secondary" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
+                <Button variant="secondary" size="md" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
                   Next
                 </Button>
               </div>

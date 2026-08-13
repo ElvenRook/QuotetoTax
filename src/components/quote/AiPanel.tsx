@@ -337,13 +337,13 @@ function PreviewPane({
 
       <div className="mt-4 flex flex-wrap gap-2">
         {lineItems ? (
-          <Button size="sm" onClick={() => { onApply({ lineItems }); mark("items"); }} icon={isApplied("items") ? <Check className="size-4" aria-hidden /> : <ListPlus className="size-4" aria-hidden />} disabled={isApplied("items")}>
+          <Button size="md" onClick={() => { onApply({ lineItems }); mark("items"); }} icon={isApplied("items") ? <Check className="size-4" aria-hidden /> : <ListPlus className="size-4" aria-hidden />} disabled={isApplied("items")}>
             {isApplied("items") ? "Added to quotation" : "Add line items"}
           </Button>
         ) : null}
         {preview.description && preview.title ? (
           <Button
-            size="sm"
+            size="md"
             variant="secondary"
             onClick={() => { onPatch({ title: preview.title, description: preview.description }); mark("details"); }}
             icon={isApplied("details") ? <Check className="size-4" aria-hidden /> : <Check className="size-4" aria-hidden />}
@@ -354,7 +354,7 @@ function PreviewPane({
         ) : null}
         {preview.description && !preview.title ? (
           <Button
-            size="sm"
+            size="md"
             variant="secondary"
             onClick={() => { onPatch({ description: preview.description }); mark("description"); }}
             icon={isApplied("description") ? <Check className="size-4" aria-hidden /> : <Check className="size-4" aria-hidden />}
@@ -365,7 +365,7 @@ function PreviewPane({
         ) : null}
         {preview.scopeOfWork ? (
           <Button
-            size="sm"
+            size="md"
             variant="secondary"
             onClick={() => {
               onPatch({
@@ -383,7 +383,7 @@ function PreviewPane({
         ) : null}
         {hazards ? (
           <Button
-            size="sm"
+            size="md"
             variant="secondary"
             onClick={() => { onPatch({ riskAssessmentJson: JSON.stringify(hazards) }); mark("risk"); }}
             icon={isApplied("risk") ? <Check className="size-4" aria-hidden /> : <Check className="size-4" aria-hidden />}
@@ -394,7 +394,7 @@ function PreviewPane({
         ) : null}
         {phases ? (
           <Button
-            size="sm"
+            size="md"
             variant="secondary"
             onClick={() => { onPatch({ scheduleJson: JSON.stringify(phases) }); mark("schedule"); }}
             icon={isApplied("schedule") ? <Check className="size-4" aria-hidden /> : <Check className="size-4" aria-hidden />}
@@ -405,7 +405,7 @@ function PreviewPane({
         ) : null}
         {sections ? (
           <Button
-            size="sm"
+            size="md"
             variant="secondary"
             onClick={() => { onPatch({ methodStatement: JSON.stringify(sections) }); mark("method"); }}
             icon={isApplied("method") ? <Check className="size-4" aria-hidden /> : <Check className="size-4" aria-hidden />}

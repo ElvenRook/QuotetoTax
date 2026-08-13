@@ -159,7 +159,7 @@ function MetricCard({
     <Card className="p-4">
       <div className={`flex size-9 items-center justify-center rounded-lg ${tones[tone]}`}>{icon}</div>
       <p className="mt-3 text-sm text-slate-500">{label}</p>
-      <p className="mt-0.5 text-xl font-semibold text-slate-900">{money ? formatPenceAsGBP(value) : value}</p>
+      <p className="mt-0.5 break-words text-xl font-semibold text-slate-900">{money ? formatPenceAsGBP(value) : value}</p>
     </Card>
   );
 }

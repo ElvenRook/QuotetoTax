@@ -145,13 +145,13 @@ export function ClientList() {
                     </div>
                   </div>
                   <div className="mt-3 flex items-center gap-1 border-t border-slate-100 pt-2">
-                    <Link href={`/clients/${c.id}`} className="flex h-9 items-center gap-1.5 rounded px-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                    <Link href={`/clients/${c.id}`} className="flex h-11 items-center gap-1.5 rounded px-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900">
                       <Pencil className="size-3.5" aria-hidden /> Edit
                     </Link>
-                    <Link href={`/quotations/new?client=${c.id}`} className="flex h-9 items-center gap-1.5 rounded px-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                    <Link href={`/quotations/new?client=${c.id}`} className="flex h-11 items-center gap-1.5 rounded px-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900">
                       <FileText className="size-3.5" aria-hidden /> Quote
                     </Link>
-                    <button onClick={() => remove(c.id, c.name)} className="ml-auto flex h-9 items-center gap-1.5 rounded px-2 text-xs font-medium text-red-600 hover:bg-red-50">
+                    <button onClick={() => remove(c.id, c.name)} className="ml-auto flex h-11 items-center gap-1.5 rounded px-2 text-xs font-medium text-red-600 hover:bg-red-50">
                       <Trash2 className="size-3.5" aria-hidden /> Delete
                     </button>
                   </div>
