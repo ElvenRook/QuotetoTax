@@ -1,16 +1,18 @@
 "use client";
 
 import { memo, useCallback, useRef, useState } from "react";
-import { Plus, Trash2, Sparkles } from "lucide-react";
+import { Plus, Trash2, Sparkles, Check, ChevronDown, ChevronRight } from "lucide-react";
 import type { LineItemCategory } from "@prisma/client";
 import type { LineItemDto } from "@/server/quotations";
 import { CATEGORY_LABELS, CATEGORY_OPTIONS } from "@/lib/calc/types";
-import { formatPenceAsGBP, mulHoursPrice, mulQtyPrice, bpToPercentString } from "@/lib/money";
+import { formatPenceAsGBP, mulHoursPrice, mulQtyPrice } from "@/lib/money";
 import { Button } from "@/components/ui/Button";
-import { Input, Select, MoneyInput } from "@/components/ui/inputs";
+import { Input, Select, MoneyInput, PercentInput } from "@/components/ui/inputs";
 import { cn } from "@/lib/cn";
 
 const UNITS = ["", "hrs", "day", "m", "m²", "m³", "kg", "no.", "unit", "call-out"] as const;
+
+const COLLAPSE_THRESHOLD = 5;
 
 export function newItem(category: LineItemCategory, sortOrder: number): LineItemDto {
   return {
@@ -49,6 +51,8 @@ export function LineItemsEditor({
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(items.map((it) => it.id)));
+
   const patchItem = useCallback(
     (id: string, patch: Partial<LineItemDto>) => {
       onChange(itemsRef.current.map((it) => (it.id === id ? { ...it, ...patch } : it)));
@@ -64,15 +68,53 @@ export function LineItemsEditor({
   const addItem = useCallback(
     (category: LineItemCategory) => {
       const len = itemsRef.current.length;
-      onChange([...itemsRef.current, newItem(category, len)]);
+      const it = newItem(category, len);
+      setExpanded((prev) => new Set(prev).add(it.id));
+      onChange([...itemsRef.current, it]);
     },
     [onChange],
   );
 
+  const toggleItem = useCallback((id: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }, []);
+
+  const expandAll = useCallback(() => setExpanded(new Set(itemsRef.current.map((it) => it.id))), []);
+  const collapseAll = useCallback(() => setExpanded(new Set()), []);
+
+  const allExpanded = items.length > 0 && expanded.size >= items.length;
+  const showToolbar = items.length >= COLLAPSE_THRESHOLD;
+
   return (
     <div className="space-y-2" data-testid="line-items-editor">
+      {showToolbar ? (
+        <div className="flex items-center justify-end pb-1">
+          <button
+            type="button"
+            onClick={allExpanded ? collapseAll : expandAll}
+            className="rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+          >
+            {allExpanded ? "Collapse all" : "Expand all"}
+          </button>
+        </div>
+      ) : null}
       {items.map((it) => (
-        <LineItemRow key={it.id} item={it} onPatch={patchItem} onRemove={removeItem} />
+        <LineItemRow
+          key={it.id}
+          item={it}
+          onPatch={patchItem}
+          onRemove={removeItem}
+          open={expanded.has(it.id)}
+          onToggleOpen={toggleItem}
+        />
       ))}
       <AddLine onAdd={addItem} />
     </div>
@@ -83,134 +125,219 @@ const LineItemRow = memo(function LineItemRow({
   item: it,
   onPatch,
   onRemove,
+  open,
+  onToggleOpen,
 }: {
   item: LineItemDto;
   onPatch: (id: string, patch: Partial<LineItemDto>) => void;
   onRemove: (id: string) => void;
+  open: boolean;
+  onToggleOpen: (id: string) => void;
 }) {
   const isLabour = it.category === "LABOUR";
+  const amount = previewAmount(it);
+
   return (
     <div
-      className={cn("rounded-lg border border-slate-200 p-3", it.isAiSuggested && "border-dashed border-blue-300 bg-blue-50/50")}
-    >
-      {it.isAiSuggested && (
-        <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-blue-700">
-          <Sparkles className="size-3.5" aria-hidden /> AI-suggested — review the figures before sending.
-        </p>
+      className={cn(
+        "rounded-lg border border-slate-200",
+        open ? "p-4" : "px-3 py-2.5",
+        it.isAiSuggested && "border-dashed border-blue-300 bg-blue-50/50",
       )}
+    >
+      {open ? (
+        <>
+          {it.isAiSuggested ? (
+            <div className="mb-3 flex items-start justify-between gap-2">
+              <p className="flex items-center gap-1.5 text-xs font-medium text-blue-700">
+                <Sparkles className="size-3.5 shrink-0" aria-hidden /> AI-suggested — review the figures before sending.
+              </p>
+              {it.isConfirmed ? (
+                <button
+                  type="button"
+                  onClick={() => onPatch(it.id, { isConfirmed: false })}
+                  className="flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+                >
+                  <Check className="size-3.5" aria-hidden /> Confirmed — un-confirm
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onPatch(it.id, { isConfirmed: true })}
+                  className="flex shrink-0 items-center gap-1 rounded-full border border-blue-200 bg-white px-2 py-0.5 text-xs font-medium text-blue-700 hover:bg-blue-50"
+                  aria-label={`Confirm ${it.description || "this line item"} for the quotation`}
+                >
+                  <Check className="size-3.5" aria-hidden /> Confirm for quotation
+                </button>
+              )}
+            </div>
+          ) : null}
 
-      <div className="flex items-center gap-2">
-        <Select
-          aria-label="Category"
-          value={it.category}
-          onChange={(e) => onPatch(it.id, { category: e.target.value as LineItemCategory })}
-          className="h-10 min-h-[40px] flex-1"
-        >
-          {CATEGORY_OPTIONS.map((c) => (
-            <option key={c} value={c}>
-              {CATEGORY_LABELS[c]}
-            </option>
-          ))}
-        </Select>
-        <button
-          type="button"
-          onClick={() => onRemove(it.id)}
-          className="flex size-10 shrink-0 items-center justify-center rounded text-red-500 hover:bg-red-50"
-          aria-label={`Remove ${it.description || "this line item"}`}
-        >
-          <Trash2 className="size-4" aria-hidden />
-        </button>
-      </div>
-
-      <Input
-        aria-label="Description"
-        placeholder={isLabour ? "What work is this for?" : "What is this for?"}
-        value={it.description}
-        onChange={(e) => onPatch(it.id, { description: e.target.value })}
-        className="mt-2"
-      />
-
-      <div className="mt-2 flex items-center gap-2">
-        {isLabour ? (
-          <>
-            <NumericInput
-              ariaLabel="Hours"
-              value={it.labourHours}
-              onValue={(n) => onPatch(it.id, { labourHours: n })}
-              placeholder="hrs"
-              className="w-24 shrink-0"
-            />
-            <MoneyInput
-              aria-label="Hourly rate"
-              valuePence={it.labourRatePencePerHour}
-              onChange={(p) => onPatch(it.id, { labourRatePencePerHour: p })}
-              placeholder="rate £/hr"
-              className="flex-1"
-            />
-          </>
-        ) : (
-          <>
-            <NumericInput
-              ariaLabel="Quantity"
-              value={it.quantity}
-              onValue={(n) => onPatch(it.id, { quantity: n })}
-              placeholder="qty"
-              className="w-24 shrink-0"
-            />
-            <Select aria-label="Unit" value={it.unit} onChange={(e) => onPatch(it.id, { unit: e.target.value })} className="h-10 min-h-[40px] w-28 shrink-0">
-              {UNITS.map((u) => (
-                <option key={u} value={u}>
-                  {u || "unit"}
+          <div className="grid gap-2 md:grid-cols-12 md:items-center">
+            <Select
+              aria-label="Category"
+              value={it.category}
+              onChange={(e) => onPatch(it.id, { category: e.target.value as LineItemCategory })}
+              className="md:col-span-3"
+            >
+              {CATEGORY_OPTIONS.map((c) => (
+                <option key={c} value={c}>
+                  {CATEGORY_LABELS[c]}
                 </option>
               ))}
             </Select>
-            <MoneyInput
-              aria-label="Unit cost"
-              valuePence={it.unitCostPence}
-              onChange={(p) => onPatch(it.id, { unitCostPence: p })}
-              placeholder="£ each"
-              className="flex-1"
+            <Input
+              aria-label="Description"
+              placeholder={isLabour ? "What work is this for?" : "What is this for?"}
+              value={it.description}
+              onChange={(e) => onPatch(it.id, { description: e.target.value })}
+              className="md:col-span-7"
             />
-          </>
-        )}
-      </div>
+            <div className="flex items-center justify-end gap-1 md:col-span-2">
+              <button
+                type="button"
+                onClick={() => onToggleOpen(it.id)}
+                aria-label="Collapse item"
+                className="flex size-10 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <ChevronDown className="size-4" aria-hidden />
+              </button>
+              <button
+                type="button"
+                onClick={() => onRemove(it.id)}
+                className="flex size-10 shrink-0 items-center justify-center rounded text-red-500 hover:bg-red-50"
+                aria-label={`Remove ${it.description || "this line item"}`}
+              >
+                <Trash2 className="size-4" aria-hidden />
+              </button>
+            </div>
+          </div>
 
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs">
+          <div className="mt-2 grid gap-2 md:grid-cols-12">
+            {isLabour ? (
+              <>
+                <NumericInput
+                  ariaLabel="Hours"
+                  value={it.labourHours}
+                  onValue={(n) => onPatch(it.id, { labourHours: n })}
+                  placeholder="hrs"
+                  className="md:col-span-3"
+                />
+                <MoneyInput
+                  aria-label="Hourly rate"
+                  valuePence={it.labourRatePencePerHour}
+                  onChange={(p) => onPatch(it.id, { labourRatePencePerHour: p })}
+                  placeholder="rate £/hr"
+                  className="md:col-span-9"
+                />
+              </>
+            ) : (
+              <>
+                <NumericInput
+                  ariaLabel="Quantity"
+                  value={it.quantity}
+                  onValue={(n) => onPatch(it.id, { quantity: n })}
+                  placeholder="qty"
+                  className="md:col-span-2"
+                />
+                <Select
+                  aria-label="Unit"
+                  value={it.unit}
+                  onChange={(e) => onPatch(it.id, { unit: e.target.value })}
+                  className="md:col-span-2"
+                >
+                  {UNITS.map((u) => (
+                    <option key={u} value={u}>
+                      {u || "unit"}
+                    </option>
+                  ))}
+                </Select>
+                <MoneyInput
+                  aria-label="Unit cost"
+                  valuePence={it.unitCostPence}
+                  onChange={(p) => onPatch(it.id, { unitCostPence: p })}
+                  placeholder="£ each"
+                  className="md:col-span-8"
+                />
+              </>
+            )}
+          </div>
+
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+            <div className="flex items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => onPatch(it.id, { markupBp: it.markupBp !== null ? null : 0 })}
+                className={cn(
+                  "rounded px-1.5 py-0.5 font-medium",
+                  it.markupBp !== null ? "bg-primary-50 text-primary-700" : "text-slate-400 hover:text-slate-600",
+                )}
+              >
+                {it.markupBp !== null ? `markup ${(it.markupBp / 100).toFixed(it.markupBp % 100 === 0 ? 0 : 2)}%` : "+ markup"}
+              </button>
+              {it.markupBp !== null ? (
+                <PercentInput
+                  valueBp={it.markupBp}
+                  onChange={(bp) => onPatch(it.id, { markupBp: bp === null ? null : Math.max(0, bp) })}
+                  className="w-24 text-xs"
+                  aria-label="Markup percentage"
+                />
+              ) : null}
+            </div>
+            <p className="text-sm font-medium text-slate-700">
+              {formatPenceAsGBP(amount)}
+              {it.markupBp ? (
+                <span className="ml-1 text-xs font-normal text-slate-400">
+                  +{formatPenceAsGBP(Math.round((amount * (it.markupBp ?? 0)) / 10000))}
+                </span>
+              ) : null}
+            </p>
+          </div>
+        </>
+      ) : (
+        <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => onPatch(it.id, { markupBp: it.markupBp !== null ? null : 0 })}
-            className={cn(
-              "rounded px-1.5 py-0.5 font-medium",
-              it.markupBp !== null ? "bg-primary-50 text-primary-700" : "text-slate-400 hover:text-slate-600",
-            )}
+            onClick={() => onToggleOpen(it.id)}
+            aria-expanded={false}
+            aria-label={`Edit ${it.description || "this line item"}`}
+            className="flex min-w-0 flex-1 items-center gap-3 text-left"
           >
-            {it.markupBp !== null ? `markup ${(it.markupBp / 100).toFixed(it.markupBp % 100 === 0 ? 0 : 2)}%` : "+ markup"}
+            <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
+            <span className="w-24 shrink-0 truncate text-xs font-medium text-slate-500 sm:w-32">{CATEGORY_LABELS[it.category]}</span>
+            <span className="min-w-0 flex-1 truncate text-sm text-slate-800">{it.description || "Untitled item"}</span>
           </button>
-          {it.markupBp !== null && (
-            <Input
-              type="number"
-              min={0}
-              inputMode="decimal"
-              value={bpToPercentString(it.markupBp)}
-              onChange={(e) => {
-                const n = parseFloat(e.target.value);
-                if (!Number.isNaN(n) && n >= 0) onPatch(it.id, { markupBp: Math.round(n * 100) });
-              }}
-              className="h-8 w-20 text-xs"
-              aria-label="Markup percentage"
-            />
-          )}
-        </div>
-        <p className="text-sm font-medium text-slate-700">
-          {formatPenceAsGBP(previewAmount(it))}
-          {it.markupBp ? (
-            <span className="ml-1 text-xs font-normal text-slate-400">
-              +{formatPenceAsGBP(Math.round((previewAmount(it) * (it.markupBp ?? 0)) / 10000))}
-            </span>
+          {it.isAiSuggested ? (
+            it.isConfirmed ? (
+              <button
+                type="button"
+                onClick={() => onPatch(it.id, { isConfirmed: false })}
+                className="flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+              >
+                <Check className="size-3.5" aria-hidden /> Confirmed
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onPatch(it.id, { isConfirmed: true })}
+                className="flex shrink-0 items-center gap-1 rounded-full border border-blue-200 bg-white px-2 py-0.5 text-xs font-medium text-blue-700 hover:bg-blue-50"
+                aria-label={`Confirm ${it.description || "this line item"} for the quotation`}
+              >
+                <Check className="size-3.5" aria-hidden /> Confirm
+              </button>
+            )
           ) : null}
-        </p>
-      </div>
+          <span className="shrink-0 text-sm font-medium text-slate-700">{formatPenceAsGBP(amount)}</span>
+          <button
+            type="button"
+            onClick={() => onRemove(it.id)}
+            className="flex size-9 shrink-0 items-center justify-center rounded text-red-500 hover:bg-red-50"
+            aria-label={`Remove ${it.description || "this line item"}`}
+          >
+            <Trash2 className="size-4" aria-hidden />
+          </button>
+        </div>
+      )}
     </div>
   );
 });
@@ -219,7 +346,7 @@ function AddLine({ onAdd }: { onAdd: (c: LineItemCategory) => void }) {
   const [cat, setCat] = useState<LineItemCategory>("MATERIAL");
   return (
     <div className="mt-3 flex items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 py-2.5">
-      <Select aria-label="New line item category" value={cat} onChange={(e) => setCat(e.target.value as LineItemCategory)} className="h-10 min-h-[40px]">
+      <Select aria-label="New line item category" value={cat} onChange={(e) => setCat(e.target.value as LineItemCategory)}>
         {CATEGORY_OPTIONS.map((c) => (
           <option key={c} value={c}>
             {CATEGORY_LABELS[c]}
@@ -246,21 +373,26 @@ function NumericInput({
   ariaLabel: string;
   className?: string;
 }) {
+  const [buf, setBuf] = useState<string | null>(null);
+  const display = buf ?? (value === null || value === undefined ? "" : String(value));
   return (
     <Input
-      type="number"
-      min={0}
+      type="text"
       inputMode="decimal"
+      autoComplete="off"
       aria-label={ariaLabel}
-      value={value === null ? "" : value}
-      onChange={(e) => {
-        const v = e.target.value;
-        if (v === "") {
-          onValue(0);
-        } else {
+      value={display}
+      onFocus={(e) => setBuf(e.target.value)}
+      onChange={(e) => setBuf(e.target.value)}
+      onBlur={(e) => {
+        const v = (buf ?? e.target.value).trim();
+        if (v !== "") {
           const n = parseFloat(v);
           if (!Number.isNaN(n) && n >= 0) onValue(n);
+        } else {
+          onValue(0);
         }
+        setBuf(null);
       }}
       placeholder={placeholder}
       className={className}

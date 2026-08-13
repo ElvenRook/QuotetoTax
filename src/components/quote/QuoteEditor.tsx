@@ -167,6 +167,12 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
   const confirmedItems = (quote?.lineItems ?? []).filter((it) => it.isConfirmed);
   const itemsReady = confirmedItems.length > 0;
   const titleReady = Boolean(quote?.title?.trim());
+  const finaliseReady = clientReady && titleReady && itemsReady;
+  const missingForFinalise = [
+    !clientReady && "a client",
+    !titleReady && "a job title",
+    !itemsReady && "at least one confirmed line item",
+  ].filter(Boolean) as string[];
 
   async function finalise() {
     if (!quote) return;
@@ -299,7 +305,7 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
               <ul className="mt-2 space-y-1.5 text-sm">
                 <CheckRow ok={clientReady} label="Client selected" />
                 <CheckRow ok={titleReady} label="Job title set" />
-                <CheckRow ok={itemsReady} label="At least one line item" />
+                <CheckRow ok={itemsReady} label="At least one confirmed line item" />
               </ul>
             </div>
             <BreakdownPanel breakdown={breakdown} />
@@ -308,11 +314,16 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
               <p className="text-xs text-slate-500">
                 Finalising locks the current revision. Editing after finalising creates a new revision.
               </p>
+              {!finaliseReady ? (
+                <p className="text-xs font-medium text-amber-700" data-testid="finalise-reason">
+                  To finalise, add: {missingForFinalise.join(", ")}.
+                </p>
+              ) : null}
               <Button
                 onClick={() => void finalise()}
                 loading={finalising}
                 loadingLabel="Finalising…"
-                disabled={!clientReady || !titleReady || !itemsReady}
+                disabled={!finaliseReady}
                 icon={<FileCheck2 className="size-4" aria-hidden />}
               >
                 Finalise quotation

@@ -26,8 +26,18 @@ export const aiLineItemCategory = z.enum([
 export const aiLineItemSchema = z.object({
   category: aiLineItemCategory,
   description: z.string().trim().min(1).max(500),
-  quantity: z.number().min(0).max(1_000_000).default(1),
-  unit: z.string().trim().max(32).default(""),
+  quantity: z
+    .number()
+    .min(0)
+    .max(1_000_000)
+    .nullish()
+    .transform((v) => v ?? 1),
+  unit: z
+    .string()
+    .trim()
+    .max(32)
+    .nullish()
+    .transform((v) => v ?? ""),
   unitCostPence: z.number().int().min(0).nullish(),
   labourHours: z.number().min(0).max(1_000_000).nullish(),
   labourRatePencePerHour: z.number().int().min(0).nullish(),

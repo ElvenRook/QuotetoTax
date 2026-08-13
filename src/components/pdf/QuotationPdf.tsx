@@ -183,7 +183,9 @@ export function QuotationPdf({ quote, business, client, paymentTerms, termsAndCo
               <View key={li.id} style={i === quote.lineItems.length - 1 ? styles.tableRow : styles.breakInside}>
                 <Text style={[styles.cell, styles.colDesc]}>{li.description || "—"}</Text>
                 <Text style={[styles.cellDim, styles.colCat]}>{CATEGORY_LABELS[li.category]}</Text>
-                <Text style={[styles.cell, styles.colQty]}>{li.quantity}</Text>
+                <Text style={[styles.cell, styles.colQty]}>
+                  {li.category === "LABOUR" ? (li.labourHours ?? li.quantity) : li.quantity}
+                </Text>
                 <Text style={[styles.cellDim, styles.colUnit]}>{li.unit}</Text>
                 <Text style={[styles.cell, styles.colPrice]}>
                   {li.category === "LABOUR"
