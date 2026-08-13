@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import { optionalText, optionalEmail, clientSchema, quotationPatchSchema } from "@/lib/validators";
+
+describe("optionalText", () => {
+  it("accepts a normal string and trims it", () => {
+    expect(optionalText(10).parse("  hello  ")).toBe("hello");
+  });
+
+  it("treats undefined, null and empty string as absent", () => {
+    const schema = optionalText(10);
+    expect(schema.parse(undefined)).toBeUndefined();
+    expect(schema.parse(null)).toBeUndefined();
+    expect(schema.parse("")).toBeUndefined();
+  });
+
+  it("rejects over-long input", () => {
+    expect(() => optionalText(3).parse("four")).toThrow();
+  });
+});
+
+describe("optionalEmail", () => {
+  it("accepts a valid email", () => {
+    expect(optionalEmail.parse("a@b.co.uk")).toBe("a@b.co.uk");
+  });
+
+  it("treats null as absent (quick-add clients send null)", () => {
+    expect(optionalEmail.parse(null)).toBeUndefined();
+    expect(optionalEmail.parse("")).toBeUndefined();
+    expect(optionalEmail.parse(undefined)).toBeUndefined();
+  });
+
+  it("rejects an invalid email", () => {
+    expect(() => optionalEmail.parse("not-an-email")).toThrow();
+  });
+});
+
+describe("clientSchema", () => {
+  it("allows a client without an email (the reported bug: null email rejected)", () => {
+    const result = clientSchema.safeParse({ name: "Jane Smith", email: null, phone: null });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.email).toBeUndefined();
+      expect(result.data.phone).toBeUndefined();
+    }
+  });
+
+  it("strips empty optional fields", () => {
+    const result = clientSchema.safeParse({ name: "Jane Smith", email: "", phone: "", notes: "" });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.email).toBeUndefined();
+      expect(result.data.phone).toBeUndefined();
+      expect(result.data.notes).toBeUndefined();
+    }
+  });
+
+  it("rejects a missing name", () => {
+    expect(clientSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("quotationPatchSchema", () => {
+  it("accepts null site fields (JobFields clears them with null)", () => {
+    const result = quotationPatchSchema.safeParse({
+      siteAddressLine1: null,
+      sitePostcode: null,
+      workingHours: null,
+      scheduleNotes: null,
+      startDate: null,
+      numWorkers: null,
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects invalid dates", () => {
+    expect(quotationPatchSchema.safeParse({ startDate: "13/08/2026" }).success).toBe(false);
+  });
+});

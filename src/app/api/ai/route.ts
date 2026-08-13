@@ -5,9 +5,12 @@ import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/serv
 import { rateLimit } from "@/server/rate-limit";
 import { getQuoteForOwner, tenantId } from "@/server/quotations";
 import { runAiAction, recordAiGeneration, sanitiseBrief, AiValidationError, aiConfiguredFlag, aiModelName, aiTypeForAction, type QuoteBrief } from "@/server/ai/service";
+import { runOfflineAction } from "@/server/ai/offline";
 import { AI_SCHEMAS, type AiAction } from "@/server/ai/schemas";
 import { isAiConfigured } from "@/lib/env";
 import { writeAudit } from "@/server/audit";
+
+export const OFFLINE_MODEL = "offline-starter";
 
 const bodySchema = z.object({
   action: z.enum(Object.keys(AI_SCHEMAS) as [AiAction, ...AiAction[]]),
@@ -16,21 +19,32 @@ const bodySchema = z.object({
   input: z.record(z.string(), z.unknown()).optional(),
 });
 
+function modelName(): string {
+  return isAiConfigured() ? aiModelName() : OFFLINE_MODEL;
+}
+
+// GET /api/ai — report AI availability so the UI can label the mode honestly.
+export async function GET() {
+  try {
+    await requireApiUser();
+    return jsonOk({ configured: aiConfiguredFlag(), model: modelName() });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
 // POST /api/ai — run one structured AI action for the signed-in business.
+// Uses the LLM provider when configured, otherwise the keyless offline starter.
 // Returns validated output only; nothing is written to the quotation here.
 export async function POST(req: NextRequest) {
   try {
     const session = await requireApiUser();
 
-    // LLM calls cost money — cap per-user rate to prevent runaway abuse.
+    // AI calls (or offline generation) can be hammered — cap per-user rate.
     const ip = getClientIp(req) ?? "unknown";
     const bucketKey = `ai:${session.user.id}:${ip}`;
     if (!rateLimit(bucketKey, { limit: 30, windowMs: 60_000 })) {
       return jsonError("Too many AI requests. Please wait a moment and try again.", 429);
-    }
-
-    if (!isAiConfigured()) {
-      return jsonError("AI assistance is not configured for this instance.", 503);
     }
 
     const body = await readJson(req);
@@ -61,16 +75,19 @@ export async function POST(req: NextRequest) {
 
     const businessId = await tenantId(session.user.id);
     const promptInput = { ...(input ?? {}), instructions };
+    const model = modelName();
 
     try {
-      const { output, raw } = await runAiAction(action, brief ?? {}, promptInput);
+      const { output, raw } = isAiConfigured()
+        ? await runAiAction(action, brief ?? {}, promptInput)
+        : runOfflineAction(action, brief ?? {}, promptInput);
 
       await recordAiGeneration({
         businessId,
         quotationId,
         userId: session.user.id,
         type: aiTypeForAction(action),
-        model: aiModelName(),
+        model,
         prompt: JSON.stringify({ brief, input: promptInput }),
         rawResponse: raw,
         validated: JSON.stringify(output),
@@ -81,11 +98,11 @@ export async function POST(req: NextRequest) {
         action: `ai.${action}`,
         userId: session.user.id,
         quotationId: quotationId ?? null,
-        metadata: { model: aiModelName() },
+        metadata: { model },
         ip: getClientIp(req),
       });
 
-      return jsonOk({ output, action, model: aiModelName(), configured: aiConfiguredFlag() });
+      return jsonOk({ output, action, model, configured: aiConfiguredFlag() });
     } catch (e) {
       const status = e instanceof AiValidationError ? "VALIDATION_ERROR" : "MODEL_ERROR";
       const errorCode = e instanceof AiValidationError ? "validation_failed" : "model_error";
@@ -94,7 +111,7 @@ export async function POST(req: NextRequest) {
         quotationId,
         userId: session.user.id,
         type: aiTypeForAction(action),
-        model: aiModelName(),
+        model,
         prompt: JSON.stringify({ brief, input: promptInput }),
         status,
         errorCode,

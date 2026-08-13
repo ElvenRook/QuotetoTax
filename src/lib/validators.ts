@@ -7,12 +7,12 @@ import { z } from "zod";
 
 export const optionalText = (max: number) =>
   z.preprocess(
-    (v) => (v === undefined || v === "" ? undefined : v),
+    (v) => (v === undefined || v === null || v === "" ? undefined : v),
     z.string().trim().max(max).optional(),
   );
 
 export const optionalEmail = z.preprocess(
-  (v) => (v === undefined || v === "" ? undefined : v),
+  (v) => (v === undefined || v === null || v === "" ? undefined : v),
   z.email().max(254).optional(),
 );
 
@@ -33,7 +33,7 @@ export const businessCreateSchema = z.object({
   county: optionalText(80),
   postcode: optionalText(16),
   phone: z.preprocess(
-    (v) => (v === undefined || v === "" ? undefined : v),
+    (v) => (v === undefined || v === null || v === "" ? undefined : v),
     z.string().trim().max(32).regex(/^[+()0-9\s-]*$/, "Invalid phone number").optional(),
   ),
   email: optionalEmail,
@@ -74,7 +74,7 @@ export const clientSchema = z.object({
   county: optionalText(80),
   postcode: optionalText(16),
   phone: z.preprocess(
-    (v) => (v === undefined || v === "" ? undefined : v),
+    (v) => (v === undefined || v === null || v === "" ? undefined : v),
     z.string().trim().max(32).regex(/^[+()0-9\s-]*$/, "Invalid phone number").optional(),
   ),
   email: optionalEmail,

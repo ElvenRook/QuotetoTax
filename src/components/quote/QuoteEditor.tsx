@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, Download, FileCheck2, Info, Loader2 } from "lucide-react";
-import type { QuoteDto } from "@/server/quotations";
-import { useLiveBreakdown, BreakdownPanel } from "./breakdown";
-import { ClientPicker } from "./ClientPicker";
+import type { QuoteDto, LineItemDto } from "@/server/quotations";
+import { useLiveBreakdown, calcConfigOf, BreakdownPanel } from "./breakdown";
+import { ClientPicker, type PickableClient } from "./ClientPicker";
 import { JobFields } from "./JobFields";
 import { LineItemsEditor } from "./LineItemsEditor";
 import { CostingPanel } from "./CostingPanel";
@@ -39,6 +39,7 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quoteRef = useRef(quote);
   quoteRef.current = quote;
+  const saveToken = useRef(0);
 
   // Create the draft on first mount (new mode).
   useEffect(() => {
@@ -70,17 +71,6 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
     };
   }, [initial, router]);
 
-  function patch(updates: Record<string, unknown>) {
-    setQuote((q) => (q ? { ...q, ...updates } : q));
-    setSaveState((s) => (s === "idle" || s === "saved" ? "dirty" : s));
-    scheduleSave();
-  }
-
-  function scheduleSave() {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void flushSave(), 900);
-  }
-
   const flushSave = useCallback(async () => {
     const q = quoteRef.current;
     if (!q) return;
@@ -98,13 +88,43 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
         setSaveState("error");
         return;
       }
-      setQuote((cur) => (cur ? mergeServerTotals(cur, body.data.quote) : cur));
-      setSaveState("saved");
+      const token = saveToken.current;
+      setQuote((cur) => {
+        // An older in-flight save must not clobber edits made after it started.
+        if (token !== saveToken.current) return cur;
+        return cur ? mergeServerTotals(cur, body.data.quote) : cur;
+      });
+      if (token === saveToken.current) setSaveState("saved");
     } catch {
       setSaveError("Could not save changes");
       setSaveState("error");
     }
   }, []);
+
+  const scheduleSave = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void flushSave(), 900);
+  }, [flushSave]);
+
+  const patch = useCallback(
+    (updates: Record<string, unknown>) => {
+      setQuote((q) => (q ? { ...q, ...updates } : q));
+      setSaveState((s) => (s === "idle" || s === "saved" ? "dirty" : s));
+      saveToken.current += 1;
+      scheduleSave();
+    },
+    [scheduleSave],
+  );
+
+  const selectClient = useCallback(
+    (c: PickableClient) =>
+      patch({ clientId: c.id, client: { id: c.id, name: c.name, companyName: c.companyName, email: c.email, phone: null } }),
+    [patch],
+  );
+
+  const clearClient = useCallback(() => patch({ clientId: null, client: null }), [patch]);
+
+  const patchLineItems = useCallback((items: LineItemDto[]) => patch({ lineItems: items }), [patch]);
 
   // Unsaved-changes guard.
   useEffect(() => {
@@ -121,9 +141,24 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
   const saveStateRef = useRef(saveState);
   saveStateRef.current = saveState;
 
+  // calcConfigOf reads only the costing fields listed in the deps array, so the
+  // config reference stays stable while the user types elsewhere in the editor.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const calcConfig = useMemo(() => (quote ? calcConfigOf(quote) : emptyConfig(initial)), [
+    quote?.vatRateBp,
+    quote?.labourMarkupBp,
+    quote?.materialMarkupBp,
+    quote?.overheadPctBp,
+    quote?.profitPctBp,
+    quote?.contingencyPctBp,
+    quote?.discountType,
+    quote?.discountValueBp,
+    initial,
+  ]);
+
   const breakdown = useLiveBreakdown(
     quote?.lineItems ?? [],
-    quote ?? emptyConfig(initial),
+    calcConfig,
   );
 
   const stepLabel = (i: number) => STEPS[i]?.label ?? "";
@@ -211,8 +246,8 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
               <div className="mt-2">
                 <ClientPicker
                   value={quote.client}
-                  onSelect={(c) => patch({ clientId: c.id })}
-                  onClear={() => patch({ clientId: null })}
+                  onSelect={selectClient}
+                  onClear={clearClient}
                 />
               </div>
             </div>
@@ -232,7 +267,7 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
               Add materials, labour and other costs. Labour is charged at hours × rate; everything else at quantity × unit cost.
             </p>
             <div className="mt-3">
-              <LineItemsEditor items={quote.lineItems} onChange={(items) => patch({ lineItems: items })} />
+              <LineItemsEditor items={quote.lineItems} onChange={patchLineItems} />
             </div>
           </section>
         )}

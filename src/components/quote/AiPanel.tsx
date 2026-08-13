@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Sparkles, Wand2, FileText, ShieldCheck, CalendarClock, ClipboardList, PenLine, ListPlus, Check } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Sparkles, Wand2, FileText, ShieldCheck, CalendarClock, ClipboardList, PenLine, ListPlus, Check, PlugZap } from "lucide-react";
 import type { QuoteDto, LineItemDto } from "@/server/quotations";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/inputs";
@@ -31,6 +31,24 @@ export function AiPanel({ quote, onPatch }: AiPanelProps) {
   const [error, setError] = useState<string | null>(null);
   const [instructions, setInstructions] = useState("");
   const [preview, setPreview] = useState<Record<string, unknown> | null>(null);
+  const [mode, setMode] = useState<"unknown" | "offline" | "full">("unknown");
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/ai");
+        const body = await res.json();
+        if (!res.ok || !body?.ok || cancelled) return;
+        setMode(body.data?.configured ? "full" : "offline");
+      } catch {
+        // Leave mode "unknown"; the assistant still works via the fallback.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function run(action: AiActionName) {
     setLoading(action);
@@ -72,6 +90,17 @@ export function AiPanel({ quote, onPatch }: AiPanelProps) {
           them, and anything AI-generated is always flagged for your review.
         </p>
       </div>
+
+      {mode === "offline" ? (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/60 p-3" data-testid="offline-notice">
+          <PlugZap className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
+          <p className="text-xs text-amber-800">
+            <span className="font-semibold">Offline starter mode.</span> Content is generated from built-in trade
+            templates — add an <code className="rounded bg-amber-100 px-1">OPENAI_API_KEY</code> to your environment to
+            unlock the full AI. Every suggestion still needs your review before it counts.
+          </p>
+        </div>
+      ) : null}
 
       <div>
         <label htmlFor="ai-instructions" className="mb-1 block text-xs font-medium text-slate-500">

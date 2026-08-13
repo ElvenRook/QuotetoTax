@@ -1,19 +1,19 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { Search, Plus, User, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 import { Spinner } from "@/components/ui/display";
 
-interface PickableClient {
+export interface PickableClient {
   id: string;
   name: string;
   companyName: string | null;
   email: string | null;
 }
 
-export function ClientPicker({
+export const ClientPicker = memo(function ClientPicker({
   value,
   onSelect,
   onClear,
@@ -64,7 +64,7 @@ export function ClientPicker({
     const res = await fetch("/api/clients", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: newName.trim(), email: newEmail.trim() || null }),
+      body: JSON.stringify({ name: newName.trim(), email: newEmail.trim() || undefined }),
     });
     const body = await res.json();
     if (!res.ok) {
@@ -186,6 +186,6 @@ export function ClientPicker({
       )}
     </div>
   );
-}
+});
 
 
