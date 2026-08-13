@@ -1,36 +1,117 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Quotation Master
+
+Create accurate, professional UK quotations for local service businesses in under a minute.
+
+## Features
+
+- **5-step quotation wizard** — Details → Line items → Markups & pricing → AI assistant → Review & finalise
+- **Mandatory details enforcement** — quotes can't move past Details until client, title and job info are complete
+- **Line items** — materials, labour (hours × rate) and other costs, with per-line markup
+- **AI assistant** — draft descriptions, line items, risks and phases; every AI-suggested item requires review + confirmation before it counts in totals
+- **Markups & pricing** — labour/material markups, payment terms, automatic recalculation
+- **Client management** — search, add and manage clients; link straight into a new quotation
+- **PDF export & email** — branded quotation PDF (via `@react-pdf/renderer`) and Gmail SMTP sending
+- **Revisions & status lifecycle** — Draft → Sent → Accepted / Rejected / Expired → Archived
+- **Dashboard** — active/total/accepted value, status counts and recent quotations
+- **Mobile-optimised** — responsive app shell with bottom tab bar, iOS safe-area support, 44px touch targets
+
+## Tech Stack
+
+- **Framework:** Next.js 15 (App Router, Turbopack), React 19, TypeScript (strict)
+- **Auth:** Better Auth with Prisma adapter (`qm` cookie prefix, 30-day sessions)
+- **Database:** Prisma + SQLite (dev), PostgreSQL ready via `DATABASE_URL`
+- **Styling:** Tailwind CSS v4, `@tailwindcss/postcss`
+- **PDF:** `@react-pdf/renderer`
+- **Testing:** Vitest
 
 ## Getting Started
 
-First, run the development server:
+### Prerequisites
+
+- Node.js 20+ (built with 24)
+
+### Install
+
+```bash
+npm install
+```
+
+### Environment
+
+Copy `.env.example` to `.env` and fill in the required values:
+
+```bash
+cp .env.example .env
+```
+
+- **Required:** `BETTER_AUTH_SECRET` — generate with:
+  ```bash
+  node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+  ```
+- **Optional:** `DATABASE_URL`, `APP_URL`, AI provider keys (Groq), Gmail SMTP credentials, `WEBHOOK_SECRET`
+
+### Database
+
+```bash
+npm run db:migrate   # apply schema migrations
+npm run db:seed      # seed demo data + default business
+```
+
+The seed creates a demo account: `owner@example.com` / `Passw0rd!x`
+
+### Run the dev server
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+> **Note:** if you've just made changes and the dev server has been running for a long time, restart it before building — see `AGENTS.md` for the build gotcha.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Scripts
+
+| Task | Command |
+|------|---------|
+| Dev server | `npm run dev` |
+| Build | `npm run build` |
+| Start (production) | `npm run start` |
+| Lint | `npm run lint` |
+| Typecheck | `npm run typecheck` |
+| Test (once) | `npm run test` |
+| Test (watch) | `npm run test:watch` |
+| DB migrate | `npm run db:migrate` |
+| DB push | `npm run db:push` |
+| DB seed | `npm run db:seed` |
+
+## Project Structure
+
+```
+src/
+├── app/             # App Router routes + API route handlers
+│   ├── (app)/       #   protected pages (dashboard, quotations, clients, settings)
+│   ├── (auth)/      #   sign in / sign up
+│   └── api/         #   REST API (quotations, clients, business, ai, email, pdf)
+├── components/
+│   ├── ui/          # primitives: Button, inputs (MoneyInput, PercentInput), display
+│   ├── layout/      # AppShell (sidebar, mobile top bar, bottom tab nav)
+│   ├── quote/       # wizard, line items, costing, AI panel, status actions
+│   ├── clients/     # list + form
+│   ├── dashboard/   # metric cards, status pills, recent quotations
+│   └── settings/    # business profile, defaults, terms, bank details
+├── lib/             # shared utilities (calc engine, money, validators, env, format)
+└── server/          # server-only (db, auth, business logic, api-utils)
+```
+
+## Money Conventions
+
+All monetary values are stored as **integer pence** (`BigInt` in DB, `bigint` in TS).
+Percentages are stored as **basis points** (1% = 100bp, `Int`). **Never use floats for money.**
+Forms use the buffered `MoneyInput` / `PercentInput` components which parse loose UK input on blur.
 
 ## Learn More
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- [Next.js Documentation](https://nextjs.org/docs) — learn about Next.js features and API
+- [Tailwind CSS](https://tailwindcss.com/docs) — styling
+- [Better Auth](https://www.better-auth.com/) — authentication
+- [Prisma](https://www.prisma.io/docs) — database access
