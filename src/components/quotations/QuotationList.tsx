@@ -3,17 +3,28 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Search, FileText, Pencil, Trash2 } from "lucide-react";
+import { Plus, Search, FileText, Pencil, Trash2, LayoutGrid, LayoutList } from "lucide-react";
 import { Card, EmptyState, Spinner, PageHeader, StatusBadge, QUOTE_STATUS_LABELS } from "@/components/ui/display";
 import { Input, Select } from "@/components/ui/inputs";
 import { Button } from "@/components/ui/Button";
+import { QuotationBoard } from "./QuotationBoard";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
+import { cn } from "@/lib/cn";
 import type { QuoteDto } from "@/server/quotations";
 import type { QuoteStatus } from "@prisma/client";
 
 const STATUSES: QuoteStatus[] = ["DRAFT", "SENT", "ACCEPTED", "REJECTED", "EXPIRED", "ARCHIVED"];
 const PAGE_SIZE = 10;
+
+const rowAccent: Record<QuoteStatus, string> = {
+  DRAFT: "border-l-slate-200",
+  SENT: "border-l-blue-400",
+  ACCEPTED: "border-l-green-400",
+  REJECTED: "border-l-red-400",
+  EXPIRED: "border-l-amber-400",
+  ARCHIVED: "border-l-slate-200",
+};
 
 interface ListResult {
   items: QuoteDto[];
@@ -33,6 +44,7 @@ export function QuotationList() {
   );
   const [sort, setSort] = useState<string>(searchParams.get("sort") ?? "updated");
   const [page, setPage] = useState(parseInt(searchParams.get("page") ?? "1", 10));
+  const [view, setView] = useState<"list" | "board">(searchParams.get("view") === "board" ? "board" : "list");
   const [data, setData] = useState<ListResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,6 +76,7 @@ export function QuotationList() {
     if (status) params.set("status", status);
     if (sort !== "updated") params.set("sort", sort);
     if (page > 1) params.set("page", String(page));
+    if (view !== "list") params.set("view", view);
     const qs = params.toString();
     const href = qs ? `/quotations?${qs}` : "/quotations";
     router.replace(href, { scroll: false });
@@ -83,6 +96,7 @@ export function QuotationList() {
       <PageHeader
         title="Quotations"
         description={data ? `${data.total} quotation${data.total === 1 ? "" : "s"}` : "Your quotation history."}
+        icon={<FileText className="size-5" aria-hidden />}
         actions={
           <Link href="/quotations/new" className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary-700 px-4 text-sm font-medium text-white hover:bg-primary-800">
             <Plus className="size-4" aria-hidden /> New quotation
@@ -90,7 +104,42 @@ export function QuotationList() {
         }
       />
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+      <div className="mt-6">
+        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5" role="tablist" aria-label="Quotation view">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "list"}
+            onClick={() => setView("list")}
+            className={cn(
+              "flex h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors",
+              view === "list" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700",
+            )}
+          >
+            <LayoutList className="size-4" aria-hidden /> List
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "board"}
+            onClick={() => setView("board")}
+            className={cn(
+              "flex h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors",
+              view === "board" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700",
+            )}
+          >
+            <LayoutGrid className="size-4" aria-hidden /> Board
+          </button>
+        </div>
+      </div>
+
+      {view === "board" ? (
+        <div className="mt-4">
+          <QuotationBoard />
+        </div>
+      ) : (
+        <>
+          <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto_auto]">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
           <Input
@@ -163,9 +212,9 @@ export function QuotationList() {
           />
         ) : (
           <>
-            <Card className="divide-y divide-slate-100">
+            <Card className="animate-fade-in divide-y divide-slate-100">
               {data.items.map((quote) => (
-                <div key={quote.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+                <div key={quote.id} className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 border-l-4 px-4 py-3 transition-colors hover:bg-slate-50", rowAccent[quote.status])}>
                   <Link href={`/quotations/${quote.id}`} className="min-w-0 flex-1 transition-colors hover:opacity-80">
                     <p className="truncate text-sm font-medium text-slate-900">{quote.title || quote.quoteNumber}</p>
                     <p className="text-xs text-slate-500">
@@ -217,7 +266,9 @@ export function QuotationList() {
             {error}
           </p>
         ) : null}
-      </div>
+        </div>
+        </>
+      )}
     </div>
   );
 }

@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { FileText, Plus, TrendingUp, Banknote } from "lucide-react";
+import { FileText, Plus, TrendingUp, Banknote, ArrowRight, LayoutDashboard } from "lucide-react";
 import { Card, EmptyState, Spinner, PageHeader, StatusBadge } from "@/components/ui/display";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
+import { cn } from "@/lib/cn";
 import type { QuoteDto } from "@/server/quotations";
 
 interface DashboardStats {
@@ -71,6 +72,7 @@ export function Dashboard() {
       <PageHeader
         title="Dashboard"
         description="Your quotation activity at a glance."
+        icon={<LayoutDashboard className="size-5" aria-hidden />}
         actions={
           <Link href="/quotations/new" className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary-700 px-4 text-sm font-medium text-white hover:bg-primary-800">
             <Plus className="size-4" aria-hidden /> New quotation
@@ -84,6 +86,8 @@ export function Dashboard() {
         <MetricCard label="Accepted value" value={stats.acceptedValuePence} icon={<Banknote className="size-5" aria-hidden />} tone="green" money />
         <MetricCard label="Accepted count" value={stats.counts.ACCEPTED} icon={<Banknote className="size-5" aria-hidden />} tone="green" />
       </div>
+
+      <PipelineStrip counts={stats.counts} className="mt-6" />
 
       <div className="mt-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <StatusPill label="Drafts" count={stats.counts.DRAFT} color="bg-slate-100 text-slate-700" href="/quotations?status=DRAFT" />
@@ -173,5 +177,53 @@ function StatusPill({ label, count, color, href }: { label: string; count: numbe
       <span>{label}</span>
       <span className="font-semibold">{count}</span>
     </Link>
+  );
+}
+
+function PipelineStrip({ counts, className }: { counts: DashboardStats["counts"]; className?: string }) {
+  const stages = [
+    { label: "Drafted", count: counts.DRAFT, bar: "bg-slate-400", text: "text-slate-700", dot: "bg-slate-500" },
+    { label: "Sent", count: counts.SENT, bar: "bg-blue-500", text: "text-blue-700", dot: "bg-blue-500" },
+    { label: "Accepted", count: counts.ACCEPTED, bar: "bg-green-500", text: "text-green-700", dot: "bg-green-500" },
+  ];
+  const max = Math.max(counts.DRAFT, counts.SENT, counts.ACCEPTED, 1);
+  const sentRate = counts.DRAFT ? Math.round((counts.SENT / counts.DRAFT) * 100) : 0;
+  const acceptedRate = counts.SENT ? Math.round((counts.ACCEPTED / counts.SENT) * 100) : 0;
+  const rates = [100, sentRate, acceptedRate];
+
+  return (
+    <Card className={cn("p-4", className)} hoverable>
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-semibold text-slate-900">Pipeline</p>
+        <Link href="/quotations?view=board" className="text-sm font-medium text-primary-700 hover:text-primary-800">
+          Open board
+        </Link>
+      </div>
+      <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
+        {stages.map((s, i) => (
+          <div key={s.label} className="flex flex-1 items-center gap-3 sm:flex-row">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
+                  <span className={cn("size-2 rounded-full", s.dot)} aria-hidden />
+                  {s.label}
+                </span>
+                <span className="text-sm font-semibold text-slate-900">{s.count}</span>
+              </div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className={cn("h-1.5 rounded-full transition-all", s.bar)}
+                  style={{ width: `${Math.round((s.count / max) * 100)}%` }}
+                />
+              </div>
+              <p className={cn("mt-1 text-xs font-medium", s.text)}>{rates[i]}% of previous</p>
+            </div>
+            {i < stages.length - 1 ? (
+              <ArrowRight className="hidden size-4 shrink-0 text-slate-300 sm:block" aria-hidden />
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }

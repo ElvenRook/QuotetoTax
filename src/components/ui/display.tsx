@@ -2,10 +2,14 @@ import type { HTMLAttributes, ReactNode } from "react";
 import type { QuoteStatus, EmailStatus } from "@prisma/client";
 import { cn } from "@/lib/cn";
 
-export function Card({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
+export function Card({ className, children, hoverable, ...rest }: HTMLAttributes<HTMLDivElement> & { hoverable?: boolean }) {
   return (
     <div
-      className={cn("rounded-xl border border-slate-200 bg-white shadow-sm", className)}
+      className={cn(
+        "rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow",
+        hoverable && "hover:border-slate-300 hover:shadow-md",
+        className,
+      )}
       {...rest}
     >
       {children}
@@ -16,17 +20,26 @@ export function Card({ className, children, ...rest }: HTMLAttributes<HTMLDivEle
 export function PageHeader({
   title,
   description,
+  icon,
   actions,
 }: {
   title: string;
   description?: string;
+  icon?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3 print-hidden">
-      <div>
-        <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">{title}</h1>
-        {description ? <p className="mt-1 text-sm text-slate-500">{description}</p> : null}
+      <div className="flex items-start gap-3">
+        {icon ? (
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-700">
+            {icon}
+          </div>
+        ) : null}
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">{title}</h1>
+          {description ? <p className="mt-1 text-sm text-slate-500">{description}</p> : null}
+        </div>
       </div>
       {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
     </div>
@@ -116,7 +129,11 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-12 text-center">
-      {icon ? <div className="text-slate-400">{icon}</div> : null}
+      {icon ? (
+        <div className="flex size-12 items-center justify-center rounded-full bg-white text-slate-400 shadow-sm [&>svg]:size-6">
+          {icon}
+        </div>
+      ) : null}
       <h3 className="text-base font-semibold text-slate-800">{title}</h3>
       {description ? <p className="max-w-md text-sm text-slate-500">{description}</p> : null}
       {action ? <div className="mt-2">{action}</div> : null}

@@ -14,6 +14,7 @@ import { EmailSendPanel } from "./EmailSendPanel";
 import { StatusBadge } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
+import { formatPenceAsGBP } from "@/lib/money";
 import { toISODate } from "@/lib/format";
 
 type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
@@ -277,6 +278,24 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
           </button>
         ))}
       </nav>
+
+      <div className="sticky top-16 z-20 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-sm backdrop-blur">
+        <div className="flex items-center justify-between gap-3">
+          <div className="text-xs text-slate-500">
+            Step {step + 1} of {STEPS.length} · {confirmedItems.length} confirmed item{confirmedItems.length === 1 ? "" : "s"}
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-xs text-slate-500">Total</span>
+            <span className="text-lg font-semibold text-slate-900">{formatPenceAsGBP(breakdown.grandTotalPence)}</span>
+          </div>
+        </div>
+        <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-100">
+          <div
+            className="h-1 rounded-full bg-primary-600 transition-all"
+            style={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
+          />
+        </div>
+      </div>
 
       <div className="space-y-6">
         {step === 0 && (

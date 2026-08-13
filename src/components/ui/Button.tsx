@@ -13,7 +13,7 @@ const sizes: Record<Size, string> = {
 
 const variants: Record<Variant, string> = {
   primary:
-    "bg-primary-700 text-white hover:bg-primary-800 active:bg-primary-900 disabled:bg-primary-200",
+    "bg-primary-700 text-white shadow-sm hover:bg-primary-800 hover:shadow active:bg-primary-900 active:shadow-none disabled:bg-primary-200 disabled:shadow-none",
   secondary:
     "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 active:bg-slate-100 disabled:text-slate-400",
   ghost: "bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:text-slate-400",
