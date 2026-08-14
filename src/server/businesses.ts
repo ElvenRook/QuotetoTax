@@ -124,6 +124,7 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch) {
     "defaultTermsAndConditions",
     "bankDetailsJson",
     "quoteNumberFormat",
+    "businessHours",
     "defaultEmailSubject",
     "defaultEmailMessage",
   ]);

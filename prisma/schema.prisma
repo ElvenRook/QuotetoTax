@@ -201,6 +201,8 @@ model BusinessSettings {
   defaultTermsAndConditions String  @default("Standard terms and conditions apply.")
   bankDetailsJson          String?
   quoteNumberFormat        String  @default("QT-{SEQ:5}-{YYYY}")
+  // Business hours displayed on quotations (e.g. "Mon–Fri 9am–5pm")
+  businessHours            String?
   defaultEmailSubject      String  @default("Your quotation {QUOTE_NUMBER}")
   defaultEmailMessage      String  @default("Dear {CLIENT_NAME},\n\nPlease find attached our quotation {QUOTE_NUMBER} for your consideration.\n\nIf you have any questions, please do not hesitate to contact us.\n\nKind regards,\n{BUSINESS_NAME}")
 

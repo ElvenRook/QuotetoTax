@@ -43,6 +43,7 @@ interface BusinessData {
     defaultTermsAndConditions: string;
     bankDetailsJson: string | null;
     quoteNumberFormat: string;
+    businessHours: string | null;
     defaultEmailSubject: string;
     defaultEmailMessage: string;
   };
@@ -97,6 +98,7 @@ export function Settings() {
           defaultTermsAndConditions: d.settings.defaultTermsAndConditions,
           bankDetailsJson: d.settings.bankDetailsJson,
           quoteNumberFormat: d.settings.quoteNumberFormat,
+          businessHours: d.settings.businessHours ?? "",
           defaultEmailSubject: d.settings.defaultEmailSubject,
           defaultEmailMessage: d.settings.defaultEmailMessage,
         });
@@ -164,6 +166,7 @@ export function Settings() {
       defaultTermsAndConditions: settings.defaultTermsAndConditions,
       bankDetailsJson: settings.bankDetailsJson,
       quoteNumberFormat: settings.quoteNumberFormat,
+      businessHours: settings.businessHours || null,
       defaultEmailSubject: settings.defaultEmailSubject,
       defaultEmailMessage: settings.defaultEmailMessage,
       paymentTerms: settings.paymentTerms,
@@ -311,6 +314,9 @@ export function Settings() {
                 </Field>
                 <Field label="Quote number format" htmlFor="qf" className="sm:col-span-2" optional hint="Placeholders: {SEQ:5} zero-padded sequence, {YYYY}, {YY}, {MM}">
                   <Input id="qf" value={String(settings.quoteNumberFormat ?? "QT-{SEQ:5}-{YYYY}")} onChange={(e) => setS("quoteNumberFormat", e.target.value)} />
+                </Field>
+                <Field label="Hours of business" htmlFor="bh" className="sm:col-span-2" optional hint="Shown on your quotation PDF, e.g. Mon–Fri 9am–5pm">
+                  <Input id="bh" value={String(settings.businessHours ?? "")} onChange={(e) => setS("businessHours", e.target.value)} />
                 </Field>
                 <Field label="Default payment terms" htmlFor="pt" className="sm:col-span-2">
                   <Textarea id="pt" rows={2} value={String(settings.paymentTerms ?? "")} onChange={(e) => setS("paymentTerms", e.target.value)} />

@@ -63,6 +63,7 @@ export const businessSettingsUpdateSchema = z.object({
   defaultTermsAndConditions: optionalText(10_000),
   bankDetailsJson: optionalText(2000),
   quoteNumberFormat: optionalText(120),
+  businessHours: optionalText(200),
   defaultEmailSubject: optionalText(300),
   defaultEmailMessage: optionalText(8000),
 });

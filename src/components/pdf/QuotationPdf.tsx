@@ -3,6 +3,7 @@ import type { QuoteDto } from "@/server/quotations";
 import { formatPenceAsGBP, formatBpAsPercent } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { CATEGORY_LABELS } from "@/lib/calc/types";
+import { distributePence } from "@/lib/calc/clientPricing";
 
 export interface PdfBusinessInfo {
   name: string;
@@ -15,6 +16,7 @@ export interface PdfBusinessInfo {
   phone?: string | null;
   email?: string | null;
   website?: string | null;
+  businessHours?: string | null;
   registrationNo?: string | null;
   vatNumber?: string | null;
   logoDataUri?: string | null;
@@ -98,6 +100,19 @@ export function QuotationPdf({ quote, business, client, paymentTerms, termsAndCo
   const bank = safeJson<Array<{ label?: string; value?: string }>>(bankDetailsJson);
   const vat = formatBpAsPercent(quote.vatRateBp);
 
+  const netPricePence = (quote.netSubtotalPence ?? 0) + (quote.estimatedProfitPence ?? 0);
+  const discountPence = quote.discountPence ?? 0;
+  const chargeTargetPence = netPricePence + discountPence;
+  const charges = distributePence(quote.lineItems.map((li) => li.totalPence ?? 0), chargeTargetPence);
+  const categoryTotals = (() => {
+    const map = new Map<string, number>();
+    quote.lineItems.forEach((li, i) => {
+      const label = CATEGORY_LABELS[li.category];
+      map.set(label, (map.get(label) ?? 0) + (charges[i] ?? 0));
+    });
+    return [...map.entries()].filter(([, v]) => v > 0);
+  })();
+
   return (
     <Document title={`${quote.quoteNumber} — ${quote.title}`} author={business.name} subject={quote.title}>
       <Page size="A4" style={styles.page}>
@@ -113,6 +128,7 @@ export function QuotationPdf({ quote, business, client, paymentTerms, termsAndCo
             {business.phone ? <Text style={styles.bizContact}>T: {business.phone}</Text> : null}
             {business.email ? <Text style={styles.bizContact}>{business.email}</Text> : null}
             {business.website ? <Text style={styles.bizContact}>{business.website}</Text> : null}
+            {business.businessHours ? <Text style={styles.bizContact}>Hours: {business.businessHours}</Text> : null}
             {business.registrationNo ? <Text style={styles.bizContact}>Company: {business.registrationNo}</Text> : null}
           </View>
           <View style={{ alignItems: "flex-end" }}>
@@ -189,31 +205,18 @@ export function QuotationPdf({ quote, business, client, paymentTerms, termsAndCo
                   {li.category === "LABOUR" ? (li.labourHours ?? li.quantity) : li.quantity}
                 </Text>
                 <Text style={[styles.cellDim, styles.colUnit]}>{li.unit}</Text>
-                <Text style={[styles.cell, styles.colPrice]}>
-                  {li.category === "LABOUR"
-                    ? li.labourRatePencePerHour !== null
-                      ? `${formatPenceAsGBP(li.labourRatePencePerHour)}/hr`
-                      : ""
-                    : li.unitCostPence !== null
-                      ? formatPenceAsGBP(li.unitCostPence)
-                      : ""}
-                </Text>
-                <Text style={[styles.cell, styles.colAmount]}>{li.totalPence !== null ? formatPenceAsGBP(li.totalPence) : ""}</Text>
+                <Text style={[styles.cell, styles.colPrice]}>{formatUnitPrice(li, charges[i] ?? 0)}</Text>
+                <Text style={[styles.cell, styles.colAmount]}>{charges[i] ? formatPenceAsGBP(charges[i]) : ""}</Text>
               </View>
             ))}
           </View>
 
           <View style={styles.totals}>
-            <TotalRow label="Labour" value={quote.labourSubtotalPence} />
-            <TotalRow label="Materials" value={quote.materialSubtotalPence} />
-            <TotalRow label="Equipment & tools" value={quote.equipmentSubtotalPence} />
-            <TotalRow label="Subcontractors" value={quote.subcontractorSubtotalPence} />
-            <TotalRow label="Travel / call-out" value={quote.travelSubtotalPence} />
-            <TotalRow label="Waste / disposal" value={quote.disposalSubtotalPence} />
-            <TotalRow label="Other" value={quote.otherSubtotalPence} />
-            {quote.markupTotalPence ? <TotalRow label="Mark-ups" value={quote.markupTotalPence} /> : null}
-            <TotalRow label="Subtotal" value={quote.netSubtotalPence} strong />
-            {quote.discountPence ? <TotalRow label="Discount" value={-quote.discountPence} /> : null}
+            {categoryTotals.map(([label, value]) => (
+              <TotalRow key={label} label={label} value={value} />
+            ))}
+            <TotalRow label="Subtotal" value={chargeTargetPence} strong />
+            {discountPence > 0 ? <TotalRow label="Discount" value={-discountPence} /> : null}
             <View style={styles.vatRow}>
               <Text style={styles.totalLabel}>VAT ({vat})</Text>
               <Text style={styles.totalValue}>{formatPenceAsGBP(quote.vatAmountPence ?? 0)}</Text>
@@ -268,6 +271,13 @@ function TotalRow({ label, value, strong }: { label: string; value: number | nul
       <Text style={strong ? { fontWeight: "bold" } : styles.totalValue}>{formatPenceAsGBP(value)}</Text>
     </View>
   );
+}
+
+function formatUnitPrice(li: QuoteDto["lineItems"][number], chargePence: number): string {
+  const qty = li.category === "LABOUR" ? (li.labourHours ?? li.quantity) : li.quantity;
+  if (!qty || qty <= 0 || chargePence <= 0) return "";
+  const perUnit = Math.round(chargePence / qty);
+  return li.category === "LABOUR" ? `${formatPenceAsGBP(perUnit)}/hr` : formatPenceAsGBP(perUnit);
 }
 
 function AiList({ label, value }: { label: string; value: string }) {

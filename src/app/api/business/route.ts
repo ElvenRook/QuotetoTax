@@ -115,6 +115,7 @@ function splitPatch(body: Record<string, unknown>) {
     "defaultTermsAndConditions",
     "bankDetailsJson",
     "quoteNumberFormat",
+    "businessHours",
     "defaultEmailSubject",
     "defaultEmailMessage",
     "validityDays",
