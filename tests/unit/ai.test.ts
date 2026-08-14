@@ -72,6 +72,58 @@ describe("AI service — validation gate", () => {
     );
     await expect(runAiAction("suggestLineItems", {}, {})).rejects.toBeInstanceOf(AiValidationError);
   });
+
+  it("passes a valid draftSpec through", async () => {
+    const payload = {
+      tradeType: "Roofing & guttering",
+      fields: [
+        { key: "roofAreaM2", label: "Roof area", type: "number", unit: "m²", value: 45 },
+        { key: "scaffold", label: "Scaffold required", type: "boolean", value: true },
+      ],
+    };
+    vi.mocked(chatCompletion).mockResolvedValue(JSON.stringify(payload));
+
+    const { output } = await runAiAction("draftSpec", { description: "Re-felt a 45m² roof" }, { tradeType: "roofing" });
+    const typed = output as z.infer<typeof AI_SCHEMAS.draftSpec>;
+    expect(typed.tradeType).toBe("Roofing & guttering");
+    expect(typed.fields[0].value).toBe(45);
+  });
+
+  it("accepts attributes on suggested line items", async () => {
+    vi.mocked(chatCompletion).mockResolvedValue(
+      JSON.stringify({
+        lineItems: [
+          {
+            category: "MATERIAL",
+            description: "Sockets and cable",
+            quantity: 12,
+            unit: "points",
+            unitCostPence: 7000,
+            attributes: [
+              { label: "Circuits", value: "3" },
+              { label: "Cable length", value: "60 m" },
+            ],
+          },
+        ],
+      }),
+    );
+    const { output } = await runAiAction("suggestLineItems", {}, {});
+    const typed = output as z.infer<typeof AI_SCHEMAS.suggestLineItems>;
+    expect(typed.lineItems[0].attributes).toEqual([
+      { label: "Circuits", value: "3" },
+      { label: "Cable length", value: "60 m" },
+    ]);
+  });
+
+  it("rejects a draftSpec with an unknown field type", async () => {
+    vi.mocked(chatCompletion).mockResolvedValue(
+      JSON.stringify({
+        tradeType: "Roofing",
+        fields: [{ key: "area", label: "Area", type: "currency", value: 1 }],
+      }),
+    );
+    await expect(runAiAction("draftSpec", {}, { tradeType: "roofing" })).rejects.toBeInstanceOf(AiValidationError);
+  });
 });
 
 describe("AI service — sanitisation", () => {
@@ -97,6 +149,7 @@ describe("AI service — mapping & persistence", () => {
   it("maps actions to the AiGenerationType enum", () => {
     expect(aiTypeForAction("generateQuote")).toBe("GENERATE_QUOTE");
     expect(aiTypeForAction("draftRiskAssessment")).toBe("DRAFT_RISK_ASSESSMENT");
+    expect(aiTypeForAction("draftSpec")).toBe("DRAFT_SPEC");
   });
 
   it("records a successful generation without throwing", async () => {

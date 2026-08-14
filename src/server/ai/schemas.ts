@@ -42,6 +42,16 @@ export const aiLineItemSchema = z.object({
   labourHours: z.number().min(0).max(1_000_000).nullish(),
   labourRatePencePerHour: z.number().int().min(0).nullish(),
   note: z.string().trim().max(500).nullish(),
+  // Trade-specific label/value detail shown under the item (e.g. Circuits: 3).
+  attributes: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1).max(120),
+        value: z.string().trim().min(1).max(500),
+      }),
+    )
+    .max(20)
+    .nullish(),
 });
 
 export const aiLineItemsSchema = z
@@ -108,6 +118,23 @@ export const aiRiskAssessmentSchema = z.object({
     .max(30),
 });
 
+/** A single dynamic spec-sheet field. Informational only — never affects totals. */
+export const aiSpecFieldSchema = z.object({
+  key: z.string().trim().min(1).max(60),
+  label: z.string().trim().min(1).max(120),
+  type: z.enum(["number", "text", "select", "boolean"]),
+  unit: z.string().trim().max(32).nullish(),
+  value: z.union([z.string(), z.number(), z.boolean()]).nullish(),
+  options: z.array(z.string().trim().min(1).max(60)).max(20).nullish(),
+  hint: z.string().trim().max(300).nullish(),
+});
+
+/** Trade-specific spec sheet drafted from a job description. */
+export const aiDraftSpecSchema = z.object({
+  tradeType: z.string().trim().min(1).max(120),
+  fields: z.array(aiSpecFieldSchema).max(30),
+});
+
 export const AI_SCHEMAS = {
   generateQuote: aiQuoteSuggestionSchema,
   suggestLineItems: z.object({ lineItems: aiLineItemsSchema }),
@@ -116,6 +143,7 @@ export const AI_SCHEMAS = {
   draftSchedule: aiScheduleSchema,
   draftMethodStatement: aiMethodStatementSchema,
   draftRiskAssessment: aiRiskAssessmentSchema,
+  draftSpec: aiDraftSpecSchema,
 } as const;
 
 export type AiAction = keyof typeof AI_SCHEMAS;

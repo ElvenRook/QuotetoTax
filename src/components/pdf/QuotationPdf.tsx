@@ -4,6 +4,7 @@ import { formatPenceAsGBP, formatBpAsPercent } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { CATEGORY_LABELS } from "@/lib/calc/types";
 import { distributePence } from "@/lib/calc/clientPricing";
+import { tradeLabel, type SpecField } from "@/lib/spec";
 
 export interface PdfBusinessInfo {
   name: string;
@@ -62,6 +63,10 @@ const styles = StyleSheet.create({
   gridCol: { flex: 1 },
   label: { fontSize: 8, color: "#94a3b8", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 2 },
   value: { fontSize: 10, color: "#1e293b", lineHeight: 1.4 },
+  specRow: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: "#e2e8f0", paddingVertical: 3 },
+  specLabel: { flex: 1.2, fontSize: 9, color: "#64748b" },
+  specValue: { flex: 1, fontSize: 9, color: "#1e293b" },
+  itemAttrs: { fontSize: 8, color: "#94a3b8", marginTop: 1 },
   titleBlock: { marginBottom: 10 },
   titleValue: { fontSize: 13, fontWeight: "bold", color: "#0f172a" },
   descValue: { fontSize: 9, color: "#475569", lineHeight: 1.5, marginTop: 4 },
@@ -185,6 +190,16 @@ export function QuotationPdf({ quote, business, client, paymentTerms, termsAndCo
           ) : null}
         </View>
 
+        {quote.specFields.length > 0 ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Specification</Text>
+            {quote.tradeType ? <Text style={styles.note}>Trade: {tradeLabel(quote.tradeType)}</Text> : null}
+            {quote.specFields.map((f, i) => (
+              <SpecRow key={`${f.key}-${i}`} field={f} />
+            ))}
+          </View>
+        ) : null}
+
         {/* Line items */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Pricing</Text>
@@ -199,7 +214,14 @@ export function QuotationPdf({ quote, business, client, paymentTerms, termsAndCo
             </View>
             {quote.lineItems.map((li, i) => (
               <View key={li.id} style={i === quote.lineItems.length - 1 ? styles.tableRow : styles.breakInside}>
-                <Text style={[styles.cell, styles.colDesc]}>{li.description || "—"}</Text>
+                <Text style={[styles.cell, styles.colDesc]}>
+                  {li.description || "—"}
+                  {li.attributes.length > 0 ? (
+                    <Text style={styles.itemAttrs}>
+                      {`\n${li.attributes.map((a) => `${a.label}: ${a.value}`).join(" · ")}`}
+                    </Text>
+                  ) : null}
+                </Text>
                 <Text style={[styles.cellDim, styles.colCat]}>{CATEGORY_LABELS[li.category]}</Text>
                 <Text style={[styles.cell, styles.colQty]}>
                   {li.category === "LABOUR" ? (li.labourHours ?? li.quantity) : li.quantity}
@@ -271,6 +293,28 @@ function TotalRow({ label, value, strong }: { label: string; value: number | nul
       <Text style={strong ? { fontWeight: "bold" } : styles.totalValue}>{formatPenceAsGBP(value)}</Text>
     </View>
   );
+}
+
+function SpecRow({ field }: { field: SpecField }) {
+  const value = formatSpecValue(field);
+  if (!value) return null;
+  return (
+    <View style={styles.specRow}>
+      <Text style={styles.specLabel}>
+        {field.label}
+        {field.unit ? ` (${field.unit})` : ""}
+      </Text>
+      <Text style={styles.specValue}>{value}</Text>
+    </View>
+  );
+}
+
+function formatSpecValue(field: SpecField): string {
+  const v = field.value;
+  if (v === undefined || v === null || v === "") return "";
+  if (field.type === "boolean") return v === true || v === "true" ? "Yes" : "No";
+  if (field.type === "select" && typeof v === "string") return v;
+  return String(v);
 }
 
 function formatUnitPrice(li: QuoteDto["lineItems"][number], chargePence: number): string {

@@ -1,5 +1,6 @@
 import { AI_SCHEMAS, type AiAction, type AiOutput } from "@/server/ai/schemas";
 import { sanitiseUserText, AiValidationError, type QuoteBrief } from "@/server/ai/service";
+import { TRADES } from "@/lib/spec";
 /**
  * Keyless "starter" AI — deterministic, offline content generation.
  *
@@ -76,6 +77,9 @@ export function runOfflineAction<A extends AiAction>(
     case "draftRiskAssessment":
       output = draftRiskAssessment(primary);
       break;
+    case "draftSpec":
+      output = draftSpecFields(brief, input);
+      break;
     default:
       throw new AiValidationError(undefined, `Offline AI does not support action "${action}".`);
   }
@@ -135,6 +139,138 @@ function noteFor(instructions?: string): string | undefined {
 }
 
 // ---------------------------------------------------------------------------
+// Trade-specific spec sheets (offline starter)
+// ---------------------------------------------------------------------------
+
+interface SpecTemplateField {
+  key: string;
+  label: string;
+  type: "number" | "text" | "select" | "boolean";
+  unit?: string;
+  options?: string[];
+  hint?: string;
+}
+
+const SPEC_TEMPLATES: Record<string, SpecTemplateField[]> = {
+  roofing: [
+    { key: "roofAreaM2", label: "Roof area", type: "number", unit: "m²", hint: "Total area of roof being worked on" },
+    { key: "roofPitch", label: "Roof pitch", type: "select", options: ["Low", "Medium", "High", "Steep"], hint: "Affects access and working method" },
+    { key: "roofingMaterial", label: "Roofing material", type: "select", options: ["Clay tiles", "Concrete tiles", "Slate", "Felt", "Lead"], hint: "What the roof is being covered in" },
+    { key: "scaffoldRequired", label: "Scaffold required", type: "boolean", hint: "Full scaffold vs ladders for short-duration work" },
+    { key: "wasteRemoval", label: "Waste removal", type: "boolean", hint: "Skip / removal of old materials" },
+    { key: "guttersIncluded", label: "Guttering & downpipes included", type: "boolean", hint: "Whether guttering is part of this job" },
+  ],
+  electrical: [
+    { key: "consumerUnit", label: "Consumer unit replacement", type: "boolean", hint: "Upgrading the fuse box" },
+    { key: "newCircuits", label: "New circuits", type: "number", unit: "circuits", hint: "How many new circuits are being added" },
+    { key: "socketPoints", label: "Socket / light points", type: "number", unit: "points", hint: "Total points being installed or moved" },
+    { key: "cableLength", label: "Cable length", type: "number", unit: "m", hint: "Estimated cabling required" },
+    { key: "testing", label: "Testing & certification", type: "boolean", hint: "EICR / Part P notification included" },
+    { key: "access", label: "Access to all areas", type: "text", hint: "Any restrictions that affect the work" },
+  ],
+  plumbing: [
+    { key: "scope", label: "Scope", type: "select", options: ["Bathroom refit", "Kitchen plumbing", "Boiler / heating", "Repair / leak", "New pipework"], hint: "What the plumbing work covers" },
+    { key: "roomsAffected", label: "Rooms affected", type: "number", unit: "rooms", hint: "How many rooms are involved" },
+    { key: "boilerWork", label: "Boiler / heating work", type: "boolean", hint: "Whether a boiler or heating system is involved" },
+    { key: "isolations", label: "Isolations required", type: "number", unit: "days", hint: "Time water/gas is isolated" },
+    { key: "wasteRemoval", label: "Old fittings removal & disposal", type: "boolean", hint: "Removal of old sanitary ware" },
+  ],
+  painting: [
+    { key: "rooms", label: "Rooms / areas", type: "number", unit: "rooms", hint: "Number of rooms or areas to decorate" },
+    { key: "wallAreaM2", label: "Wall area", type: "number", unit: "m²", hint: "Approx. wall surface area" },
+    { key: "coats", label: "Coats", type: "select", options: ["1 coat", "2 coats", "3 coats"], hint: "Finish coats on top of prep" },
+    { key: "prepRequired", label: "Preparation required", type: "boolean", hint: "Filling, sanding, stripping or priming" },
+    { key: "ceilingIncluded", label: "Ceilings included", type: "boolean", hint: "Whether ceilings are painted too" },
+  ],
+  building: [
+    { key: "workType", label: "Work type", type: "select", options: ["Extension", "Refurbishment", "Repair", "New build"], hint: "Nature of the building work" },
+    { key: "floorAreaM2", label: "Floor area", type: "number", unit: "m²", hint: "Approx. floor area involved" },
+    { key: "groundworks", label: "Groundworks / foundations", type: "boolean", hint: "Whether foundations or groundworks are needed" },
+    { key: "structural", label: "Structural alterations", type: "boolean", hint: "Walls, beams, or lintels being moved" },
+    { key: "wasteRemoval", label: "Skip & waste removal", type: "boolean", hint: "Site clearance" },
+    { key: "access", label: "Site access", type: "text", hint: "Parking, access for deliveries and plant" },
+  ],
+  cleaning: [
+    { key: "rooms", label: "Rooms / property size", type: "number", unit: "rooms", hint: "How many rooms need cleaning" },
+    { key: "frequency", label: "Frequency", type: "select", options: ["One-off", "Weekly", "Fortnightly", "Monthly"], hint: "How often the clean happens" },
+    { key: "labourHours", label: "Labour hours", type: "number", unit: "hrs", hint: "Estimated hours per clean" },
+    { key: "consumables", label: "Consumables included", type: "boolean", hint: "Cleaning products & materials" },
+    { key: "deepClean", label: "Deep clean / end of tenancy", type: "boolean", hint: "Heavy cleaning vs regular clean" },
+  ],
+  landscaping: [
+    { key: "areaM2", label: "Garden area", type: "number", unit: "m²", hint: "Approx. area of the works" },
+    { key: "workType", label: "Work type", type: "select", options: ["Fencing", "Patio / paving", "Decking", "Turf / lawn", "Garden clearance"], hint: "Main scope of the job" },
+    { key: "groundPrep", label: "Ground preparation", type: "boolean", hint: "Digging, levelling, hardcore" },
+    { key: "wasteRemoval", label: "Waste removal", type: "boolean", hint: "Removal of old materials / green waste" },
+  ],
+  carpentry: [
+    { key: "workType", label: "Work type", type: "select", options: ["Doors & frames", "Kitchen fitting", "Shelving / storage", "Flooring", "Roofing timber / trusses"], hint: "What the carpentry covers" },
+    { key: "roomsAffected", label: "Rooms affected", type: "number", unit: "rooms", hint: "How many rooms are involved" },
+    { key: "materialsSupplied", label: "Materials supplied", type: "boolean", hint: "Whether timber & fixings are included" },
+    { key: "makingGood", label: "Making good", type: "boolean", hint: "Plaster / finish after fitting" },
+  ],
+  tiling: [
+    { key: "areaM2", label: "Area to tile", type: "number", unit: "m²", hint: "Wall / floor area being tiled" },
+    { key: "surface", label: "Surface", type: "select", options: ["Wall", "Floor", "Wet room", "Kitchen splashback"], hint: "Where the tiles are going" },
+    { key: "tilesSupplied", label: "Tiles supplied", type: "boolean", hint: "Whether tiles are included in the price" },
+    { key: "prepRequired", label: "Preparation / substrate", type: "boolean", hint: "Boarding, levelling, or removing old tiles" },
+  ],
+  general: [
+    { key: "labourHours", label: "Estimated labour", type: "number", unit: "hrs", hint: "Estimated hours of work" },
+    { key: "workers", label: "Workers", type: "number", unit: "people", hint: "How many people on site" },
+    { key: "materialsIncluded", label: "Materials included", type: "boolean", hint: "Whether materials are supplied" },
+    { key: "access", label: "Site access", type: "text", hint: "Parking, deliveries, working hours" },
+  ],
+};
+
+const TRADE_VALUE_TO_LABEL: Record<string, string> = Object.fromEntries(TRADES.map((t) => [t.value, t.label]));
+
+function draftSpecFields(brief: QuoteBrief, input: Record<string, unknown>): AiOutput<"draftSpec"> {
+  const requested = input.tradeType ? sanitiseUserText(String(input.tradeType), 120) : undefined;
+  const templateKey = resolveTemplateKey(requested, brief.description ?? "");
+  const template = SPEC_TEMPLATES[templateKey] ?? SPEC_TEMPLATES.general;
+  return {
+    tradeType: TRADE_VALUE_TO_LABEL[templateKey] ?? requested ?? "General works",
+    fields: template.map((f) => ({ ...f })),
+  };
+}
+
+function resolveTemplateKey(requested: string | undefined, description: string): string {
+  if (requested) {
+    const direct = requested.toLowerCase().trim();
+    if (direct in SPEC_TEMPLATES) return direct;
+    // Map common free-text trades to a known template.
+    const aliases: Array<[RegExp, string]> = [
+      [/roof|gutter|felt|slate/i, "roofing"],
+      [/electri|consumer unit|wiring|eicr/i, "electrical"],
+      [/plumb|bathroom|kitchen|boiler|heating|radiator|tap|leak|shower/i, "plumbing"],
+      [/paint|decorat|emulsion/i, "painting"],
+      [/build|extend|brick|foundation|concrete|room/i, "building"],
+      [/clean/i, "cleaning"],
+      [/garden|landscap|fence|patio|deck|lawn|turf/i, "landscaping"],
+      [/carpent|join|timber|door/i, "carpentry"],
+      [/tile|grout/i, "tiling"],
+    ];
+    for (const [re, key] of aliases) {
+      if (re.test(direct)) return key;
+    }
+  }
+  // Fall back to description detection.
+  const trade = detectTrades(description)[0];
+  const fromTrade: Record<Trade, string> = {
+    boiler: "plumbing",
+    electrical: "electrical",
+    plumbing: "plumbing",
+    roof: "roofing",
+    paint: "painting",
+    build: "building",
+    garden: "landscaping",
+    general: "general",
+  };
+  return fromTrade[trade] ?? "general";
+}
+
+// ---------------------------------------------------------------------------
 // Line-item suggestions
 // ---------------------------------------------------------------------------
 
@@ -151,6 +287,7 @@ function suggestedLineItems(
     labourHours?: number;
     labourRatePencePerHour?: number;
     note?: string;
+    attributes?: Array<{ label: string; value: string }>;
   }> = [];
 
   if (brief.lineItems && brief.lineItems.length > 0) {
@@ -182,8 +319,8 @@ function suggestedLineItems(
       items.push(
         labour("Electrical installation labour", 6),
         material("Consumer unit upgrade (if required)", MONEY.consumerUnit),
-        material("Sockets, switches and cable as required", MONEY.socketsEach),
-        material("Testing, certification and notification", 12_000, "OTHER"),
+        { ...material("Sockets, switches and cable as required", MONEY.socketsEach), attributes: [{ label: "Points", value: "Per point — adjust to the spec sheet" }] },
+        { ...material("Testing, certification and notification", 12_000, "OTHER"), attributes: [{ label: "Standard", value: "BS 7671 (18th edition)" }] },
       );
       break;
     case "plumbing":

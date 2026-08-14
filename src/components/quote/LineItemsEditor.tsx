@@ -9,6 +9,7 @@ import { formatPenceAsGBP, mulHoursPrice, mulQtyPrice } from "@/lib/money";
 import { Button } from "@/components/ui/Button";
 import { Input, Select, MoneyInput, PercentInput } from "@/components/ui/inputs";
 import { cn } from "@/lib/cn";
+import type { SpecAttribute } from "@/lib/spec";
 
 const UNITS = ["", "hrs", "day", "m", "m²", "m³", "kg", "no.", "unit", "call-out"] as const;
 
@@ -31,6 +32,7 @@ export function newItem(category: LineItemCategory, sortOrder: number): LineItem
     isConfirmed: true,
     subtotalPence: null,
     totalPence: null,
+    attributes: [],
   };
 }
 
@@ -263,36 +265,41 @@ const LineItemRow = memo(function LineItemRow({
             )}
           </div>
 
-          <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
-            <div className="flex items-center gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => onPatch(it.id, { markupBp: it.markupBp !== null ? null : 0 })}
-                className={cn(
-                  "flex min-h-11 items-center rounded px-2 font-medium",
-                  it.markupBp !== null ? "bg-primary-50 text-primary-700" : "text-slate-400 hover:text-slate-600",
-                )}
-              >
-                {it.markupBp !== null ? `markup ${(it.markupBp / 100).toFixed(it.markupBp % 100 === 0 ? 0 : 2)}%` : "+ markup"}
-              </button>
-              {it.markupBp !== null ? (
-                <PercentInput
-                  valueBp={it.markupBp}
-                  onChange={(bp) => onPatch(it.id, { markupBp: bp === null ? null : Math.max(0, bp) })}
-                  className="w-24 text-xs"
-                  aria-label="Markup percentage"
-                />
-              ) : null}
+<div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+              <div className="flex items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => onPatch(it.id, { markupBp: it.markupBp !== null ? null : 0 })}
+                  className={cn(
+                    "flex min-h-11 items-center rounded px-2 font-medium",
+                    it.markupBp !== null ? "bg-primary-50 text-primary-700" : "text-slate-400 hover:text-slate-600",
+                  )}
+                >
+                  {it.markupBp !== null ? `markup ${(it.markupBp / 100).toFixed(it.markupBp % 100 === 0 ? 0 : 2)}%` : "+ markup"}
+                </button>
+                {it.markupBp !== null ? (
+                  <PercentInput
+                    valueBp={it.markupBp}
+                    onChange={(bp) => onPatch(it.id, { markupBp: bp === null ? null : Math.max(0, bp) })}
+                    className="w-24 text-xs"
+                    aria-label="Markup percentage"
+                  />
+                ) : null}
+              </div>
+              <p className="text-sm font-medium text-slate-700">
+                {formatPenceAsGBP(amount)}
+                {it.markupBp ? (
+                  <span className="ml-1 text-xs font-normal text-slate-400">
+                    +{formatPenceAsGBP(Math.round((amount * (it.markupBp ?? 0)) / 10000))}
+                  </span>
+                ) : null}
+              </p>
             </div>
-            <p className="text-sm font-medium text-slate-700">
-              {formatPenceAsGBP(amount)}
-              {it.markupBp ? (
-                <span className="ml-1 text-xs font-normal text-slate-400">
-                  +{formatPenceAsGBP(Math.round((amount * (it.markupBp ?? 0)) / 10000))}
-                </span>
-              ) : null}
-            </p>
-          </div>
+
+            <AttributesEditor
+              attributes={it.attributes}
+              onChange={(attributes) => onPatch(it.id, { attributes })}
+            />
         </>
       ) : (
         <div className="flex items-center gap-3">
@@ -356,6 +363,74 @@ function AddLine({ onAdd }: { onAdd: (c: LineItemCategory) => void }) {
       <Button type="button" variant="secondary" size="md" onClick={() => onAdd(cat)} icon={<Plus className="size-4" aria-hidden />}>
         Add line
       </Button>
+    </div>
+  );
+}
+
+function AttributesEditor({
+  attributes,
+  onChange,
+}: {
+  attributes: SpecAttribute[];
+  onChange: (attrs: SpecAttribute[]) => void;
+}) {
+  const patch = (i: number, patch: Partial<SpecAttribute>) =>
+    onChange(attributes.map((a, idx) => (idx === i ? { ...a, ...patch } : a)));
+  const remove = (i: number) => onChange(attributes.filter((_, idx) => idx !== i));
+  const add = () => onChange([...attributes, { label: "", value: "" }]);
+
+  if (attributes.length === 0) {
+    return (
+      <div className="mt-3 border-t border-slate-100 pt-3">
+        <button
+          type="button"
+          onClick={add}
+          className="flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary-700 hover:bg-primary-50"
+        >
+          <Plus className="size-3.5" aria-hidden /> Add detail (e.g. Circuits, Points, Cable length)
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-3 border-t border-slate-100 pt-3">
+      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-400">Details</p>
+      <div className="space-y-2">
+        {attributes.map((a, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <Input
+              aria-label="Detail label"
+              value={a.label}
+              onChange={(e) => patch(i, { label: e.target.value })}
+              placeholder="Label (e.g. Points)"
+              className="w-40"
+            />
+            <Input
+              aria-label="Detail value"
+              value={a.value}
+              onChange={(e) => patch(i, { value: e.target.value })}
+              placeholder="Value (e.g. 12)"
+              className="flex-1"
+            />
+            <button
+              type="button"
+              onClick={() => remove(i)}
+              aria-label={`Remove detail ${a.label || "item"}`}
+              className="flex size-11 shrink-0 items-center justify-center rounded text-red-500 hover:bg-red-50"
+            >
+              <Trash2 className="size-4" aria-hidden />
+            </button>
+          </div>
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={add}
+        className="mt-2 flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary-700 hover:bg-primary-50"
+      >
+        <Plus className="size-3.5" aria-hidden /> Add detail
+      </button>
     </div>
   );
 }

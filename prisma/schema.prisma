@@ -61,6 +61,7 @@ enum AiGenerationType {
   DRAFT_SCHEDULE
   DRAFT_METHOD_STATEMENT
   DRAFT_RISK_ASSESSMENT
+  DRAFT_SPEC
 }
 
 enum TemplateKind {
@@ -165,6 +166,7 @@ model Business {
   settings      BusinessSettings?
   clients       Client[]
   quotations    Quotation[]
+  calendarEvents CalendarEvent[]
   templates     Template[]
   attachments   Attachment[]
   emailRecords  EmailRecord[]
@@ -250,6 +252,7 @@ model Quotation {
   // Job information
   title           String
   description     String   @default("")
+  tradeType       String?
   siteAddressLine1 String?
   siteAddressLine2 String?
   siteCity        String?
@@ -285,6 +288,10 @@ model Quotation {
   assumptionsJson    String?
   exclusionsJson     String?
   aiWarningsJson     String?
+
+  // Dynamic trade-specific spec sheet (JSON array of SpecField) — informational
+  // only, never affects totals. Extensible without schema changes.
+  specJson           String?
 
   // Total computation snapshot (pence integers, computed by the engine only)
   labourSubtotalPence      BigInt?
@@ -351,6 +358,9 @@ model QuotationLineItem {
   isManual           Boolean           @default(true)
   isAiSuggested      Boolean           @default(false)
   isConfirmed        Boolean           @default(true)
+  // Small trade-specific label/value pairs shown on the item (JSON array of
+  // { label, value }) — informational only, never affects totals.
+  attributesJson     String?
   subtotalPence      BigInt?
   totalPence         BigInt?
   createdAt          DateTime          @default(now())
@@ -415,6 +425,20 @@ model EmailRecord {
 
   @@index([businessId, createdAt])
   @@index([quotationId])
+}
+
+model CalendarEvent {
+  id          String   @id @default(cuid())
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  title       String
+  date        DateTime
+  endDate     DateTime?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([businessId, date])
 }
 
 model Template {

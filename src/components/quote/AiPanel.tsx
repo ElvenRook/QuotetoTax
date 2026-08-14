@@ -257,7 +257,14 @@ function PreviewPane({
         <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
           {lineItems.map((it, i) => (
             <li key={i} className="flex items-start justify-between gap-2 px-3 py-2 text-sm">
-              <span className="text-slate-700">{it.description as string}</span>
+              <span className="min-w-0">
+                <span className="block text-slate-700">{it.description as string}</span>
+                {Array.isArray(it.attributes) && it.attributes.length > 0 ? (
+                  <span className="mt-0.5 block text-xs text-slate-400">
+                    {(it.attributes as Array<{ label: string; value: string }>).map((a) => `${a.label}: ${a.value}`).join(" · ")}
+                  </span>
+                ) : null}
+              </span>
               <span className="shrink-0 text-xs text-slate-500">
                 {(it.category as string)?.toLowerCase()} · qty {it.quantity as number}
               </span>
@@ -454,5 +461,10 @@ function toLineItem(it: Record<string, unknown>, index: number, base: number): L
     isConfirmed: false,
     subtotalPence: null,
     totalPence: null,
+    attributes: Array.isArray(it.attributes)
+      ? (it.attributes as Array<{ label?: unknown; value?: unknown }>)
+          .filter((a) => a && typeof a.label === "string" && typeof a.value === "string")
+          .map((a) => ({ label: a.label as string, value: a.value as string }))
+      : [],
   };
 }

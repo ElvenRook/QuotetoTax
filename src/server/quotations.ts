@@ -5,6 +5,7 @@ import { renderQuoteNumber } from "@/lib/calc/numbering";
 import { computeBreakdown } from "@/lib/calc/quote";
 import type { CalcConfig, CalcLineItemInput } from "@/lib/calc/types";
 import type { LineItemCategory, Prisma, DiscountType, QuoteStatus } from "@prisma/client";
+import { parseAttributes, parseSpecFields, stringifyAttributes, type SpecAttribute, type SpecField } from "@/lib/spec";
 
 /**
  * Quotation service — the core of the product.
@@ -36,6 +37,7 @@ export interface LineItemDto {
   isConfirmed: boolean;
   subtotalPence: number | null;
   totalPence: number | null;
+  attributes: SpecAttribute[];
 }
 
 export interface QuoteDto {
@@ -46,6 +48,8 @@ export interface QuoteDto {
   status: QuoteStatus;
   title: string;
   description: string;
+  tradeType: string | null;
+  specFields: SpecField[];
   siteAddressLine1: string | null;
   siteAddressLine2: string | null;
   siteCity: string | null;
@@ -123,6 +127,8 @@ export function serializeQuote(q: QuoteRow): QuoteDto {
     status: q.status,
     title: q.title,
     description: q.description,
+    tradeType: q.tradeType,
+    specFields: parseSpecFields(q.specJson),
     siteAddressLine1: q.siteAddressLine1,
     siteAddressLine2: q.siteAddressLine2,
     siteCity: q.siteCity,
@@ -202,6 +208,7 @@ function serializeLineItem(li: Prisma.QuotationLineItemGetPayload<Record<string,
     isConfirmed: li.isConfirmed,
     subtotalPence: toNum(li.subtotalPence),
     totalPence: toNum(li.totalPence),
+    attributes: parseAttributes(li.attributesJson),
   };
 }
 
@@ -299,6 +306,8 @@ export interface QuotePatch {
   clientId?: string | null;
   title?: string;
   description?: string;
+  tradeType?: string | null;
+  specJson?: string | null;
   siteAddressLine1?: string | null;
   siteAddressLine2?: string | null;
   siteCity?: string | null;
@@ -352,6 +361,8 @@ export async function updateQuote(
     }
     if (patch.title !== undefined) data.title = patch.title;
     if (patch.description !== undefined) data.description = patch.description;
+    if (patch.tradeType !== undefined) data.tradeType = patch.tradeType;
+    if (patch.specJson !== undefined) data.specJson = patch.specJson;
     if (patch.siteAddressLine1 !== undefined) data.siteAddressLine1 = patch.siteAddressLine1;
     if (patch.siteAddressLine2 !== undefined) data.siteAddressLine2 = patch.siteAddressLine2;
     if (patch.siteCity !== undefined) data.siteCity = patch.siteCity;
@@ -402,6 +413,7 @@ export async function updateQuote(
             isManual: li.isManual ?? true,
             isAiSuggested: li.isAiSuggested ?? false,
             isConfirmed: li.isConfirmed ?? true,
+            attributesJson: li.attributes && li.attributes.length > 0 ? stringifyAttributes(li.attributes) : null,
           })),
         });
       }
@@ -517,6 +529,7 @@ export interface QuoteLineItemInput {
   isManual?: boolean;
   isAiSuggested?: boolean;
   isConfirmed?: boolean;
+  attributes?: SpecAttribute[];
 }
 
 // ----------------------------------------------------------------------------
@@ -577,6 +590,8 @@ export async function duplicateQuote(ownerId: string, quoteId: string) {
         sourceQuotationId: source.id,
         title: source.title,
         description: source.description,
+        tradeType: source.tradeType,
+        specJson: source.specJson,
         siteAddressLine1: source.siteAddressLine1,
         siteAddressLine2: source.siteAddressLine2,
         siteCity: source.siteCity,
@@ -630,6 +645,7 @@ export async function duplicateQuote(ownerId: string, quoteId: string) {
           isManual: li.isManual,
           isAiSuggested: false,
           isConfirmed: li.isConfirmed,
+          attributesJson: li.attributesJson,
         })),
       });
     }
@@ -722,7 +738,9 @@ export async function listQuotations(ownerId: string, opts: QuoteListOptions = {
   const limit = Math.min(opts.limit ?? 20, 100);
   const where: Prisma.QuotationWhereInput = {
     businessId,
-    ...(opts.status ? { status: opts.status } : {}),
+    // Default view is the active list: archived quotations are hidden unless
+    // the user explicitly filters for them (matches the archive/delete flow).
+    ...(opts.status ? { status: opts.status } : { status: { not: "ARCHIVED" } }),
     ...(opts.q
       ? {
           OR: [

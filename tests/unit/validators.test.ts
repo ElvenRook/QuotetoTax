@@ -80,4 +80,17 @@ describe("quotationPatchSchema", () => {
   it("rejects invalid dates", () => {
     expect(quotationPatchSchema.safeParse({ startDate: "13/08/2026" }).success).toBe(false);
   });
+
+  it("accepts tradeType and a spec sheet JSON blob", () => {
+    const result = quotationPatchSchema.safeParse({
+      tradeType: "Roofing & guttering",
+      specJson: JSON.stringify([{ key: "roofAreaM2", label: "Roof area", type: "number", unit: "m²" }]),
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("clears tradeType and specJson with null", () => {
+    const result = quotationPatchSchema.safeParse({ tradeType: null, specJson: null });
+    expect(result.success).toBe(true);
+  });
 });

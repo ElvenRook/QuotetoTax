@@ -61,6 +61,8 @@ export async function POST(req: NextRequest) {
       brief = sanitiseBrief({
         title: quote.title,
         description: quote.description,
+        tradeType: quote.tradeType ?? undefined,
+        specFields: quote.specFields.map((f) => ({ key: f.key, label: f.label, value: f.value ?? null })),
         siteAddress: [quote.siteAddressLine1, quote.siteCity].filter(Boolean).join(", ") || undefined,
         clientName: quote.client?.name || quote.client?.companyName || undefined,
         lineItems: quote.lineItems.map((li) => ({

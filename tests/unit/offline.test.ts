@@ -27,6 +27,7 @@ describe("offline AI — keyless starter generator", () => {
     "draftSchedule",
     "draftMethodStatement",
     "draftRiskAssessment",
+    "draftSpec",
   ];
 
   it("produces valid, schema-conforming output for every action", () => {
@@ -87,5 +88,39 @@ describe("offline AI — keyless starter generator", () => {
     const { output } = runOfflineAction("suggestLineItems", {}, {});
     const items = (output as { lineItems: unknown[] }).lineItems;
     expect(items.length).toBeGreaterThan(0);
+  });
+
+  it("drafts a trade-specific spec sheet for roofing", () => {
+    const { output } = runOfflineAction("draftSpec", boilerBrief, { tradeType: "roofing" });
+    const spec = output as { tradeType: string; fields: Array<{ key: string; label: string; type: string; unit?: string }> };
+    expect(spec.tradeType).toBe("Roofing & guttering");
+    expect(spec.fields.length).toBeGreaterThan(0);
+    const area = spec.fields.find((f) => f.key === "roofAreaM2");
+    expect(area).toBeDefined();
+    expect(area?.unit).toBe("m²");
+    expect(spec.fields.every((f) => ["number", "text", "select", "boolean"].includes(f.type))).toBe(true);
+  });
+
+  it("drafts a spec sheet for cleaning with rooms/frequency/labour", () => {
+    const { output } = runOfflineAction("draftSpec", {}, { tradeType: "cleaning" });
+    const spec = output as { fields: Array<{ key: string }> };
+    const keys = spec.fields.map((f) => f.key);
+    expect(keys).toContain("rooms");
+    expect(keys).toContain("frequency");
+    expect(keys).toContain("labourHours");
+  });
+
+  it("resolves a free-text custom trade to a known template", () => {
+    const { output } = runOfflineAction("draftSpec", {}, { tradeType: "New garden fence" });
+    const spec = output as { fields: Array<{ key: string }> };
+    expect(spec.fields.some((f) => f.key === "areaM2")).toBe(true);
+  });
+
+  it("attaches attributes to suggested electrical line items", () => {
+    const { output } = runOfflineAction("suggestLineItems", { description: "Rewire the kitchen with new sockets and an EICR certificate." }, {});
+    const items = (output as { lineItems: Array<{ attributes?: Array<{ label: string; value: string }> }> }).lineItems;
+    const withAttrs = items.filter((li) => li.attributes && li.attributes.length > 0);
+    expect(withAttrs.length).toBeGreaterThan(0);
+    expect(withAttrs[0].attributes?.[0].label).toBeTruthy();
   });
 });

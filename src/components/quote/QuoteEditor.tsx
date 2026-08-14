@@ -7,6 +7,7 @@ import type { QuoteDto, LineItemDto } from "@/server/quotations";
 import { useLiveBreakdown, calcConfigOf, BreakdownPanel } from "./breakdown";
 import { ClientPicker, type PickableClient } from "./ClientPicker";
 import { JobFields } from "./JobFields";
+import { SpecFieldsEditor } from "./SpecFieldsEditor";
 import { LineItemsEditor } from "./LineItemsEditor";
 import { CostingPanel } from "./CostingPanel";
 import { AiPanel } from "./AiPanel";
@@ -16,6 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { formatPenceAsGBP } from "@/lib/money";
 import { toISODate } from "@/lib/format";
+import { parseSpecFields } from "@/lib/spec";
 
 type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
 
@@ -110,7 +112,18 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
 
   const patch = useCallback(
     (updates: Record<string, unknown>) => {
-      setQuote((q) => (q ? { ...q, ...updates } : q));
+      setQuote((q) => {
+        if (!q) return q;
+        // The server stores the spec sheet as a JSON string; keep the parsed
+        // client-side array in sync so the spec editor is immediately editable.
+        if (typeof updates.specJson === "string") {
+          return { ...q, ...updates, specFields: parseSpecFields(updates.specJson) };
+        }
+        if (updates.specJson === null) {
+          return { ...q, ...updates, specFields: [] };
+        }
+        return { ...q, ...updates };
+      });
       setSaveState((s) => (s === "idle" || s === "saved" ? "dirty" : s));
       saveToken.current += 1;
       scheduleSave();
@@ -321,6 +334,16 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
                 <JobFields quote={quote} onPatch={patch} />
               </div>
             </div>
+            <div>
+              <SectionLabel>Trade spec sheet</SectionLabel>
+              <p className="mt-1 text-sm text-slate-500">
+                Pick a trade and let AI draft the measurements that matter for this job (e.g. roof area, circuits, rooms).
+                These are notes to guide pricing — they never change the totals.
+              </p>
+              <div className="mt-2">
+                <SpecFieldsEditor quote={quote} onPatch={patch} />
+              </div>
+            </div>
           </section>
         )}
 
@@ -471,6 +494,8 @@ function fieldsFromQuote(q: QuoteDto) {
     clientId: q.clientId,
     title: q.title,
     description: q.description,
+    tradeType: q.tradeType,
+    specJson: q.specFields.length > 0 ? JSON.stringify(q.specFields) : null,
     siteAddressLine1: q.siteAddressLine1,
     siteAddressLine2: q.siteAddressLine2,
     siteCity: q.siteCity,
@@ -523,5 +548,7 @@ function mergeServerTotals(cur: QuoteDto, server: QuoteDto): QuoteDto {
     isComputed: server.isComputed,
     validUntil: server.validUntil,
     client: server.client,
+    tradeType: server.tradeType,
+    specFields: server.specFields,
   };
 }

@@ -114,6 +114,11 @@ export const moneyInputSchema = z.string().trim().transform((s, ctx) => {
 
 // ---- Quotations -----------------------------------------------------------
 
+export const specAttributeSchema = z.object({
+  label: z.string().trim().min(1).max(120),
+  value: z.string().trim().max(500),
+});
+
 export const lineItemSchema = z.object({
   id: z.string().optional(),
   category: z.enum(["LABOUR", "MATERIAL", "EQUIPMENT", "SUBCONTRACTOR", "TRAVEL", "DISPOSAL", "OTHER"]),
@@ -127,6 +132,7 @@ export const lineItemSchema = z.object({
   isConfirmed: z.boolean().optional(),
   isAiSuggested: z.boolean().optional(),
   isManual: z.boolean().optional(),
+  attributes: z.array(specAttributeSchema).max(20).optional(),
 });
 
 export const lineItemsSchema = z.array(lineItemSchema).max(500);
@@ -140,6 +146,8 @@ export const quotationPatchSchema = z.object({
   clientId: z.string().min(1).nullable().optional(),
   title: z.string().trim().min(1).max(200).optional(),
   description: z.string().max(10_000).optional(),
+  tradeType: optionalText(120),
+  specJson: optionalText(50_000),
   siteAddressLine1: optionalText(120),
   siteAddressLine2: optionalText(120),
   siteCity: optionalText(80),
@@ -178,3 +186,19 @@ export const quotationCandidateSchema = z.object({
 export const quotationStatusSchema = z.object({
   status: z.enum(["DRAFT", "SENT", "ACCEPTED", "REJECTED", "EXPIRED", "ARCHIVED"]),
 });
+
+// ---- Calendar ------------------------------------------------------------
+
+const requiredDateInputSchema = z.preprocess(
+  (v) => (v === null || v === undefined || v === "" ? undefined : v),
+  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-mm-dd"),
+);
+
+export const calendarEventSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  date: requiredDateInputSchema,
+  endDate: dateInputSchema,
+  notes: optionalText(2000),
+});
+
+export const calendarEventUpdateSchema = calendarEventSchema.partial();

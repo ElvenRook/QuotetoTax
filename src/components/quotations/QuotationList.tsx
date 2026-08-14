@@ -85,8 +85,15 @@ export function QuotationList() {
 
   async function archive(id: string, title: string) {
     if (!window.confirm(`Archive "${title}"? It will be hidden from the active list but kept on record.`)) return;
-    await fetch(`/api/quotations/${id}`, { method: "DELETE" });
-    void load();
+    try {
+      const res = await fetch(`/api/quotations/${id}`, { method: "DELETE" });
+      const body = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Failed to archive quotation");
+      setError(null);
+      void load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to archive quotation");
+    }
   }
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
@@ -162,7 +169,7 @@ export function QuotationList() {
           }}
           className="min-w-[150px]"
         >
-          <option value="">All statuses</option>
+          <option value="">All active</option>
           {STATUSES.map((s) => (
             <option key={s} value={s}>
               {QUOTE_STATUS_LABELS[s]}

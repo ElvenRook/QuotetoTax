@@ -4,6 +4,7 @@ import { ApiError } from "@/server/errors";
 import { chatCompletion } from "@/server/ai/provider";
 import { AI_SCHEMAS, type AiAction, type AiOutput } from "@/server/ai/schemas";
 import { env, isAiConfigured } from "@/lib/env";
+import { parseSpecFields } from "@/lib/spec";
 import type { AiGenerationType } from "@prisma/client";
 
 /**
@@ -24,6 +25,7 @@ const ACTION_TO_TYPE: Record<AiAction, AiGenerationType> = {
   draftSchedule: "DRAFT_SCHEDULE",
   draftMethodStatement: "DRAFT_METHOD_STATEMENT",
   draftRiskAssessment: "DRAFT_RISK_ASSESSMENT",
+  draftSpec: "DRAFT_SPEC",
 };
 
 export function aiTypeForAction(action: AiAction): AiGenerationType {
@@ -38,6 +40,7 @@ const TYPE_LABEL: Record<AiAction, string> = {
   draftSchedule: "a schedule",
   draftMethodStatement: "a method statement",
   draftRiskAssessment: "a risk assessment",
+  draftSpec: "a trade-specific spec sheet",
 };
 
 const SYSTEM_PROMPT = `You are a quotation assistant for UK trade businesses (electricians, plumbers, builders, etc).
@@ -48,7 +51,8 @@ Rules:
 - Labour is listed as hours and an hourly rate (GBP pence). Materials as quantity and unit cost.
 - Always flag anything that needs professional judgement with a "note" field.
 - Risk assessments must follow UK HSE hierarchy of control principles.
-- Never invent company details, licence numbers or personal data.`;
+- Never invent company details, licence numbers or personal data.
+- Spec sheets are the trade-specific measurements/quantities that drive a quote (e.g. a roofer: roof area in m², pitch, tiles, scaffold, waste; a cleaner: rooms, frequency, labour hours, consumables; an electrician: circuits, points, cable length, testing & certification). Keep fields to the measurements that matter for the trade and pre-fill values only when the description supports them. Fields are informational, never prices.`;
 
 /** A quote job brief assembled from the quotation so far. */
 export interface QuoteBrief {
@@ -56,6 +60,8 @@ export interface QuoteBrief {
   description?: string;
   siteAddress?: string;
   clientName?: string;
+  tradeType?: string;
+  specFields?: Array<{ key: string; label: string; value?: string | number | boolean | null }>;
   lineItems?: Array<{ description: string; category: string; quantity: number; unit: string; unitCostPence?: number | null }>;
 }
 
@@ -63,6 +69,8 @@ export interface QuoteBrief {
 export function briefFromQuote(quote: {
   title: string | null;
   description: string | null;
+  tradeType?: string | null;
+  specJson?: string | null;
   siteAddressLine1: string | null;
   siteCity: string | null;
   client?: { name: string | null; companyName: string | null } | null;
@@ -77,6 +85,8 @@ export function briefFromQuote(quote: {
   return {
     title: quote.title ?? undefined,
     description: quote.description || undefined,
+    tradeType: quote.tradeType ?? undefined,
+    specFields: parseSpecFields(quote.specJson).map((f) => ({ key: f.key, label: f.label, value: f.value ?? null })),
     siteAddress: [quote.siteAddressLine1, quote.siteCity].filter(Boolean).join(", ") || undefined,
     clientName: quote.client?.name || quote.client?.companyName || undefined,
     lineItems:
@@ -152,6 +162,12 @@ export function sanitiseBrief(brief: QuoteBrief): QuoteBrief {
     description: brief.description ? sanitiseUserText(brief.description) : undefined,
     siteAddress: brief.siteAddress ? sanitiseUserText(brief.siteAddress) : undefined,
     clientName: brief.clientName ? sanitiseUserText(brief.clientName) : undefined,
+    tradeType: brief.tradeType ? sanitiseUserText(brief.tradeType, 120) : undefined,
+    specFields: brief.specFields?.map((f) => ({
+      key: sanitiseUserText(f.key, 60),
+      label: sanitiseUserText(f.label, 120),
+      value: typeof f.value === "string" ? sanitiseUserText(f.value, 120) : f.value,
+    })),
     lineItems: brief.lineItems?.map((li) => ({
       ...li,
       description: sanitiseUserText(li.description),
@@ -197,6 +213,10 @@ function buildPrompt(action: AiAction, brief: QuoteBrief, input: Record<string, 
   const context = [
     brief.title ? `Job title: ${brief.title}` : null,
     brief.description ? `Job description: ${brief.description}` : null,
+    brief.tradeType ? `Trade: ${brief.tradeType}` : null,
+    brief.specFields && brief.specFields.length > 0
+      ? `Spec sheet:\n${brief.specFields.map((f) => `- ${f.label}: ${f.value ?? "—"}`).join("\n")}`
+      : null,
     brief.siteAddress ? `Site address: ${brief.siteAddress}` : null,
     brief.clientName ? `Client: ${brief.clientName}` : null,
     brief.lineItems && brief.lineItems.length > 0
@@ -205,6 +225,7 @@ function buildPrompt(action: AiAction, brief: QuoteBrief, input: Record<string, 
           .join("\n")}`
       : null,
     input.instructions ? `Additional instructions: ${sanitiseUserText(String(input.instructions))}` : null,
+    input.tradeType ? `Requested trade: ${sanitiseUserText(String(input.tradeType), 120)}` : null,
   ]
     .filter(Boolean)
     .join("\n");

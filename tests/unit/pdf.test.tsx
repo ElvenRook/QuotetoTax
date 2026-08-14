@@ -12,6 +12,12 @@ function sampleQuote(): QuoteDto {
     status: "DRAFT",
     title: "Rewire and new consumer unit",
     description: "Full house rewire including new consumer unit and certification.",
+    tradeType: "Electrical",
+    specFields: [
+      { key: "newCircuits", label: "New circuits", type: "number", unit: "circuits", value: 3 },
+      { key: "socketPoints", label: "Socket / light points", type: "number", unit: "points", value: 12 },
+      { key: "testing", label: "Testing & certification", type: "boolean", value: true },
+    ],
     siteAddressLine1: "12 High Street",
     siteAddressLine2: null,
     siteCity: "Leeds",
@@ -87,6 +93,7 @@ function sampleQuote(): QuoteDto {
         isConfirmed: true,
         subtotalPence: 150000,
         totalPence: 150000,
+        attributes: [{ label: "Standard", value: "BS 7671 (18th edition)" }],
       },
       {
         id: "li-2",
@@ -104,6 +111,7 @@ function sampleQuote(): QuoteDto {
         isConfirmed: true,
         subtotalPence: 120000,
         totalPence: 120000,
+        attributes: [],
       },
     ],
   };

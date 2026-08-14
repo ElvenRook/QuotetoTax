@@ -7,10 +7,13 @@ Create accurate, professional UK quotations for local service businesses in unde
 - **5-step quotation wizard** — Details → Line items → Markups & pricing → AI assistant → Review & finalise
 - **Mandatory details enforcement** — quotes can't move past Details until client, title and job info are complete
 - **Line items** — materials, labour (hours × rate) and other costs, with per-line markup
-- **AI assistant** — draft descriptions, line items, risks and phases; every AI-suggested item requires review + confirmation before it counts in totals
+- **AI assistant** — draft descriptions, line items, risks, phases and trade spec sheets; every AI-suggested item requires review + confirmation before it counts in totals
+- **Trade spec sheets** — pick a trade (roofing, electrical, cleaning, …) and AI drafts the measurements that matter for the job (roof area, circuits, rooms); fields are editable and stay as job notes — they never change the totals
+- **Line item attributes** — trade-specific label/value detail (e.g. "Circuits: 3") shown under items on the PDF
 - **Markups & pricing** — labour/material markups, payment terms, automatic recalculation
 - **Client management** — search, add and manage clients; link straight into a new quotation
 - **PDF export & email** — branded quotation PDF (via `@react-pdf/renderer`) and Gmail SMTP sending
+- **Business calendar** — scheduled jobs from quotation start/completion dates plus your own events, in a month-grid view
 - **Revisions & status lifecycle** — Draft → Sent → Accepted / Rejected / Expired → Archived
 - **Dashboard** — active/total/accepted value, status counts and recent quotations
 - **Mobile-optimised** — responsive app shell with bottom tab bar, iOS safe-area support, 44px touch targets
@@ -89,17 +92,18 @@ Open [http://localhost:3000](http://localhost:3000).
 ```
 src/
 ├── app/             # App Router routes + API route handlers
-│   ├── (app)/       #   protected pages (dashboard, quotations, clients, settings)
+│   ├── (app)/       #   protected pages (dashboard, quotations, clients, calendar, settings)
 │   ├── (auth)/      #   sign in / sign up
-│   └── api/         #   REST API (quotations, clients, business, ai, email, pdf)
+│   └── api/         #   REST API (quotations, clients, business, ai, email, pdf, calendar)
 ├── components/
 │   ├── ui/          # primitives: Button, inputs (MoneyInput, PercentInput), display
 │   ├── layout/      # AppShell (sidebar, mobile top bar, bottom tab nav)
-│   ├── quote/       # wizard, line items, costing, AI panel, status actions
+│   ├── quote/       # wizard, line items, costing, AI panel, spec-sheet editor, status actions
 │   ├── clients/     # list + form
+│   ├── calendar/    # month grid, day panel, event form
 │   ├── dashboard/   # metric cards, status pills, recent quotations
 │   └── settings/    # business profile, defaults, terms, bank details
-├── lib/             # shared utilities (calc engine, money, validators, env, format)
+├── lib/             # shared utilities (calc engine, money, validators, spec, env, format)
 └── server/          # server-only (db, auth, business logic, api-utils)
 ```
 
