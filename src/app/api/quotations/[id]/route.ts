@@ -98,6 +98,7 @@ function normalizeLineItem(li: LineItemData): QuoteLineItemInput {
     isManual: li.isManual ?? true,
     isAiSuggested: li.isAiSuggested ?? false,
     isConfirmed: li.isConfirmed ?? true,
+    attributes: li.attributes ?? [],
   };
 }
 

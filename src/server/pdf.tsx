@@ -93,7 +93,7 @@ export async function renderQuotePdf(ownerId: string, quotationId: string): Prom
       quote={quote}
       business={businessInfo}
       client={clientInfo}
-      paymentTerms={business.settings?.paymentTerms ?? undefined}
+      paymentTerms={quote.paymentTerms || business.settings?.paymentTerms || undefined}
       termsAndConditions={business.settings?.defaultTermsAndConditions ?? undefined}
       bankDetailsJson={business.settings?.bankDetailsJson ?? undefined}
       issuedAt={quote.issuedAt ? new Date(quote.issuedAt) : null}

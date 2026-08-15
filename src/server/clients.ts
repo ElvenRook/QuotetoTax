@@ -73,29 +73,6 @@ export async function listClients(ownerId: string, opts: ClientListOptions = {})
   return { items, total };
 }
 
-export async function searchClients(ownerId: string, q: string, take = 10) {
-  const businessId = await bus(ownerId);
-  const trimmed = q.trim();
-  return db.client.findMany({
-    where: {
-      businessId,
-      deletedAt: null,
-      ...(trimmed
-        ? {
-            OR: [
-              { name: { contains: trimmed } },
-              { companyName: { contains: trimmed } },
-              { email: { contains: trimmed } },
-            ],
-          }
-        : {}),
-    },
-    orderBy: { updatedAt: "desc" },
-    take,
-    select: { id: true, name: true, companyName: true, email: true },
-  });
-}
-
 export async function getClientForOwner(ownerId: string, clientId: string) {
   const businessId = await bus(ownerId);
   const client = await db.client.findFirst({

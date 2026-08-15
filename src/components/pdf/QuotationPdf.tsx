@@ -108,10 +108,13 @@ export function QuotationPdf({ quote, business, client, paymentTerms, termsAndCo
   const netPricePence = (quote.netSubtotalPence ?? 0) + (quote.estimatedProfitPence ?? 0);
   const discountPence = quote.discountPence ?? 0;
   const chargeTargetPence = netPricePence + discountPence;
-  const charges = distributePence(quote.lineItems.map((li) => li.totalPence ?? 0), chargeTargetPence);
+  // Unconfirmed (AI-suggested, not yet accepted) items count as zero in totals;
+  // exclude them from the client-facing pricing table too.
+  const confirmedItems = quote.lineItems.filter((li) => li.isConfirmed !== false);
+  const charges = distributePence(confirmedItems.map((li) => li.totalPence ?? 0), chargeTargetPence);
   const categoryTotals = (() => {
     const map = new Map<string, number>();
-    quote.lineItems.forEach((li, i) => {
+    confirmedItems.forEach((li, i) => {
       const label = CATEGORY_LABELS[li.category];
       map.set(label, (map.get(label) ?? 0) + (charges[i] ?? 0));
     });
@@ -212,8 +215,8 @@ export function QuotationPdf({ quote, business, client, paymentTerms, termsAndCo
               <Text style={[styles.tableHeadCell, styles.colPrice]}>Unit price</Text>
               <Text style={[styles.tableHeadCell, styles.colAmount]}>Amount</Text>
             </View>
-            {quote.lineItems.map((li, i) => (
-              <View key={li.id} style={i === quote.lineItems.length - 1 ? styles.tableRow : styles.breakInside}>
+            {confirmedItems.map((li, i) => (
+              <View key={li.id} style={i === confirmedItems.length - 1 ? styles.tableRow : styles.breakInside}>
                 <Text style={[styles.cell, styles.colDesc]}>
                   {li.description || "—"}
                   {li.attributes.length > 0 ? (

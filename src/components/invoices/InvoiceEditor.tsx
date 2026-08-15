@@ -11,7 +11,7 @@ import { ClientPicker, type PickableClient } from "@/components/quote/ClientPick
 import { PaymentsPanel } from "./PaymentsPanel";
 import { InvoiceEmailPanel } from "./InvoiceEmailPanel";
 import { InvoiceInterestPanel } from "./InvoiceInterestPanel";
-import { mulQtyPrice, formatPenceAsGBP, formatBpAsPercent } from "@/lib/money";
+import { mulQtyPrice, mulBp, formatPenceAsGBP, formatBpAsPercent } from "@/lib/money";
 import { toISODate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import type { InvoiceDto } from "@/server/invoices";
@@ -156,11 +156,18 @@ function DraftEditor({
       if (li.isAiSuggested && !li.isConfirmed) continue;
       const sub = mulQtyPrice(li.quantity, li.unitCostPence ?? 0);
       net += sub;
-      vat += Math.round((sub * (li.vatRateBp || vatRateBp)) / 10_000);
+      vat += mulBp(sub, li.vatRateBp);
     }
     if (isCisReverseCharge) vat = 0;
     return { net, vat, grand: net + vat };
-  }, [lines, vatRateBp, isCisReverseCharge]);
+  }, [lines, isCisReverseCharge]);
+
+  function changeVatRate(bp: number) {
+    setVatRateBp(bp);
+    // The invoice-level rate is the default: apply it to every line so the
+    // server's per-line VAT computation and this preview agree.
+    setLines((prev) => prev.map((l) => ({ ...l, vatRateBp: bp })));
+  }
 
   function updateLine(idx: number, patch: Partial<DraftLine>) {
     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
@@ -290,7 +297,7 @@ function DraftEditor({
               </Select>
             </Field>
             <Field label="VAT rate (%)">
-              <PercentInput valueBp={vatRateBp} onChange={(bp) => setVatRateBp(bp ?? 2000)} />
+              <PercentInput valueBp={vatRateBp} onChange={(bp) => changeVatRate(bp ?? 2000)} />
             </Field>
             <Field label="CIS reverse charge" className="sm:col-span-2">
               <label className="flex items-start gap-2 text-sm text-slate-700">

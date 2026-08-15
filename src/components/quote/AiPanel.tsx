@@ -377,8 +377,8 @@ function PreviewPane({
             onClick={() => {
               onPatch({
                 scopeOfWork: preview.scopeOfWork,
-                assumptions: assumptions ? JSON.stringify(assumptions) : null,
-                exclusions: exclusions ? JSON.stringify(exclusions) : null,
+                assumptionsJson: assumptions ? JSON.stringify(assumptions) : null,
+                exclusionsJson: exclusions ? JSON.stringify(exclusions) : null,
               });
               mark("scope");
             }}

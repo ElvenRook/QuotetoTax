@@ -11,11 +11,6 @@ export async function getSession(): Promise<Session | null> {
   return session;
 }
 
-export async function getCurrentUser() {
-  const session = await getSession();
-  return session?.user ?? null;
-}
-
 /** Server component / route handler guard. Redirects to sign-in when unauthenticated. */
 export async function requireUser() {
   const session = await getSession();

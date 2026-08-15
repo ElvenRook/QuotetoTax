@@ -898,16 +898,23 @@ export async function getInvoiceDashboardStats(ownerId: string) {
   const businessId = await tenantId(ownerId);
   await sweepOverdue(businessId);
 
-  const [unpaidRes, paidRes, overdueRes, overdueRows, recent] = await Promise.all([
-    db.invoice.aggregate({ where: { businessId, status: { in: ["SENT", "PARTIAL", "OVERDUE"] } }, _sum: { grandTotalPence: true } }),
+  const [unpaidRows, paidRes, overdueRows, recent] = await Promise.all([
+    db.invoice.findMany({
+      where: { businessId, status: { in: ["SENT", "PARTIAL", "OVERDUE"] } },
+      select: { grandTotalPence: true, status: true, payments: { select: { amountPence: true } } },
+    }),
     db.invoice.aggregate({ where: { businessId, status: "PAID" }, _sum: { grandTotalPence: true } }),
-    db.invoice.aggregate({ where: { businessId, status: "OVERDUE" }, _sum: { grandTotalPence: true } }),
     db.invoice.findMany({
       where: { businessId, status: "OVERDUE", grandTotalPence: { not: null }, dueAt: { not: null } },
       select: { id: true, invoiceNumber: true, client: { select: { name: true, companyName: true } }, grandTotalPence: true, dueAt: true, payments: { select: { amountPence: true } } },
     }),
     db.invoice.findMany({ where: { businessId }, orderBy: { updatedAt: "desc" }, take: 5, include: INVOICE_INCLUDE }),
   ]);
+
+  const outstandingPence = unpaidRows.reduce((a, i) => {
+    const paid = i.payments.reduce((p, x) => p + Number(x.amountPence), 0);
+    return a + Math.max(Number(i.grandTotalPence ?? 0) - paid, 0);
+  }, 0);
 
   const overdueInvoices = overdueRows.map((i) => {
     const paid = i.payments.reduce((a, p) => a + Number(p.amountPence), 0);
@@ -921,10 +928,10 @@ export async function getInvoiceDashboardStats(ownerId: string) {
   });
 
   return {
-    outstandingPence: toNum(unpaidRes._sum.grandTotalPence) ?? 0,
+    outstandingPence,
     paidPence: toNum(paidRes._sum.grandTotalPence) ?? 0,
-    overdueCount: overdueInvoices.length,
-    overduePence: toNum(overdueRes._sum.grandTotalPence) ?? 0,
+    overdueCount: overdueInvoices.filter((i) => i.outstandingPence > 0).length,
+    overduePence: overdueInvoices.reduce((a, i) => a + i.outstandingPence, 0),
     recent: recent.map(serializeInvoice),
     overdueInvoices,
   };
