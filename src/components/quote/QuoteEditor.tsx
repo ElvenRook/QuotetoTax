@@ -29,7 +29,7 @@ const STEPS = [
   { key: "review", label: "Review" },
 ] as const;
 
-export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
+export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; initialClientId?: string }) {
   const router = useRouter();
   const [quote, setQuote] = useState<QuoteDto | null>(initial ?? null);
   const [creating, setCreating] = useState(!initial);
@@ -47,36 +47,6 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
   const quoteRef = useRef(quote);
   quoteRef.current = quote;
   const saveToken = useRef(0);
-
-  // Create the draft on first mount (new mode).
-  useEffect(() => {
-    if (initial) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/api/quotations", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({}),
-        });
-        const body = await res.json();
-        if (!res.ok) throw new Error(body?.error ?? "Could not start a quotation");
-        if (cancelled) return;
-        setQuote(body.data.quote);
-        setSaveState("idle");
-        router.replace(`/quotations/${body.data.quote.id}`);
-      } catch (e) {
-        if (cancelled) return;
-        setSaveError(e instanceof Error ? e.message : "Could not start a quotation");
-        setSaveState("error");
-      } finally {
-        if (!cancelled) setCreating(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [initial, router]);
 
   const flushSave = useCallback(async () => {
     const q = quoteRef.current;
@@ -143,6 +113,50 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
   const clearClient = useCallback(() => patch({ clientId: null, client: null }), [patch]);
 
   const patchLineItems = useCallback((items: LineItemDto[]) => patch({ lineItems: items }), [patch]);
+
+  // Create the draft on first mount (new mode). Runs after the patch callback
+  // is defined so the preselect-from-URL logic can reuse it.
+  useEffect(() => {
+    if (initial) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/quotations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body?.error ?? "Could not start a quotation");
+        if (cancelled) return;
+        setQuote(body.data.quote);
+        setSaveState("idle");
+        if (initialClientId) {
+          try {
+            const cres = await fetch(`/api/clients/${initialClientId}`);
+            const cbody = await cres.json();
+            if (cres.ok && cbody.data?.client) {
+              const c = cbody.data.client;
+              if (cancelled) return;
+              patch({ clientId: c.id, client: { id: c.id, name: c.name, companyName: c.companyName, email: c.email } });
+            }
+          } catch {
+            // Fall back to manual selection — the user can pick a client in the editor.
+          }
+        }
+        router.replace(`/quotations/${body.data.quote.id}`);
+      } catch (e) {
+        if (cancelled) return;
+        setSaveError(e instanceof Error ? e.message : "Could not start a quotation");
+        setSaveState("error");
+      } finally {
+        if (!cancelled) setCreating(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [initial, router, initialClientId, patch]);
 
   // Unsaved-changes guard.
   useEffect(() => {

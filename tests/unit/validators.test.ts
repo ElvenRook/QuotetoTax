@@ -39,18 +39,18 @@ describe("clientSchema", () => {
     const result = clientSchema.safeParse({ name: "Jane Smith", email: null, phone: null });
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.email).toBeUndefined();
-      expect(result.data.phone).toBeUndefined();
+      expect(result.data.email).toBeNull();
+      expect(result.data.phone).toBeNull();
     }
   });
 
-  it("strips empty optional fields", () => {
+  it("persists empty optional fields as null (clear-on-empty)", () => {
     const result = clientSchema.safeParse({ name: "Jane Smith", email: "", phone: "", notes: "" });
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.email).toBeUndefined();
-      expect(result.data.phone).toBeUndefined();
-      expect(result.data.notes).toBeUndefined();
+      expect(result.data.email).toBeNull();
+      expect(result.data.phone).toBeNull();
+      expect(result.data.notes).toBeNull();
     }
   });
 

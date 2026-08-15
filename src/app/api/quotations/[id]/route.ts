@@ -6,6 +6,7 @@ import { quotationPatchSchema, lineItemsSchema } from "@/lib/validators";
 import { handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { parseISODate } from "@/lib/format";
+import { rateLimit } from "@/server/rate-limit";
 
 // GET /api/quotations/[id]
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -24,6 +25,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   try {
     const session = await requireApiUser();
     const { id } = await params;
+
+    const bucketKey = `quotation:${session.user.id}`;
+    if (!rateLimit(bucketKey, { limit: 120, windowMs: 60_000 })) {
+      return jsonError("Too many requests. Please try again shortly.", 429);
+    }
+
     const body = await readJson(req);
 
     let fields: FieldData | undefined;

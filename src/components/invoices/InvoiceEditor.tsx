@@ -95,9 +95,10 @@ export function InvoiceEditor({ invoiceId }: { invoiceId: string }) {
           invoice={invoice}
           onUpdated={(next) => setInvoice(next)}
           onError={setError}
+          onVoided={() => void load()}
         />
       ) : (
-        <SentView invoice={invoice} onUpdated={(next) => setInvoice(next)} />
+        <SentView invoice={invoice} onUpdated={(next) => setInvoice(next)} onVoided={() => void load()} />
       )}
     </div>
   );
@@ -111,10 +112,12 @@ function DraftEditor({
   invoice,
   onUpdated,
   onError,
+  onVoided,
 }: {
   invoice: InvoiceDto;
   onUpdated: (next: InvoiceDto) => void;
   onError: (msg: string | null) => void;
+  onVoided: () => void;
 }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -148,12 +151,14 @@ function DraftEditor({
 
   const totals = useMemo(() => {
     let net = 0;
+    let vat = 0;
     for (const li of lines) {
       if (li.isAiSuggested && !li.isConfirmed) continue;
       const sub = mulQtyPrice(li.quantity, li.unitCostPence ?? 0);
       net += sub;
+      vat += Math.round((sub * (li.vatRateBp || vatRateBp)) / 10_000);
     }
-    const vat = isCisReverseCharge ? 0 : Math.round((net * vatRateBp) / 10_000);
+    if (isCisReverseCharge) vat = 0;
     return { net, vat, grand: net + vat };
   }, [lines, vatRateBp, isCisReverseCharge]);
 
@@ -169,7 +174,7 @@ function DraftEditor({
     setLines((prev) => prev.filter((_, i) => i !== idx));
   }
 
-  async function save() {
+  async function save(): Promise<InvoiceDto | null> {
     setSaving(true);
     onError(null);
     try {
@@ -200,9 +205,12 @@ function DraftEditor({
       });
       const body = (await res.json()) as { ok?: boolean; error?: string; data?: { invoice: InvoiceDto } };
       if (!res.ok || !body.ok) throw new Error(body?.error ?? "Could not save invoice");
-      onUpdated(body.data?.invoice ?? invoice);
+      const updated = body.data?.invoice ?? invoice;
+      onUpdated(updated);
+      return updated;
     } catch (e) {
       onError(e instanceof Error ? e.message : "Could not save invoice");
+      return null;
     } finally {
       setSaving(false);
     }
@@ -213,14 +221,18 @@ function DraftEditor({
     setSending(true);
     onError(null);
     try {
-      const res = await fetch(`/api/invoices/${invoice.id}/status`, {
+      // Persist any in-progress edits first — otherwise unsaved changes would be
+      // silently lost once the invoice is locked as SENT.
+      const saved = await save();
+      if (!saved) return;
+      const res = await fetch(`/api/invoices/${saved.id}/status`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: "SENT", issuedAt }),
       });
       const body = (await res.json()) as { ok?: boolean; error?: string; data?: { invoice: InvoiceDto } };
       if (!res.ok || !body.ok) throw new Error(body?.error ?? "Could not send invoice");
-      onUpdated(body.data?.invoice ?? invoice);
+      onUpdated(body.data?.invoice ?? saved);
       router.refresh();
     } catch (e) {
       onError(e instanceof Error ? e.message : "Could not send invoice");
@@ -379,7 +391,7 @@ function DraftEditor({
             <Button type="button" variant="secondary" onClick={() => void send()} loading={sending} loadingLabel="Sending…" icon={<Send className="size-4" aria-hidden />} fullWidth>
               Send invoice
             </Button>
-            <VoidButton invoice={invoice} onDone={() => router.refresh()} />
+            <VoidButton invoice={invoice} onDone={onVoided} />
           </div>
         </Card>
       </div>
@@ -394,9 +406,11 @@ function DraftEditor({
 function SentView({
   invoice,
   onUpdated,
+  onVoided,
 }: {
   invoice: InvoiceDto;
   onUpdated: (next: InvoiceDto) => void;
+  onVoided: () => void;
 }) {
   return (
     <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
@@ -502,7 +516,7 @@ function SentView({
 
         {canVoid.includes(invoice.status) ? (
           <div className="rounded-lg border border-slate-200 bg-white p-4">
-            <VoidButton invoice={invoice} />
+            <VoidButton invoice={invoice} onDone={onVoided} />
           </div>
         ) : null}
       </div>

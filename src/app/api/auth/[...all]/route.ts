@@ -31,6 +31,9 @@ export async function POST(req: NextRequest) {
     const res = await authPost(req);
     if (res.status === 401 || res.status === 400) {
       await writeAudit({ action: "auth.signin_failed", ip });
+    } else if (res.status === 200 && res.headers.get("set-cookie")) {
+      // A session cookie on a 200 means a fresh successful sign-in.
+      await writeAudit({ action: "auth.signin_success", ip });
     }
     return res;
   }

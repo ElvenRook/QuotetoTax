@@ -18,6 +18,7 @@ export interface ClientInput {
   phone?: string | null;
   email?: string | null;
   notes?: string | null;
+  emailChaserOptOut?: boolean;
 }
 
 async function bus(ownerId: string): Promise<string> {

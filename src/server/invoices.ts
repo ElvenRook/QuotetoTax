@@ -60,6 +60,7 @@ export interface InvoiceDto {
   currency: string;
   clientIsBusiness: boolean;
   isVatRegistered: boolean;
+  vatNumber: string | null;
   vatRateBp: number;
   isCisReverseCharge: boolean;
   cisVatWouldHaveBeenPence: number | null;
@@ -124,6 +125,7 @@ export function serializeInvoice(inv: InvoiceRow): InvoiceDto {
     currency: inv.currency,
     clientIsBusiness: inv.clientIsBusiness,
     isVatRegistered: inv.isVatRegistered,
+    vatNumber: inv.vatNumber,
     vatRateBp: inv.vatRateBp,
     isCisReverseCharge: inv.isCisReverseCharge,
     cisVatWouldHaveBeenPence: toNum(inv.cisVatWouldHaveBeenPence),
@@ -192,10 +194,14 @@ function addDays(base: Date, days: number): Date {
   return d;
 }
 
-async function resolveBusiness(ownerId: string): Promise<{ businessId: string; settings: NonNullable<Awaited<ReturnType<typeof getBusinessWithSettings>>>["settings"] }> {
+async function resolveBusiness(ownerId: string): Promise<{
+  businessId: string;
+  vatNumber: string | null;
+  settings: NonNullable<Awaited<ReturnType<typeof getBusinessWithSettings>>>["settings"];
+}> {
   const biz = await getBusinessWithSettings(ownerId);
   if (!biz || !biz.settings) throw new ApiError("No business profile found", 404);
-  return { businessId: biz.id, settings: biz.settings };
+  return { businessId: biz.id, vatNumber: biz.vatNumber ?? null, settings: biz.settings };
 }
 
 export async function tenantId(ownerId: string): Promise<string> {
@@ -220,16 +226,22 @@ export function computeInvoiceTotals(
   opts: { vatRateBp: number; isCisReverseCharge: boolean },
 ) {
   let net = 0;
+  let vatAmount = 0;
+  let vatWouldHaveBeen = 0;
   for (const li of lineItems) {
     if (li.isConfirmed === false) continue;
-    net += lineSubtotalPence(li);
+    const sub = lineSubtotalPence(li);
+    net += sub;
+    const lineVat = mulBp(sub, li.vatRateBp);
+    vatAmount += lineVat;
+    vatWouldHaveBeen += lineVat;
   }
-  const vatAmount = opts.isCisReverseCharge ? 0 : mulBp(net, opts.vatRateBp);
+  if (opts.isCisReverseCharge) vatAmount = 0;
   return {
     netSubtotalPence: net,
     vatAmountPence: vatAmount,
     grandTotalPence: net + vatAmount,
-    cisVatWouldHaveBeenPence: opts.isCisReverseCharge ? mulBp(net, opts.vatRateBp) : null,
+    cisVatWouldHaveBeenPence: opts.isCisReverseCharge ? vatWouldHaveBeen : null,
   };
 }
 
@@ -248,6 +260,7 @@ export interface StatutoryInterestResult {
 /** Load an overdue B2B invoice and compute its statutory interest as of now. */
 export async function computeInvoiceInterest(ownerId: string, invoiceId: string) {
   const businessId = await tenantId(ownerId);
+  await sweepOverdue(businessId);
   const inv = await db.invoice.findFirst({ where: { id: invoiceId, businessId } });
   if (!inv) throw new ApiError("Invoice not found", 404);
   if (!inv.clientIsBusiness) throw new ApiError("Statutory interest applies to B2B invoices only.", 409);
@@ -261,6 +274,7 @@ export async function computeInvoiceInterest(ownerId: string, invoiceId: string)
     ...calculateStatutoryInterest({
       dueAt: inv.dueAt,
       outstandingPence: outstanding,
+      debtValuePence: Number(inv.grandTotalPence ?? 0),
       baseRateBp: inv.statutoryInterestBaseRateBp,
       asOf: new Date(),
     }),
@@ -277,11 +291,14 @@ const COMP_PENCE_HIGH = 10_000; // £10,000+
 /**
  * Statutory interest & fixed compensation on an overdue B2B invoice, calculated
  * to the day. Interest is simple, running from the day after the payment due
- * date. Fixed compensation tiers follow the Act.
+ * date. Fixed compensation tiers follow the Act and are tied to the DEBT VALUE
+ * (the invoice total), not the amount still outstanding, so partial payments do
+ * not drop the tier.
  */
 export function calculateStatutoryInterest(opts: {
   dueAt: Date;
   outstandingPence: number;
+  debtValuePence?: number;
   baseRateBp: number;
   asOf: Date;
 }): StatutoryInterestResult {
@@ -295,8 +312,9 @@ export function calculateStatutoryInterest(opts: {
   const dailyInterestPence = Math.round(annualPence / 365);
   const interestPence = Math.round((annualPence * daysLate) / 365);
 
+  const debtValuePence = opts.debtValuePence ?? opts.outstandingPence;
   const compensationPence =
-    opts.outstandingPence < 100_000 ? COMP_PENCE_LOW : opts.outstandingPence < 1_000_000 ? COMP_PENCE_MID : COMP_PENCE_HIGH;
+    debtValuePence < 100_000 ? COMP_PENCE_LOW : debtValuePence < 1_000_000 ? COMP_PENCE_MID : COMP_PENCE_HIGH;
 
   return { statutoryRateBp, daysLate, dailyInterestPence, interestPence, compensationPence };
 }
@@ -319,20 +337,25 @@ export interface InvoiceLineItemInput {
 }
 
 function buildInvoiceLineData(lineItems: InvoiceLineItemInput[], invoiceId: string): Prisma.InvoiceLineItemCreateManyInput[] {
-  return lineItems.map((li, i) => ({
-    invoiceId,
-    description: li.description,
-    quantity: li.quantity,
-    unit: li.unit,
-    unitCostPence: li.unitCostPence !== null && li.unitCostPence !== undefined ? BigInt(li.unitCostPence) : null,
-    labourHours: li.labourHours,
-    labourRatePencePerHour: li.labourRatePencePerHour !== null && li.labourRatePencePerHour !== undefined ? BigInt(li.labourRatePencePerHour) : null,
-    vatRateBp: li.vatRateBp,
-    sortOrder: i,
-    isManual: li.isManual ?? true,
-    isAiSuggested: li.isAiSuggested ?? false,
-    isConfirmed: li.isConfirmed ?? true,
-  }));
+  return lineItems.map((li, i) => {
+    const subtotal = lineSubtotalPence(li);
+    return {
+      invoiceId,
+      description: li.description,
+      quantity: li.quantity,
+      unit: li.unit,
+      unitCostPence: li.unitCostPence !== null && li.unitCostPence !== undefined ? BigInt(li.unitCostPence) : null,
+      labourHours: li.labourHours,
+      labourRatePencePerHour: li.labourRatePencePerHour !== null && li.labourRatePencePerHour !== undefined ? BigInt(li.labourRatePencePerHour) : null,
+      vatRateBp: li.vatRateBp,
+      sortOrder: i,
+      isManual: li.isManual ?? true,
+      isAiSuggested: li.isAiSuggested ?? false,
+      isConfirmed: li.isConfirmed ?? true,
+      subtotalPence: BigInt(subtotal),
+      totalPence: BigInt(subtotal),
+    };
+  });
 }
 
 async function persistInvoice(
@@ -377,7 +400,7 @@ export async function createInvoiceFromQuotation(
   quotationId: string,
   opts: { isCisReverseCharge?: boolean; clientIsBusiness?: boolean; paymentDueDays?: number; title?: string } = {},
 ) {
-  const { businessId, settings } = await resolveBusiness(ownerId);
+  const { businessId, vatNumber, settings } = await resolveBusiness(ownerId);
   return db.$transaction(async (tx) => {
     const quote = await tx.quotation.findFirst({
       where: { id: quotationId, businessId },
@@ -396,8 +419,8 @@ export async function createInvoiceFromQuotation(
         description: li.description,
         quantity: qty,
         unit: li.unit,
-        // Display-only net unit price; totals are driven by the copied net line
-        // value so the invoice matches the agreed (accepted) figure exactly.
+        // Display-only unit price; the copied line value drives the subtotal so
+        // per-line amounts match what the client accepted.
         unitCostPence: Math.round(net / qty),
         labourHours: null,
         labourRatePencePerHour: null,
@@ -407,6 +430,28 @@ export async function createInvoiceFromQuotation(
         isConfirmed: true,
       };
     });
+
+    // The accepted figure is the quotation's grand total. Its net (excl. VAT)
+    // includes quote-level overhead, contingency, discount and profit that a
+    // simple line-value copy would drop. Add a balance line so the invoice
+    // reproduces the accepted amount exactly.
+    const acceptedNet = Math.max(Number(quote.grandTotalPence ?? 0) - Number(quote.vatAmountPence ?? 0), 0);
+    const copiedNet = sum(lineItems.map((li) => lineSubtotalPence(li)));
+    const balancePence = acceptedNet - copiedNet;
+    if (balancePence !== 0) {
+      lineItems.push({
+        description: "Balance of accepted quotation (overheads, contingency, discount, profit)",
+        quantity: 1,
+        unit: "",
+        unitCostPence: balancePence,
+        labourHours: null,
+        labourRatePencePerHour: null,
+        vatRateBp: quote.vatRateBp,
+        isManual: true,
+        isAiSuggested: false,
+        isConfirmed: true,
+      });
+    }
 
     const now = new Date();
     const invoiceNumber = await nextInvoiceNumber(tx, businessId, settings.invoiceNumberFormat, now);
@@ -423,6 +468,7 @@ export async function createInvoiceFromQuotation(
         currency: quote.currency || "GBP",
         clientIsBusiness: opts.clientIsBusiness ?? Boolean(quote.client?.companyName),
         isVatRegistered: settings.isVatRegistered,
+        vatNumber: settings.isVatRegistered ? vatNumber : null,
         vatRateBp: quote.vatRateBp,
         isCisReverseCharge: opts.isCisReverseCharge ?? false,
         statutoryInterestBaseRateBp: settings.statutoryInterestBaseRateBp,
@@ -451,7 +497,7 @@ export async function createManualInvoice(
     paymentDueDays?: number;
   } = {},
 ) {
-  const { businessId, settings } = await resolveBusiness(ownerId);
+  const { businessId, vatNumber, settings } = await resolveBusiness(ownerId);
   return db.$transaction(async (tx) => {
     const clientId: string | null = input.clientId ?? null;
     if (clientId) {
@@ -474,6 +520,7 @@ export async function createManualInvoice(
         currency: settings.currency,
         clientIsBusiness: input.clientIsBusiness ?? true,
         isVatRegistered: settings.isVatRegistered,
+        vatNumber: settings.isVatRegistered ? vatNumber : null,
         vatRateBp,
         isCisReverseCharge: input.isCisReverseCharge ?? false,
         statutoryInterestBaseRateBp: settings.statutoryInterestBaseRateBp,
@@ -495,6 +542,7 @@ export async function createManualInvoice(
 
 export async function getInvoiceForOwner(ownerId: string, invoiceId: string) {
   const businessId = await tenantId(ownerId);
+  await sweepOverdue(businessId);
   const inv = await db.invoice.findFirst({ where: { id: invoiceId, businessId }, include: INVOICE_INCLUDE });
   if (!inv) throw new ApiError("Invoice not found", 404);
   return serializeInvoice(inv);
@@ -508,13 +556,15 @@ export interface InvoiceListOptions {
   sort?: "updated" | "created" | "value";
 }
 
-/** Lazily mark overdue — SENT/PARTIAL invoices past their due date. */
+/** Lazily mark overdue — SENT/PARTIAL invoices whose due date has fully passed. */
 export async function sweepOverdue(businessId: string) {
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
   await db.invoice.updateMany({
     where: {
       businessId,
       status: { in: ["SENT", "PARTIAL"] },
-      dueAt: { lt: new Date() },
+      dueAt: { lt: startOfToday },
     },
     data: { status: "OVERDUE" },
   });
@@ -606,6 +656,8 @@ export async function updateInvoice(ownerId: string, invoiceId: string, patch: I
       final = await persistInvoice(tx, invoiceId, lineItems, updated.vatRateBp, updated.isCisReverseCharge);
     } else {
       // No new line items, but VAT rate / CIS may have changed — recompute totals.
+      // Read current rows first (they hold subtotals), then replace them so no
+      // stale data or duplicate rows survive a fields-only patch.
       const current = await tx.invoiceLineItem.findMany({ where: { invoiceId }, orderBy: { sortOrder: "asc" } });
       const mapped: InvoiceLineItemInput[] = current.map((li) => ({
         description: li.description,
@@ -619,6 +671,7 @@ export async function updateInvoice(ownerId: string, invoiceId: string, patch: I
         isAiSuggested: li.isAiSuggested,
         isConfirmed: li.isConfirmed,
       }));
+      await tx.invoiceLineItem.deleteMany({ where: { invoiceId } });
       final = await persistInvoice(tx, invoiceId, mapped, updated.vatRateBp, updated.isCisReverseCharge);
     }
     return serializeInvoice(final);

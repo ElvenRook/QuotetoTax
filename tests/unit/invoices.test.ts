@@ -75,10 +75,15 @@ describe("computeInvoiceTotals — VAT & CIS reverse charge", () => {
     expect(r.grandTotalPence).toBe(110_000);
   });
 
-  it("uses a custom VAT rate (5%)", () => {
-    const r = computeInvoiceTotals(items, { vatRateBp: 500, isCisReverseCharge: false });
-    expect(r.vatAmountPence).toBe(5_500);
-    expect(r.grandTotalPence).toBe(115_500);
+  it("uses per-line VAT rates (mixed 20% + 5%)", () => {
+    const mixed = [
+      { quantity: 1, unitCostPence: 100_000, labourHours: null, labourRatePencePerHour: null, vatRateBp: 2000 },
+      { quantity: 2, unitCostPence: 5000, labourHours: null, labourRatePencePerHour: null, vatRateBp: 500 },
+    ];
+    const r = computeInvoiceTotals(mixed, { vatRateBp: 2000, isCisReverseCharge: false });
+    expect(r.netSubtotalPence).toBe(110_000);
+    expect(r.vatAmountPence).toBe(20_000 + 500); // 20% of £1,000 + 5% of £100
+    expect(r.grandTotalPence).toBe(130_500);
   });
 });
 

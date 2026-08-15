@@ -24,7 +24,14 @@ export function proxy(request: NextRequest) {
   const sessionCookie = getSessionCookie(request, { cookiePrefix: "qm" });
   const isAuthed = Boolean(sessionCookie);
 
-  if (isAuthed && authPrefixes.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
+  // Signed-in users may use reset-password (it performs a password change
+// against the live session) — everything else under /auth redirects.
+  const authAllowedWhenAuthed = "/auth/reset-password";
+  if (
+    isAuthed &&
+    authPrefixes.some((p) => pathname === p || pathname.startsWith(p + "/")) &&
+    pathname !== authAllowedWhenAuthed
+  ) {
     const res = NextResponse.redirect(new URL("/dashboard", request.url));
     res.headers.set("x-request-id", requestId);
     return res;

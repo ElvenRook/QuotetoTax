@@ -14,7 +14,7 @@ type Step = "password" | "twoFactor";
 function SignInForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get("next") || "/dashboard";
+  const next = safeNext(searchParams.get("next"));
   const [step, setStep] = useState<Step>("password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -172,4 +172,14 @@ function prettySignInError(error: { message?: string; code?: string; status?: nu
   if (error.status === 429) return "Too many attempts. Please wait a minute and try again.";
   // Generic on every credential failure — never reveal whether an account exists.
   return "Incorrect email or password.";
+}
+
+// Only allow same-site relative paths as post-sign-in destinations, so a crafted
+// `?next=` value can't open-redirect (e.g. to a phishing site) after authentication.
+function safeNext(value: string | null): string {
+  if (!value) return "/dashboard";
+  if (!value.startsWith("/")) return "/dashboard";
+  if (value.startsWith("//")) return "/dashboard";
+  if (value.startsWith("/\\")) return "/dashboard";
+  return value;
 }

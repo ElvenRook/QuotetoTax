@@ -453,6 +453,7 @@ model Invoice {
   currency       String        @default("GBP")
   clientIsBusiness Boolean      @default(true)
   isVatRegistered Boolean       @default(false)
+  vatNumber      String?
   vatRateBp      Int           @default(2000)
   isCisReverseCharge Boolean    @default(false)
   cisVatWouldHaveBeenPence BigInt?

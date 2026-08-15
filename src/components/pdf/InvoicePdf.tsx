@@ -63,7 +63,7 @@ export function InvoicePdf({ invoice, business, client, bankDetailsJson }: Invoi
           <View style={{ flex: 1 }}>
             <Text style={styles.bizName}>{business.name}</Text>
             <Text style={styles.bizContact}>
-              {[business.contactName, business.addressLine1, business.city, business.county, business.postcode]
+              {[business.contactName, business.addressLine1, business.addressLine2, business.city, business.county, business.postcode]
                 .filter(Boolean)
                 .join("\n")}
             </Text>

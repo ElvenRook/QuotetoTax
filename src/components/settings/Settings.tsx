@@ -11,7 +11,6 @@ import { Field } from "@/components/ui/Field";
 import { LogoUploader } from "@/components/settings/LogoUploader";
 import { PrivacySection } from "@/components/settings/PrivacySection";
 import { cn } from "@/lib/cn";
-import { bpToPercentString, parsePercentToBp, formatPenceAsGBP, parsePence } from "@/lib/money";
 
 type Section = "profile" | "defaults" | "terms" | "bank" | "privacy";
 
@@ -144,7 +143,15 @@ export function Settings() {
   }
 
   const setP = (k: string, v: string) => setProfile((p) => ({ ...p, [k]: v }));
-  const setS = (k: string, v: string | number | boolean) => setSettings((s) => ({ ...s, [k]: v }));
+  const setS = (k: string, v: string | number | boolean | null) => setSettings((s) => ({ ...s, [k]: v }));
+
+  // 0 is a legitimate value (e.g. 0% VAT for a non-VAT-registered business, or a
+  // BoE base rate of 0%) — only fall back to the default when the input is empty/invalid.
+  const numOr = (v: unknown, fallback: number): number => {
+    if (v === "" || v === null || v === undefined) return fallback;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -166,15 +173,15 @@ export function Settings() {
       registrationNo: profile.registrationNo || null,
       vatNumber: profile.vatNumber || null,
       // settings
-      vatRateBp: Number(settings.vatRateBp) || 2000,
-      validityDays: Number(settings.validityDays) || 30,
-      defaultLabourMarkupBp: Number(settings.defaultLabourMarkupBp) || 0,
-      defaultMaterialMarkupBp: Number(settings.defaultMaterialMarkupBp) || 0,
-      defaultOverheadPctBp: Number(settings.defaultOverheadPctBp) || 0,
-      defaultProfitPctBp: Number(settings.defaultProfitPctBp) || 0,
-      defaultContingencyPctBp: Number(settings.defaultContingencyPctBp) || 0,
+      vatRateBp: numOr(settings.vatRateBp, 2000),
+      validityDays: numOr(settings.validityDays, 30),
+      defaultLabourMarkupBp: numOr(settings.defaultLabourMarkupBp, 0),
+      defaultMaterialMarkupBp: numOr(settings.defaultMaterialMarkupBp, 0),
+      defaultOverheadPctBp: numOr(settings.defaultOverheadPctBp, 0),
+      defaultProfitPctBp: numOr(settings.defaultProfitPctBp, 0),
+      defaultContingencyPctBp: numOr(settings.defaultContingencyPctBp, 0),
       defaultDiscountType: settings.defaultDiscountType || "PERCENT",
-      defaultDiscountValueBp: Math.round(Number(settings.defaultDiscountValueBp) || 0),
+      defaultDiscountValueBp: numOr(settings.defaultDiscountValueBp, 0),
       defaultLabourRatePence: settings.defaultLabourRatePence
         ? Number(settings.defaultLabourRatePence)
         : null,
@@ -188,8 +195,8 @@ export function Settings() {
       isVatRegistered: Boolean(settings.isVatRegistered),
       invoiceNumberFormat: settings.invoiceNumberFormat,
       defaultInvoicePaymentTerms: settings.defaultInvoicePaymentTerms,
-      defaultInvoicePaymentDays: Number(settings.defaultInvoicePaymentDays) || 30,
-      statutoryInterestBaseRateBp: Number(settings.statutoryInterestBaseRateBp) || 500,
+      defaultInvoicePaymentDays: numOr(settings.defaultInvoicePaymentDays, 30),
+      statutoryInterestBaseRateBp: numOr(settings.statutoryInterestBaseRateBp, 500),
       aiPrivacyMode: Boolean(settings.aiPrivacyMode),
     };
 
@@ -298,7 +305,7 @@ export function Settings() {
             {section === "defaults" ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="VAT rate (%)" htmlFor="vatRate" hint="UK VAT is 20%">
-                  <PercentInput id="vatRate" valueBp={Number(settings.vatRateBp) || 2000} onChange={(bp) => setS("vatRateBp", bp ?? 2000)} />
+                  <PercentInput id="vatRate" valueBp={settings.vatRateBp === "" ? null : numOr(settings.vatRateBp, 2000)} onChange={(bp) => setS("vatRateBp", bp === null ? "" : String(bp))} />
                 </Field>
                 <Field label="Quotes valid for (days)" htmlFor="validity" hint="Default 30 days">
                   <Input id="validity" inputMode="numeric" value={String(settings.validityDays ?? 30)} onChange={(e) => setS("validityDays", e.target.value)} />
@@ -325,15 +332,19 @@ export function Settings() {
                   </Select>
                 </Field>
                 <Field label="Default discount value" htmlFor="dv" optional hint={String(settings.defaultDiscountType ?? "PERCENT") === "FIXED" ? "In pounds and pence, e.g. 25.00" : "As a percentage, e.g. 5"}>
-                  <Input
-                    id="dv"
-                    inputMode="decimal"
-                    value={String(settings.defaultDiscountType ?? "PERCENT") === "FIXED" ? formatPenceAsGBP(Number(settings.defaultDiscountValueBp) || 0) : bpToPercentString(Number(settings.defaultDiscountValueBp) || 0)}
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      setS("defaultDiscountValueBp", String(settings.defaultDiscountType ?? "PERCENT") === "FIXED" ? String(parsePence(raw) ?? 0) : String(parsePercentToBp(raw) ?? 0));
-                    }}
-                  />
+                  {String(settings.defaultDiscountType ?? "PERCENT") === "FIXED" ? (
+                    <MoneyInput
+                      id="dv"
+                      valuePence={settings.defaultDiscountValueBp === "" ? null : numOr(settings.defaultDiscountValueBp, 0)}
+                      onChange={(pence) => setS("defaultDiscountValueBp", pence === null ? "" : String(pence))}
+                    />
+                  ) : (
+                    <PercentInput
+                      id="dv"
+                      valueBp={settings.defaultDiscountValueBp === "" ? null : numOr(settings.defaultDiscountValueBp, 0)}
+                      onChange={(bp) => setS("defaultDiscountValueBp", bp === null ? "" : String(bp))}
+                    />
+                  )}
                 </Field>
                 <Field label="Default labour rate (£/hr)" htmlFor="lr" optional hint="Pre-fill the hourly rate for new labour line items.">
                   <MoneyInput
@@ -372,7 +383,7 @@ export function Settings() {
                   <Textarea id="ipt" rows={2} value={String(settings.defaultInvoicePaymentTerms ?? "")} onChange={(e) => setS("defaultInvoicePaymentTerms", e.target.value)} />
                 </Field>
                 <Field label="Statutory interest base rate (BoE, %)" htmlFor="irb" className="sm:col-span-2" hint="Base rate used when a B2B invoice goes overdue; the Late Payment Act adds 8%.">
-                  <PercentInput id="irb" valueBp={Number(settings.statutoryInterestBaseRateBp) || 500} onChange={(bp) => setS("statutoryInterestBaseRateBp", bp ?? 500)} />
+                  <PercentInput id="irb" valueBp={settings.statutoryInterestBaseRateBp === "" ? null : numOr(settings.statutoryInterestBaseRateBp, 500)} onChange={(bp) => setS("statutoryInterestBaseRateBp", bp === null ? "" : String(bp))} />
                 </Field>
               </div>
             ) : null}

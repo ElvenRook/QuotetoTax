@@ -22,12 +22,14 @@ export function ClientList() {
   const [items, setItems] = useState<ClientRow[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
+  const PAGE_SIZE = 20;
   const mounted = useRef(true);
   const qRef = useRef(q);
   qRef.current = q;
 
-  async function load(query: string) {
-    const url = `/api/clients?take=100${query ? `&q=${encodeURIComponent(query)}` : ""}`;
+  async function load(query: string, skip = 0) {
+    const url = `/api/clients?take=${PAGE_SIZE}&skip=${skip}${query ? `&q=${encodeURIComponent(query)}` : ""}`;
     try {
       const res = await fetch(url);
       const body = await res.json();
@@ -53,7 +55,10 @@ export function ClientList() {
   // (bfcache), tab refocus, or returning after creating/editing a client — so
   // the list always reflects newly added clients.
   useEffect(() => {
-    const refresh = () => void load(qRef.current);
+    const refresh = () => {
+      const currentPage = pageRef.current;
+      void load(qRef.current, currentPage * PAGE_SIZE);
+    };
     window.addEventListener("pageshow", refresh);
     window.addEventListener("focus", refresh);
     return () => {
@@ -62,17 +67,47 @@ export function ClientList() {
     };
   }, []);
 
-  // debounced search
+  // debounced search — restart at the first page
   useEffect(() => {
-    const t = setTimeout(() => void load(q), 250);
+    setPage(0);
+    const t = setTimeout(() => void load(q, 0), 250);
     return () => clearTimeout(t);
   }, [q]);
 
+  const pageRef = useRef(page);
+  pageRef.current = page;
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  function goTo(next: number) {
+    if (next < 0 || next >= totalPages) return;
+    setPage(next);
+    void load(q, next * PAGE_SIZE);
+  }
+
   async function remove(id: string, name: string) {
     if (!window.confirm(`Delete ${name}? Their quotations are kept, but the client record is removed.`)) return;
-    await fetch(`/api/clients/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/clients/${id}`, { method: "DELETE" });
+    if (!res.ok) {
+      let message = "Could not delete the client.";
+      try {
+        const body = await res.json();
+        if (body?.error) message = body.error;
+      } catch {
+        // keep the default message
+      }
+      setError(message);
+      return;
+    }
+    setError(null);
     router.refresh();
-    void load(q);
+    // If we removed the last row on a page, step back a page.
+    if (items && items.length === 1 && page > 0) {
+      setPage(page - 1);
+      void load(q, (page - 1) * PAGE_SIZE);
+    } else {
+      void load(q, page * PAGE_SIZE);
+    }
   }
 
   return (
@@ -164,6 +199,30 @@ export function ClientList() {
           <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}
           </p>
+        ) : null}
+
+        {items && items.length > 0 && totalPages > 1 ? (
+          <nav className="mt-6 flex items-center justify-between gap-2" aria-label="Client list pages">
+            <button
+              type="button"
+              onClick={() => goTo(page - 1)}
+              disabled={page === 0}
+              className="flex h-11 items-center gap-1.5 rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent"
+            >
+              Previous
+            </button>
+            <p className="text-sm text-slate-500" aria-live="polite">
+              Page {page + 1} of {totalPages}
+            </p>
+            <button
+              type="button"
+              onClick={() => goTo(page + 1)}
+              disabled={page >= totalPages - 1}
+              className="flex h-11 items-center gap-1.5 rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent"
+            >
+              Next
+            </button>
+          </nav>
         ) : null}
       </div>
     </div>

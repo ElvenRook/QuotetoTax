@@ -18,6 +18,7 @@ export interface ClientFormValues {
   phone: string;
   email: string;
   notes: string;
+  emailChaserOptOut: boolean;
 }
 
 export function toFormValues(client?: Client): ClientFormValues {
@@ -36,6 +37,7 @@ const emptyValues: ClientFormValues = {
   phone: "",
   email: "",
   notes: "",
+  emailChaserOptOut: false,
 };
 
 function fill(client: Client): ClientFormValues {
@@ -50,6 +52,7 @@ function fill(client: Client): ClientFormValues {
     phone: client.phone ?? "",
     email: client.email ?? "",
     notes: client.notes ?? "",
+    emailChaserOptOut: client.emailChaserOptOut ?? false,
   };
 }
 
@@ -67,7 +70,7 @@ export function ClientForm({
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  function set<K extends keyof ClientFormValues>(key: K, value: string) {
+  function set<K extends keyof ClientFormValues>(key: K, value: ClientFormValues[K]) {
     setForm((f) => ({ ...f, [key]: value }));
   }
 
@@ -132,6 +135,22 @@ export function ClientForm({
       <Field label="Notes" htmlFor="c-notes" optional className="sm:col-span-2">
         <Textarea id="c-notes" rows={3} value={form.notes} onChange={(e) => set("notes", e.target.value)} placeholder="Access notes, preferences, payment history…" />
       </Field>
+
+      <label htmlFor="c-chaser" className="flex items-start gap-3 rounded-lg border border-slate-200 p-3 sm:col-span-2">
+        <input
+          id="c-chaser"
+          type="checkbox"
+          checked={form.emailChaserOptOut}
+          onChange={(e) => set("emailChaserOptOut", e.target.checked)}
+          className="mt-0.5 size-4"
+        />
+        <span>
+          <span className="block text-sm font-medium text-slate-800">Stop payment chaser emails</span>
+          <span className="block text-xs text-slate-500">
+            Respects PECR/UK GDPR. When set, this client won&apos;t receive automated payment reminder (chaser) emails.
+          </span>
+        </span>
+      </label>
 
       {error ? (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 sm:col-span-2">

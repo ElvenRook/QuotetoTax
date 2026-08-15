@@ -150,7 +150,7 @@ export async function renderInvoicePdf(ownerId: string, invoiceId: string): Prom
     email: business.email,
     website: business.website,
     registrationNo: business.registrationNo,
-    vatNumber: invoice.isVatRegistered ? business.vatNumber : null,
+    vatNumber: invoice.isVatRegistered ? (invoice.vatNumber ?? business.vatNumber) : null,
     logoDataUri,
   };
 

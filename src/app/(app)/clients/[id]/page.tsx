@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card, PageHeader, StatusBadge, InvoiceStatusBadge } from "@/components/ui/display";
-import { ClientForm } from "@/components/clients/ClientForm";
+import { ClientForm, toFormValues } from "@/components/clients/ClientForm";
 import { requireBusiness } from "@/server/session";
 import { getClientForOwnerWithStats } from "@/server/clients";
 import { formatPenceAsGBP } from "@/lib/money";
@@ -20,7 +20,7 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
       <PageHeader title="Edit client" description={client.name} />
       <div className="mt-6 grid gap-6 lg:grid-cols-[2fr_1fr]">
         <Card className="p-5 sm:p-6">
-          <ClientForm clientId={client.id} initial={{ name: client.name, companyName: client.companyName ?? "", addressLine1: client.addressLine1 ?? "", addressLine2: client.addressLine2 ?? "", city: client.city ?? "", county: client.county ?? "", postcode: client.postcode ?? "", phone: client.phone ?? "", email: client.email ?? "", notes: client.notes ?? "" }} />
+          <ClientForm clientId={client.id} initial={toFormValues(client)} />
         </Card>
 
         <div className="space-y-6">

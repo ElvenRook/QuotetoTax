@@ -28,6 +28,48 @@ export const optionalPhone = z.preprocess(
   z.string().trim().max(32).regex(/^(?=.*\d)[0-9+()\s.\-]*(ext|x)?\s*\d*$/i, "Invalid phone number").optional(),
 );
 
+// ---------------------------------------------------------------------------
+// Clear-on-empty variants — used on UPDATE paths so that clearing a field in
+// the UI actually persists as null (nullable columns) instead of being dropped
+// (the old optional* helpers convert null/"" to undefined, which the DAO
+// pick() silently ignores). undefined still means "leave untouched".
+// ---------------------------------------------------------------------------
+
+/** Nullable columns: null/"" both persist as null. */
+export const nullableText = (max: number) =>
+  z.preprocess(
+    (v) => (v === undefined ? undefined : v === null || v === "" ? null : v),
+    z.string().trim().max(max).nullable().optional(),
+  );
+
+export const nullableEmail = z.preprocess(
+  (v) => (v === undefined ? undefined : v === null || v === "" ? null : v),
+  z.email().max(254).nullable().optional(),
+);
+
+export const nullableUrl = z.preprocess(
+  (v) => (v === undefined ? undefined : v === null || v === "" ? null : v),
+  z.url().max(2048).nullable().optional(),
+);
+
+export const nullablePhone = z.preprocess(
+  (v) => (v === undefined ? undefined : v === null || v === "" ? null : v),
+  z
+    .string()
+    .trim()
+    .max(32)
+    .regex(/^(?=.*\d)[0-9+()\s.\-]*(ext|x)?\s*\d*$/i, "Invalid phone number")
+    .nullable()
+    .optional(),
+);
+
+/** Non-nullable string columns (have DB defaults): clearing persists as "". */
+export const clearableString = (max: number) =>
+  z.preprocess(
+    (v) => (v === undefined ? undefined : v === null ? "" : v),
+    z.string().trim().max(max).optional(),
+  );
+
 export const bpInt = z.number().int().min(0).max(100_000); // 0..1000%
 export const penceInt = z.number().int().safe();
 
@@ -52,8 +94,8 @@ export const businessCreateSchema = z.object({
 export const businessSettingsUpdateSchema = z.object({
   currency: z.enum(["GBP"]).optional(),
   vatRateBp: bpInt.optional(),
-  vatNumber: optionalText(32),
-  paymentTerms: optionalText(1600),
+  vatNumber: nullableText(32),
+  paymentTerms: clearableString(1600),
   validityDays: z.number().int().min(1).max(3650).optional(),
   defaultLabourMarkupBp: bpInt.optional(),
   defaultMaterialMarkupBp: bpInt.optional(),
@@ -63,33 +105,47 @@ export const businessSettingsUpdateSchema = z.object({
   defaultDiscountType: z.enum(["PERCENT", "FIXED"]).optional(),
   defaultDiscountValueBp: z.number().int().min(0).optional(),
   defaultLabourRatePence: penceInt.optional().nullable(),
-  defaultTermsAndConditions: optionalText(10_000),
-  bankDetailsJson: optionalText(2000),
-  quoteNumberFormat: optionalText(120),
-  businessHours: optionalText(200),
-  defaultEmailSubject: optionalText(300),
-  defaultEmailMessage: optionalText(8000),
+  defaultTermsAndConditions: clearableString(10_000),
+  bankDetailsJson: nullableText(2000),
+  quoteNumberFormat: clearableString(120),
+  businessHours: nullableText(200),
+  defaultEmailSubject: clearableString(300),
+  defaultEmailMessage: clearableString(8000),
   isVatRegistered: z.boolean().optional(),
-  invoiceNumberFormat: optionalText(120),
-  defaultInvoicePaymentTerms: optionalText(1600),
+  invoiceNumberFormat: clearableString(120),
+  defaultInvoicePaymentTerms: clearableString(1600),
   defaultInvoicePaymentDays: z.number().int().min(1).max(3650).optional(),
   statutoryInterestBaseRateBp: z.number().int().min(0).max(20_000).optional(),
   aiPrivacyMode: z.boolean().optional(),
 });
 
-export const businessUpdateSchema = businessCreateSchema.partial();
+export const businessUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  contactName: nullableText(120),
+  addressLine1: nullableText(120),
+  addressLine2: nullableText(120),
+  city: nullableText(80),
+  county: nullableText(80),
+  postcode: nullableText(16),
+  phone: nullablePhone,
+  email: nullableEmail,
+  website: nullableUrl,
+  registrationNo: nullableText(64),
+  vatNumber: nullableText(32),
+});
 
 export const clientSchema = z.object({
   name: z.string().trim().min(1).max(120),
-  companyName: optionalText(120),
-  addressLine1: optionalText(120),
-  addressLine2: optionalText(120),
-  city: optionalText(80),
-  county: optionalText(80),
-  postcode: optionalText(16),
-  phone: optionalPhone,
-  email: optionalEmail,
-  notes: optionalText(4000),
+  companyName: nullableText(120),
+  addressLine1: nullableText(120),
+  addressLine2: nullableText(120),
+  city: nullableText(80),
+  county: nullableText(80),
+  postcode: nullableText(16),
+  phone: nullablePhone,
+  email: nullableEmail,
+  notes: nullableText(4000),
+  emailChaserOptOut: z.boolean().optional(),
 });
 
 export const clientUpdateSchema = clientSchema.partial();
@@ -155,19 +211,19 @@ export const quotationPatchSchema = z.object({
   clientId: z.string().min(1).nullable().optional(),
   title: z.string().trim().min(1).max(200).optional(),
   description: z.string().max(10_000).optional(),
-  tradeType: optionalText(120),
-  specJson: optionalText(50_000),
-  siteAddressLine1: optionalText(120),
-  siteAddressLine2: optionalText(120),
-  siteCity: optionalText(80),
-  sitePostcode: optionalText(16),
-  siteContact: optionalText(120),
+  tradeType: nullableText(120),
+  specJson: nullableText(50_000),
+  siteAddressLine1: nullableText(120),
+  siteAddressLine2: nullableText(120),
+  siteCity: nullableText(80),
+  sitePostcode: nullableText(16),
+  siteContact: nullableText(120),
   startDate: dateInputSchema,
   completionDate: dateInputSchema,
   numWorkers: z.number().int().min(0).max(500).nullable().optional(),
   estimatedManHours: z.number().int().min(0).max(10_000_000).nullable().optional(),
-  workingHours: optionalText(200),
-  scheduleNotes: optionalText(4000),
+  workingHours: nullableText(200),
+  scheduleNotes: nullableText(4000),
   vatRateBp: bpInt.optional(),
   labourMarkupBp: bpInt.optional(),
   materialMarkupBp: bpInt.optional(),
@@ -176,15 +232,15 @@ export const quotationPatchSchema = z.object({
   contingencyPctBp: bpInt.optional(),
   discountType: z.enum(["PERCENT", "FIXED"]).optional(),
   discountValueBp: z.number().int().min(0).optional(),
-  paymentTerms: optionalText(1600),
+  paymentTerms: clearableString(1600),
   validityDays: z.number().int().min(1).max(3650).optional(),
   validUntil: dateInputSchema,
-  scopeOfWork: optionalText(5000),
-  methodStatement: optionalText(20_000),
-  scheduleJson: optionalText(50_000),
-  riskAssessmentJson: optionalText(50_000),
-  assumptionsJson: optionalText(50_000),
-  exclusionsJson: optionalText(50_000),
+  scopeOfWork: nullableText(5000),
+  methodStatement: nullableText(20_000),
+  scheduleJson: nullableText(50_000),
+  riskAssessmentJson: nullableText(50_000),
+  assumptionsJson: nullableText(50_000),
+  exclusionsJson: nullableText(50_000),
 });
 
 export const quotationCandidateSchema = z.object({
@@ -264,5 +320,11 @@ export const invoicePaymentSchema = z.object({
   method: z.string().trim().max(80).nullish(),
   reference: z.string().trim().max(120).nullish(),
   notes: z.string().trim().max(2000).nullish(),
-  receivedAt: dateInputSchema,
+  receivedAt: z.preprocess(
+    (v) => (v === null || v === undefined || v === "" ? undefined : v),
+    z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$/, "Use yyyy-mm-dd or yyyy-mm-ddThh:mm")
+      .optional(),
+  ),
 });
