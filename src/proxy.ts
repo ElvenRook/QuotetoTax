@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 
-const protectedPrefixes = ["/dashboard", "/quotations", "/clients", "/calendar", "/settings", "/onboarding"];
+const protectedPrefixes = ["/dashboard", "/quotations", "/invoices", "/clients", "/calendar", "/settings", "/onboarding"];
 const authPrefixes = ["/auth"];
 
 export function proxy(request: NextRequest) {

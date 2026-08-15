@@ -4,6 +4,8 @@ import { requireApiUser } from "@/server/session";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { rateLimit } from "@/server/rate-limit";
 import { getQuoteForOwner, tenantId } from "@/server/quotations";
+import { getInvoiceForOwner } from "@/server/invoices";
+import { db } from "@/server/db";
 import { runAiAction, recordAiGeneration, sanitiseBrief, AiValidationError, aiConfiguredFlag, aiModelName, aiTypeForAction, type QuoteBrief } from "@/server/ai/service";
 import { runOfflineAction } from "@/server/ai/offline";
 import { AI_SCHEMAS, type AiAction } from "@/server/ai/schemas";
@@ -15,6 +17,7 @@ export const OFFLINE_MODEL = "offline-starter";
 const bodySchema = z.object({
   action: z.enum(Object.keys(AI_SCHEMAS) as [AiAction, ...AiAction[]]),
   quotationId: z.string().min(1).optional(),
+  invoiceId: z.string().min(1).optional(),
   instructions: z.string().max(2000).optional(),
   input: z.record(z.string(), z.unknown()).optional(),
 });
@@ -34,8 +37,9 @@ export async function GET() {
 }
 
 // POST /api/ai — run one structured AI action for the signed-in business.
-// Uses the LLM provider when configured, otherwise the keyless offline starter.
-// Returns validated output only; nothing is written to the quotation here.
+// Uses the LLM provider when configured (unless the business has enabled
+// aiPrivacyMode, which forces the keyless offline starter so data never leaves
+// the machine). Returns validated output only; nothing is written here.
 export async function POST(req: NextRequest) {
   try {
     const session = await requireApiUser();
@@ -52,7 +56,7 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) {
       return jsonError("Invalid request", 400, parsed.error.flatten().fieldErrors);
     }
-    const { action, quotationId, instructions, input } = parsed.data;
+    const { action, quotationId, invoiceId, instructions, input } = parsed.data;
 
     // Load quote context (optional) — tenant-scoped.
     let brief: QuoteBrief | undefined;
@@ -76,17 +80,35 @@ export async function POST(req: NextRequest) {
     }
 
     const businessId = await tenantId(session.user.id);
-    const promptInput = { ...(input ?? {}), instructions };
-    const model = modelName();
+    const settings = await db.businessSettings.findUnique({ where: { businessId } });
+    const privacyMode = settings?.aiPrivacyMode ?? false;
+
+    // Invoice context (optional) — tenant-scoped.
+    let invoiceContext: Record<string, unknown> = {};
+    if (invoiceId) {
+      const invoice = await getInvoiceForOwner(session.user.id, invoiceId);
+      invoiceContext = {
+        invoiceNumber: invoice.invoiceNumber,
+        outstandingPence: invoice.outstandingPence,
+        clientName: invoice.client?.companyName || invoice.client?.name,
+        clientIsBusiness: invoice.clientIsBusiness,
+        daysLate: invoice.dueAt ? Math.max(0, Math.floor((Date.now() - new Date(`${invoice.dueAt}T00:00:00`).getTime()) / 86_400_000)) : 0,
+        dueDate: invoice.dueAt,
+      };
+    }
+
+    const promptInput = { ...(input ?? {}), ...invoiceContext, instructions };
+    const model = privacyMode ? OFFLINE_MODEL : modelName();
 
     try {
-      const { output, raw } = isAiConfigured()
-        ? await runAiAction(action, brief ?? {}, promptInput)
-        : runOfflineAction(action, brief ?? {}, promptInput);
+      const { output, raw } = privacyMode || !isAiConfigured()
+        ? runOfflineAction(action, brief ?? {}, promptInput)
+        : await runAiAction(action, brief ?? {}, promptInput);
 
       await recordAiGeneration({
         businessId,
         quotationId,
+        invoiceId,
         userId: session.user.id,
         type: aiTypeForAction(action),
         model,
@@ -100,7 +122,8 @@ export async function POST(req: NextRequest) {
         action: `ai.${action}`,
         userId: session.user.id,
         quotationId: quotationId ?? null,
-        metadata: { model },
+        invoiceId: invoiceId ?? null,
+        metadata: { model, privacyMode },
         ip: getClientIp(req),
       });
 
@@ -111,6 +134,7 @@ export async function POST(req: NextRequest) {
       await recordAiGeneration({
         businessId,
         quotationId,
+        invoiceId,
         userId: session.user.id,
         type: aiTypeForAction(action),
         model,

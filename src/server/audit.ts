@@ -10,6 +10,7 @@ export interface AuditInput {
   businessId?: string | null;
   userId?: string | null;
   quotationId?: string | null;
+  invoiceId?: string | null;
   metadata?: Record<string, string | number | boolean | null> | null;
   ip?: string | null;
 }
@@ -22,6 +23,7 @@ export async function writeAudit(input: AuditInput): Promise<void> {
         businessId: input.businessId ?? null,
         userId: input.userId ?? null,
         quotationId: input.quotationId ?? null,
+        invoiceId: input.invoiceId ?? null,
         metadataJson: input.metadata ? JSON.stringify(input.metadata) : null,
         ip: input.ip ?? null,
       },

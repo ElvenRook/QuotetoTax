@@ -21,6 +21,15 @@ enum QuoteStatus {
   ARCHIVED
 }
 
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PARTIAL
+  PAID
+  OVERDUE
+  VOID
+}
+
 enum LineItemCategory {
   LABOUR
   MATERIAL
@@ -62,6 +71,9 @@ enum AiGenerationType {
   DRAFT_METHOD_STATEMENT
   DRAFT_RISK_ASSESSMENT
   DRAFT_SPEC
+  DRAFT_INVOICE
+  DRAFT_CHASER
+  SUMMARIZE_RECEIVABLES
 }
 
 enum TemplateKind {
@@ -93,7 +105,10 @@ model User {
   accounts     Account[]   @relation("user_accounts")
   businesses   Business[]
   quotations   Quotation[] @relation("quotation_creator")
+  invoices     Invoice[]   @relation("invoice_creator")
   revisions    QuotationRevision[]
+  invoiceRevisions InvoiceRevision[]
+  invoicePayments InvoicePayment[]
   auditEvents  AuditEvent[]
   twoFactor    TwoFactor?
 }
@@ -178,6 +193,7 @@ model Business {
   registrationNo String?
   vatNumber      String?
   quoteSeq       Int      @default(0)
+  invoiceSeq     Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   deletedAt      DateTime?
@@ -185,6 +201,7 @@ model Business {
   settings      BusinessSettings?
   clients       Client[]
   quotations    Quotation[]
+  invoices      Invoice[]
   calendarEvents CalendarEvent[]
   templates     Template[]
   attachments   Attachment[]
@@ -205,6 +222,18 @@ model BusinessSettings {
   // VAT / tax (basis points — 20% VAT = 2000)
   vatRateBp                Int     @default(2000)
   vatNumber                String?
+
+  // Invoicing: whether this business issues VAT invoices, default invoice
+  // number format, payment terms and the Bank of England base rate snapshot
+  // used for statutory interest (Late Payment Act 1998) on overdue invoices.
+  isVatRegistered          Boolean @default(false)
+  invoiceNumberFormat      String  @default("INV-{SEQ:5}-{YYYY}")
+  defaultInvoicePaymentTerms String @default("Payment due within 30 days of the invoice date.")
+  defaultInvoicePaymentDays Int    @default(30)
+  statutoryInterestBaseRateBp Int  @default(500)
+  // GDPR: when enabled, no data ever leaves this machine — AI features run in
+  // the keyless offline starter mode even if an external provider is configured.
+  aiPrivacyMode             Boolean @default(false)
 
   // Payment & validity
   paymentTerms             String  @default("Payment due within 14 days of the quotation issue date.")
@@ -245,11 +274,14 @@ model Client {
   phone        String?
   email        String?
   notes        String?
+  // PECR/UK GDPR: client opted out of AI-generated payment chaser emails.
+  emailChaserOptOut Boolean @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   deletedAt    DateTime?
 
   quotations   Quotation[]
+  invoices     Invoice[]
 
   @@index([businessId, name])
   @@index([businessId, deletedAt])
@@ -353,6 +385,7 @@ model Quotation {
   aiGenerations AiGeneration[]
   attachments   Attachment[]
   auditEvents   AuditEvent[]
+  invoices      Invoice[]
 
   @@unique([businessId, quoteNumber])
   @@index([businessId, status])
@@ -402,12 +435,130 @@ model QuotationRevision {
   @@index([quotationId, createdAt])
 }
 
+model Invoice {
+  id             String        @id @default(cuid())
+  businessId     String
+  business       Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  clientId       String?
+  client         Client?       @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  sourceQuotationId String?
+  sourceQuotation   Quotation? @relation(fields: [sourceQuotationId], references: [id], onDelete: SetNull)
+  invoiceNumber  String
+  status         InvoiceStatus @default(DRAFT)
+  title          String
+  description    String        @default("")
+
+  // Snapshot at issue time — immutable once sent, so VAT/CIS/tax-point history
+  // survives settings changes (HMRC & Late Payment Act record-keeping).
+  currency       String        @default("GBP")
+  clientIsBusiness Boolean      @default(true)
+  isVatRegistered Boolean       @default(false)
+  vatRateBp      Int           @default(2000)
+  isCisReverseCharge Boolean    @default(false)
+  cisVatWouldHaveBeenPence BigInt?
+  statutoryInterestBaseRateBp Int @default(500)
+  paymentTerms   String        @default("Payment due within 30 days of the invoice date.")
+  paymentDueDays Int           @default(30)
+
+  // Lifecycle: issuedAt is the tax point (supply date); dueAt is payment due.
+  issuedAt       DateTime?
+  dueAt          DateTime?
+  sentAt         DateTime?
+  paidAt         DateTime?
+  voidedAt       DateTime?
+  voidReason     String?
+
+  netSubtotalPence BigInt?
+  vatAmountPence   BigInt?
+  grandTotalPence  BigInt?
+  isComputed       Boolean       @default(false)
+
+  // AI-drafted content — always requires business owner review before sending.
+  aiWarningsJson   String?
+
+  revision       Int           @default(1)
+  createdById    String
+  createdBy      User          @relation(fields: [createdById], references: [id], onDelete: Restrict, name: "invoice_creator")
+  updatedByUserId String?
+
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  lineItems     InvoiceLineItem[]
+  payments      InvoicePayment[]
+  revisions     InvoiceRevision[]
+  emailRecords  EmailRecord[]
+  aiGenerations AiGeneration[]
+  auditEvents   AuditEvent[]
+
+  @@unique([businessId, invoiceNumber])
+  @@index([businessId, status])
+  @@index([businessId, createdAt])
+  @@index([clientId])
+}
+
+model InvoiceLineItem {
+  id                 String   @id @default(cuid())
+  invoiceId          String
+  invoice            Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description        String
+  quantity           Float    @default(1)
+  unit               String   @default("")
+  unitCostPence      BigInt?
+  labourHours        Float?
+  labourRatePencePerHour BigInt?
+  // Per-line VAT rate snapshot (basis points) so mixed-rate VAT invoices work.
+  vatRateBp          Int      @default(2000)
+  sortOrder          Int      @default(0)
+  isManual           Boolean  @default(true)
+  isAiSuggested      Boolean  @default(false)
+  isConfirmed        Boolean  @default(true)
+  subtotalPence      BigInt?
+  totalPence         BigInt?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([invoiceId, sortOrder])
+}
+
+model InvoicePayment {
+  id           String   @id @default(cuid())
+  invoiceId    String
+  invoice      Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amountPence  BigInt
+  method       String?
+  reference    String?
+  notes        String?
+  receivedAt   DateTime @default(now())
+  recordedById String
+  recordedBy   User     @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+  createdAt    DateTime @default(now())
+
+  @@index([invoiceId, receivedAt])
+}
+
+model InvoiceRevision {
+  id             String   @id @default(cuid())
+  invoiceId      String
+  invoice        Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  revisionNumber Int
+  dataJson       String
+  createdById    String?
+  createdBy      User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime @default(now())
+
+  @@unique([invoiceId, revisionNumber])
+  @@index([invoiceId, createdAt])
+}
+
 model AiGeneration {
   id          String     @id @default(cuid())
   businessId  String
   business    Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
   quotationId String?
   quotation   Quotation? @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  invoiceId   String?
+  invoice     Invoice?   @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   userId      String
   type        AiGenerationType
   model       String?
@@ -420,6 +571,7 @@ model AiGeneration {
 
   @@index([businessId, createdAt])
   @@index([quotationId])
+  @@index([invoiceId])
 }
 
 model EmailRecord {
@@ -428,6 +580,8 @@ model EmailRecord {
   business           Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
   quotationId        String?
   quotation          Quotation?  @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  invoiceId          String?
+  invoice            Invoice?    @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   to                 String
   subject            String
   body               String?
@@ -439,11 +593,15 @@ model EmailRecord {
   sentAt             DateTime?
   deliveredAt        DateTime?
   openedAt           DateTime?
+  // UK GDPR: invoices must be kept 6 years for HMRC, so related email records
+  // are retained at least that long (set when the linked client is erased).
+  retainedUntil      DateTime?
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 
   @@index([businessId, createdAt])
   @@index([quotationId])
+  @@index([invoiceId])
 }
 
 model CalendarEvent {
@@ -501,6 +659,8 @@ model AuditEvent {
   user          User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
   quotationId   String?
   quotation     Quotation? @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  invoiceId     String?
+  invoice       Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   action        String
   metadataJson  String?
   ip            String?
@@ -508,4 +668,5 @@ model AuditEvent {
 
   @@index([businessId, createdAt])
   @@index([quotationId])
+  @@index([invoiceId])
 }

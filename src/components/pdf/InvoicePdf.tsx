@@ -1,0 +1,237 @@
+import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
+import type { InvoiceDto } from "@/server/invoices";
+import type { PdfBusinessInfo, PdfClientInfo } from "@/components/pdf/QuotationPdf";
+import { formatPenceAsGBP, formatBpAsPercent } from "@/lib/money";
+import { formatDate } from "@/lib/format";
+
+export interface InvoicePdfProps {
+  invoice: InvoiceDto;
+  business: PdfBusinessInfo;
+  client?: PdfClientInfo | null;
+  bankDetailsJson?: string;
+}
+
+const styles = StyleSheet.create({
+  page: { padding: 36, fontSize: 10, color: "#1e293b", fontFamily: "Helvetica" },
+  header: { flexDirection: "row", justifyContent: "space-between", marginBottom: 24 },
+  bizName: { fontSize: 20, fontWeight: "bold", color: "#0f172a" },
+  bizContact: { fontSize: 9, color: "#475569", marginTop: 2, lineHeight: 1.4 },
+  docTitle: { fontSize: 22, fontWeight: "bold", color: "#0f172a", textAlign: "right" },
+  docMeta: { fontSize: 9, color: "#475569", textAlign: "right", marginTop: 4, lineHeight: 1.4 },
+  section: { marginTop: 18 },
+  sectionTitle: { fontSize: 11, fontWeight: "bold", color: "#334155", marginBottom: 6 },
+  grid: { flexDirection: "row" },
+  gridCol: { flex: 1 },
+  value: { fontSize: 10, color: "#1e293b", lineHeight: 1.4 },
+  titleValue: { fontSize: 13, fontWeight: "bold", color: "#0f172a" },
+  descValue: { fontSize: 9, color: "#475569", lineHeight: 1.5, marginTop: 4 },
+  table: { marginTop: 4 },
+  tableHead: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: "#cbd5e1", paddingBottom: 5, marginBottom: 4 },
+  tableHeadCell: { fontSize: 8, color: "#64748b", textTransform: "uppercase", letterSpacing: 0.4 },
+  tableRow: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: "#e2e8f0", paddingVertical: 4 },
+  cell: { fontSize: 9, color: "#1e293b" },
+  cellDim: { fontSize: 8, color: "#64748b" },
+  colDesc: { flex: 4 },
+  colQty: { flex: 0.7, textAlign: "right" },
+  colUnit: { flex: 1, textAlign: "right" },
+  colPrice: { flex: 1.2, textAlign: "right" },
+  colVat: { flex: 1, textAlign: "right" },
+  colAmount: { flex: 1.2, textAlign: "right" },
+  totals: { marginTop: 12, marginLeft: "auto", width: 240 },
+  totalRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 2.5 },
+  totalLabel: { fontSize: 9, color: "#475569" },
+  totalValue: { fontSize: 9, color: "#1e293b", textAlign: "right" },
+  grandRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4, borderTopWidth: 1, borderTopColor: "#334155", marginTop: 4 },
+  grandLabel: { fontSize: 11, fontWeight: "bold", color: "#0f172a" },
+  grandValue: { fontSize: 11, fontWeight: "bold", color: "#0f172a" },
+  note: { fontSize: 8.5, color: "#475569", lineHeight: 1.5, marginTop: 4 },
+  clause: { fontSize: 8.5, color: "#1e293b", lineHeight: 1.5, marginTop: 6 },
+  clauseTitle: { fontSize: 9.5, fontWeight: "bold", color: "#334155", marginTop: 8 },
+  footer: { position: "absolute", bottom: 24, left: 36, right: 36, flexDirection: "row", justifyContent: "space-between", borderTopWidth: 0.5, borderTopColor: "#e2e8f0", paddingTop: 6 },
+  footerText: { fontSize: 7.5, color: "#94a3b8" },
+});
+
+export function InvoicePdf({ invoice, business, client, bankDetailsJson }: InvoicePdfProps) {
+  const vat = formatBpAsPercent(invoice.vatRateBp);
+  const bank = safeJson<Array<{ label?: string; value?: string }>>(bankDetailsJson);
+  const isBusiness = invoice.clientIsBusiness;
+
+  return (
+    <Document title={`${invoice.invoiceNumber} — ${invoice.title}`} author={business.name} subject={invoice.title}>
+      <Page size="A4" style={styles.page}>
+        <View style={styles.header} fixed>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.bizName}>{business.name}</Text>
+            <Text style={styles.bizContact}>
+              {[business.contactName, business.addressLine1, business.city, business.county, business.postcode]
+                .filter(Boolean)
+                .join("\n")}
+            </Text>
+            {business.phone ? <Text style={styles.bizContact}>T: {business.phone}</Text> : null}
+            {business.email ? <Text style={styles.bizContact}>{business.email}</Text> : null}
+            {business.website ? <Text style={styles.bizContact}>{business.website}</Text> : null}
+            {business.registrationNo ? <Text style={styles.bizContact}>Company: {business.registrationNo}</Text> : null}
+            {business.vatNumber ? <Text style={styles.bizContact}>VAT Reg No: {business.vatNumber}</Text> : null}
+          </View>
+          <View style={{ alignItems: "flex-end" }}>
+            <Text style={styles.docTitle}>Invoice</Text>
+            <Text style={styles.docMeta}>
+              {`${invoice.invoiceNumber}\n`}
+              {`Issue date (tax point): ${formatDate(invoice.issuedAt)}\n`}
+              {`Payment due: ${formatDate(invoice.dueAt)}\n`}
+              {`Revision ${invoice.revision}`}
+            </Text>
+          </View>
+        </View>
+
+        {client ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Bill to</Text>
+            <View style={styles.grid}>
+              <View style={styles.gridCol}>
+                <Text style={styles.value}>
+                  {client.companyName || client.name}
+                  {client.companyName ? `\n${client.name}` : ""}
+                </Text>
+                {client.addressLine1 || client.addressLine2 || client.city || client.postcode ? (
+                  <Text style={styles.value}>
+                    {[client.addressLine1, client.addressLine2].filter(Boolean).join("\n")}
+                    {[client.city, client.county, client.postcode].filter(Boolean).join(", ")
+                      ? `\n${[client.city, client.county, client.postcode].filter(Boolean).join(", ")}`
+                      : ""}
+                  </Text>
+                ) : null}
+              </View>
+              <View style={styles.gridCol}>
+                {client.phone ? <Text style={styles.value}>T: {client.phone}</Text> : null}
+                {client.email ? <Text style={styles.value}>{client.email}</Text> : null}
+              </View>
+            </View>
+          </View>
+        ) : null}
+
+        <View style={styles.section}>
+          <Text style={styles.titleValue}>{invoice.title || "Invoice"}</Text>
+          {invoice.description ? <Text style={styles.descValue}>{invoice.description}</Text> : null}
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Details</Text>
+          <View style={styles.table}>
+            <View style={styles.tableHead}>
+              <Text style={[styles.tableHeadCell, styles.colDesc]}>Description</Text>
+              <Text style={[styles.tableHeadCell, styles.colQty]}>Qty</Text>
+              <Text style={[styles.tableHeadCell, styles.colUnit]}>Unit</Text>
+              <Text style={[styles.tableHeadCell, styles.colPrice]}>Unit price (excl. VAT)</Text>
+              {invoice.isVatRegistered && !invoice.isCisReverseCharge ? (
+                <Text style={[styles.tableHeadCell, styles.colVat]}>VAT</Text>
+              ) : null}
+              <Text style={[styles.tableHeadCell, styles.colAmount]}>Amount</Text>
+            </View>
+            {invoice.lineItems.map((li) => (
+              <View key={li.id} style={styles.tableRow}>
+                <Text style={[styles.cell, styles.colDesc]}>{li.description || "—"}</Text>
+                <Text style={[styles.cell, styles.colQty]}>{li.labourHours && li.labourHours > 0 ? li.labourHours : li.quantity}</Text>
+                <Text style={[styles.cellDim, styles.colUnit]}>
+                  {li.labourHours && li.labourHours > 0 ? (li.unit || "hr") : li.unit}
+                </Text>
+                <Text style={[styles.cell, styles.colPrice]}>
+                  {li.labourHours && li.labourHours > 0 && li.labourRatePencePerHour
+                    ? `${formatPenceAsGBP(li.labourRatePencePerHour)}/hr`
+                    : formatPenceAsGBP(li.unitCostPence ?? 0)}
+                </Text>
+                {invoice.isVatRegistered && !invoice.isCisReverseCharge ? (
+                  <Text style={[styles.cellDim, styles.colVat]}>{formatBpAsPercent(li.vatRateBp)}</Text>
+                ) : null}
+                <Text style={[styles.cell, styles.colAmount]}>{formatPenceAsGBP(li.subtotalPence)}</Text>
+              </View>
+            ))}
+          </View>
+
+          <View style={styles.totals}>
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Net total</Text>
+              <Text style={styles.totalValue}>{formatPenceAsGBP(invoice.netSubtotalPence)}</Text>
+            </View>
+            {invoice.isCisReverseCharge ? (
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>VAT ({vat}) — reverse charge</Text>
+                <Text style={styles.totalValue}>£0.00</Text>
+              </View>
+            ) : invoice.isVatRegistered ? (
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>VAT ({vat})</Text>
+                <Text style={styles.totalValue}>{formatPenceAsGBP(invoice.vatAmountPence)}</Text>
+              </View>
+            ) : null}
+            <View style={styles.grandRow}>
+              <Text style={styles.grandLabel}>Total {invoice.isVatRegistered ? "(incl. VAT)" : "due"}</Text>
+              <Text style={styles.grandValue}>{formatPenceAsGBP(invoice.grandTotalPence)}</Text>
+            </View>
+            {invoice.payments.length > 0 ? (
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>Paid</Text>
+                <Text style={styles.totalValue}>{formatPenceAsGBP(invoice.paidPence)}</Text>
+              </View>
+            ) : null}
+            {invoice.outstandingPence > 0 && invoice.payments.length > 0 ? (
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>Balance due</Text>
+                <Text style={styles.totalValue}>{formatPenceAsGBP(invoice.outstandingPence)}</Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+
+        {invoice.isCisReverseCharge ? (
+          <View style={styles.section}>
+            <Text style={styles.clauseTitle}>CIS reverse charge</Text>
+            <Text style={styles.clause}>
+              Reverse charge: VAT Act 1994 Section 55A applies. No VAT is charged on this invoice — the customer must
+              account for the VAT at the relevant rate on their VAT return.
+            </Text>
+          </View>
+        ) : null}
+
+        {bank && bank.length > 0 ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Bank details</Text>
+            <Text style={styles.note}>
+              {bank.map((b) => (b.label ? `${b.label}: ${b.value}` : b.value)).join("\n")}
+            </Text>
+          </View>
+        ) : null}
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Payment terms</Text>
+          <Text style={styles.clause}>{invoice.paymentTerms}</Text>
+          {isBusiness ? (
+            <Text style={styles.clauseTitle}>Late payment</Text>
+          ) : null}
+          {isBusiness ? (
+            <Text style={styles.clause}>
+              Late Payment of Commercial Debts (Interest) Act 1998 applies: statutory interest at the Bank of England base
+              rate plus 8% per annum on the outstanding amount, plus fixed compensation of £40 / £70 / £100 depending on
+              the debt value, and reasonable recovery costs.
+            </Text>
+          ) : null}
+        </View>
+
+        <View style={styles.footer} fixed>
+          <Text style={styles.footerText}>{business.name}</Text>
+          <Text style={styles.footerText}>{invoice.invoiceNumber} · rev {invoice.revision}</Text>
+          <Text style={styles.footerText}>Page </Text>
+        </View>
+      </Page>
+    </Document>
+  );
+}
+
+function safeJson<T>(json: string | null | undefined): T | null {
+  if (!json) return null;
+  try {
+    return JSON.parse(json) as T;
+  } catch {
+    return null;
+  }
+}

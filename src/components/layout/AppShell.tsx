@@ -3,13 +3,14 @@
 import { useMemo } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { LayoutDashboard, FileText, Users, Settings, CalendarDays, Plus, LogOut } from "lucide-react";
+import { LayoutDashboard, FileText, ReceiptText, Users, Settings, CalendarDays, Plus, LogOut } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { signOut } from "@/lib/auth-client";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/quotations", label: "Quotations", icon: FileText },
+  { href: "/invoices", label: "Invoices", icon: ReceiptText },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/clients", label: "Clients", icon: Users },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -123,7 +124,7 @@ export function AppShell({
         <div className="flex items-stretch justify-around pb-[env(safe-area-inset-bottom)]">
           <BottomLink href="/dashboard" label="Home" icon={LayoutDashboard} active={active("/dashboard")} />
           <BottomLink href="/quotations" label="Quotes" icon={FileText} active={active("/quotations")} />
-          <BottomLink href="/calendar" label="Calendar" icon={CalendarDays} active={active("/calendar")} />
+          <BottomLink href="/invoices" label="Invoices" icon={ReceiptText} active={active("/invoices")} />
           <Link
             href="/quotations/new"
             aria-label="New quotation"
@@ -131,6 +132,7 @@ export function AppShell({
           >
             <Plus className="size-6" aria-hidden />
           </Link>
+          <BottomLink href="/calendar" label="Calendar" icon={CalendarDays} active={active("/calendar")} />
           <BottomLink href="/clients" label="Clients" icon={Users} active={active("/clients")} />
           <BottomLink href="/settings" label="Settings" icon={Settings} active={active("/settings")} />
         </div>

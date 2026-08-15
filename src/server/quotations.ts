@@ -827,6 +827,25 @@ export async function getDashboardStats(ownerId: string) {
   };
 }
 
+/** Accepted quotations available to be turned into an invoice. */
+export async function listAcceptedQuotations(ownerId: string) {
+  const businessId = await tenantId(ownerId);
+  const rows = await db.quotation.findMany({
+    where: { businessId, status: "ACCEPTED" },
+    orderBy: { updatedAt: "desc" },
+    take: 100,
+    include: { client: true },
+  });
+  return rows.map((q) => ({
+    id: q.id,
+    quoteNumber: q.quoteNumber,
+    title: q.title,
+    grandTotalPence: q.grandTotalPence !== null ? Number(q.grandTotalPence) : null,
+    client: q.client ? q.client.companyName || q.client.name : null,
+    updatedAt: q.updatedAt,
+  }));
+}
+
 // ----------------------------------------------------------------------------
 
 export async function tenantId(ownerId: string): Promise<string> {

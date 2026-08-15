@@ -1,0 +1,80 @@
+import { NextRequest } from "next/server";
+import { requireApiUser } from "@/server/session";
+import { createInvoiceFromQuotation, createManualInvoice, listInvoices, type InvoiceListOptions } from "@/server/invoices";
+import { invoiceCreateSchema } from "@/lib/validators";
+import { intParam } from "@/lib/query";
+import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
+import { writeAudit } from "@/server/audit";
+import type { InvoiceStatus } from "@prisma/client";
+
+const VALID_STATUSES: InvoiceStatus[] = ["DRAFT", "SENT", "PARTIAL", "PAID", "OVERDUE", "VOID"];
+
+// POST /api/invoices — create a manual invoice, or invoice an ACCEPTED quotation
+export async function POST(req: NextRequest) {
+  try {
+    const session = await requireApiUser();
+    const body = await readJson(req);
+    const parsed = invoiceCreateSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid invoice", 400, parsed.error.flatten().fieldErrors);
+    }
+    const opts = {
+      clientId: parsed.data.clientId,
+      title: parsed.data.title,
+      description: parsed.data.description,
+      isCisReverseCharge: parsed.data.isCisReverseCharge,
+      clientIsBusiness: parsed.data.clientIsBusiness,
+      paymentDueDays: parsed.data.paymentDueDays,
+      lineItems: parsed.data.lineItems?.map((li) => ({
+        description: li.description,
+        quantity: li.quantity,
+        unit: li.unit,
+        unitCostPence: li.unitCostPence ?? null,
+        labourHours: li.labourHours ?? null,
+        labourRatePencePerHour: li.labourRatePencePerHour ?? null,
+        vatRateBp: li.vatRateBp,
+        isConfirmed: li.isConfirmed,
+        isAiSuggested: li.isAiSuggested,
+        isManual: li.isManual,
+      })),
+    };
+
+    const invoice = parsed.data.sourceQuotationId
+      ? await createInvoiceFromQuotation(session.user.id, parsed.data.sourceQuotationId, opts)
+      : await createManualInvoice(session.user.id, opts);
+
+    await writeAudit({
+      action: "invoice.create",
+      userId: session.user.id,
+      invoiceId: invoice.id,
+      metadata: {
+        invoiceNumber: invoice.invoiceNumber,
+        sourceQuotationId: invoice.sourceQuotationId ?? null,
+      },
+      ip: getClientIp(req),
+    });
+    return jsonOk({ invoice }, 201);
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+// GET /api/invoices?q=&status=&page=&limit=&sort=
+export async function GET(req: NextRequest) {
+  try {
+    const session = await requireApiUser();
+    const url = new URL(req.url);
+    const status = (url.searchParams.get("status") as InvoiceStatus | null) ?? undefined;
+    const opts: InvoiceListOptions = {
+      q: url.searchParams.get("q") ?? undefined,
+      status: status && VALID_STATUSES.includes(status) ? status : undefined,
+      page: intParam(url.searchParams.get("page"), 1, { min: 1 }),
+      limit: intParam(url.searchParams.get("limit"), 20, { min: 1 }),
+      sort: (url.searchParams.get("sort") as InvoiceListOptions["sort"]) ?? "updated",
+    };
+    const result = await listInvoices(session.user.id, opts);
+    return jsonOk(result);
+  } catch (e) {
+    return handleApiError(e);
+  }
+}

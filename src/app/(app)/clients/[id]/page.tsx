@@ -1,24 +1,88 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Card, PageHeader } from "@/components/ui/display";
+import { Card, PageHeader, StatusBadge, InvoiceStatusBadge } from "@/components/ui/display";
 import { ClientForm } from "@/components/clients/ClientForm";
 import { requireBusiness } from "@/server/session";
-import { getClientForOwner } from "@/server/clients";
+import { getClientForOwnerWithStats } from "@/server/clients";
+import { formatPenceAsGBP } from "@/lib/money";
 
 export const metadata: Metadata = { title: "Edit client" };
 
 export default async function EditClientPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { session } = await requireBusiness();
-  const client = await getClientForOwner(session.user.id, id).catch(() => null);
+  const client = await getClientForOwnerWithStats(session.user.id, id).catch(() => null);
   if (!client) notFound();
 
   return (
     <div>
       <PageHeader title="Edit client" description={client.name} />
-      <Card className="mt-6 p-5 sm:p-6">
-        <ClientForm clientId={client.id} initial={{ name: client.name, companyName: client.companyName ?? "", addressLine1: client.addressLine1 ?? "", addressLine2: client.addressLine2 ?? "", city: client.city ?? "", county: client.county ?? "", postcode: client.postcode ?? "", phone: client.phone ?? "", email: client.email ?? "", notes: client.notes ?? "" }} />
-      </Card>
+      <div className="mt-6 grid gap-6 lg:grid-cols-[2fr_1fr]">
+        <Card className="p-5 sm:p-6">
+          <ClientForm clientId={client.id} initial={{ name: client.name, companyName: client.companyName ?? "", addressLine1: client.addressLine1 ?? "", addressLine2: client.addressLine2 ?? "", city: client.city ?? "", county: client.county ?? "", postcode: client.postcode ?? "", phone: client.phone ?? "", email: client.email ?? "", notes: client.notes ?? "" }} />
+        </Card>
+
+        <div className="space-y-6">
+          <Card className="p-5">
+            <h2 className="text-sm font-semibold text-slate-800">Invoices</h2>
+            <div className="mt-3 grid grid-cols-3 gap-3 text-center">
+              <div className="rounded-lg bg-slate-50 p-3">
+                <p className="text-xs font-medium text-slate-500">Total</p>
+                <p className="mt-1 text-lg font-bold text-slate-900">{client.invoices.total}</p>
+              </div>
+              <div className="rounded-lg bg-slate-50 p-3">
+                <p className="text-xs font-medium text-slate-500">Outstanding</p>
+                <p className="mt-1 text-lg font-bold text-red-600">{formatPenceAsGBP(client.invoices.outstandingPence)}</p>
+              </div>
+              <div className="rounded-lg bg-slate-50 p-3">
+                <p className="text-xs font-medium text-slate-500">Overdue</p>
+                <p className="mt-1 text-lg font-bold text-amber-600">{client.invoices.overdueCount}</p>
+              </div>
+            </div>
+
+            {client.invoices.items.length > 0 ? (
+              <ul className="mt-4 divide-y divide-slate-100">
+                {client.invoices.items.map((inv) => (
+                  <li key={inv.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0">
+                      <Link href={`/invoices/${inv.id}`} className="truncate text-sm font-medium text-slate-900 hover:text-blue-600">
+                        {inv.invoiceNumber}
+                      </Link>
+                      <p className="truncate text-xs text-slate-500">{inv.title}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-sm font-semibold text-slate-900">{formatPenceAsGBP(inv.outstandingPence)}</span>
+                      <InvoiceStatusBadge status={inv.status} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-4 text-sm text-slate-500">No invoices yet.</p>
+            )}
+          </Card>
+
+          {client.quotations.length > 0 ? (
+            <Card className="p-5">
+              <h2 className="text-sm font-semibold text-slate-800">Recent quotations</h2>
+              <ul className="mt-3 divide-y divide-slate-100">
+                {client.quotations.map((q) => (
+                  <li key={q.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0">
+                      <Link href={`/quotations/${q.id}`} className="truncate text-sm font-medium text-slate-900 hover:text-blue-600">
+                        {q.quoteNumber}
+                      </Link>
+                      <p className="truncate text-xs text-slate-500">{q.title}</p>
+                    </div>
+                    <StatusBadge status={q.status} />
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }

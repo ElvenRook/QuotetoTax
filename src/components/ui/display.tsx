@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactNode } from "react";
-import type { QuoteStatus, EmailStatus } from "@prisma/client";
+import type { QuoteStatus, EmailStatus, InvoiceStatus } from "@prisma/client";
 import { cn } from "@/lib/cn";
 
 export function Card({ className, children, hoverable, ...rest }: HTMLAttributes<HTMLDivElement> & { hoverable?: boolean }) {
@@ -73,6 +73,37 @@ export function StatusBadge({ status }: { status: QuoteStatus }) {
       )}
     >
       {QUOTE_STATUS_LABELS[status]}
+    </span>
+  );
+}
+
+const invoiceStatusStyles: Record<InvoiceStatus, string> = {
+  DRAFT: "bg-slate-100 text-slate-700 border-slate-200",
+  SENT: "bg-blue-50 text-blue-700 border-blue-200",
+  PARTIAL: "bg-violet-50 text-violet-700 border-violet-200",
+  PAID: "bg-green-50 text-green-700 border-green-200",
+  OVERDUE: "bg-red-600 text-white border-red-700",
+  VOID: "bg-slate-100 text-slate-500 border-slate-200",
+};
+
+export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
+  DRAFT: "Draft",
+  SENT: "Sent",
+  PARTIAL: "Part paid",
+  PAID: "Paid",
+  OVERDUE: "OVERDUE",
+  VOID: "Void",
+};
+
+export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap",
+        invoiceStatusStyles[status],
+      )}
+    >
+      {INVOICE_STATUS_LABELS[status]}
     </span>
   );
 }

@@ -1,0 +1,138 @@
+"use client";
+
+import { useState } from "react";
+import { Send, MailCheck, Sparkles, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Field } from "@/components/ui/Field";
+import { Input, Textarea } from "@/components/ui/inputs";
+import type { InvoiceDto } from "@/server/invoices";
+
+export function InvoiceEmailPanel({
+  invoice,
+  isChaser,
+  chaserSuggestion,
+}: {
+  invoice: InvoiceDto;
+  isChaser?: boolean;
+  chaserSuggestion?: { subject: string; message: string } | null;
+}) {
+  const [to, setTo] = useState(invoice.client?.email ?? "");
+  const [subject, setSubject] = useState(
+    chaserSuggestion?.subject ?? `Invoice ${invoice.invoiceNumber}${isChaser ? " — payment reminder" : ""}`,
+  );
+  const [message, setMessage] = useState(chaserSuggestion?.message ?? "");
+  const [sending, setSending] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+
+  async function send() {
+    setSending(true);
+    setError(null);
+    setSent(null);
+    try {
+      const res = await fetch(`/api/invoices/${invoice.id}/email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to: to || null, subject: subject || null, message: message || null, isChaser: isChaser || false }),
+      });
+      const body = (await res.json()) as { ok?: boolean; error?: string; data?: { emailRecord: { status: string; id: string } } };
+      if (!res.ok || !body.ok) throw new Error(body.error ?? "Could not send the email");
+      setSent(body.data?.emailRecord?.status ?? "SENT");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not send the email");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function draftChaser() {
+    setAiBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "draftChaser", invoiceId: invoice.id, input: {} }),
+      });
+      const body = (await res.json()) as { ok?: boolean; error?: string; data?: { output?: { subject?: string; message?: string } } };
+      if (!res.ok || !body.ok) throw new Error(body.error ?? "Could not draft the chaser");
+      if (body.data?.output?.subject) setSubject(body.data.output.subject);
+      if (body.data?.output?.message) setMessage(body.data.output.message);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not draft the chaser");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-4">
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+        <MailCheck className="size-4 text-primary-600" aria-hidden />
+        {isChaser ? "Send a payment reminder (chaser)" : "Send by email"}
+      </h3>
+      <p className="mt-1 text-xs text-slate-500">
+        Sends the invoice as a PDF attachment. Requires SMTP (Gmail) to be configured.
+      </p>
+
+      <div className="mt-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          loading={aiBusy}
+          loadingLabel="Drafting…"
+          onClick={() => void draftChaser()}
+          icon={<Sparkles className="size-4" aria-hidden />}
+        >
+          AI: draft a reminder
+        </Button>
+      </div>
+
+      {error ? (
+        <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>
+      ) : null}
+      {sent ? (
+        <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-xs text-green-700">
+          Email sent — status: {sent}.
+        </p>
+      ) : null}
+
+      <div className="mt-3 space-y-3">
+        <Field label="To (recipient)">
+          <Input type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="client@example.com" />
+        </Field>
+        <Field label="Subject">
+          <Input value={subject} onChange={(e) => setSubject(e.target.value)} />
+        </Field>
+        <Field label="Message (optional)">
+          <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={5} placeholder="Dear client, please find our invoice attached…" />
+        </Field>
+        <Button onClick={() => void send()} loading={sending} loadingLabel="Sending…" icon={<Send className="size-4" aria-hidden />} disabled={!to.trim()}>
+          {isChaser ? "Send reminder" : "Send email"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function RefreshableChaser({ invoice }: { invoice: InvoiceDto }) {
+  return <InvoiceEmailPanel key={invoice.updatedAt ? String(invoice.updatedAt) : undefined} invoice={invoice} isChaser />;
+}
+
+export function ChaserButton({ invoice }: { invoice: InvoiceDto }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <Button type="button" variant="secondary" size="md" icon={<RefreshCw className="size-4" aria-hidden />} onClick={() => setOpen((v) => !v)} fullWidth>
+        Payment reminder
+      </Button>
+      {open ? (
+        <div className="mt-3">
+          <InvoiceEmailPanel invoice={invoice} isChaser />
+        </div>
+      ) : null}
+    </div>
+  );
+}

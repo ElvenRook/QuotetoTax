@@ -127,6 +127,12 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch) {
     "businessHours",
     "defaultEmailSubject",
     "defaultEmailMessage",
+    "isVatRegistered",
+    "invoiceNumberFormat",
+    "defaultInvoicePaymentTerms",
+    "defaultInvoicePaymentDays",
+    "statutoryInterestBaseRateBp",
+    "aiPrivacyMode",
   ]);
   const cleaned = sanitizeNumbers(allowed, [
     "vatRateBp",
@@ -137,6 +143,8 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch) {
     "defaultProfitPctBp",
     "defaultContingencyPctBp",
     "defaultDiscountValueBp",
+    "defaultInvoicePaymentDays",
+    "statutoryInterestBaseRateBp",
   ]);
   return db.businessSettings.update({
     where: { businessId: existing.id },

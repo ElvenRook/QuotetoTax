@@ -26,6 +26,9 @@ const ACTION_TO_TYPE: Record<AiAction, AiGenerationType> = {
   draftMethodStatement: "DRAFT_METHOD_STATEMENT",
   draftRiskAssessment: "DRAFT_RISK_ASSESSMENT",
   draftSpec: "DRAFT_SPEC",
+  draftInvoice: "DRAFT_INVOICE",
+  draftChaser: "DRAFT_CHASER",
+  summarizeReceivables: "SUMMARIZE_RECEIVABLES",
 };
 
 export function aiTypeForAction(action: AiAction): AiGenerationType {
@@ -41,6 +44,9 @@ const TYPE_LABEL: Record<AiAction, string> = {
   draftMethodStatement: "a method statement",
   draftRiskAssessment: "a risk assessment",
   draftSpec: "a trade-specific spec sheet",
+  draftInvoice: "a draft invoice",
+  draftChaser: "a payment chaser email",
+  summarizeReceivables: "a receivables summary",
 };
 
 const SYSTEM_PROMPT = `You are a quotation assistant for UK trade businesses (electricians, plumbers, builders, etc).
@@ -189,6 +195,7 @@ export class AiValidationError extends Error {
 export async function recordAiGeneration(input: {
   businessId: string;
   quotationId?: string | null;
+  invoiceId?: string | null;
   userId: string;
   type: AiGenerationType;
   model?: string | null;
@@ -226,6 +233,14 @@ function buildPrompt(action: AiAction, brief: QuoteBrief, input: Record<string, 
       : null,
     input.instructions ? `Additional instructions: ${sanitiseUserText(String(input.instructions))}` : null,
     input.tradeType ? `Requested trade: ${sanitiseUserText(String(input.tradeType), 120)}` : null,
+    action === "summarizeReceivables" && input.outstandingPence != null
+      ? `Receivables: total outstanding ${String(input.outstandingPence)}p, ${String(input.overdueCount ?? 0)} overdue totalling ${String(input.overduePence ?? 0)}p. Overdue invoices: ${Array.isArray(input.overdueInvoices)
+          ? (input.overdueInvoices as Array<{ invoiceNumber?: unknown; outstandingPence?: unknown; daysLate?: unknown }>)
+              .slice(0, 5)
+              .map((o) => `${String(o.invoiceNumber ?? "")} ${String(o.outstandingPence ?? 0)}p${o.daysLate != null ? ` (${String(o.daysLate)} days late)` : ""}`)
+              .join(", ")
+          : "none"}`
+      : null,
   ]
     .filter(Boolean)
     .join("\n");

@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { FileText, Plus, TrendingUp, Banknote, ArrowRight, LayoutDashboard } from "lucide-react";
-import { Card, EmptyState, Spinner, PageHeader, StatusBadge } from "@/components/ui/display";
+import { FileText, Plus, TrendingUp, Banknote, ArrowRight, LayoutDashboard, ReceiptText, AlertTriangle, Sparkles } from "lucide-react";
+import { Card, EmptyState, Spinner, PageHeader, StatusBadge, InvoiceStatusBadge } from "@/components/ui/display";
+import { Button } from "@/components/ui/Button";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import type { QuoteDto } from "@/server/quotations";
+import type { InvoiceDto } from "@/server/invoices";
 
 interface DashboardStats {
   counts: {
@@ -21,6 +23,14 @@ interface DashboardStats {
   totalValuePence: number;
   acceptedValuePence: number;
   recent: QuoteDto[];
+  receivables?: {
+    outstandingPence: number;
+    paidPence: number;
+    overdueCount: number;
+    overduePence: number;
+    recent: InvoiceDto[];
+    overdueInvoices: Array<{ id: string; invoiceNumber: string; client: { name: string; companyName: string | null } | null; outstandingPence: number; dueAt: string | null }>;
+  };
 }
 
 export function Dashboard() {
@@ -86,6 +96,8 @@ export function Dashboard() {
         <MetricCard label="Accepted value" value={stats.acceptedValuePence} icon={<Banknote className="size-5" aria-hidden />} tone="emerald" money />
         <MetricCard label="Accepted count" value={stats.counts.ACCEPTED} icon={<Banknote className="size-5" aria-hidden />} tone="amber" />
       </div>
+
+      {stats.receivables ? <ReceivablesCard receivables={stats.receivables} className="mt-6" /> : null}
 
       <PipelineStrip counts={stats.counts} className="mt-6" />
 
@@ -182,6 +194,128 @@ function StatusPill({ label, count, color, href }: { label: string; count: numbe
       <span>{label}</span>
       <span className="font-semibold">{count}</span>
     </Link>
+  );
+}
+
+function ReceivablesCard({ receivables, className }: { receivables: NonNullable<DashboardStats["receivables"]>; className?: string }) {
+  const overdue = receivables.overdueInvoices;
+  const [summary, setSummary] = useState<string | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  async function summarize() {
+    setAiBusy(true);
+    setAiError(null);
+    setSummary(null);
+    try {
+      const res = await fetch("/api/ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "summarizeReceivables",
+          input: {
+            outstandingPence: receivables.outstandingPence,
+            overdueCount: receivables.overdueCount,
+            overduePence: receivables.overduePence,
+            overdueInvoices: overdue.map((inv) => ({
+              invoiceNumber: inv.invoiceNumber,
+              outstandingPence: inv.outstandingPence,
+              daysLate: inv.dueAt ? Math.max(0, Math.floor((Date.now() - new Date(`${inv.dueAt}T00:00:00`).getTime()) / 86_400_000)) : 0,
+            })),
+          },
+        }),
+      });
+      const body = (await res.json()) as { ok?: boolean; error?: string; data?: { output?: { summary?: string } } };
+      if (!res.ok || !body.ok) throw new Error(body.error ?? "Could not summarise receivables");
+      if (body.data?.output?.summary) setSummary(body.data.output.summary);
+    } catch (e) {
+      setAiError(e instanceof Error ? e.message : "Could not summarise receivables");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  return (
+    <Card className={cn("p-4 sm:p-6", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+          <ReceiptText className="size-5 text-primary-600" aria-hidden /> Receivables
+        </h2>
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="secondary" size="sm" loading={aiBusy} loadingLabel="Summarising…" onClick={() => void summarize()} icon={<Sparkles className="size-4" aria-hidden />}>
+            AI summary
+          </Button>
+          <Link href="/invoices" className="text-sm font-medium text-primary-700 hover:text-primary-800">
+            View all invoices
+          </Link>
+        </div>
+      </div>
+
+      {summary ? (
+        <p className="mt-4 rounded-lg bg-indigo-50/70 p-3 text-sm text-slate-700">{summary}</p>
+      ) : null}
+      {aiError ? (
+        <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">{aiError}</p>
+      ) : null}
+
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <MiniStat label="Outstanding" value={formatPenceAsGBP(receivables.outstandingPence)} className="text-slate-900" />
+        <MiniStat label="Paid to date" value={formatPenceAsGBP(receivables.paidPence)} className="text-emerald-600" />
+        <MiniStat label="Overdue" value={formatPenceAsGBP(receivables.overduePence)} className={receivables.overduePence > 0 ? "text-red-600" : "text-slate-900"} />
+        <MiniStat label="Overdue count" value={String(receivables.overdueCount)} className={receivables.overdueCount > 0 ? "text-red-600" : "text-slate-900"} />
+      </div>
+
+      {overdue.length > 0 ? (
+        <div className="mt-4 rounded-lg border border-red-100 bg-red-50/60 p-3">
+          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-red-700">
+            <AlertTriangle className="size-3.5" aria-hidden /> Overdue
+          </p>
+          <ul className="mt-2 divide-y divide-red-100/70">
+            {overdue.map((inv) => (
+              <li key={inv.id}>
+                <Link href={`/invoices/${inv.id}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm transition-opacity hover:opacity-80">
+                  <span className="min-w-0 truncate font-medium text-red-800">
+                    {inv.invoiceNumber}
+                    {inv.client ? <span className="ml-2 font-normal text-red-600">{inv.client.companyName || inv.client.name}</span> : null}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <span className="text-red-700">{formatPenceAsGBP(inv.outstandingPence)}</span>
+                    {inv.dueAt ? <span className="text-xs text-red-500">due {formatDate(inv.dueAt)}</span> : null}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : receivables.recent.length > 0 ? (
+        <div className="mt-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Recent invoices</p>
+          <div className="mt-2 divide-y divide-slate-100">
+            {receivables.recent.slice(0, 3).map((inv) => (
+              <Link key={inv.id} href={`/invoices/${inv.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 transition-colors hover:bg-slate-50">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-slate-900">{inv.title || inv.invoiceNumber}</p>
+                  <p className="text-xs text-slate-500">{inv.invoiceNumber}</p>
+                </div>
+                <span className="text-sm font-semibold text-slate-900">{formatPenceAsGBP(inv.grandTotalPence)}</span>
+                <InvoiceStatusBadge status={inv.status} />
+              </Link>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p className="mt-4 text-sm text-slate-500">No invoices yet — invoice an accepted quotation to start tracking receivables.</p>
+      )}
+    </Card>
+  );
+}
+
+function MiniStat({ label, value, className }: { label: string; value: string; className?: string }) {
+  return (
+    <div className="rounded-lg bg-slate-50 p-3">
+      <p className="text-xs font-medium text-slate-500">{label}</p>
+      <p className={cn("mt-0.5 text-lg font-bold tracking-tight", className)}>{value}</p>
+    </div>
   );
 }
 

@@ -2,7 +2,9 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { getQuoteForOwner } from "@/server/quotations";
+import { getInvoiceForOwner } from "@/server/invoices";
 import { QuotationPdf, type PdfBusinessInfo, type PdfClientInfo } from "@/components/pdf/QuotationPdf";
+import { InvoicePdf } from "@/components/pdf/InvoicePdf";
 
 export type { PdfBusinessInfo, PdfClientInfo };
 
@@ -95,6 +97,86 @@ export async function renderQuotePdf(ownerId: string, quotationId: string): Prom
       termsAndConditions={business.settings?.defaultTermsAndConditions ?? undefined}
       bankDetailsJson={business.settings?.bankDetailsJson ?? undefined}
       issuedAt={quote.issuedAt ? new Date(quote.issuedAt) : null}
+    />,
+  );
+
+  return Buffer.from(pdf);
+}
+
+/**
+ * Render an A4 invoice PDF for the given owner's invoice.
+ * Loads the invoice (with client + payments) + business + settings, then renders.
+ */
+export async function renderInvoicePdf(ownerId: string, invoiceId: string): Promise<Buffer> {
+  const invoice = await getInvoiceForOwner(ownerId, invoiceId);
+  if (!invoice) throw new ApiError("Invoice not found", 404);
+
+  const business = await db.business.findFirst({
+    where: { ownerId, deletedAt: null },
+    select: {
+      id: true,
+      name: true,
+      contactName: true,
+      addressLine1: true,
+      addressLine2: true,
+      city: true,
+      county: true,
+      postcode: true,
+      phone: true,
+      email: true,
+      website: true,
+      registrationNo: true,
+      vatNumber: true,
+      logoData: true,
+      logoMimeType: true,
+      settings: { select: { vatNumber: true, bankDetailsJson: true } },
+    },
+  });
+  if (!business) throw new ApiError("No business profile found", 404);
+
+  const logoDataUri = business.logoData
+    ? `data:${business.logoMimeType ?? "image/png"};base64,${Buffer.from(business.logoData).toString("base64")}`
+    : null;
+
+  const businessInfo: PdfBusinessInfo = {
+    name: business.name,
+    contactName: business.contactName,
+    addressLine1: business.addressLine1,
+    addressLine2: business.addressLine2,
+    city: business.city,
+    county: business.county,
+    postcode: business.postcode,
+    phone: business.phone,
+    email: business.email,
+    website: business.website,
+    registrationNo: business.registrationNo,
+    vatNumber: invoice.isVatRegistered ? business.vatNumber : null,
+    logoDataUri,
+  };
+
+  const clientInfo: PdfClientInfo | null = invoice.clientId
+    ? await db.client.findFirst({
+        where: { id: invoice.clientId, businessId: business.id, deletedAt: null },
+        select: {
+          name: true,
+          companyName: true,
+          addressLine1: true,
+          addressLine2: true,
+          city: true,
+          county: true,
+          postcode: true,
+          phone: true,
+          email: true,
+        },
+      })
+    : null;
+
+  const pdf = await renderToBuffer(
+    <InvoicePdf
+      invoice={invoice}
+      business={businessInfo}
+      client={clientInfo}
+      bankDetailsJson={business.settings?.bankDetailsJson ?? undefined}
     />,
   );
 

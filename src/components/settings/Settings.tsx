@@ -3,16 +3,17 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck } from "lucide-react";
+import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ReceiptText, ShieldEllipsis } from "lucide-react";
 import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea, Select, PercentInput, MoneyInput } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 import { LogoUploader } from "@/components/settings/LogoUploader";
+import { PrivacySection } from "@/components/settings/PrivacySection";
 import { cn } from "@/lib/cn";
 import { bpToPercentString, parsePercentToBp, formatPenceAsGBP, parsePence } from "@/lib/money";
 
-type Section = "profile" | "defaults" | "terms" | "bank";
+type Section = "profile" | "defaults" | "terms" | "bank" | "privacy";
 
 interface BusinessData {
   business: {
@@ -48,6 +49,12 @@ interface BusinessData {
     businessHours: string | null;
     defaultEmailSubject: string;
     defaultEmailMessage: string;
+    isVatRegistered: boolean;
+    invoiceNumberFormat: string;
+    defaultInvoicePaymentTerms: string;
+    defaultInvoicePaymentDays: number;
+    statutoryInterestBaseRateBp: number;
+    aiPrivacyMode: boolean;
   };
 }
 
@@ -60,7 +67,7 @@ export function Settings() {
   const [error, setError] = useState<string | null>(null);
 
   const [profile, setProfile] = useState<Record<string, string>>({});
-  const [settings, setSettings] = useState<Record<string, string | number | null>>({});
+  const [settings, setSettings] = useState<Record<string, string | number | boolean | null>>({});
 
   useEffect(() => {
     let mounted = true;
@@ -103,6 +110,12 @@ export function Settings() {
           businessHours: d.settings.businessHours ?? "",
           defaultEmailSubject: d.settings.defaultEmailSubject,
           defaultEmailMessage: d.settings.defaultEmailMessage,
+          isVatRegistered: d.settings.isVatRegistered,
+          invoiceNumberFormat: d.settings.invoiceNumberFormat,
+          defaultInvoicePaymentTerms: d.settings.defaultInvoicePaymentTerms,
+          defaultInvoicePaymentDays: d.settings.defaultInvoicePaymentDays,
+          statutoryInterestBaseRateBp: d.settings.statutoryInterestBaseRateBp,
+          aiPrivacyMode: d.settings.aiPrivacyMode,
         });
       })
       .catch((e) => {
@@ -131,7 +144,7 @@ export function Settings() {
   }
 
   const setP = (k: string, v: string) => setProfile((p) => ({ ...p, [k]: v }));
-  const setS = (k: string, v: string | number) => setSettings((s) => ({ ...s, [k]: v }));
+  const setS = (k: string, v: string | number | boolean) => setSettings((s) => ({ ...s, [k]: v }));
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -172,6 +185,12 @@ export function Settings() {
       defaultEmailSubject: settings.defaultEmailSubject,
       defaultEmailMessage: settings.defaultEmailMessage,
       paymentTerms: settings.paymentTerms,
+      isVatRegistered: Boolean(settings.isVatRegistered),
+      invoiceNumberFormat: settings.invoiceNumberFormat,
+      defaultInvoicePaymentTerms: settings.defaultInvoicePaymentTerms,
+      defaultInvoicePaymentDays: Number(settings.defaultInvoicePaymentDays) || 30,
+      statutoryInterestBaseRateBp: Number(settings.statutoryInterestBaseRateBp) || 500,
+      aiPrivacyMode: Boolean(settings.aiPrivacyMode),
     };
 
     try {
@@ -202,9 +221,10 @@ export function Settings() {
         <nav className="flex flex-wrap gap-2 lg:flex-col" aria-label="Settings sections">
           {([
             ["profile", "Business profile", Building2],
-            ["defaults", "Quotation defaults", SlidersHorizontal],
+            ["defaults", "Quotation & invoice defaults", SlidersHorizontal],
             ["terms", "Terms & email", FileText],
             ["bank", "Bank details", Landmark],
+            ["privacy", "Data & privacy", ShieldEllipsis],
           ] as Array<[Section, string, typeof Building2]>).map(([key, label, Icon]) => (
             <button
               key={key}
@@ -331,6 +351,29 @@ export function Settings() {
                 <Field label="Default payment terms" htmlFor="pt" className="sm:col-span-2">
                   <Textarea id="pt" rows={2} value={String(settings.paymentTerms ?? "")} onChange={(e) => setS("paymentTerms", e.target.value)} />
                 </Field>
+                <div className="sm:col-span-2">
+                  <h3 className="flex items-center gap-2 border-b border-slate-100 pb-2 text-sm font-semibold text-slate-800">
+                    <ReceiptText className="size-4 text-primary-600" aria-hidden /> Invoice defaults
+                  </h3>
+                </div>
+                <Field label="VAT registered" htmlFor="vatReg" className="sm:col-span-2" hint="When on, your VAT number appears on invoices and VAT is charged at your rate.">
+                  <label className="flex items-start gap-2 text-sm text-slate-700">
+                    <input id="vatReg" type="checkbox" checked={Boolean(settings.isVatRegistered)} onChange={(e) => setS("isVatRegistered", e.target.checked)} className="mt-1 size-4" />
+                    <span>This business is registered for VAT</span>
+                  </label>
+                </Field>
+                <Field label="Invoice number format" htmlFor="inff" optional hint="Placeholders: {SEQ:5} zero-padded sequence, {YYYY}, {YY}, {MM}">
+                  <Input id="inff" value={String(settings.invoiceNumberFormat ?? "INV-{SEQ:5}-{YYYY}")} onChange={(e) => setS("invoiceNumberFormat", e.target.value)} />
+                </Field>
+                <Field label="Default payment due (days)" htmlFor="ipd" hint="How long clients have to pay, e.g. 30">
+                  <Input id="ipd" inputMode="numeric" value={String(settings.defaultInvoicePaymentDays ?? 30)} onChange={(e) => setS("defaultInvoicePaymentDays", e.target.value)} />
+                </Field>
+                <Field label="Default invoice payment terms" htmlFor="ipt" className="sm:col-span-2" hint="Shown on the invoice, e.g. 'Payment due within 30 days.'">
+                  <Textarea id="ipt" rows={2} value={String(settings.defaultInvoicePaymentTerms ?? "")} onChange={(e) => setS("defaultInvoicePaymentTerms", e.target.value)} />
+                </Field>
+                <Field label="Statutory interest base rate (BoE, %)" htmlFor="irb" className="sm:col-span-2" hint="Base rate used when a B2B invoice goes overdue; the Late Payment Act adds 8%.">
+                  <PercentInput id="irb" valueBp={Number(settings.statutoryInterestBaseRateBp) || 500} onChange={(bp) => setS("statutoryInterestBaseRateBp", bp ?? 500)} />
+                </Field>
               </div>
             ) : null}
 
@@ -351,6 +394,8 @@ export function Settings() {
             {section === "bank" ? (
               <BankDetailsEditor value={String(settings.bankDetailsJson ?? "")} onChange={(v) => setS("bankDetailsJson", v)} />
             ) : null}
+
+            {section === "privacy" ? <PrivacySection aiPrivacyMode={Boolean(settings.aiPrivacyMode)} onChangeAiPrivacyMode={(v) => setS("aiPrivacyMode", v)} /> : null}
 
             {error ? (
               <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

@@ -135,6 +135,46 @@ export const aiDraftSpecSchema = z.object({
   fields: z.array(aiSpecFieldSchema).max(30),
 });
 
+/** A single drafted invoice line item. Amounts are optional; never trusted. */
+export const aiInvoiceLineItemSchema = z.object({
+  description: z.string().trim().min(1).max(500),
+  quantity: z
+    .number()
+    .min(0)
+    .max(1_000_000)
+    .nullish()
+    .transform((v) => v ?? 1),
+  unit: z
+    .string()
+    .trim()
+    .max(32)
+    .nullish()
+    .transform((v) => v ?? ""),
+  unitCostPence: z.number().int().min(0).nullish(),
+  labourHours: z.number().min(0).max(1_000_000).nullish(),
+  labourRatePencePerHour: z.number().int().min(0).nullish(),
+  vatRateBp: z.number().int().min(0).max(100_000).nullish(),
+  note: z.string().trim().max(500).nullish(),
+});
+
+/** Draft invoice (title + line items) from an accepted quotation or job brief. */
+export const aiDraftInvoiceSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  lineItems: z.array(aiInvoiceLineItemSchema).max(40),
+});
+
+/** Payment chaser email. B2C variants must omit statutory-interest references. */
+export const aiDraftChaserSchema = z.object({
+  subject: z.string().trim().min(1).max(200),
+  message: z.string().trim().min(1).max(4000),
+  urgency: z.enum(["REMINDER", "SECOND", "FINAL"]),
+});
+
+/** Plain-language receivables summary for the dashboard. */
+export const aiSummarizeReceivablesSchema = z.object({
+  summary: z.string().trim().min(1).max(2000),
+});
+
 export const AI_SCHEMAS = {
   generateQuote: aiQuoteSuggestionSchema,
   suggestLineItems: z.object({ lineItems: aiLineItemsSchema }),
@@ -144,6 +184,9 @@ export const AI_SCHEMAS = {
   draftMethodStatement: aiMethodStatementSchema,
   draftRiskAssessment: aiRiskAssessmentSchema,
   draftSpec: aiDraftSpecSchema,
+  draftInvoice: aiDraftInvoiceSchema,
+  draftChaser: aiDraftChaserSchema,
+  summarizeReceivables: aiSummarizeReceivablesSchema,
 } as const;
 
 export type AiAction = keyof typeof AI_SCHEMAS;

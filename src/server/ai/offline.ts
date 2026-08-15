@@ -1,5 +1,6 @@
 import { AI_SCHEMAS, type AiAction, type AiOutput } from "@/server/ai/schemas";
 import { sanitiseUserText, AiValidationError, type QuoteBrief } from "@/server/ai/service";
+import { formatPenceAsGBP } from "@/lib/money";
 import { TRADES } from "@/lib/spec";
 /**
  * Keyless "starter" AI — deterministic, offline content generation.
@@ -79,6 +80,15 @@ export function runOfflineAction<A extends AiAction>(
       break;
     case "draftSpec":
       output = draftSpecFields(brief, input);
+      break;
+    case "draftInvoice":
+      output = draftInvoice(title, brief, input);
+      break;
+    case "draftChaser":
+      output = draftChaser(input);
+      break;
+    case "summarizeReceivables":
+      output = summarizeReceivables(input);
       break;
     default:
       throw new AiValidationError(undefined, `Offline AI does not support action "${action}".`);
@@ -495,4 +505,80 @@ function draftRiskAssessment(primary: Trade): AiOutput<"draftRiskAssessment"> {
 
 function appendInstruction(text: string, instructions?: string): string {
   return instructions ? `${text}\n\nAdditional instruction to reflect: ${instructions}` : text;
+}
+
+// ---------------------------------------------------------------------------
+// Invoicing actions (offline starter)
+// ---------------------------------------------------------------------------
+
+function draftInvoice(title: string, brief: QuoteBrief, input: Record<string, unknown>): AiOutput<"draftInvoice"> {
+  const lineItems = (brief.lineItems ?? []).map((li) => ({
+    description: li.description,
+    quantity: li.quantity,
+    unit: li.unit || "no.",
+    unitCostPence: li.unitCostPence ?? undefined,
+    labourHours: undefined as number | undefined,
+    labourRatePencePerHour: undefined as number | undefined,
+    vatRateBp: typeof input.vatRateBp === "number" ? input.vatRateBp : 2000,
+    note: "Drafted from the accepted quotation — check quantities and rates before sending.",
+  }));
+  return {
+    title: input.title ? sanitiseUserText(String(input.title), 200) : `${title} — invoice`,
+    lineItems,
+  };
+}
+
+function draftChaser(input: Record<string, unknown>): AiOutput<"draftChaser"> {
+  const invoiceNumber = sanitiseUserText(String(input.invoiceNumber ?? ""), 60);
+  const clientName = sanitiseUserText(String(input.clientName ?? "there"), 120);
+  const businessName = sanitiseUserText(String(input.businessName ?? "our team"), 120);
+  const amount = typeof input.outstandingPence === "number" ? formatPenceAsGBP(input.outstandingPence) : null;
+  const daysLate = typeof input.daysLate === "number" ? Math.max(Number(input.daysLate), 0) : 0;
+  const isBusiness = input.clientIsBusiness === true;
+  const urgency = (input.urgency === "SECOND" || input.urgency === "FINAL" ? input.urgency : "REMINDER") as "REMINDER" | "SECOND" | "FINAL";
+
+  const interestClause = isBusiness
+    ? `\n\nPlease note that under the Late Payment of Commercial Debts (Interest) Act 1998 we are entitled to claim statutory interest (Bank of England base rate plus 8%) and a fixed compensation sum on overdue amounts.`
+    : "";
+
+  let message: string;
+  if (urgency === "FINAL" || daysLate >= 21) {
+    message = `Dear ${clientName},\n\nWe still haven't received payment for invoice ${invoiceNumber}${amount ? ` (${amount})` : ""}, which is now significantly overdue. This is the final reminder before we take further action${isBusiness ? interestClause : ""}.\n\nIf payment has already been sent, please ignore this email and accept our thanks. Otherwise, please arrange payment today or contact us to discuss a payment plan.\n\nKind regards,\n${businessName}`;
+  } else if (urgency === "SECOND" || daysLate >= 14) {
+    message = `Dear ${clientName},\n\nWe're writing to remind you that invoice ${invoiceNumber}${amount ? ` (${amount})` : ""} remains outstanding. We'd be grateful if you could arrange payment at your earliest convenience${isBusiness ? interestClause : ""}.\n\nIf you have any questions about the invoice, please don't hesitate to get in touch.\n\nKind regards,\n${businessName}`;
+  } else {
+    message = `Dear ${clientName},\n\nA quick reminder that invoice ${invoiceNumber}${amount ? ` for ${amount}` : ""} is now due for payment. If you've already sent payment, please ignore this message.\n\nThank you for your business.\n\nKind regards,\n${businessName}`;
+  }
+
+  return {
+    subject: urgency === "FINAL" || daysLate >= 21 ? `Final reminder: invoice ${invoiceNumber}` : urgency === "SECOND" || daysLate >= 14 ? `Reminder: invoice ${invoiceNumber}` : `Invoice ${invoiceNumber} — payment reminder`,
+    message,
+    urgency,
+  };
+}
+
+function summarizeReceivables(input: Record<string, unknown>): AiOutput<"summarizeReceivables"> {
+  const outstanding = typeof input.outstandingPence === "number" ? formatPenceAsGBP(input.outstandingPence) : null;
+  const overdueCount = typeof input.overdueCount === "number" ? Number(input.overdueCount) : 0;
+  const overduePence = typeof input.overduePence === "number" ? formatPenceAsGBP(input.overduePence) : null;
+  const overdue = Array.isArray(input.overdueInvoices) ? (input.overdueInvoices as Array<{ invoiceNumber?: unknown; outstandingPence?: unknown; daysLate?: unknown }>).slice(0, 5) : [];
+
+  const overdueLines =
+    overdue.length > 0
+      ? `\nOldest or largest overdue invoices:\n${overdue
+          .map((o) => `- ${String(o.invoiceNumber ?? "")}: ${typeof o.outstandingPence === "number" ? formatPenceAsGBP(o.outstandingPence) : "—"}${typeof o.daysLate === "number" ? ` (${o.daysLate} days late)` : ""}`)
+          .join("\n")}`
+      : "";
+
+  const lead = overdueCount > 0
+    ? `You have ${overdueCount} overdue invoice${overdueCount === 1 ? "" : "s"}${overduePence ? ` totalling ${overduePence}` : ""}.`
+    : `You have no overdue invoices.`;
+  const action =
+    overdueCount > 0
+      ? `Prioritise chasing the largest, oldest balances first — payment reminders can be drafted with the AI billing assistant.`
+      : `All receivables are currently within their payment terms.`;
+
+  return {
+    summary: `${lead}${outstanding ? ` Total outstanding (including within-term): ${outstanding}.` : ""} ${action}${overdueLines}`,
+  };
 }

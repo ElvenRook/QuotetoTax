@@ -44,6 +44,9 @@ export const businessCreateSchema = z.object({
   website: optionalUrl,
   registrationNo: optionalText(64),
   vatNumber: optionalText(32),
+  vatRateBp: bpInt.optional(),
+  validityDays: z.number().int().min(1).max(3650).optional(),
+  paymentTerms: optionalText(1600),
 });
 
 export const businessSettingsUpdateSchema = z.object({
@@ -66,6 +69,12 @@ export const businessSettingsUpdateSchema = z.object({
   businessHours: optionalText(200),
   defaultEmailSubject: optionalText(300),
   defaultEmailMessage: optionalText(8000),
+  isVatRegistered: z.boolean().optional(),
+  invoiceNumberFormat: optionalText(120),
+  defaultInvoicePaymentTerms: optionalText(1600),
+  defaultInvoicePaymentDays: z.number().int().min(1).max(3650).optional(),
+  statutoryInterestBaseRateBp: z.number().int().min(0).max(20_000).optional(),
+  aiPrivacyMode: z.boolean().optional(),
 });
 
 export const businessUpdateSchema = businessCreateSchema.partial();
@@ -202,3 +211,58 @@ export const calendarEventSchema = z.object({
 });
 
 export const calendarEventUpdateSchema = calendarEventSchema.partial();
+
+// ---- Invoices ------------------------------------------------------------
+
+export const invoiceLineItemSchema = z.object({
+  id: z.string().optional(),
+  description: z.string().trim().max(500),
+  quantity: z.number().min(0).max(1_000_000_000).finite(),
+  unit: z.string().trim().max(32).default(""),
+  unitCostPence: z.number().int().min(0).nullish(),
+  labourHours: z.number().min(0).max(1_000_000).finite().nullish(),
+  labourRatePencePerHour: z.number().int().min(0).nullish(),
+  vatRateBp: z.number().int().min(0).max(100_000).default(2000),
+  isConfirmed: z.boolean().optional(),
+  isAiSuggested: z.boolean().optional(),
+  isManual: z.boolean().optional(),
+});
+
+export const invoiceLineItemsSchema = z.array(invoiceLineItemSchema).max(500);
+
+export const invoiceCreateSchema = z.object({
+  sourceQuotationId: z.string().min(1).optional(),
+  clientId: z.string().min(1).nullable().optional(),
+  title: z.string().trim().max(200).optional(),
+  description: z.string().max(10_000).optional(),
+  isCisReverseCharge: z.boolean().optional(),
+  clientIsBusiness: z.boolean().optional(),
+  paymentDueDays: z.number().int().min(1).max(3650).optional(),
+  lineItems: invoiceLineItemsSchema.optional(),
+});
+
+export const invoicePatchSchema = z.object({
+  clientId: z.string().min(1).nullable().optional(),
+  title: z.string().trim().min(1).max(200).optional(),
+  description: z.string().max(10_000).optional(),
+  isCisReverseCharge: z.boolean().optional(),
+  clientIsBusiness: z.boolean().optional(),
+  vatRateBp: z.number().int().min(0).max(100_000).optional(),
+  paymentDueDays: z.number().int().min(1).max(3650).optional(),
+  paymentTerms: z.string().max(1600).optional(),
+  lineItems: invoiceLineItemsSchema.optional(),
+});
+
+export const invoiceStatusSchema = z.object({
+  status: z.enum(["SENT", "VOID"]),
+  issuedAt: dateInputSchema,
+  voidReason: z.string().trim().max(500).optional(),
+});
+
+export const invoicePaymentSchema = z.object({
+  amountPence: z.number().int().min(1).max(1_000_000_000_000),
+  method: z.string().trim().max(80).nullish(),
+  reference: z.string().trim().max(120).nullish(),
+  notes: z.string().trim().max(2000).nullish(),
+  receivedAt: dateInputSchema,
+});

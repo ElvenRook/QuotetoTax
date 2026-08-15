@@ -2,8 +2,9 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { ApiError } from "@/server/errors";
 
 vi.mock("@/lib/env", () => ({
-  env: { webhookSecret: "wh-secret" },
+  env: { webhookSecret: "wh-secret", appUrl: "http://localhost:3000" },
   isEmailConfigured: () => false,
+  assertEnvOk: () => {},
 }));
 
 vi.mock("@/server/db", () => ({

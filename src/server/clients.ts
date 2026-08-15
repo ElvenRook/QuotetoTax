@@ -133,3 +133,57 @@ export async function softDeleteClient(ownerId: string, clientId: string) {
     data: { deletedAt: new Date() },
   });
 }
+
+/** Client plus a summary of their quotations and invoices (incl. outstanding balance). */
+export async function getClientForOwnerWithStats(ownerId: string, clientId: string) {
+  const businessId = await bus(ownerId);
+  const client = await db.client.findFirst({
+    where: { id: clientId, businessId, deletedAt: null },
+  });
+  if (!client) throw new ApiError("Client not found", 404);
+
+  const [invoices, quotations] = await Promise.all([
+    db.invoice.findMany({
+      where: { businessId, clientId, status: { in: ["SENT", "PARTIAL", "OVERDUE", "PAID"] } },
+      orderBy: { dueAt: "asc" },
+      select: { id: true, invoiceNumber: true, title: true, status: true, grandTotalPence: true, payments: { select: { amountPence: true } } },
+    }),
+    db.quotation.findMany({
+      where: { businessId, clientId, status: { not: "ARCHIVED" } },
+      orderBy: { updatedAt: "desc" },
+      take: 5,
+      select: { id: true, quoteNumber: true, title: true, status: true, grandTotalPence: true, updatedAt: true },
+    }),
+  ]);
+
+  const invoiceStats = {
+    total: invoices.length,
+    paidPence: 0,
+    outstandingPence: 0,
+    overdueCount: 0,
+    items: invoices.map((inv) => {
+      const paid = inv.payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+      const outstanding = Math.max(Number(inv.grandTotalPence ?? 0) - paid, 0);
+      return {
+        id: inv.id,
+        invoiceNumber: inv.invoiceNumber,
+        title: inv.title,
+        status: inv.status,
+        grandTotalPence: inv.grandTotalPence !== null ? Number(inv.grandTotalPence) : 0,
+        paidPence: paid,
+        outstandingPence: outstanding,
+      };
+    }),
+  };
+  for (const item of invoiceStats.items) {
+    invoiceStats.paidPence += item.paidPence;
+    invoiceStats.outstandingPence += item.outstandingPence;
+    if (item.status === "OVERDUE") invoiceStats.overdueCount += 1;
+  }
+
+  return {
+    ...client,
+    quotations: quotations.map((q) => ({ ...q, grandTotalPence: q.grandTotalPence !== null ? Number(q.grandTotalPence) : null })),
+    invoices: invoiceStats,
+  };
+}

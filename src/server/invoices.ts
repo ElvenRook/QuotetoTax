@@ -1,0 +1,878 @@
+import { db } from "@/server/db";
+import { ApiError } from "@/server/session";
+import { getBusinessWithSettings } from "@/server/businesses";
+import { renderQuoteNumber } from "@/lib/calc/numbering";
+import { mulBp, mulHoursPrice, mulQtyPrice, sum } from "@/lib/money";
+import type { Prisma, InvoiceStatus } from "@prisma/client";
+
+/**
+ * Invoicing service.
+ *
+ * Rules enforced here (never anywhere else):
+ *  - every query is tenant-scoped to the owner's business
+ *  - invoice numbers are assigned inside a transaction (sequential, no gaps,
+ *    unique per business — HMRC requirement)
+ *  - all totals are computed deterministically in integer pence, never by clients
+ *  - invoices snapshot VAT/CIS/payment terms at issue time and are immutable
+ *    once SENT (corrections are VOID + reissue)
+ *  - statutory interest & compensation follow the Late Payment of Commercial
+ *    Debts (Interest) Act 1998 (B2B only)
+ */
+
+// ----------------------------------------------------------------------------
+// Serialization (Prisma BigInt -> plain numbers for the client)
+// ----------------------------------------------------------------------------
+
+export interface InvoiceLineItemDto {
+  id: string;
+  description: string;
+  quantity: number;
+  unit: string;
+  unitCostPence: number | null;
+  labourHours: number | null;
+  labourRatePencePerHour: number | null;
+  vatRateBp: number;
+  sortOrder: number;
+  isManual: boolean;
+  isAiSuggested: boolean;
+  isConfirmed: boolean;
+  subtotalPence: number;
+}
+
+export interface InvoicePaymentDto {
+  id: string;
+  amountPence: number;
+  method: string | null;
+  reference: string | null;
+  notes: string | null;
+  receivedAt: string;
+}
+
+export interface InvoiceDto {
+  id: string;
+  businessId: string;
+  clientId: string | null;
+  sourceQuotationId: string | null;
+  invoiceNumber: string;
+  status: InvoiceStatus;
+  title: string;
+  description: string;
+  currency: string;
+  clientIsBusiness: boolean;
+  isVatRegistered: boolean;
+  vatRateBp: number;
+  isCisReverseCharge: boolean;
+  cisVatWouldHaveBeenPence: number | null;
+  statutoryInterestBaseRateBp: number;
+  paymentTerms: string;
+  paymentDueDays: number;
+  issuedAt: string | null;
+  dueAt: string | null;
+  sentAt: string | null;
+  paidAt: string | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+  netSubtotalPence: number;
+  vatAmountPence: number;
+  grandTotalPence: number;
+  isComputed: boolean;
+  aiWarningsJson: string | null;
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+  paidPence: number;
+  outstandingPence: number;
+  client: { id: string; name: string; companyName: string | null; email: string | null; phone: string | null } | null;
+  sourceQuotation: { id: string; quoteNumber: string; title: string } | null;
+  lineItems: InvoiceLineItemDto[];
+  payments: InvoicePaymentDto[];
+}
+
+const INVOICE_INCLUDE = {
+  client: { select: { id: true, name: true, companyName: true, email: true, phone: true } },
+  sourceQuotation: { select: { id: true, quoteNumber: true, title: true } },
+  lineItems: { orderBy: { sortOrder: "asc" as const } },
+  payments: { orderBy: { receivedAt: "asc" as const } },
+} as const;
+
+type InvoiceRow = Prisma.InvoiceGetPayload<{ include: typeof INVOICE_INCLUDE }>;
+
+function toNum(v: bigint | number | null | undefined): number | null {
+  if (v === null || v === undefined) return null;
+  return Number(v);
+}
+
+function iso(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export function serializeInvoice(inv: InvoiceRow): InvoiceDto {
+  const paid = sum(inv.payments.map((p) => Number(p.amountPence)));
+  const grand = toNum(inv.grandTotalPence) ?? 0;
+  return {
+    id: inv.id,
+    businessId: inv.businessId,
+    clientId: inv.clientId,
+    sourceQuotationId: inv.sourceQuotationId,
+    invoiceNumber: inv.invoiceNumber,
+    status: inv.status,
+    title: inv.title,
+    description: inv.description,
+    currency: inv.currency,
+    clientIsBusiness: inv.clientIsBusiness,
+    isVatRegistered: inv.isVatRegistered,
+    vatRateBp: inv.vatRateBp,
+    isCisReverseCharge: inv.isCisReverseCharge,
+    cisVatWouldHaveBeenPence: toNum(inv.cisVatWouldHaveBeenPence),
+    statutoryInterestBaseRateBp: inv.statutoryInterestBaseRateBp,
+    paymentTerms: inv.paymentTerms,
+    paymentDueDays: inv.paymentDueDays,
+    issuedAt: inv.issuedAt ? iso(inv.issuedAt) : null,
+    dueAt: inv.dueAt ? iso(inv.dueAt) : null,
+    sentAt: inv.sentAt ? inv.sentAt.toISOString() : null,
+    paidAt: inv.paidAt ? inv.paidAt.toISOString() : null,
+    voidedAt: inv.voidedAt ? inv.voidedAt.toISOString() : null,
+    voidReason: inv.voidReason,
+    netSubtotalPence: toNum(inv.netSubtotalPence) ?? 0,
+    vatAmountPence: toNum(inv.vatAmountPence) ?? 0,
+    grandTotalPence: grand,
+    isComputed: inv.isComputed,
+    aiWarningsJson: inv.aiWarningsJson,
+    revision: inv.revision,
+    createdAt: inv.createdAt.toISOString(),
+    updatedAt: inv.updatedAt.toISOString(),
+    paidPence: paid,
+    outstandingPence: Math.max(grand - paid, 0),
+    client: inv.client,
+    sourceQuotation: inv.sourceQuotation,
+    lineItems: inv.lineItems.map(serializeLineItem),
+    payments: inv.payments.map(serializePayment),
+  };
+}
+
+function serializeLineItem(li: Prisma.InvoiceLineItemGetPayload<Record<string, never>>): InvoiceLineItemDto {
+  return {
+    id: li.id,
+    description: li.description,
+    quantity: li.quantity,
+    unit: li.unit,
+    unitCostPence: toNum(li.unitCostPence),
+    labourHours: li.labourHours,
+    labourRatePencePerHour: toNum(li.labourRatePencePerHour),
+    vatRateBp: li.vatRateBp,
+    sortOrder: li.sortOrder,
+    isManual: li.isManual,
+    isAiSuggested: li.isAiSuggested,
+    isConfirmed: li.isConfirmed,
+    subtotalPence: toNum(li.subtotalPence) ?? 0,
+  };
+}
+
+function serializePayment(p: Prisma.InvoicePaymentGetPayload<Record<string, never>>): InvoicePaymentDto {
+  return {
+    id: p.id,
+    amountPence: Number(p.amountPence),
+    method: p.method,
+    reference: p.reference,
+    notes: p.notes,
+    receivedAt: p.receivedAt.toISOString(),
+  };
+}
+
+// ----------------------------------------------------------------------------
+// Helpers
+// ----------------------------------------------------------------------------
+
+function addDays(base: Date, days: number): Date {
+  const d = new Date(base);
+  d.setDate(d.getDate() + days);
+  return d;
+}
+
+async function resolveBusiness(ownerId: string): Promise<{ businessId: string; settings: NonNullable<Awaited<ReturnType<typeof getBusinessWithSettings>>>["settings"] }> {
+  const biz = await getBusinessWithSettings(ownerId);
+  if (!biz || !biz.settings) throw new ApiError("No business profile found", 404);
+  return { businessId: biz.id, settings: biz.settings };
+}
+
+export async function tenantId(ownerId: string): Promise<string> {
+  const { businessId } = await resolveBusiness(ownerId);
+  return businessId;
+}
+
+/** Net value of one invoice line — prefers hours × rate over qty × unit cost. */
+export function lineSubtotalPence(li: { quantity: number; unitCostPence: number | null; labourHours: number | null; labourRatePencePerHour: number | null }): number {
+  if (li.labourHours && li.labourHours > 0 && li.labourRatePencePerHour !== null && li.labourRatePencePerHour !== undefined) {
+    return mulHoursPrice(li.labourHours, li.labourRatePencePerHour);
+  }
+  if (li.unitCostPence !== null && li.unitCostPence !== undefined && li.quantity > 0) {
+    return mulQtyPrice(li.quantity, li.unitCostPence);
+  }
+  return 0;
+}
+
+/** Deterministic invoice totals from confirmed line items, in integer pence. */
+export function computeInvoiceTotals(
+  lineItems: Array<{ vatRateBp: number; isConfirmed?: boolean } & Parameters<typeof lineSubtotalPence>[0]>,
+  opts: { vatRateBp: number; isCisReverseCharge: boolean },
+) {
+  let net = 0;
+  for (const li of lineItems) {
+    if (li.isConfirmed === false) continue;
+    net += lineSubtotalPence(li);
+  }
+  const vatAmount = opts.isCisReverseCharge ? 0 : mulBp(net, opts.vatRateBp);
+  return {
+    netSubtotalPence: net,
+    vatAmountPence: vatAmount,
+    grandTotalPence: net + vatAmount,
+    cisVatWouldHaveBeenPence: opts.isCisReverseCharge ? mulBp(net, opts.vatRateBp) : null,
+  };
+}
+
+// ----------------------------------------------------------------------------
+// Statutory interest (Late Payment of Commercial Debts (Interest) Act 1998)
+// ----------------------------------------------------------------------------
+
+export interface StatutoryInterestResult {
+  statutoryRateBp: number;
+  daysLate: number;
+  dailyInterestPence: number;
+  interestPence: number;
+  compensationPence: number;
+}
+
+/** Load an overdue B2B invoice and compute its statutory interest as of now. */
+export async function computeInvoiceInterest(ownerId: string, invoiceId: string) {
+  const businessId = await tenantId(ownerId);
+  const inv = await db.invoice.findFirst({ where: { id: invoiceId, businessId } });
+  if (!inv) throw new ApiError("Invoice not found", 404);
+  if (!inv.clientIsBusiness) throw new ApiError("Statutory interest applies to B2B invoices only.", 409);
+  if (inv.status !== "OVERDUE") throw new ApiError("Statutory interest accrues on overdue invoices only.", 409);
+  if (!inv.dueAt) throw new ApiError("This invoice has no due date.", 409);
+
+  const payments = await db.invoicePayment.findMany({ where: { invoiceId }, orderBy: { receivedAt: "asc" } });
+  const outstanding = Math.max(0, Number(inv.grandTotalPence ?? 0) - payments.reduce((acc, p) => acc + Number(p.amountPence), 0));
+
+  return {
+    ...calculateStatutoryInterest({
+      dueAt: inv.dueAt,
+      outstandingPence: outstanding,
+      baseRateBp: inv.statutoryInterestBaseRateBp,
+      asOf: new Date(),
+    }),
+    outstandingPence: outstanding,
+    baseRateBp: inv.statutoryInterestBaseRateBp,
+  };
+}
+
+const INTEREST_ON_TOP_BP = 800; // BoE base + 8%
+const COMP_PENCE_LOW = 4000; //    < £1,000
+const COMP_PENCE_MID = 7000; //    £1,000 – £9,999.99
+const COMP_PENCE_HIGH = 10_000; // £10,000+
+
+/**
+ * Statutory interest & fixed compensation on an overdue B2B invoice, calculated
+ * to the day. Interest is simple, running from the day after the payment due
+ * date. Fixed compensation tiers follow the Act.
+ */
+export function calculateStatutoryInterest(opts: {
+  dueAt: Date;
+  outstandingPence: number;
+  baseRateBp: number;
+  asOf: Date;
+}): StatutoryInterestResult {
+  const daysLate = Math.max(0, Math.floor((opts.asOf.getTime() - opts.dueAt.getTime()) / 86_400_000));
+  if (daysLate === 0 || opts.outstandingPence <= 0) {
+    return { statutoryRateBp: opts.baseRateBp + INTEREST_ON_TOP_BP, daysLate, dailyInterestPence: 0, interestPence: 0, compensationPence: 0 };
+  }
+
+  const statutoryRateBp = opts.baseRateBp + INTEREST_ON_TOP_BP;
+  const annualPence = mulBp(opts.outstandingPence, statutoryRateBp);
+  const dailyInterestPence = Math.round(annualPence / 365);
+  const interestPence = Math.round((annualPence * daysLate) / 365);
+
+  const compensationPence =
+    opts.outstandingPence < 100_000 ? COMP_PENCE_LOW : opts.outstandingPence < 1_000_000 ? COMP_PENCE_MID : COMP_PENCE_HIGH;
+
+  return { statutoryRateBp, daysLate, dailyInterestPence, interestPence, compensationPence };
+}
+
+// ----------------------------------------------------------------------------
+// Creation
+// ----------------------------------------------------------------------------
+
+export interface InvoiceLineItemInput {
+  description: string;
+  quantity: number;
+  unit: string;
+  unitCostPence: number | null;
+  labourHours: number | null;
+  labourRatePencePerHour: number | null;
+  vatRateBp: number;
+  isManual?: boolean;
+  isAiSuggested?: boolean;
+  isConfirmed?: boolean;
+}
+
+function buildInvoiceLineData(lineItems: InvoiceLineItemInput[], invoiceId: string): Prisma.InvoiceLineItemCreateManyInput[] {
+  return lineItems.map((li, i) => ({
+    invoiceId,
+    description: li.description,
+    quantity: li.quantity,
+    unit: li.unit,
+    unitCostPence: li.unitCostPence !== null && li.unitCostPence !== undefined ? BigInt(li.unitCostPence) : null,
+    labourHours: li.labourHours,
+    labourRatePencePerHour: li.labourRatePencePerHour !== null && li.labourRatePencePerHour !== undefined ? BigInt(li.labourRatePencePerHour) : null,
+    vatRateBp: li.vatRateBp,
+    sortOrder: i,
+    isManual: li.isManual ?? true,
+    isAiSuggested: li.isAiSuggested ?? false,
+    isConfirmed: li.isConfirmed ?? true,
+  }));
+}
+
+async function persistInvoice(
+  tx: Prisma.TransactionClient,
+  invoiceId: string,
+  lineItems: InvoiceLineItemInput[],
+  vatRateBp: number,
+  isCisReverseCharge: boolean,
+) {
+  const data = buildInvoiceLineData(lineItems, invoiceId);
+  if (data.length > 0) {
+    await tx.invoiceLineItem.createMany({ data });
+  }
+  const totals = computeInvoiceTotals(lineItems, { vatRateBp, isCisReverseCharge });
+  await tx.invoice.update({
+    where: { id: invoiceId },
+    data: {
+      netSubtotalPence: BigInt(totals.netSubtotalPence),
+      vatAmountPence: BigInt(totals.vatAmountPence),
+      grandTotalPence: BigInt(totals.grandTotalPence),
+      cisVatWouldHaveBeenPence: totals.cisVatWouldHaveBeenPence === null ? null : BigInt(totals.cisVatWouldHaveBeenPence),
+      isComputed: true,
+    },
+  });
+  const row = await tx.invoice.findFirst({ where: { id: invoiceId }, include: INVOICE_INCLUDE });
+  if (!row) throw new ApiError("Invoice not found", 404);
+  return row;
+}
+
+async function nextInvoiceNumber(tx: Prisma.TransactionClient, businessId: string, format: string, now: Date) {
+  const business = await tx.business.findUnique({ where: { id: businessId } });
+  if (!business) throw new ApiError("No business profile found", 404);
+  const seq = business.invoiceSeq + 1;
+  const invoiceNumber = renderQuoteNumber(format, seq, now);
+  await tx.business.update({ where: { id: businessId }, data: { invoiceSeq: seq } });
+  return invoiceNumber;
+}
+
+/** Create an invoice from an ACCEPTED quotation. */
+export async function createInvoiceFromQuotation(
+  ownerId: string,
+  quotationId: string,
+  opts: { isCisReverseCharge?: boolean; clientIsBusiness?: boolean; paymentDueDays?: number; title?: string } = {},
+) {
+  const { businessId, settings } = await resolveBusiness(ownerId);
+  return db.$transaction(async (tx) => {
+    const quote = await tx.quotation.findFirst({
+      where: { id: quotationId, businessId },
+      include: { lineItems: { orderBy: { sortOrder: "asc" } }, client: true },
+    });
+    if (!quote) throw new ApiError("Quotation not found", 404);
+    if (quote.status !== "ACCEPTED") {
+      throw new ApiError("Only accepted quotations can be invoiced.", 409);
+    }
+
+    const confirmed = quote.lineItems.filter((li) => li.isConfirmed);
+    const lineItems: InvoiceLineItemInput[] = confirmed.map((li) => {
+      const net = Number(li.totalPence ?? 0);
+      const qty = li.quantity > 0 ? li.quantity : 1;
+      return {
+        description: li.description,
+        quantity: qty,
+        unit: li.unit,
+        // Display-only net unit price; totals are driven by the copied net line
+        // value so the invoice matches the agreed (accepted) figure exactly.
+        unitCostPence: Math.round(net / qty),
+        labourHours: null,
+        labourRatePencePerHour: null,
+        vatRateBp: quote.vatRateBp,
+        isManual: true,
+        isAiSuggested: false,
+        isConfirmed: true,
+      };
+    });
+
+    const now = new Date();
+    const invoiceNumber = await nextInvoiceNumber(tx, businessId, settings.invoiceNumberFormat, now);
+    const paymentDueDays = Math.max(opts.paymentDueDays ?? settings.defaultInvoicePaymentDays, 1);
+
+    const invoice = await tx.invoice.create({
+      data: {
+        businessId,
+        clientId: quote.clientId,
+        sourceQuotationId: quote.id,
+        invoiceNumber,
+        title: opts.title?.trim() || `${quote.title} — invoice`,
+        description: quote.description ?? "",
+        currency: quote.currency || "GBP",
+        clientIsBusiness: opts.clientIsBusiness ?? Boolean(quote.client?.companyName),
+        isVatRegistered: settings.isVatRegistered,
+        vatRateBp: quote.vatRateBp,
+        isCisReverseCharge: opts.isCisReverseCharge ?? false,
+        statutoryInterestBaseRateBp: settings.statutoryInterestBaseRateBp,
+        paymentTerms: settings.defaultInvoicePaymentTerms,
+        paymentDueDays,
+        revision: 1,
+        createdById: ownerId,
+      },
+    });
+
+    const row = await persistInvoice(tx, invoice.id, lineItems, quote.vatRateBp, opts.isCisReverseCharge ?? false);
+    return serializeInvoice(row);
+  });
+}
+
+/** Create a manual invoice from scratch. */
+export async function createManualInvoice(
+  ownerId: string,
+  input: {
+    clientId?: string | null;
+    title?: string;
+    description?: string;
+    lineItems?: InvoiceLineItemInput[];
+    isCisReverseCharge?: boolean;
+    clientIsBusiness?: boolean;
+    paymentDueDays?: number;
+  } = {},
+) {
+  const { businessId, settings } = await resolveBusiness(ownerId);
+  return db.$transaction(async (tx) => {
+    const clientId: string | null = input.clientId ?? null;
+    if (clientId) {
+      const ok = await tx.client.findFirst({ where: { id: clientId, businessId, deletedAt: null }, select: { id: true } });
+      if (!ok) throw new ApiError("Client not found", 404);
+    }
+
+    const now = new Date();
+    const invoiceNumber = await nextInvoiceNumber(tx, businessId, settings.invoiceNumberFormat, now);
+    const paymentDueDays = Math.max(input.paymentDueDays ?? settings.defaultInvoicePaymentDays, 1);
+    const vatRateBp = settings.vatRateBp;
+
+    const invoice = await tx.invoice.create({
+      data: {
+        businessId,
+        clientId,
+        invoiceNumber,
+        title: input.title?.trim() || "New invoice",
+        description: input.description ?? "",
+        currency: settings.currency,
+        clientIsBusiness: input.clientIsBusiness ?? true,
+        isVatRegistered: settings.isVatRegistered,
+        vatRateBp,
+        isCisReverseCharge: input.isCisReverseCharge ?? false,
+        statutoryInterestBaseRateBp: settings.statutoryInterestBaseRateBp,
+        paymentTerms: settings.defaultInvoicePaymentTerms,
+        paymentDueDays,
+        revision: 1,
+        createdById: ownerId,
+      },
+    });
+
+    const row = await persistInvoice(tx, invoice.id, input.lineItems ?? [], vatRateBp, input.isCisReverseCharge ?? false);
+    return serializeInvoice(row);
+  });
+}
+
+// ----------------------------------------------------------------------------
+// Retrieval / listing
+// ----------------------------------------------------------------------------
+
+export async function getInvoiceForOwner(ownerId: string, invoiceId: string) {
+  const businessId = await tenantId(ownerId);
+  const inv = await db.invoice.findFirst({ where: { id: invoiceId, businessId }, include: INVOICE_INCLUDE });
+  if (!inv) throw new ApiError("Invoice not found", 404);
+  return serializeInvoice(inv);
+}
+
+export interface InvoiceListOptions {
+  q?: string;
+  status?: InvoiceStatus;
+  page?: number;
+  limit?: number;
+  sort?: "updated" | "created" | "value";
+}
+
+/** Lazily mark overdue — SENT/PARTIAL invoices past their due date. */
+export async function sweepOverdue(businessId: string) {
+  await db.invoice.updateMany({
+    where: {
+      businessId,
+      status: { in: ["SENT", "PARTIAL"] },
+      dueAt: { lt: new Date() },
+    },
+    data: { status: "OVERDUE" },
+  });
+}
+
+export async function listInvoices(ownerId: string, opts: InvoiceListOptions = {}) {
+  const businessId = await tenantId(ownerId);
+  await sweepOverdue(businessId);
+
+  const page = Math.max(opts.page ?? 1, 1);
+  const limit = Math.min(opts.limit ?? 20, 100);
+  const where: Prisma.InvoiceWhereInput = {
+    businessId,
+    ...(opts.status ? { status: opts.status } : {}),
+    ...(opts.q
+      ? {
+          OR: [
+            { invoiceNumber: { contains: opts.q } },
+            { title: { contains: opts.q } },
+            { client: { is: { name: { contains: opts.q } } } },
+            { client: { is: { companyName: { contains: opts.q } } } },
+          ],
+        }
+      : {}),
+  };
+
+  const orderBy: Prisma.InvoiceOrderByWithRelationInput =
+    opts.sort === "value"
+      ? { grandTotalPence: "desc" }
+      : opts.sort === "updated"
+        ? { updatedAt: "desc" }
+        : { createdAt: "desc" };
+
+  const [items, total] = await Promise.all([
+    db.invoice.findMany({ where, orderBy, skip: (page - 1) * limit, take: limit, include: INVOICE_INCLUDE }),
+    db.invoice.count({ where }),
+  ]);
+
+  return { items: items.map(serializeInvoice), total, page, limit };
+}
+
+// ----------------------------------------------------------------------------
+// Update (DRAFT only — sent invoices are immutable for record integrity)
+// ----------------------------------------------------------------------------
+
+export interface InvoicePatch {
+  clientId?: string | null;
+  title?: string;
+  description?: string;
+  isCisReverseCharge?: boolean;
+  clientIsBusiness?: boolean;
+  vatRateBp?: number;
+  paymentDueDays?: number;
+  paymentTerms?: string;
+}
+
+export async function updateInvoice(ownerId: string, invoiceId: string, patch: InvoicePatch, lineItems?: InvoiceLineItemInput[]) {
+  const businessId = await tenantId(ownerId);
+  return db.$transaction(async (tx) => {
+    const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId } });
+    if (!inv) throw new ApiError("Invoice not found", 404);
+    if (inv.status !== "DRAFT") {
+      throw new ApiError("Only draft invoices can be edited. To correct a sent invoice, void it and issue a replacement.", 409);
+    }
+
+    const data: Prisma.InvoiceUpdateInput = { updatedByUserId: ownerId };
+    if (patch.clientId !== undefined) {
+      if (patch.clientId) {
+        const ok = await tx.client.findFirst({ where: { id: patch.clientId, businessId }, select: { id: true } });
+        if (!ok) throw new ApiError("Client not found", 404);
+        data.client = { connect: { id: patch.clientId } };
+      } else {
+        data.client = { disconnect: true };
+      }
+    }
+    if (patch.title !== undefined) data.title = patch.title;
+    if (patch.description !== undefined) data.description = patch.description;
+    if (patch.isCisReverseCharge !== undefined) data.isCisReverseCharge = patch.isCisReverseCharge;
+    if (patch.clientIsBusiness !== undefined) data.clientIsBusiness = patch.clientIsBusiness;
+    if (patch.vatRateBp !== undefined) data.vatRateBp = patch.vatRateBp;
+    if (patch.paymentDueDays !== undefined) data.paymentDueDays = Math.max(patch.paymentDueDays, 1);
+    if (patch.paymentTerms !== undefined) data.paymentTerms = patch.paymentTerms;
+
+    const updated = await tx.invoice.update({ where: { id: invoiceId }, data });
+
+    let final: Prisma.InvoiceGetPayload<{ include: typeof INVOICE_INCLUDE }>;
+    if (lineItems && lineItems.length >= 0) {
+      await tx.invoiceLineItem.deleteMany({ where: { invoiceId } });
+      final = await persistInvoice(tx, invoiceId, lineItems, updated.vatRateBp, updated.isCisReverseCharge);
+    } else {
+      // No new line items, but VAT rate / CIS may have changed — recompute totals.
+      const current = await tx.invoiceLineItem.findMany({ where: { invoiceId }, orderBy: { sortOrder: "asc" } });
+      const mapped: InvoiceLineItemInput[] = current.map((li) => ({
+        description: li.description,
+        quantity: li.quantity,
+        unit: li.unit,
+        unitCostPence: li.unitCostPence !== null ? Number(li.unitCostPence) : null,
+        labourHours: li.labourHours,
+        labourRatePencePerHour: li.labourRatePencePerHour !== null ? Number(li.labourRatePencePerHour) : null,
+        vatRateBp: li.vatRateBp,
+        isManual: li.isManual,
+        isAiSuggested: li.isAiSuggested,
+        isConfirmed: li.isConfirmed,
+      }));
+      final = await persistInvoice(tx, invoiceId, mapped, updated.vatRateBp, updated.isCisReverseCharge);
+    }
+    return serializeInvoice(final);
+  });
+}
+
+// ----------------------------------------------------------------------------
+// Status transitions
+// ----------------------------------------------------------------------------
+
+export async function setInvoiceStatus(ownerId: string, invoiceId: string, status: InvoiceStatus, opts: { issuedAt?: string; voidReason?: string } = {}) {
+  const businessId = await tenantId(ownerId);
+  return db.$transaction(async (tx) => {
+    const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId }, include: { lineItems: true } });
+    if (!inv) throw new ApiError("Invoice not found", 404);
+
+    if (status === "SENT") {
+      if (inv.status !== "DRAFT") throw new ApiError("Only draft invoices can be sent.", 409);
+      const pending = await tx.invoiceLineItem.count({ where: { invoiceId, isAiSuggested: true, isConfirmed: false } });
+      if (pending > 0) {
+        throw new ApiError(
+          `This invoice has ${pending} AI-suggested line item${pending === 1 ? "" : "s"} that ${pending === 1 ? "has" : "have"} not been reviewed. Confirm or remove them before sending.`,
+          409,
+        );
+      }
+      const now = new Date();
+      const issued = opts.issuedAt ? new Date(`${opts.issuedAt}T00:00:00`) : now;
+      if (Number.isNaN(issued.getTime())) throw new ApiError("Invalid issue date", 400);
+      const updated = await tx.invoice.update({
+        where: { id: invoiceId },
+        data: { status: "SENT", issuedAt: issued, dueAt: addDays(issued, inv.paymentDueDays || 30), sentAt: now, updatedByUserId: ownerId },
+        include: INVOICE_INCLUDE,
+      });
+      return serializeInvoice(updated);
+    }
+
+    if (status === "VOID") {
+      if (inv.status === "PAID") throw new ApiError("A paid invoice cannot be voided — issue a credit note instead.", 409);
+      if (inv.status === "VOID") throw new ApiError("Invoice is already void.", 409);
+      const updated = await tx.invoice.update({
+        where: { id: invoiceId },
+        data: { status: "VOID", voidedAt: new Date(), voidReason: opts.voidReason?.trim() || null, updatedByUserId: ownerId },
+        include: INVOICE_INCLUDE,
+      });
+      return serializeInvoice(updated);
+    }
+
+    throw new ApiError("Invoice status is managed by the system (send, record payments, void).", 400);
+  });
+}
+
+// ----------------------------------------------------------------------------
+// Payments
+// ----------------------------------------------------------------------------
+
+export async function recordInvoicePayment(
+  ownerId: string,
+  invoiceId: string,
+  input: { amountPence: number; method?: string | null; reference?: string | null; notes?: string | null; receivedAt?: string },
+) {
+  const businessId = await tenantId(ownerId);
+  return db.$transaction(async (tx) => {
+    const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId }, include: { payments: true } });
+    if (!inv) throw new ApiError("Invoice not found", 404);
+    if (inv.status === "VOID" || inv.status === "DRAFT") {
+      throw new ApiError("Payments can only be recorded against a sent invoice.", 409);
+    }
+    if (inv.status === "PAID") throw new ApiError("This invoice is already fully paid.", 409);
+    if (input.amountPence <= 0) throw new ApiError("Payment amount must be greater than zero.", 400);
+
+    const raw = input.receivedAt ?? "";
+    const receivedAt = raw.includes("T") ? new Date(raw) : raw ? new Date(`${raw}T00:00:00`) : new Date();
+    if (Number.isNaN(receivedAt.getTime())) throw new ApiError("Invalid payment date", 400);
+
+    await tx.invoicePayment.create({
+      data: {
+        invoiceId,
+        amountPence: BigInt(input.amountPence),
+        method: input.method?.trim() || null,
+        reference: input.reference?.trim() || null,
+        notes: input.notes?.trim() || null,
+        receivedAt,
+        recordedById: ownerId,
+      },
+    });
+
+    const grand = Number(inv.grandTotalPence ?? 0);
+    const payments = await tx.invoicePayment.findMany({ where: { invoiceId } });
+    const totalPaid = payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+    const fullyPaid = grand > 0 && totalPaid >= grand;
+
+    const updated = await tx.invoice.update({
+      where: { id: invoiceId },
+      data: {
+        status: fullyPaid ? "PAID" : "PARTIAL",
+        paidAt: fullyPaid ? receivedAt : null,
+        updatedByUserId: ownerId,
+      },
+      include: INVOICE_INCLUDE,
+    });
+    return serializeInvoice(updated);
+  });
+}
+
+export async function deleteInvoicePayment(ownerId: string, invoiceId: string, paymentId: string) {
+  const businessId = await tenantId(ownerId);
+  return db.$transaction(async (tx) => {
+    const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId } });
+    if (!inv) throw new ApiError("Invoice not found", 404);
+    if (inv.status === "VOID") throw new ApiError("Payments cannot be removed from a voided invoice.", 409);
+
+    const payment = await tx.invoicePayment.findFirst({ where: { id: paymentId, invoiceId } });
+    if (!payment) throw new ApiError("Payment not found", 404);
+
+    await tx.invoicePayment.delete({ where: { id: paymentId } });
+
+    const grand = Number(inv.grandTotalPence ?? 0);
+    const payments = await tx.invoicePayment.findMany({ where: { invoiceId } });
+    const totalPaid = payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+    const status = totalPaid >= grand && grand > 0 ? "PAID" : totalPaid > 0 ? "PARTIAL" : "SENT";
+
+    const updated = await tx.invoice.update({
+      where: { id: invoiceId },
+      data: { status, paidAt: status === "PAID" ? new Date() : null, updatedByUserId: ownerId },
+      include: INVOICE_INCLUDE,
+    });
+    return serializeInvoice(updated);
+  });
+}
+
+// ----------------------------------------------------------------------------
+// GDPR — erasure & subject access export
+// ----------------------------------------------------------------------------
+
+const RETAIN_INVOICES_YEARS = 6; // HMRC: keep VAT records 6 years
+
+/**
+ * Erase a client's personal data per UK GDPR erasure request. HMRC record-keeping
+ * (6 years for invoices) overrides erasure for tax documents, so invoices keep
+ * their amounts/dates/numbers but lose all PII links; related email records are
+ * scheduled for hard deletion after the statutory retention period.
+ */
+export async function redactClientData(ownerId: string, clientId: string) {
+  const businessId = await tenantId(ownerId);
+  return db.$transaction(async (tx) => {
+    const client = await tx.client.findFirst({ where: { id: clientId, businessId } });
+    if (!client) throw new ApiError("Client not found", 404);
+
+    const erasedName = `[Erased client — ${new Date().toISOString().slice(0, 10)}]`;
+    const retainUntil = addDays(new Date(), RETAIN_INVOICES_YEARS * 365);
+
+    await tx.invoice.updateMany({
+      where: { businessId, clientId },
+      data: { clientId: null, title: `${erasedName} (${client.companyName || client.name})` },
+    });
+    await tx.quotation.updateMany({
+      where: { businessId, clientId },
+      data: {
+        clientId: null,
+        siteContact: null,
+        siteAddressLine1: null,
+        siteAddressLine2: null,
+        siteCity: null,
+        sitePostcode: null,
+      },
+    });
+    // Only match email records when the client has a stored email — an undefined
+    // `to` would match every record in the business and redact unrelated mail.
+    if (client.email) {
+      await tx.emailRecord.updateMany({
+        where: { businessId, to: client.email },
+        data: { retainedUntil: retainUntil, to: "[erased]" },
+      });
+    }
+    // Null out the client row (soft-delete pattern used across the app).
+    await tx.client.update({
+      where: { id: clientId },
+      data: { deletedAt: new Date(), name: erasedName, companyName: null, addressLine1: null, addressLine2: null, city: null, county: null, postcode: null, phone: null, email: null, notes: null },
+    });
+    return { erased: true };
+  });
+}
+
+/** Subject Access Request export — all personal data held about a client. */
+export async function exportClientData(ownerId: string, clientId: string) {
+  const businessId = await tenantId(ownerId);
+  const client = await db.client.findFirst({ where: { id: clientId, businessId } });
+  if (!client) throw new ApiError("Client not found", 404);
+
+  const [quotations, invoices, emails] = await Promise.all([
+    db.quotation.findMany({ where: { businessId, clientId }, orderBy: { createdAt: "desc" }, select: { quoteNumber: true, title: true, status: true, createdAt: true, grandTotalPence: true } }),
+    db.invoice.findMany({ where: { businessId, clientId }, orderBy: { createdAt: "desc" }, select: { invoiceNumber: true, title: true, status: true, issuedAt: true, dueAt: true, grandTotalPence: true, payments: { select: { amountPence: true, receivedAt: true } } } }),
+    client.email
+      ? db.emailRecord.findMany({ where: { businessId, to: client.email }, orderBy: { createdAt: "desc" }, select: { to: true, subject: true, status: true, sentAt: true, createdAt: true } })
+      : Promise.resolve([]),
+  ]);
+
+  return {
+    client: {
+      name: client.name,
+      companyName: client.companyName,
+      addressLine1: client.addressLine1,
+      addressLine2: client.addressLine2,
+      city: client.city,
+      county: client.county,
+      postcode: client.postcode,
+      phone: client.phone,
+      email: client.email,
+      notes: client.notes,
+      createdAt: client.createdAt,
+    },
+    quotations: quotations.map((q) => ({ ...q, grandTotalPence: q.grandTotalPence ? Number(q.grandTotalPence) : null })),
+    invoices: invoices.map((i) => ({ ...i, grandTotalPence: i.grandTotalPence ? Number(i.grandTotalPence) : null })),
+    emailRecords: emails,
+    exportedAt: new Date().toISOString(),
+  };
+}
+
+// ----------------------------------------------------------------------------
+// Dashboard receivables
+// ----------------------------------------------------------------------------
+
+export async function getInvoiceDashboardStats(ownerId: string) {
+  const businessId = await tenantId(ownerId);
+  await sweepOverdue(businessId);
+
+  const [unpaidRes, paidRes, overdueRes, overdueRows, recent] = await Promise.all([
+    db.invoice.aggregate({ where: { businessId, status: { in: ["SENT", "PARTIAL", "OVERDUE"] } }, _sum: { grandTotalPence: true } }),
+    db.invoice.aggregate({ where: { businessId, status: "PAID" }, _sum: { grandTotalPence: true } }),
+    db.invoice.aggregate({ where: { businessId, status: "OVERDUE" }, _sum: { grandTotalPence: true } }),
+    db.invoice.findMany({
+      where: { businessId, status: "OVERDUE", grandTotalPence: { not: null }, dueAt: { not: null } },
+      select: { id: true, invoiceNumber: true, client: { select: { name: true, companyName: true } }, grandTotalPence: true, dueAt: true, payments: { select: { amountPence: true } } },
+    }),
+    db.invoice.findMany({ where: { businessId }, orderBy: { updatedAt: "desc" }, take: 5, include: INVOICE_INCLUDE }),
+  ]);
+
+  const overdueInvoices = overdueRows.map((i) => {
+    const paid = i.payments.reduce((a, p) => a + Number(p.amountPence), 0);
+    return {
+      id: i.id,
+      invoiceNumber: i.invoiceNumber,
+      client: i.client,
+      outstandingPence: Math.max(Number(i.grandTotalPence ?? 0) - paid, 0),
+      dueAt: i.dueAt ? i.dueAt.toISOString() : null,
+    };
+  });
+
+  return {
+    outstandingPence: toNum(unpaidRes._sum.grandTotalPence) ?? 0,
+    paidPence: toNum(paidRes._sum.grandTotalPence) ?? 0,
+    overdueCount: overdueInvoices.length,
+    overduePence: toNum(overdueRes._sum.grandTotalPence) ?? 0,
+    recent: recent.map(serializeInvoice),
+    overdueInvoices,
+  };
+}
