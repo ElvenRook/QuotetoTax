@@ -4,7 +4,7 @@ import { getSessionCookie } from "better-auth/cookies";
 const protectedPrefixes = ["/dashboard", "/quotations", "/clients", "/calendar", "/settings", "/onboarding"];
 const authPrefixes = ["/auth"];
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Request correlation id: honour the caller's, else generate one. Set on
