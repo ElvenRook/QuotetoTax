@@ -80,13 +80,14 @@ enum AttachmentKind {
 // ---------------------------------------------------------------------------
 
 model User {
-  id            String    @id @default(cuid())
-  name          String    @default("")
-  email         String    @unique
-  emailVerified Boolean   @default(false)
-  image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id               String   @id @default(cuid())
+  name             String   @default("")
+  email            String   @unique
+  emailVerified    Boolean  @default(false)
+  image            String?
+  twoFactorEnabled Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   sessions     Session[]   @relation("user_sessions")
   accounts     Account[]   @relation("user_accounts")
@@ -94,6 +95,7 @@ model User {
   quotations   Quotation[] @relation("quotation_creator")
   revisions    QuotationRevision[]
   auditEvents  AuditEvent[]
+  twoFactor    TwoFactor?
 }
 
 model Session {
@@ -132,6 +134,23 @@ model Verification {
   expiresAt  DateTime
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+}
+
+// Better Auth two-factor plugin — keep exact field names/shapes for the
+// Prisma adapter (see AGENTS.md). Secret is stored encrypted by the plugin.
+model TwoFactor {
+  id                      String    @id @default(cuid())
+  secret                  String
+  backupCodes             String
+  userId                  String    @unique
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean   @default(true)
+  failedVerificationCount Int       @default(0)
+  lockedUntil             DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  @@map("twoFactor")
 }
 
 // ---------------------------------------------------------------------------

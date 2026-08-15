@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { listClients, createClient } from "@/server/clients";
 import { clientSchema } from "@/lib/validators";
+import { intParam } from "@/lib/query";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 
@@ -11,8 +12,8 @@ export async function GET(req: NextRequest) {
     const session = await requireApiUser();
     const url = new URL(req.url);
     const q = url.searchParams.get("q") ?? "";
-    const take = parseInt(url.searchParams.get("take") ?? "50", 10);
-    const skip = parseInt(url.searchParams.get("skip") ?? "0", 10);
+    const take = intParam(url.searchParams.get("take"), 50);
+    const skip = intParam(url.searchParams.get("skip"), 0);
     const result = await listClients(session.user.id, { q, take, skip });
     return jsonOk(result);
   } catch (e) {

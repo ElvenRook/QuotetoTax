@@ -15,13 +15,14 @@ export default function SignUpPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [honeypot, setHoneypot] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   function validate(): string | null {
     if (!name.trim()) return "Please enter your name.";
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return "Please enter a valid email address.";
-    if (password.length < 8) return "Password must be at least 8 characters.";
+    if (password.length < 12) return "Password must be at least 12 characters.";
     if (password !== confirm) return "Passwords do not match.";
     return null;
   }
@@ -29,6 +30,8 @@ export default function SignUpPage() {
   function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    // Honeypot: real users never see this field; bots fill it. Drop silently.
+    if (honeypot) return;
     const problem = validate();
     if (problem) {
       setError(problem);
@@ -53,13 +56,19 @@ export default function SignUpPage() {
       </p>
 
       <form onSubmit={submit} className="mt-6 flex flex-col gap-4" noValidate>
+        {/* Honeypot field — hidden from real users, present for bots. */}
+        <div className="absolute -left-[9999px] top-auto h-px w-px overflow-hidden" aria-hidden="true">
+          <Field label="Company website" htmlFor="website">
+            <Input id="website" type="url" autoComplete="off" tabIndex={-1} value={honeypot} onChange={(e) => setHoneypot(e.target.value)} />
+          </Field>
+        </div>
         <Field label="Your name" htmlFor="name">
           <Input id="name" autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Jane Doe" />
         </Field>
         <Field label="Email" htmlFor="email">
           <Input id="email" type="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
         </Field>
-        <Field label="Password" htmlFor="password" hint="At least 8 characters.">
+        <Field label="Password" htmlFor="password" hint="At least 12 characters.">
           <Input id="password" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
         </Field>
         <Field label="Confirm password" htmlFor="confirm">

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { createQuoteDraft, listQuotations, type QuoteListOptions } from "@/server/quotations";
 import { quotationCandidateSchema } from "@/lib/validators";
+import { intParam } from "@/lib/query";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import type { QuoteStatus } from "@prisma/client";
@@ -39,8 +40,8 @@ export async function GET(req: NextRequest) {
     const opts: QuoteListOptions = {
       q: url.searchParams.get("q") ?? undefined,
       status: status && VALID_STATUSES.includes(status) ? status : undefined,
-      page: parseInt(url.searchParams.get("page") ?? "1", 10),
-      limit: parseInt(url.searchParams.get("limit") ?? "20", 10),
+      page: intParam(url.searchParams.get("page"), 1, { min: 1 }),
+      limit: intParam(url.searchParams.get("limit"), 20, { min: 1 }),
       sort: (url.searchParams.get("sort") as QuoteListOptions["sort"]) ?? "updated",
     };
     const result = await listQuotations(session.user.id, opts);

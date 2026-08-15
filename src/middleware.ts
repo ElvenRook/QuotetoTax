@@ -6,11 +6,28 @@ const authPrefixes = ["/auth"];
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Request correlation id: honour the caller's, else generate one. Set on
+  // both the request (so route handlers see it) and the response.
+  let requestId = request.headers.get("x-request-id") ?? "";
+  if (!requestId) requestId = crypto.randomUUID();
+  const responseHeaders = new Headers();
+  responseHeaders.set("x-request-id", requestId);
+  const nextHeaders = new Headers(request.headers);
+  nextHeaders.set("x-request-id", requestId);
+
+  // API routes: only attach the correlation id — never redirect.
+  if (pathname.startsWith("/api")) {
+    return NextResponse.next({ request: { headers: nextHeaders }, headers: responseHeaders });
+  }
+
   const sessionCookie = getSessionCookie(request, { cookiePrefix: "qm" });
   const isAuthed = Boolean(sessionCookie);
 
   if (isAuthed && authPrefixes.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+    const res = NextResponse.redirect(new URL("/dashboard", request.url));
+    res.headers.set("x-request-id", requestId);
+    return res;
   }
 
   if (
@@ -19,12 +36,14 @@ export function middleware(request: NextRequest) {
   ) {
     const url = new URL("/auth/signin", request.url);
     url.searchParams.set("next", pathname);
-    return NextResponse.redirect(url);
+    const res = NextResponse.redirect(url);
+    res.headers.set("x-request-id", requestId);
+    return res;
   }
 
-  return NextResponse.next();
+  return NextResponse.next({ request: { headers: nextHeaders }, headers: responseHeaders });
 }
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\..*).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\..*).*)"],
 };

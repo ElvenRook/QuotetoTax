@@ -1,0 +1,27 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import { SecuritySettings } from "@/components/settings/SecuritySettings";
+
+export const metadata: Metadata = { title: "Account security" };
+
+export default function SecurityPage() {
+  return (
+    <div>
+      <Link
+        href="/settings"
+        className="mb-4 inline-flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+      >
+        <ArrowLeft className="size-4" aria-hidden />
+        Back to settings
+      </Link>
+      <h1 className="text-xl font-semibold text-slate-900">Account security</h1>
+      <p className="mt-1 text-sm text-slate-500">
+        Protect your account with two-factor authentication.
+      </p>
+      <div className="mt-6 max-w-lg">
+        <SecuritySettings />
+      </div>
+    </div>
+  );
+}

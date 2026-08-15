@@ -2,7 +2,8 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, SlidersHorizontal, FileText, Landmark, Check } from "lucide-react";
+import Link from "next/link";
+import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck } from "lucide-react";
 import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea, Select, PercentInput, MoneyInput } from "@/components/ui/inputs";
@@ -220,6 +221,13 @@ export function Settings() {
               {label}
             </button>
           ))}
+          <Link
+            href="/settings/security"
+            className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+          >
+            <ShieldCheck className="size-4" aria-hidden />
+            Account security
+          </Link>
         </nav>
 
         <Card className="p-5 sm:p-6">

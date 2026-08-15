@@ -5,9 +5,9 @@ import { getClientIp, handleApiError, jsonError, jsonOk } from "@/server/api-uti
 import { setBusinessLogo } from "@/server/businesses";
 import { writeAudit } from "@/server/audit";
 
-const ALLOWED = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
+const ALLOWED = ["image/png", "image/jpeg", "image/webp"];
 
-// POST /api/business/logo — upload logo (≤ 2 MB, gender of content sniffed)
+// POST /api/business/logo — upload logo (≤ 2 MB, content sniffed)
 export async function POST(req: NextRequest) {
   try {
     const session = await requireApiUser();
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
 
     const type = (file.type || "").toLowerCase();
     if (!ALLOWED.includes(type)) {
-      return jsonError("Logo must be PNG, JPEG, WebP or SVG", 400);
+      return jsonError("Logo must be PNG, JPEG or WebP", 400);
     }
     if (file.size > 2 * 1024 * 1024) {
       return jsonError("Logo must be smaller than 2 MB", 400);
@@ -67,9 +67,5 @@ function sniffMatches(buffer: Buffer, type: string): boolean {
   if (type === "image/png") return sig.startsWith("89504e470d0a1a0a");
   if (type === "image/jpeg") return sig.startsWith("ffd8ff");
   if (type === "image/webp") return sig.startsWith("52494646");
-  if (type === "image/svg+xml") {
-    const head = buffer.subarray(0, 512).toString("utf8").trimStart();
-    return head.startsWith("<svg") || head.startsWith('<?xml');
-  }
   return false;
 }

@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { headers } from "next/headers";
 import { ZodError } from "zod";
 import { ApiError } from "@/server/session";
+import { log } from "@/lib/log";
+
+const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
 
 export function getClientIp(req: NextRequest): string | null {
   const fwd = req.headers.get("x-forwarded-for");
@@ -16,8 +20,12 @@ export function jsonError(message: string, status = 400, details?: unknown): Nex
   return NextResponse.json({ ok: false, error: message, details }, { status });
 }
 
-export function handleApiError(e: unknown): NextResponse {
+export async function handleApiError(e: unknown): Promise<NextResponse> {
+  const h = await headers();
+  const requestId = h.get("x-request-id") ?? "-";
+  const logFields = (extra: Record<string, unknown> = {}) => ({ requestId, ...extra });
   if (e instanceof ApiError) {
+    if (e.status >= 500) log("error", "api.unhandled_api_error", logFields({ error: e.message, status: e.status }));
     return jsonError(e.message, e.status);
   }
   if (e instanceof ZodError) {
@@ -30,12 +38,17 @@ export function handleApiError(e: unknown): NextResponse {
   const code = (e as { code?: string }).code;
   if (code === "P2002") return jsonError("This record already exists (unique constraint)", 409);
   if (code === "P2025") return jsonError("Record not found", 404);
-  console.error("[api] unhandled error:", e);
+  log("error", "api.unhandled_error", logFields({ error: e instanceof Error ? e.message : String(e) }));
   return jsonError("Something went wrong. Please try again.", 500);
 }
 
 export async function readJson(req: NextRequest): Promise<Record<string, unknown>> {
+  const contentLength = Number(req.headers.get("content-length") || "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+    throw new ApiError("Request body too large", 413);
+  }
   const raw = await req.text();
+  if (raw.length > MAX_BODY_BYTES) throw new ApiError("Request body too large", 413);
   if (!raw.trim()) return {};
   try {
     return JSON.parse(raw);

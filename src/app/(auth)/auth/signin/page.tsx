@@ -3,18 +3,22 @@
 import { Suspense, useState, useTransition, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { signIn } from "@/lib/auth-client";
+import { signIn, authClient } from "@/lib/auth-client";
 import { Card } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 
+type Step = "password" | "twoFactor";
+
 function SignInForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const next = searchParams.get("next") || "/dashboard";
+  const [step, setStep] = useState<Step>("password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -27,6 +31,30 @@ function SignInForm() {
         setError(prettySignInError(res.error));
         return;
       }
+      // The two-factor plugin overrides the sign-in response shape at runtime.
+      const data = res.data as { twoFactorRedirect?: boolean };
+      if (data.twoFactorRedirect) {
+        setStep("twoFactor");
+        return;
+      }
+      router.push(next);
+      router.refresh();
+    });
+  }
+
+  function submitCode(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (!/^\d{6}$/.test(code.trim())) {
+      setError("Enter the 6-digit code from your authenticator app.");
+      return;
+    }
+    startTransition(async () => {
+      const res = await authClient.twoFactor.verifyTotp({ code: code.trim() });
+      if (res.error) {
+        setError("That code wasn't accepted. Check your authenticator app and try again.");
+        return;
+      }
       router.push(next);
       router.refresh();
     });
@@ -34,53 +62,99 @@ function SignInForm() {
 
   return (
     <Card className="p-6 sm:p-8">
-      <h1 className="text-xl font-semibold text-slate-900">Sign in</h1>
-      <p className="mt-1 text-sm text-slate-500">
-        Sign in to create quotations for your business.
-      </p>
-
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-4" noValidate>
-        <Field label="Email" htmlFor="email">
-          <Input
-            id="email"
-            type="email"
-            autoComplete="email"
-            inputMode="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-          />
-        </Field>
-        <Field label="Password" htmlFor="password">
-          <Input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-          />
-        </Field>
-
-        {error ? (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-            {error}
+      {step === "twoFactor" ? (
+        <>
+          <h1 className="text-xl font-semibold text-slate-900">Two-factor verification</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Enter the 6-digit code from your authenticator app.
           </p>
-        ) : null}
+          <form onSubmit={submitCode} className="mt-6 flex flex-col gap-4" noValidate>
+            <Field label="Authentication code" htmlFor="code">
+              <Input
+                id="code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                pattern="[0-9]*"
+                required
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="123456"
+                className="font-mono text-center tracking-widest"
+              />
+            </Field>
+            {error ? (
+              <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                {error}
+              </p>
+            ) : null}
+            <Button type="submit" loading={isPending} loadingLabel="Verifying…" fullWidth>
+              Verify
+            </Button>
+          </form>
+          <p className="mt-6 text-center text-sm text-slate-500">
+            <button type="button" onClick={() => setStep("password")} className="font-medium text-primary-700 hover:underline">
+              Use a different account
+            </button>
+          </p>
+        </>
+      ) : (
+        <>
+          <h1 className="text-xl font-semibold text-slate-900">Sign in</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Sign in to create quotations for your business.
+          </p>
 
-        <Button type="submit" loading={isPending} loadingLabel="Signing in…" fullWidth>
-          Sign in
-        </Button>
-      </form>
+          <form onSubmit={submit} className="mt-6 flex flex-col gap-4" noValidate>
+            <Field label="Email" htmlFor="email">
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                inputMode="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+              />
+            </Field>
+            <Field label="Password" htmlFor="password">
+              <Input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+              />
+            </Field>
 
-      <p className="mt-6 text-center text-sm text-slate-500">
-        New here?{" "}
-        <Link href="/auth/signup" className="font-medium text-primary-700 hover:underline">
-          Create an account
-        </Link>
-      </p>
+            {error ? (
+              <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                {error}
+              </p>
+            ) : null}
+
+            <Button type="submit" loading={isPending} loadingLabel="Signing in…" fullWidth>
+              Sign in
+            </Button>
+          </form>
+
+          <p className="mt-4 text-center text-sm text-slate-500">
+            <Link href="/auth/forgot-password" className="font-medium text-primary-700 hover:underline">
+              Forgot your password?
+            </Link>
+          </p>
+
+          <p className="mt-4 text-center text-sm text-slate-500">
+            New here?{" "}
+            <Link href="/auth/signup" className="font-medium text-primary-700 hover:underline">
+              Create an account
+            </Link>
+          </p>
+        </>
+      )}
     </Card>
   );
 }
@@ -96,6 +170,6 @@ export default function SignInPage() {
 function prettySignInError(error: { message?: string; code?: string; status?: number } | null) {
   if (!error) return "Unable to sign in.";
   if (error.status === 429) return "Too many attempts. Please wait a minute and try again.";
-  if (error.message) return error.message;
-  return "Unable to sign in. Check your email and password.";
+  // Generic on every credential failure — never reveal whether an account exists.
+  return "Incorrect email or password.";
 }

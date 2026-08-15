@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from "nodemailer";
+import { timingSafeEqual } from "crypto";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { env, isEmailConfigured } from "@/lib/env";
@@ -21,6 +22,38 @@ function transporter(): Transporter | null {
 
 function fillTemplate(template: string, vars: Record<string, string>): string {
   return template.replace(/\{([A-Z_]+)\}/g, (m, key: string) => vars[key] ?? m);
+}
+
+/**
+ * Send a password-reset link (Better Auth `sendResetPassword`).
+ * Best-effort: never throws — Better Auth treats a throw as a 500 and we don't
+ * want a broken reset request to leak whether an account exists.
+ */
+export async function sendPasswordResetEmail(user: { email: string; name?: string }, token: string): Promise<void> {
+  const send = transporter();
+  if (!send) {
+    console.error("[email] reset-password skipped: email not configured");
+    return;
+  }
+  try {
+    const from = env.emailFrom || env.emailUser;
+    const resetUrl = `${env.appUrl}/auth/reset-password?token=${encodeURIComponent(token)}`;
+    const subject = "Reset your Quotation Master password";
+    const message = [
+      `Hi ${user.name || "there"},`,
+      "",
+      "We received a request to reset the password for your Quotation Master account.",
+      "",
+      "Click the link below to choose a new password. It expires in 1 hour.",
+      "",
+      resetUrl,
+      "",
+      "If you didn't ask for this, you can safely ignore this email — your password won't change.",
+    ].join("\n");
+    await send.sendMail({ from, to: user.email, subject, text: message });
+  } catch (e) {
+    console.error("[email] failed to send password reset:", e instanceof Error ? e.message : e);
+  }
 }
 
 /**
@@ -109,7 +142,8 @@ export async function sendQuoteEmail(
  * Only mutates when the status is a forward transition and the secret matches.
  */
 export async function handleEmailWebhook(input: { secret: string; messageId: string; status: string; error?: string | null }) {
-  if (!env.webhookSecret || input.secret !== env.webhookSecret) throw new ApiError("Unauthorized", 401);
+  if (!env.webhookSecret) throw new ApiError("Unauthorized", 401);
+  if (!secretsEqual(input.secret, env.webhookSecret)) throw new ApiError("Unauthorized", 401);
 
   const record = await db.emailRecord.findFirst({ where: { providerMessageId: input.messageId } });
   if (!record) throw new ApiError("Email record not found", 404);
@@ -124,4 +158,12 @@ export async function handleEmailWebhook(input: { secret: string; messageId: str
   if ((status === "BOUNCED" || status === "FAILED") && input.error) data.error = input.error.slice(0, 500);
 
   return db.emailRecord.update({ where: { id: record.id }, data });
+}
+
+/** Constant-time comparison for shared secrets. */
+export function secretsEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
 }
