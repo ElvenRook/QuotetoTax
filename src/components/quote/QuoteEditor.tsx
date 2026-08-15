@@ -33,6 +33,9 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
   const router = useRouter();
   const [quote, setQuote] = useState<QuoteDto | null>(initial ?? null);
   const [creating, setCreating] = useState(!initial);
+  // New quotes (created this session) enforce the mandatory details gate;
+  // existing quotes opened from the list can navigate freely.
+  const startedNew = useRef(!initial).current;
   const [step, setStep] = useState<number>(0);
   const [saveState, setSaveState] = useState<SaveState>(initial ? "idle" : "dirty");
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -214,7 +217,7 @@ export function QuoteEditor({ initial }: { initial?: QuoteDto }) {
   })();
 
   const goToStep = (i: number) => {
-    if (i > step && step === 0 && missingDetails.length > 0) {
+    if (startedNew && i > step && step === 0 && missingDetails.length > 0) {
       setDetailsError(`Complete these required fields before continuing: ${missingDetails.join(", ")}.`);
       return;
     }

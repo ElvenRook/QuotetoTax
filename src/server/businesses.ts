@@ -163,6 +163,15 @@ export async function getBusinessLogo(ownerId: string) {
   };
 }
 
+export async function clearBusinessLogo(ownerId: string) {
+  const existing = await getBusinessByOwnerIdOrDefault(ownerId);
+  if (!existing) throw new ApiError("Business not found", 404);
+  return db.business.update({
+    where: { id: existing.id },
+    data: { logoData: null, logoMimeType: null, logoSizeBytes: null },
+  });
+}
+
 async function createDefaultSettings(businessId: string) {
   return db.businessSettings.create({
     data: { businessId },

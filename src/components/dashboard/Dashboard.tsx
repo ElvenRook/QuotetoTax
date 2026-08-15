@@ -81,10 +81,10 @@ export function Dashboard() {
       />
 
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <MetricCard label="Active quotations" value={liveTotal} icon={<FileText className="size-5" aria-hidden />} tone="slate" />
-        <MetricCard label="Total quoted value" value={stats.totalValuePence} icon={<TrendingUp className="size-5" aria-hidden />} tone="blue" money />
-        <MetricCard label="Accepted value" value={stats.acceptedValuePence} icon={<Banknote className="size-5" aria-hidden />} tone="green" money />
-        <MetricCard label="Accepted count" value={stats.counts.ACCEPTED} icon={<Banknote className="size-5" aria-hidden />} tone="green" />
+        <MetricCard label="Active quotations" value={liveTotal} icon={<FileText className="size-5" aria-hidden />} tone="indigo" />
+        <MetricCard label="Total quoted value" value={stats.totalValuePence} icon={<TrendingUp className="size-5" aria-hidden />} tone="sky" money />
+        <MetricCard label="Accepted value" value={stats.acceptedValuePence} icon={<Banknote className="size-5" aria-hidden />} tone="emerald" money />
+        <MetricCard label="Accepted count" value={stats.counts.ACCEPTED} icon={<Banknote className="size-5" aria-hidden />} tone="amber" />
       </div>
 
       <PipelineStrip counts={stats.counts} className="mt-6" />
@@ -151,19 +151,24 @@ function MetricCard({
   label: string;
   value: number;
   icon: React.ReactNode;
-  tone: "slate" | "blue" | "green";
+  tone: "indigo" | "sky" | "emerald" | "amber";
   money?: boolean;
 }) {
   const tones = {
-    slate: "bg-slate-100 text-slate-700",
-    blue: "bg-blue-50 text-blue-700",
-    green: "bg-green-50 text-green-700",
+    indigo: "from-indigo-500 via-indigo-600 to-violet-700",
+    sky: "from-sky-400 via-sky-500 to-blue-600",
+    emerald: "from-emerald-400 via-emerald-500 to-teal-600",
+    amber: "from-amber-400 via-amber-500 to-orange-600",
   };
   return (
-    <Card className="p-4">
-      <div className={`flex size-9 items-center justify-center rounded-lg ${tones[tone]}`}>{icon}</div>
-      <p className="mt-3 text-sm text-slate-500">{label}</p>
-      <p className="mt-0.5 break-words text-xl font-semibold text-slate-900">{money ? formatPenceAsGBP(value) : value}</p>
+    <Card className={cn("group relative overflow-hidden bg-gradient-to-br p-4 text-white shadow-md transition-shadow hover:shadow-lg", tones[tone])}>
+      <div className="pointer-events-none absolute -right-4 -top-6 size-24 rounded-full bg-white/10 blur-xl" aria-hidden />
+      <div className="pointer-events-none absolute -bottom-8 -left-4 size-20 rounded-full bg-white/10 blur-lg" aria-hidden />
+      <div className="relative">
+        <div className="flex size-10 items-center justify-center rounded-xl bg-white/20 shadow-sm ring-1 ring-white/30 backdrop-blur-sm">{icon}</div>
+        <p className="mt-3 text-sm font-medium text-white/80">{label}</p>
+        <p className="mt-0.5 break-words text-2xl font-bold tracking-tight">{money ? formatPenceAsGBP(value) : value}</p>
+      </div>
     </Card>
   );
 }

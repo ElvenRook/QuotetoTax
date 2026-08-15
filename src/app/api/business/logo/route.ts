@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireApiUser } from "@/server/session";
-import { getBusinessLogo } from "@/server/businesses";
+import { getBusinessLogo, setBusinessLogo, clearBusinessLogo } from "@/server/businesses";
 import { getClientIp, handleApiError, jsonError, jsonOk } from "@/server/api-utils";
-import { setBusinessLogo } from "@/server/businesses";
 import { writeAudit } from "@/server/audit";
 
 const ALLOWED = ["image/png", "image/jpeg", "image/webp"];
@@ -57,6 +56,23 @@ export async function GET(_req: NextRequest) {
         "Content-Disposition": "inline",
       },
     });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+// DELETE /api/business/logo — remove the logo
+export async function DELETE(req: NextRequest) {
+  try {
+    const session = await requireApiUser();
+    const business = await clearBusinessLogo(session.user.id);
+    await writeAudit({
+      action: "business.logo_remove",
+      businessId: business.id,
+      userId: session.user.id,
+      ip: getClientIp(req),
+    });
+    return jsonOk({ updated: true });
   } catch (e) {
     return handleApiError(e);
   }

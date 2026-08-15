@@ -149,6 +149,9 @@ describe("setQuoteStatus — lifecycle rules", () => {
     const [args] = mockTx.quotation.update.mock.calls[0];
     expect(args.data.status).toBe("SENT");
     expect(args.data.sentAt).toBeInstanceOf(Date);
+    expect(args.data.validUntil).toBeInstanceOf(Date);
+    const days = Math.round((args.data.validUntil.getTime() - args.data.sentAt.getTime()) / 86_400_000);
+    expect(days).toBe(30);
   });
 
   it("records acceptedAt when accepted", async () => {

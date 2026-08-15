@@ -164,4 +164,39 @@ describe("QuoteEditor + SpecFieldsEditor integration", () => {
     });
     void patchCalls;
   });
+
+  it("existing quote with missing details can navigate freely to Line items", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ data: { quote: serverQuote() } }) })));
+
+    const initial = serverQuote({ description: "", siteAddressLine1: null, siteCity: null, sitePostcode: null });
+    render(<QuoteEditor initial={initial as never} />);
+
+    expect(await screen.findByLabelText("Job title")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "2. Line items" }));
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByTestId("line-items-editor")).toBeTruthy();
+  });
+
+  it("new quote still enforces the mandatory details gate before leaving Details", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "/api/quotations") return { ok: true, json: async () => ({ data: { quote: serverQuote() } }) };
+        return { ok: true, json: async () => ({ data: {} }) };
+      }),
+    );
+
+    render(<QuoteEditor />);
+
+    expect(await screen.findByLabelText("Job title")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "2. Line items" }));
+
+    expect(screen.getByRole("alert").textContent).toMatch(/Complete these required fields before continuing/);
+    expect(screen.queryByTestId("line-items-editor")).toBeNull();
+  });
 });

@@ -5,17 +5,18 @@ Create accurate, professional UK quotations for local service businesses in unde
 ## Features
 
 - **5-step quotation wizard** — Details → Line items → Markups & pricing → AI assistant → Review & finalise
-- **Mandatory details enforcement** — quotes can't move past Details until client, title and job info are complete
+- **Mandatory details enforcement (new quotes)** — newly created quotes can't move past Details until job info is complete; existing quotes opened from the list can be reviewed and revised freely
 - **Line items** — materials, labour (hours × rate) and other costs, with per-line markup
 - **AI assistant** — draft descriptions, line items, risks, phases and trade spec sheets; every AI-suggested item requires review + confirmation before it counts in totals
 - **Trade spec sheets** — pick a trade (roofing, electrical, cleaning, …) and AI drafts the measurements that matter for the job (roof area, circuits, rooms); fields are editable and stay as job notes — they never change the totals
 - **Line item attributes** — trade-specific label/value detail (e.g. "Circuits: 3") shown under items on the PDF
 - **Markups & pricing** — labour/material markups, payment terms, automatic recalculation
 - **Client management** — search, add and manage clients; link straight into a new quotation
+- **Branding** — upload your company logo in Settings; it appears on the branded quotation PDF
 - **PDF export & email** — branded quotation PDF (via `@react-pdf/renderer`) and Gmail SMTP sending
 - **Business calendar** — scheduled jobs from quotation start/completion dates plus your own events, in a month-grid view
-- **Revisions & status lifecycle** — Draft → Sent → Accepted / Rejected / Expired → Archived
-- **Dashboard** — active/total/accepted value, status counts and recent quotations
+- **Revisions & status lifecycle** — Draft → Sent → Accepted / Rejected / Expired → Archived; sent quotations auto-expire after their validity window (default 30 days)
+- **Dashboard** — active/total/accepted value, status counts (including expired) and recent quotations
 - **Mobile-optimised** — responsive app shell with bottom tab bar, iOS safe-area support, 44px touch targets
 
 ## Tech Stack

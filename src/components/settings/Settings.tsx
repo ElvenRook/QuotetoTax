@@ -8,6 +8,7 @@ import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea, Select, PercentInput, MoneyInput } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
+import { LogoUploader } from "@/components/settings/LogoUploader";
 import { cn } from "@/lib/cn";
 import { bpToPercentString, parsePercentToBp, formatPenceAsGBP, parsePence } from "@/lib/money";
 
@@ -234,6 +235,7 @@ export function Settings() {
           <form onSubmit={submit} noValidate>
             {section === "profile" ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <LogoUploader />
                 <Field label="Business name" htmlFor="name" className="sm:col-span-2">
                   <Input id="name" required autoComplete="organization" value={profile.name ?? ""} onChange={(e) => setP("name", e.target.value)} />
                 </Field>

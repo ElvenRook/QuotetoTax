@@ -688,10 +688,12 @@ export async function setQuoteStatus(ownerId: string, quoteId: string, status: Q
     const now = new Date();
     const data: Prisma.QuotationUpdateInput = { status, updatedByUserId: ownerId };
 
-    // Sending also records the issue date if not yet set.
+    // Sending also records the issue date if not yet set, and starts the
+    // validity window (expires `validityDays` after the quote is issued).
     if (status === "SENT") {
       data.sentAt = now;
       data.issuedAt = quote.issuedAt ?? now;
+      data.validUntil = addDays(now, quote.validityDays || 30);
     } else if (status === "ACCEPTED") {
       data.acceptedAt = now;
       data.issuedAt = quote.issuedAt ?? now;
