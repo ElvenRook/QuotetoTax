@@ -338,7 +338,11 @@ model Quotation {
   riskAssessmentJson String?
   assumptionsJson    String?
   exclusionsJson     String?
+  // Non-null while AI-drafted content is awaiting the owner's review; cleared
+  // (and aiReviewedAt/By recorded) when they confirm they have checked it.
   aiWarningsJson     String?
+  aiReviewedAt       DateTime?
+  aiReviewedBy       String?
 
   // Dynamic trade-specific spec sheet (JSON array of SpecField) — informational
   // only, never affects totals. Extensible without schema changes.
@@ -476,6 +480,8 @@ model Invoice {
 
   // AI-drafted content — always requires business owner review before sending.
   aiWarningsJson   String?
+  aiReviewedAt     DateTime?
+  aiReviewedBy     String?
 
   revision       Int           @default(1)
   createdById    String

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/inputs";
 import { cn } from "@/lib/cn";
 import { clientApi, ClientApiError } from "@/lib/client-api";
+import { AI_REVIEW_WARNING_JSON } from "@/lib/ai-review";
 
 type AiActionName =
   | "generateQuote"
@@ -74,6 +75,11 @@ export function AiPanel({ quote, onPatch }: AiPanelProps) {
     );
     onPatch({ lineItems: [...quote.lineItems, ...suggested] });
   }
+
+  // Text content drafted by AI must be reviewed before the quotation can be
+  // sent. Line items are excluded here — they are separately gated through
+  // isAiSuggested/isConfirmed until individually confirmed.
+  const flagPatch = (p: Record<string, unknown>) => onPatch({ ...p, aiWarningsJson: AI_REVIEW_WARNING_JSON });
 
   return (
     <div className="space-y-4" data-testid="ai-panel">
@@ -168,7 +174,7 @@ export function AiPanel({ quote, onPatch }: AiPanelProps) {
         <PreviewPane
           preview={preview}
           onApply={applyLineItems}
-          onPatch={onPatch}
+          onPatch={flagPatch}
           onClose={() => setPreview(null)}
         />
       ) : null}

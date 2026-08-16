@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 import { clientApi, ClientApiError } from "@/lib/client-api";
+import { AI_REVIEW_WARNING_JSON } from "@/lib/ai-review";
 import {
   TRADES,
   TRADE_OTHER,
@@ -103,7 +104,7 @@ export function SpecFieldsEditor({
 
   function applyPreview() {
     if (!preview) return;
-    onPatch({ tradeType: tradeSlugOf(preview.tradeType), specJson: stringifySpecFields(preview.fields) });
+    onPatch({ tradeType: tradeSlugOf(preview.tradeType), specJson: stringifySpecFields(preview.fields), aiWarningsJson: AI_REVIEW_WARNING_JSON });
     setPreview(null);
   }
 

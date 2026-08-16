@@ -241,6 +241,7 @@ export const quotationPatchSchema = z.object({
   riskAssessmentJson: nullableText(50_000),
   assumptionsJson: nullableText(50_000),
   exclusionsJson: nullableText(50_000),
+  aiWarningsJson: z.string().max(10_000).nullish(),
 });
 
 export const quotationCandidateSchema = z.object({
@@ -307,6 +308,7 @@ export const invoicePatchSchema = z.object({
   paymentDueDays: z.number().int().min(1).max(3650).optional(),
   paymentTerms: z.string().max(1600).optional(),
   lineItems: invoiceLineItemsSchema.optional(),
+  aiWarningsJson: z.string().max(10_000).nullish(),
 });
 
 export const invoiceStatusSchema = z.object({

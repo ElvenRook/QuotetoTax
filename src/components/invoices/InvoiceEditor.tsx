@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Input, Textarea, Select, MoneyInput, PercentInput } from "@/components/ui/inputs";
 import { ClientPicker, type PickableClient } from "@/components/quote/ClientPicker";
+import { AiReviewBanner } from "@/components/ui/AiReviewBanner";
 import { PaymentsPanel } from "./PaymentsPanel";
 import { InvoiceEmailPanel } from "./InvoiceEmailPanel";
 import { InvoiceInterestPanel } from "./InvoiceInterestPanel";
@@ -269,8 +270,20 @@ function DraftEditor({
     }
   }
 
+  async function markAiReviewed() {
+    onError(null);
+    try {
+      const data = await clientApi<{ invoice: InvoiceDto }>(`/api/invoices/${invoice.id}/review-ai`, { method: "POST" });
+      onUpdated({ ...(data.invoice ?? invoice), aiWarningsJson: null });
+    } catch (e) {
+      onError(errorMessage(e, "Could not mark AI content as reviewed"));
+    }
+  }
+
   return (
-    <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
+    <div className="mt-6 space-y-6">
+      <AiReviewBanner warningsJson={invoice.aiWarningsJson} onReview={markAiReviewed} />
+      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <div className="space-y-6">
         <Card className="p-4 sm:p-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -388,13 +401,19 @@ function DraftEditor({
             <Button type="button" variant="secondary" onClick={() => window.open(`/api/invoices/${invoice.id}/pdf`, "_blank")} icon={<Download className="size-4" aria-hidden />} fullWidth>
               Download PDF
             </Button>
-            <Button type="button" variant="secondary" onClick={() => void send()} loading={sending} loadingLabel="Sending…" icon={<Send className="size-4" aria-hidden />} fullWidth>
+            <Button type="button" variant="secondary" onClick={() => void send()} loading={sending} loadingLabel="Sending…" icon={<Send className="size-4" aria-hidden />} fullWidth disabled={Boolean(invoice.aiWarningsJson)}>
               Send invoice
             </Button>
+            {invoice.aiWarningsJson ? (
+              <p className="text-xs text-amber-700" data-testid="invoice-ai-pending-note">
+                Review the AI-drafted content above before sending.
+              </p>
+            ) : null}
             <VoidButton invoice={invoice} onDone={onVoided} />
           </div>
         </Card>
       </div>
+    </div>
     </div>
   );
 }

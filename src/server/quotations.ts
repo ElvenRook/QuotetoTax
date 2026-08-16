@@ -336,6 +336,8 @@ export interface QuotePatch {
   riskAssessmentJson?: string | null;
   assumptionsJson?: string | null;
   exclusionsJson?: string | null;
+  // AI flagging — settable to a non-empty JSON string only (never cleared via PATCH).
+  aiWarningsJson?: string | null;
 }
 
 export async function updateQuote(
@@ -391,6 +393,13 @@ export async function updateQuote(
     if (patch.riskAssessmentJson !== undefined) data.riskAssessmentJson = patch.riskAssessmentJson;
     if (patch.assumptionsJson !== undefined) data.assumptionsJson = patch.assumptionsJson;
     if (patch.exclusionsJson !== undefined) data.exclusionsJson = patch.exclusionsJson;
+    // New AI-drafted content flags the document for review and invalidates any
+    // earlier review; clearing is only done by the review-ai endpoint.
+    if (patch.aiWarningsJson) {
+      data.aiWarningsJson = patch.aiWarningsJson;
+      data.aiReviewedAt = null;
+      data.aiReviewedBy = null;
+    }
 
     const updated = await tx.quotation.update({ where: { id: quoteId }, data, include: QUOTE_INCLUDE });
 
@@ -683,6 +692,12 @@ export async function setQuoteStatus(ownerId: string, quoteId: string, status: Q
           409,
         );
       }
+      if (quote.aiWarningsJson) {
+        throw new ApiError(
+          "This quotation contains AI-drafted content that has not been reviewed. Review it before sending.",
+          409,
+        );
+      }
     }
 
     const now = new Date();
@@ -705,6 +720,32 @@ export async function setQuoteStatus(ownerId: string, quoteId: string, status: Q
     const updated = await tx.quotation.update({
       where: { id: quoteId },
       data,
+      include: QUOTE_INCLUDE,
+    });
+    return serializeQuote(updated);
+  });
+}
+
+/**
+ * Record the owner's review of AI-drafted content: clears the pending flag and
+ * stamps the audit trail. Idempotent — a document with no pending warnings is
+ * returned unchanged.
+ */
+export async function markQuoteAiReviewed(ownerId: string, quoteId: string) {
+  const businessId = await tenantId(ownerId);
+  return db.$transaction(async (tx) => {
+    const quote = await tx.quotation.findFirst({ where: { id: quoteId, businessId } });
+    if (!quote) throw new ApiError("Quotation not found", 404);
+
+    if (!quote.aiWarningsJson) {
+      const current = await tx.quotation.findFirst({ where: { id: quoteId }, include: QUOTE_INCLUDE });
+      if (!current) throw new ApiError("Quotation not found", 404);
+      return serializeQuote(current);
+    }
+
+    const updated = await tx.quotation.update({
+      where: { id: quoteId },
+      data: { aiWarningsJson: null, aiReviewedAt: new Date(), aiReviewedBy: ownerId, updatedByUserId: ownerId },
       include: QUOTE_INCLUDE,
     });
     return serializeQuote(updated);

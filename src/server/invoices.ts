@@ -619,6 +619,8 @@ export interface InvoicePatch {
   vatRateBp?: number;
   paymentDueDays?: number;
   paymentTerms?: string;
+  // AI flagging — settable to a non-empty JSON string only (never cleared via PATCH).
+  aiWarningsJson?: string | null;
 }
 
 export async function updateInvoice(ownerId: string, invoiceId: string, patch: InvoicePatch, lineItems?: InvoiceLineItemInput[]) {
@@ -647,6 +649,13 @@ export async function updateInvoice(ownerId: string, invoiceId: string, patch: I
     if (patch.vatRateBp !== undefined) data.vatRateBp = patch.vatRateBp;
     if (patch.paymentDueDays !== undefined) data.paymentDueDays = Math.max(patch.paymentDueDays, 1);
     if (patch.paymentTerms !== undefined) data.paymentTerms = patch.paymentTerms;
+    // New AI-drafted content flags the invoice for review and invalidates any
+    // earlier review; clearing is only done by the review-ai endpoint.
+    if (patch.aiWarningsJson) {
+      data.aiWarningsJson = patch.aiWarningsJson;
+      data.aiReviewedAt = null;
+      data.aiReviewedBy = null;
+    }
 
     const updated = await tx.invoice.update({ where: { id: invoiceId }, data });
 
@@ -697,6 +706,12 @@ export async function setInvoiceStatus(ownerId: string, invoiceId: string, statu
           409,
         );
       }
+      if (inv.aiWarningsJson) {
+        throw new ApiError(
+          "This invoice contains AI-drafted content that has not been reviewed. Review it before sending.",
+          409,
+        );
+      }
       const now = new Date();
       const issued = opts.issuedAt ? new Date(`${opts.issuedAt}T00:00:00`) : now;
       if (Number.isNaN(issued.getTime())) throw new ApiError("Invalid issue date", 400);
@@ -720,6 +735,32 @@ export async function setInvoiceStatus(ownerId: string, invoiceId: string, statu
     }
 
     throw new ApiError("Invoice status is managed by the system (send, record payments, void).", 400);
+  });
+}
+
+/**
+ * Record the owner's review of AI-drafted content: clears the pending flag and
+ * stamps the audit trail. Idempotent — a document with no pending warnings is
+ * returned unchanged.
+ */
+export async function markInvoiceAiReviewed(ownerId: string, invoiceId: string) {
+  const businessId = await tenantId(ownerId);
+  return db.$transaction(async (tx) => {
+    const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId } });
+    if (!inv) throw new ApiError("Invoice not found", 404);
+
+    if (!inv.aiWarningsJson) {
+      const current = await tx.invoice.findFirst({ where: { id: invoiceId }, include: INVOICE_INCLUDE });
+      if (!current) throw new ApiError("Invoice not found", 404);
+      return serializeInvoice(current);
+    }
+
+    const updated = await tx.invoice.update({
+      where: { id: invoiceId },
+      data: { aiWarningsJson: null, aiReviewedAt: new Date(), aiReviewedBy: ownerId, updatedByUserId: ownerId },
+      include: INVOICE_INCLUDE,
+    });
+    return serializeInvoice(updated);
   });
 }
 

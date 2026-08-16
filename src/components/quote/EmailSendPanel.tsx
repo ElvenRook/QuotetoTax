@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Send, MailCheck } from "lucide-react";
+import { Send, MailCheck, ShieldAlert } from "lucide-react";
 import type { QuoteDto } from "@/server/quotations";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { clientApi, errorMessage } from "@/lib/client-api";
 
-export function EmailSendPanel({ quote }: { quote: QuoteDto }) {
+export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; aiPending?: boolean }) {
   const [to, setTo] = useState(quote.client?.email ?? "");
   const [subject, setSubject] = useState(`Your quotation ${quote.quoteNumber}`);
   const [message, setMessage] = useState("");
@@ -78,9 +78,15 @@ export function EmailSendPanel({ quote }: { quote: QuoteDto }) {
             className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
           />
         </Field>
-        <Button onClick={() => void send()} loading={sending} loadingLabel="Sending…" icon={<Send className="size-4" aria-hidden />} disabled={!to.trim()}>
+        <Button onClick={() => void send()} loading={sending} loadingLabel="Sending…" icon={<Send className="size-4" aria-hidden />} disabled={!to.trim() || aiPending}>
           Send email
         </Button>
+        {aiPending ? (
+          <p className="flex items-center gap-1.5 text-xs text-amber-700">
+            <ShieldAlert className="size-3.5 shrink-0" aria-hidden />
+            Review the AI-drafted content above before sending.
+          </p>
+        ) : null}
       </div>
     </div>
   );

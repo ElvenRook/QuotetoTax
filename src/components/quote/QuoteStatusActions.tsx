@@ -69,6 +69,7 @@ export function QuoteStatusActions({ quote }: Props) {
       <StatusBadge status={quote.status} />
       {actions.map((a) => {
         const Icon = a.icon;
+        const blockedByAi = a.to === "SENT" && Boolean(quote.aiWarningsJson);
         return (
           <Button
             key={a.to}
@@ -77,12 +78,18 @@ export function QuoteStatusActions({ quote }: Props) {
             loading={busy === a.to}
             loadingLabel={a.label}
             onClick={() => void change(a.to)}
+            disabled={blockedByAi}
             icon={<Icon className="size-4" aria-hidden />}
           >
             {a.label}
           </Button>
         );
       })}
+      {quote.aiWarningsJson ? (
+        <p role="status" className="w-full rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700" data-testid="ai-pending-note">
+          AI-drafted content needs your review before this quotation can be sent.
+        </p>
+      ) : null}
       {error ? (
         <p role="alert" className="w-full rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}

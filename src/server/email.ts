@@ -72,6 +72,9 @@ export async function sendQuoteEmail(
   if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
 
   const quote = await getQuoteForOwner(ownerId, quotationId);
+  if (quote.aiWarningsJson) {
+    throw new ApiError("This quotation contains AI-drafted content that has not been reviewed. Review it before sending.", 409);
+  }
   const businessId = await tenantId(ownerId);
 
   const business = await db.business.findFirst({
@@ -154,6 +157,9 @@ export async function sendInvoiceEmail(
   if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
 
   const invoice = await getInvoiceForOwner(ownerId, invoiceId);
+  if (invoice.aiWarningsJson) {
+    throw new ApiError("This invoice contains AI-drafted content that has not been reviewed. Review it before sending.", 409);
+  }
   const businessId = await invoiceTenantId(ownerId);
 
   if (opts.isChaser && invoice.clientId) {
