@@ -59,8 +59,8 @@ DB Storage  AI
 | Storage | ⚠️ | Logo stored in DB (BLOB); PNG/JPEG/WebP only, ≤2 MB, magic-byte sniffed. No object storage |
 | AI | ✅ | OpenAI-compatible JSON only, no tool calling; strict output Zod schemas; AI items unconfirmed until owner reviews; `AiGeneration` audit rows; 30/min rate limit |
 | Audit | ✅ | `AuditEvent` table, all 17 mutation sites + failed/blocked sign-ins, append-only, no PII in metadata |
-| Monitoring | ⚠️ | `x-request-id` correlation header + structured JSON error logs (`src/lib/log.ts`); no Sentry/APM yet |
-| Incident response | ❌ | No policy/runbook yet (documented below) |
+| Monitoring | ✅ | `x-request-id` correlation + structured JSON logs (`src/lib/log.ts`); optional Sentry-compatible error reporting via `@sentry/nextjs` + GlitchTip (`SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN`), console fallback when unset |
+| Incident response | ⚠️ | Runbook below (severity levels, triage, alerting, evidence, post-incident review) |
 | Supply chain | ✅ | Dependabot + gitleaks + `npm audit` via GitHub Actions |
 | Secrets | ✅ | Validated env access (`src/lib/env.ts`), no committed secrets, `.env` git-ignored, CI secret scan |
 
@@ -69,11 +69,59 @@ DB Storage  AI
 1. **Email verification off** — signup keeps friction low; identity is verified at sign-in. Reconsider if the app adds team members.
 2. **No RLS / Postgres** — tenancy relies on disciplined DAO scoping. Add RLS when a Postgres host is chosen (Neon/Supabase free tiers support it).
 3. **WAF / edge limiting** — only app-level, in-memory limiting today. Add Cloudflare free plan at deploy time.
-4. **CSP** — `script-src` includes `'unsafe-inline' 'unsafe-eval'` (`next.config.ts`), largely for the Turbopack dev server. Tighten the prod CSP as a follow-up after deployment.
+4. **CSP** — prod `script-src` is strict (`'self' 'nonce-…' 'strict-dynamic'`; no `'unsafe-inline'`/`'unsafe-eval'`), emitted per-request from the proxy (`src/proxy.ts` via `src/lib/csp.ts`). Dev keeps `'unsafe-eval'` for Turbopack HMR. `style-src` retains `'unsafe-inline'` (inline style-attribute risk only).
 5. **No 2FA lockout hardening beyond plugin defaults** — the plugin's account lockout (10 attempts/15 min) and our per-account sign-in limiter cover brute force; both are in-memory (single-instance).
-6. **No incident-response runbook** — see below for the short version.
 
-## Incident response (short version)
+## Incident response runbook
+
+Single-operator app: the owner is the only responder. Record actions in
+`AuditEvent` (via the app) or a local log file when the app itself is the
+problem.
+
+### Severity levels
+
+| Severity | Example | First response |
+|---|---|---|
+| SEV-1 — credential compromise / data exfiltration | Session tokens stolen, unexpected password change, client data exported | Rotate `BETTER_AUTH_SECRET` + Gmail app password; revoke sessions; inspect DB |
+| SEV-2 — abuse or partial outage | Rate-limit storm, spam emails from the account, AI quota exhaustion | Contain (rate limits / suspend sign-in), then investigate `AuditEvent` |
+| SEV-3 — low-risk anomaly | Unusual 4xx/5xx spikes, repeated failed logins | Log it, monitor, review at the next maintenance window |
+
+### Triage: confirm → contain → eradicate → recover
+
+1. **Confirm** — correlate the `x-request-id` from error logs
+   (`src/lib/log.ts`) with `AuditEvent` rows (`auth.signin_failed`,
+   `auth.signin_blocked`, `ai.generate`, mutations). Sentry/GlitchTip captures
+   (when `SENTRY_DSN` is set) carry the same request id.
+2. **Contain** — rotate any secret that may be exposed; revoke sessions
+   (resetting a password revokes all sessions for that account); rely on the
+   account lockout / sign-in limiter; stop the app if it must go down.
+3. **Eradicate** — remove the root cause (compromised credential, quota abuse,
+   malformed data) via Prisma Studio or targeted queries.
+4. **Recover** — restore service, verify sign-in and email flows, confirm normal
+   operation.
+
+### Alerting
+
+No out-of-band alerting exists today. The alert path that already works is the
+same Gmail SMTP the app uses (`EmailRecord` rows log any app-sent alert).
+Cheapest options in order: (a) Sentry/GlitchTip email alerts on captured
+events; (b) a scheduled job that queries `AuditEvent` for anomalies; (c) an
+uptime/monitoring host at deploy time.
+
+### Evidence preservation
+
+- `AuditEvent` is append-only, no PII in metadata — the first place to look.
+- Structured JSON logs with `x-request-id` correlate one user action across
+  handlers; keep them until the incident is closed.
+- For AI incidents, `AiGeneration` rows record prompt, model, and outcome.
+
+### Post-incident review
+
+After each incident, update this runbook and the status table above with what
+happened, what changed, and the standing gap that allowed it — keep the
+document a truthful reflection of the system.
+
+### Recurring playbooks
 
 - **Suspect a breach:** rotate `BETTER_AUTH_SECRET` immediately (invalidates all sessions/tokens), then `npm run db:migrate` is unaffected; revoke via DB if needed.
 - **Password reset link abuse:** tokens expire in 1h and are single-use; resetting revokes all active sessions for that account.
@@ -120,10 +168,12 @@ then): follow the same pattern, plus these non-negotiable rules —
 - No `dangerouslySetInnerHTML` / `innerHTML` usage anywhere — React auto-escapes
   all rendered content.
 - No `eval` / `new Function` / `child_process` in app code.
-- CSP: `script-src` is `'self' 'unsafe-inline'` in production (`unsafe-eval` is
-  dropped; dev keeps it for Turbopack HMR). `'unsafe-inline'` remains because
-  Next.js App Router injects inline bootstrap/RSC scripts — removing it needs a
-  nonce-based CSP, tracked as a follow-up.
+- CSP: `script-src` is `'self' 'nonce-…' 'strict-dynamic'` in production — the
+  proxy generates a fresh nonce per request and Next.js applies it to its inline
+  bootstrap/RSC scripts, so `'unsafe-inline'`/`'unsafe-eval'` are dropped. Dev
+  keeps `'unsafe-inline' 'unsafe-eval'` for Turbopack HMR. `style-src` keeps
+  `'unsafe-inline'` (React/Tailwind style attributes are pervasive; the script
+  vector is the meaningful risk).
 - AI output is schema-validated and held unconfirmed until the owner reviews it.
 
 ### 4. Host hardening (apply when deployment is decided)
