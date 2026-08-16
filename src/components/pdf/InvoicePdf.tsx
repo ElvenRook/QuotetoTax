@@ -59,7 +59,7 @@ export function InvoicePdf({ invoice, business, client, bankDetailsJson }: Invoi
   return (
     <Document title={`${invoice.invoiceNumber} — ${invoice.title}`} author={business.name} subject={invoice.title}>
       <Page size="A4" style={styles.page}>
-        <View style={styles.header} fixed>
+        <View style={styles.header}>
           <View style={{ flex: 1 }}>
             <Text style={styles.bizName}>{business.name}</Text>
             <Text style={styles.bizContact}>

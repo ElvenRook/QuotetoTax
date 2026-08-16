@@ -125,7 +125,7 @@ export function QuotationPdf({ quote, business, client, paymentTerms, termsAndCo
     <Document title={`${quote.quoteNumber} — ${quote.title}`} author={business.name} subject={quote.title}>
       <Page size="A4" style={styles.page}>
         {/* Header */}
-        <View style={styles.header} fixed>
+        <View style={styles.header}>
           <View style={{ flex: 1 }}>
             <Text style={styles.bizName}>{business.name}</Text>
             <Text style={styles.bizContact}>
