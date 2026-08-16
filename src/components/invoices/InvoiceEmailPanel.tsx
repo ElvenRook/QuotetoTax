@@ -5,6 +5,7 @@ import { Send, MailCheck, Sparkles, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Input, Textarea } from "@/components/ui/inputs";
+import { clientApi, errorMessage } from "@/lib/client-api";
 import type { InvoiceDto } from "@/server/invoices";
 
 export function InvoiceEmailPanel({
@@ -31,16 +32,14 @@ export function InvoiceEmailPanel({
     setError(null);
     setSent(null);
     try {
-      const res = await fetch(`/api/invoices/${invoice.id}/email`, {
+      const data = await clientApi<{ emailRecord: { status: string; id: string } }>(`/api/invoices/${invoice.id}/email`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ to: to || null, subject: subject || null, message: message || null, isChaser: isChaser || false }),
       });
-      const body = (await res.json()) as { ok?: boolean; error?: string; data?: { emailRecord: { status: string; id: string } } };
-      if (!res.ok || !body.ok) throw new Error(body.error ?? "Could not send the email");
-      setSent(body.data?.emailRecord?.status ?? "SENT");
+      setSent(data.emailRecord?.status ?? "SENT");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not send the email");
+      setError(errorMessage(e, "Could not send the email"));
     } finally {
       setSending(false);
     }
@@ -50,17 +49,15 @@ export function InvoiceEmailPanel({
     setAiBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/ai", {
+      const data = await clientApi<{ output?: { subject?: string; message?: string } }>("/api/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "draftChaser", invoiceId: invoice.id, input: {} }),
       });
-      const body = (await res.json()) as { ok?: boolean; error?: string; data?: { output?: { subject?: string; message?: string } } };
-      if (!res.ok || !body.ok) throw new Error(body.error ?? "Could not draft the chaser");
-      if (body.data?.output?.subject) setSubject(body.data.output.subject);
-      if (body.data?.output?.message) setMessage(body.data.output.message);
+      if (data.output?.subject) setSubject(data.output.subject);
+      if (data.output?.message) setMessage(data.output.message);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not draft the chaser");
+      setError(errorMessage(e, "Could not draft the chaser"));
     } finally {
       setAiBusy(false);
     }

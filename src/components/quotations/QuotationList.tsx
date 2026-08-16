@@ -11,6 +11,7 @@ import { QuotationBoard } from "./QuotationBoard";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { clientApi, errorMessage } from "@/lib/client-api";
 import type { QuoteDto } from "@/server/quotations";
 import type { QuoteStatus } from "@prisma/client";
 
@@ -55,13 +56,11 @@ export function QuotationList() {
     params.set("sort", sort);
     params.set("page", String(page));
     try {
-      const res = await fetch(`/api/quotations?${params.toString()}`);
-      const body = (await res.json()) as { ok?: boolean; error?: string; data?: ListResult };
-      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Failed to load quotations");
-      setData(body.data ?? null);
+      const body = await clientApi<ListResult>(`/api/quotations?${params.toString()}`);
+      setData(body ?? null);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load quotations");
+      setError(errorMessage(e, "Failed to load quotations"));
     }
   }, [q, status, sort, page]);
 
@@ -86,13 +85,11 @@ export function QuotationList() {
   async function archive(id: string, title: string) {
     if (!window.confirm(`Archive "${title}"? It will be hidden from the active list but kept on record.`)) return;
     try {
-      const res = await fetch(`/api/quotations/${id}`, { method: "DELETE" });
-      const body = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Failed to archive quotation");
+      await clientApi(`/api/quotations/${id}`, { method: "DELETE" });
       setError(null);
       void load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to archive quotation");
+      setError(errorMessage(e, "Failed to archive quotation"));
     }
   }
 

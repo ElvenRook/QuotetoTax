@@ -6,6 +6,7 @@ import type { QuoteDto, LineItemDto } from "@/server/quotations";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/inputs";
 import { cn } from "@/lib/cn";
+import { clientApi, ClientApiError } from "@/lib/client-api";
 
 type AiActionName =
   | "generateQuote"
@@ -37,10 +38,9 @@ export function AiPanel({ quote, onPatch }: AiPanelProps) {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/ai");
-        const body = await res.json();
-        if (!res.ok || !body?.ok || cancelled) return;
-        setMode(body.data?.configured ? "full" : "offline");
+        const data = await clientApi<{ configured: boolean }>("/api/ai");
+        if (cancelled) return;
+        setMode(data?.configured ? "full" : "offline");
       } catch {
         // Leave mode "unknown"; the assistant still works via the fallback.
       }
@@ -55,20 +55,14 @@ export function AiPanel({ quote, onPatch }: AiPanelProps) {
     setError(null);
     setPreview(null);
     try {
-      const res = await fetch("/api/ai", {
+      const data = await clientApi<AiResponse>("/api/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, quotationId: quote.id, instructions: instructions.trim() || undefined }),
       });
-      const body = await res.json();
-      if (!res.ok) {
-        setError(body?.error ?? "AI could not complete this request.");
-        return;
-      }
-      const data = body.data as AiResponse;
       setPreview(data.output);
-    } catch {
-      setError("Could not reach the AI assistant.");
+    } catch (e) {
+      setError(e instanceof ClientApiError && e.status === 0 ? "Could not reach the AI assistant." : (e instanceof Error ? e.message : "AI could not complete this request."));
     } finally {
       setLoading(null);
     }

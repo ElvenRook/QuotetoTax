@@ -10,6 +10,7 @@ import { Input, Select } from "@/components/ui/inputs";
 import { ClientPicker, type PickableClient } from "@/components/quote/ClientPicker";
 import { formatPenceAsGBP } from "@/lib/money";
 import { cn } from "@/lib/cn";
+import { clientApi, errorMessage } from "@/lib/client-api";
 
 interface AcceptedQuote {
   id: string;
@@ -50,17 +51,15 @@ export function NewInvoice({ acceptedQuotations }: { acceptedQuotations: Accepte
         payload.clientIsBusiness = clientIsBusiness === "business";
         payload.isCisReverseCharge = isCisReverseCharge;
       }
-      const res = await fetch("/api/invoices", {
+      const data = await clientApi<{ invoice?: { id: string } }>("/api/invoices", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const body = (await res.json()) as { ok?: boolean; error?: string; data?: { invoice?: { id: string } } };
-      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Could not create the invoice");
-      router.push(`/invoices/${body.data?.invoice?.id}`);
+      router.push(`/invoices/${data?.invoice?.id}`);
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not create the invoice");
+      setError(errorMessage(e, "Could not create the invoice"));
     } finally {
       setBusy(false);
     }

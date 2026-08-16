@@ -18,6 +18,7 @@ import { cn } from "@/lib/cn";
 import { formatPenceAsGBP } from "@/lib/money";
 import { toISODate } from "@/lib/format";
 import { parseSpecFields } from "@/lib/spec";
+import { clientApi, errorMessage } from "@/lib/client-api";
 
 type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
 
@@ -54,22 +55,16 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
     setSaveState((s) => (s === "idle" || s === "dirty" ? "saving" : s));
     setSaveError(null);
     try {
-      const res = await fetch(`/api/quotations/${q.id}`, {
+      const data = await clientApi<{ quote: QuoteDto }>(`/api/quotations/${q.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fields: fieldsFromQuote(q), lineItems: q.lineItems }),
       });
-      const body = await res.json();
-      if (!res.ok) {
-        setSaveError(body?.error ?? "Could not save changes");
-        setSaveState("error");
-        return;
-      }
       const token = saveToken.current;
       setQuote((cur) => {
         // An older in-flight save must not clobber edits made after it started.
         if (token !== saveToken.current) return cur;
-        return cur ? mergeServerTotals(cur, body.data.quote) : cur;
+        return cur ? mergeServerTotals(cur, data.quote) : cur;
       });
       if (token === saveToken.current) setSaveState("saved");
     } catch {
@@ -121,33 +116,28 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/quotations", {
+        const data = await clientApi<{ quote: QuoteDto }>("/api/quotations", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({}),
         });
-        const body = await res.json();
-        if (!res.ok) throw new Error(body?.error ?? "Could not start a quotation");
         if (cancelled) return;
-        setQuote(body.data.quote);
+        setQuote(data.quote);
         setSaveState("idle");
         if (initialClientId) {
           try {
-            const cres = await fetch(`/api/clients/${initialClientId}`);
-            const cbody = await cres.json();
-            if (cres.ok && cbody.data?.client) {
-              const c = cbody.data.client;
-              if (cancelled) return;
-              patch({ clientId: c.id, client: { id: c.id, name: c.name, companyName: c.companyName, email: c.email } });
-            }
+            const cdata = await clientApi<{ client: PickableClient }>(`/api/clients/${initialClientId}`);
+            if (cancelled) return;
+            const c = cdata.client;
+            patch({ clientId: c.id, client: { id: c.id, name: c.name, companyName: c.companyName, email: c.email } });
           } catch {
             // Fall back to manual selection — the user can pick a client in the editor.
           }
         }
-        router.replace(`/quotations/${body.data.quote.id}`);
+        router.replace(`/quotations/${data.quote.id}`);
       } catch (e) {
         if (cancelled) return;
-        setSaveError(e instanceof Error ? e.message : "Could not start a quotation");
+        setSaveError(errorMessage(e, "Could not start a quotation"));
         setSaveState("error");
       } finally {
         if (!cancelled) setCreating(false);
@@ -246,13 +236,11 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
       await flushSave();
       const q = quoteRef.current;
       if (!q) throw new Error("Could not save changes");
-      const res = await fetch(`/api/quotations/${q.id}/revisions`, { method: "POST" });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body?.error ?? "Could not finalise the quotation");
+      await clientApi(`/api/quotations/${q.id}/revisions`, { method: "POST" });
       setFinalised(true);
       setSaveState("idle");
     } catch (e) {
-      setSaveError(e instanceof Error ? e.message : "Could not finalise the quotation");
+      setSaveError(errorMessage(e, "Could not finalise the quotation"));
       setSaveState("error");
     } finally {
       setFinalising(false);

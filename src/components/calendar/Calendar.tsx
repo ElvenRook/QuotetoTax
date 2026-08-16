@@ -15,6 +15,7 @@ import { cn } from "@/lib/cn";
 import { Card, PageHeader, Spinner, EmptyState, QUOTE_STATUS_LABELS } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/inputs";
+import { clientApi, errorMessage } from "@/lib/client-api";
 import {
   getMonthGrid,
   WEEKDAY_LABELS,
@@ -42,8 +43,6 @@ type CalendarItem =
       startDate?: string;
       completionDate?: string;
     };
-
-type ApiResponse = { ok: boolean; error?: string; data?: { items?: CalendarItem[] } };
 
 // Solid, saturated chip colours — one per quote status plus violet for events.
 const STATUS_CHIP: Record<QuoteStatus, string> = {
@@ -100,13 +99,11 @@ export function Calendar() {
     const first = grid[0].date;
     const last = grid[grid.length - 1].date;
     try {
-      const res = await fetch(`/api/calendar?from=${first}&to=${last}`);
-      const body = (await res.json()) as ApiResponse;
-      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Failed to load calendar");
-      setItems(body.data?.items ?? []);
+      const data = await clientApi<{ items: CalendarItem[] }>(`/api/calendar?from=${first}&to=${last}`);
+      setItems(data.items ?? []);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load calendar");
+      setError(errorMessage(e, "Failed to load calendar"));
     } finally {
       setLoading(false);
     }
@@ -389,13 +386,11 @@ function DayPanel({
         endDate: values.endDate || null,
         notes: values.notes.trim() || null,
       };
-      const res = await fetch(editing ? `/api/calendar/${editing.id}` : "/api/calendar", {
+      await clientApi(editing ? `/api/calendar/${editing.id}` : "/api/calendar", {
         method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const parsed = (await res.json()) as { ok: boolean; error?: string };
-      if (!res.ok || !parsed.ok) throw new Error(parsed?.error ?? "Failed to save event");
       setFormOpen(false);
       setValues(null);
       setEditing(null);
@@ -411,12 +406,10 @@ function DayPanel({
     if (item.kind !== "event" || deletingId) return;
     setDeletingId(item.id);
     try {
-      const res = await fetch(`/api/calendar/${item.id}`, { method: "DELETE" });
-      const parsed = (await res.json()) as { ok: boolean; error?: string };
-      if (!res.ok || !parsed.ok) throw new Error(parsed?.error ?? "Failed to delete event");
+      await clientApi(`/api/calendar/${item.id}`, { method: "DELETE" });
       onChanged();
     } catch (e) {
-      setFormError(e instanceof Error ? e.message : "Failed to delete event");
+      setFormError(errorMessage(e, "Failed to delete event"));
     } finally {
       setDeletingId(null);
     }

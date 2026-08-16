@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Download, Eraser, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ClientPicker, type PickableClient } from "@/components/quote/ClientPicker";
+import { clientApi, errorMessage } from "@/lib/client-api";
 
 export function PrivacySection({
   aiPrivacyMode,
@@ -70,14 +71,12 @@ function ExportClientDataButton() {
     setError(null);
     setDone(false);
     try {
-      const res = await fetch("/api/privacy/export", {
+      const data = await clientApi<Record<string, unknown>>("/api/privacy/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ clientId: client.id }),
       });
-      const body = (await res.json()) as { ok?: boolean; error?: string; data?: Record<string, unknown> };
-      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Could not export client data");
-      const blob = new Blob([JSON.stringify(body.data ?? {}, null, 2)], { type: "application/json" });
+      const blob = new Blob([JSON.stringify(data ?? {}, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -86,7 +85,7 @@ function ExportClientDataButton() {
       URL.revokeObjectURL(url);
       setDone(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not export client data");
+      setError(errorMessage(e, "Could not export client data"));
     } finally {
       setBusy(false);
     }
@@ -121,17 +120,15 @@ function EraseClientDataButton() {
     setError(null);
     setDone(false);
     try {
-      const res = await fetch("/api/privacy/erasure", {
+      await clientApi("/api/privacy/erasure", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ clientId: client.id }),
       });
-      const body = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Could not erase client data");
       setDone(true);
       setClient(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not erase client data");
+      setError(errorMessage(e, "Could not erase client data"));
     } finally {
       setBusy(false);
     }

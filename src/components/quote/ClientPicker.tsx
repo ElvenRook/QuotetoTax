@@ -5,6 +5,7 @@ import { Search, Plus, User, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 import { Spinner } from "@/components/ui/display";
+import { clientApi } from "@/lib/client-api";
 
 export interface PickableClient {
   id: string;
@@ -41,11 +42,10 @@ export const ClientPicker = memo(function ClientPicker({
         setSearching(false);
         return;
       }
-      setSearching(true);
+setSearching(true);
       try {
-        const res = await fetch(`/api/clients?q=${encodeURIComponent(query)}&take=8`);
-        const body = await res.json();
-        if (res.ok) setResults(body.data.items);
+        const data = await clientApi<{ items: PickableClient[] }>(`/api/clients?q=${encodeURIComponent(query)}&take=8`);
+        setResults(data.items);
       } catch {
         setResults([]);
       } finally {
@@ -54,30 +54,29 @@ export const ClientPicker = memo(function ClientPicker({
     }, 250);
   }
 
-  async function addClient(e: React.FormEvent) {
+async function addClient(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     if (!newName.trim()) {
       setError("Enter the client's name.");
       return;
     }
-    const res = await fetch("/api/clients", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: newName.trim(), email: newEmail.trim() || undefined }),
-    });
-    const body = await res.json();
-    if (!res.ok) {
-      setError(body?.error ?? "Could not add the client.");
-      return;
+    try {
+      const data = await clientApi<{ client: PickableClient }>("/api/clients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newName.trim(), email: newEmail.trim() || undefined }),
+      });
+      const c = data.client;
+      onSelect({ id: c.id, name: c.name, companyName: c.companyName, email: c.email });
+      setAdding(false);
+      setNewName("");
+      setNewEmail("");
+      setOpen(false);
+      setQ("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not add the client.");
     }
-    const c = body.data.client;
-    onSelect({ id: c.id, name: c.name, companyName: c.companyName, email: c.email });
-    setAdding(false);
-    setNewName("");
-    setNewEmail("");
-    setOpen(false);
-    setQ("");
   }
 
   return (

@@ -11,6 +11,7 @@ import { Field } from "@/components/ui/Field";
 import { LogoUploader } from "@/components/settings/LogoUploader";
 import { PrivacySection } from "@/components/settings/PrivacySection";
 import { cn } from "@/lib/cn";
+import { clientApi, errorMessage } from "@/lib/client-api";
 
 type Section = "profile" | "defaults" | "terms" | "bank" | "privacy";
 
@@ -70,12 +71,9 @@ export function Settings() {
 
   useEffect(() => {
     let mounted = true;
-    fetch("/api/business")
-      .then(async (res) => {
-        const body = (await res.json()) as { ok?: boolean; error?: string; data?: BusinessData };
-        if (!res.ok || !body.ok) throw new Error(body?.error ?? "Failed to load settings");
-        if (!mounted || !body.data) return;
-        const d = body.data;
+    clientApi<BusinessData>("/api/business")
+      .then((d) => {
+        if (!mounted) return;
         setData(d);
         setProfile({
           name: d.business.name,
@@ -118,7 +116,7 @@ export function Settings() {
         });
       })
       .catch((e) => {
-        if (mounted) setError(e instanceof Error ? e.message : "Failed to load settings");
+        if (mounted) setError(errorMessage(e, "Failed to load settings"));
       });
     return () => {
       mounted = false;
@@ -201,17 +199,15 @@ export function Settings() {
     };
 
     try {
-      const res = await fetch("/api/business", {
+      await clientApi("/api/business", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const resp = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok || !resp.ok) throw new Error(resp.error ?? "Could not save settings");
       setSaved(true);
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save settings");
+      setError(errorMessage(e, "Could not save settings"));
     } finally {
       setSaving(false);
     }

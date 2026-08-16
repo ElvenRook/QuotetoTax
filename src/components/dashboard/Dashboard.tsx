@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { clientApi, errorMessage } from "@/lib/client-api";
 import type { QuoteDto } from "@/server/quotations";
 import type { InvoiceDto } from "@/server/invoices";
 
@@ -39,14 +40,12 @@ export function Dashboard() {
 
   useEffect(() => {
     let mounted = true;
-    fetch("/api/dashboard/stats")
-      .then(async (res) => {
-        const body = (await res.json()) as { ok?: boolean; error?: string; data?: DashboardStats };
-        if (!res.ok || !body.ok) throw new Error(body?.error ?? "Failed to load dashboard");
-        if (mounted) setStats(body.data ?? null);
+    clientApi<DashboardStats>("/api/dashboard/stats")
+      .then((data) => {
+        if (mounted) setStats(data ?? null);
       })
       .catch((e) => {
-        if (mounted) setError(e instanceof Error ? e.message : "Failed to load dashboard");
+        if (mounted) setError(errorMessage(e, "Failed to load dashboard"));
       });
     return () => {
       mounted = false;
@@ -208,7 +207,7 @@ function ReceivablesCard({ receivables, className }: { receivables: NonNullable<
     setAiError(null);
     setSummary(null);
     try {
-      const res = await fetch("/api/ai", {
+      const data = await clientApi<{ output?: { summary?: string } }>("/api/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -225,11 +224,9 @@ function ReceivablesCard({ receivables, className }: { receivables: NonNullable<
           },
         }),
       });
-      const body = (await res.json()) as { ok?: boolean; error?: string; data?: { output?: { summary?: string } } };
-      if (!res.ok || !body.ok) throw new Error(body.error ?? "Could not summarise receivables");
-      if (body.data?.output?.summary) setSummary(body.data.output.summary);
+      if (data.output?.summary) setSummary(data.output.summary);
     } catch (e) {
-      setAiError(e instanceof Error ? e.message : "Could not summarise receivables");
+      setAiError(errorMessage(e, "Could not summarise receivables"));
     } finally {
       setAiBusy(false);
     }

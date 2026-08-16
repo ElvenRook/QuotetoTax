@@ -7,6 +7,7 @@ import type { QuoteDto } from "@/server/quotations";
 import type { QuoteStatus } from "@prisma/client";
 import { StatusBadge } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
+import { clientApi, errorMessage } from "@/lib/client-api";
 
 interface Props {
   quote: QuoteDto;
@@ -50,16 +51,14 @@ export function QuoteStatusActions({ quote }: Props) {
     setBusy(to);
     setError(null);
     try {
-      const res = await fetch(`/api/quotations/${quote.id}/status`, {
+      await clientApi(`/api/quotations/${quote.id}/status`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: to }),
       });
-      const body = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok || !body.ok) throw new Error(body.error ?? "Could not change status");
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not change status");
+      setError(errorMessage(e, "Could not change status"));
     } finally {
       setBusy(null);
     }

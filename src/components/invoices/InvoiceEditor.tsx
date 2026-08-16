@@ -14,6 +14,7 @@ import { InvoiceInterestPanel } from "./InvoiceInterestPanel";
 import { mulQtyPrice, mulBp, formatPenceAsGBP, formatBpAsPercent } from "@/lib/money";
 import { toISODate } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { clientApi, errorMessage } from "@/lib/client-api";
 import type { InvoiceDto } from "@/server/invoices";
 import type { InvoiceStatus } from "@prisma/client";
 
@@ -38,13 +39,11 @@ export function InvoiceEditor({ invoiceId }: { invoiceId: string }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/invoices/${invoiceId}`);
-      const body = (await res.json()) as { ok?: boolean; error?: string; data?: { invoice: InvoiceDto } };
-      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Failed to load invoice");
-      setInvoice(body.data?.invoice ?? null);
+      const data = await clientApi<{ invoice: InvoiceDto }>(`/api/invoices/${invoiceId}`);
+      setInvoice(data.invoice ?? null);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load invoice");
+      setError(errorMessage(e, "Failed to load invoice"));
     }
   }, [invoiceId]);
 
@@ -185,7 +184,7 @@ function DraftEditor({
     setSaving(true);
     onError(null);
     try {
-      const res = await fetch(`/api/invoices/${invoice.id}`, {
+      const data = await clientApi<{ invoice: InvoiceDto }>(`/api/invoices/${invoice.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -210,13 +209,11 @@ function DraftEditor({
           })),
         }),
       });
-      const body = (await res.json()) as { ok?: boolean; error?: string; data?: { invoice: InvoiceDto } };
-      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Could not save invoice");
-      const updated = body.data?.invoice ?? invoice;
+      const updated = data.invoice ?? invoice;
       onUpdated(updated);
       return updated;
     } catch (e) {
-      onError(e instanceof Error ? e.message : "Could not save invoice");
+      onError(errorMessage(e, "Could not save invoice"));
       return null;
     } finally {
       setSaving(false);
@@ -232,17 +229,15 @@ function DraftEditor({
       // silently lost once the invoice is locked as SENT.
       const saved = await save();
       if (!saved) return;
-      const res = await fetch(`/api/invoices/${saved.id}/status`, {
+      const data = await clientApi<{ invoice: InvoiceDto }>(`/api/invoices/${saved.id}/status`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: "SENT", issuedAt }),
       });
-      const body = (await res.json()) as { ok?: boolean; error?: string; data?: { invoice: InvoiceDto } };
-      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Could not send invoice");
-      onUpdated(body.data?.invoice ?? saved);
+      onUpdated(data.invoice ?? saved);
       router.refresh();
     } catch (e) {
-      onError(e instanceof Error ? e.message : "Could not send invoice");
+      onError(errorMessage(e, "Could not send invoice"));
     } finally {
       setSending(false);
     }
@@ -256,21 +251,19 @@ function DraftEditor({
     setAiBusy(true);
     onError(null);
     try {
-      const res = await fetch("/api/ai", {
+      const data = await clientApi<{ output?: { lineItems?: DraftLine[] } }>("/api/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "draftInvoice", quotationId: invoice.sourceQuotationId, input: { vatRateBp } }),
       });
-      const body = (await res.json()) as { ok?: boolean; error?: string; data?: { output?: { lineItems?: DraftLine[] } } };
-      if (!res.ok || !body.ok) throw new Error(body?.error ?? "AI could not draft line items");
-      const items = body.data?.output?.lineItems ?? [];
+      const items = data.output?.lineItems ?? [];
       if (items.length === 0) {
         onError("AI returned no line items. Try again.");
         return;
       }
       setLines(items.map((li) => ({ ...li, vatRateBp: li.vatRateBp ?? vatRateBp, isAiSuggested: true, isConfirmed: false })));
     } catch (e) {
-      onError(e instanceof Error ? e.message : "AI could not draft line items");
+      onError(errorMessage(e, "AI could not draft line items"));
     } finally {
       setAiBusy(false);
     }
@@ -543,17 +536,15 @@ function VoidButton({ invoice, onDone }: { invoice: InvoiceDto; onDone?: () => v
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/invoices/${invoice.id}/status`, {
+      await clientApi(`/api/invoices/${invoice.id}/status`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: "VOID", voidReason: reason || undefined }),
       });
-      const body = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Could not void invoice");
       router.refresh();
       onDone?.();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not void invoice");
+      setError(errorMessage(e, "Could not void invoice"));
     } finally {
       setBusy(false);
     }

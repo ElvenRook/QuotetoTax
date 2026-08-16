@@ -8,6 +8,7 @@ import { Field } from "@/components/ui/Field";
 import { Input, Select, MoneyInput } from "@/components/ui/inputs";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDateTime } from "@/lib/format";
+import { clientApi, errorMessage } from "@/lib/client-api";
 import type { InvoiceDto } from "@/server/invoices";
 
 const PAYMENT_METHODS = ["BANK_TRANSFER", "CARD", "CHEQUE", "CASH", "STANDING_ORDER", "OTHER"] as const;
@@ -33,7 +34,7 @@ export function PaymentsPanel({
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch(`/api/invoices/${invoice.id}/payments`, {
+      const data = await clientApi<{ invoice: InvoiceDto }>(`/api/invoices/${invoice.id}/payments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -43,13 +44,11 @@ export function PaymentsPanel({
           receivedAt: receivedAt || undefined,
         }),
       });
-      const body = (await res.json()) as { ok?: boolean; error?: string; data?: { invoice: InvoiceDto } };
-      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Could not record payment");
-      onUpdated(body.data?.invoice ?? invoice);
+      onUpdated(data.invoice ?? invoice);
       setAmountPence(null);
       setReference("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not record payment");
+      setError(errorMessage(e, "Could not record payment"));
     } finally {
       setSaving(false);
     }
@@ -128,16 +127,14 @@ function PaymentRow({
     setRemoving(true);
     setError(null);
     try {
-      const res = await fetch(`/api/invoices/${invoice.id}/payments`, {
+      const data = await clientApi<{ invoice: InvoiceDto }>(`/api/invoices/${invoice.id}/payments`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ paymentId: payment.id }),
       });
-      const body = (await res.json()) as { ok?: boolean; error?: string; data?: { invoice: InvoiceDto } };
-      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Could not delete payment");
-      onUpdated(body.data?.invoice ?? invoice);
+      onUpdated(data.invoice ?? invoice);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not delete payment");
+      setError(errorMessage(e, "Could not delete payment"));
     } finally {
       setRemoving(false);
     }

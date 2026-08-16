@@ -5,6 +5,7 @@ import { Send, MailCheck } from "lucide-react";
 import type { QuoteDto } from "@/server/quotations";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
+import { clientApi, errorMessage } from "@/lib/client-api";
 
 export function EmailSendPanel({ quote }: { quote: QuoteDto }) {
   const [to, setTo] = useState(quote.client?.email ?? "");
@@ -19,16 +20,14 @@ export function EmailSendPanel({ quote }: { quote: QuoteDto }) {
     setError(null);
     setSent(null);
     try {
-      const res = await fetch(`/api/quotations/${quote.id}/email`, {
+      const data = await clientApi<{ emailRecord: { status: string; id: string } }>(`/api/quotations/${quote.id}/email`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ to: to || null, subject: subject || null, message: message || null }),
       });
-      const body = (await res.json()) as { ok?: boolean; error?: string; data?: { emailRecord: { status: string; id: string } } };
-      if (!res.ok || !body.ok) throw new Error(body.error ?? "Could not send the email");
-      setSent(body.data?.emailRecord?.status ?? "SENT");
+      setSent(data.emailRecord?.status ?? "SENT");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not send the email");
+      setError(errorMessage(e, "Could not send the email"));
     } finally {
       setSending(false);
     }

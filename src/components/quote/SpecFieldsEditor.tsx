@@ -6,6 +6,7 @@ import type { QuoteDto } from "@/server/quotations";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
+import { clientApi, ClientApiError } from "@/lib/client-api";
 import {
   TRADES,
   TRADE_OTHER,
@@ -87,19 +88,14 @@ export function SpecFieldsEditor({
     setError(null);
     setPreview(null);
     try {
-      const res = await fetch("/api/ai", {
+      const data = await clientApi<{ output: DraftSpecResult }>("/api/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "draftSpec", quotationId: quote.id, input: { tradeType: selectedTrade } }),
       });
-      const body = await res.json();
-      if (!res.ok) {
-        setError(body?.error ?? "AI could not draft a spec sheet.");
-        return;
-      }
-      setPreview(body.data.output as DraftSpecResult);
-    } catch {
-      setError("Could not reach the AI assistant.");
+      setPreview(data.output as DraftSpecResult);
+    } catch (e) {
+      setError(e instanceof ClientApiError && e.status === 0 ? "Could not reach the AI assistant." : (e instanceof Error ? e.message : "AI could not draft a spec sheet."));
     } finally {
       setLoading(false);
     }

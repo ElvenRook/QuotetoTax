@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 import { cn } from "@/lib/cn";
+import { clientApi, errorMessage } from "@/lib/client-api";
 
 export default function OnboardingPage() {
   const router = useRouter();
@@ -44,30 +45,29 @@ export default function OnboardingPage() {
     startTransition(async () => {
       const vatBp = Math.round(parseFloat(form.vatRatePct || "0") * 100);
       const days = parseInt(form.validityDays || "30", 10);
-      const res = await fetch("/api/business", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: form.name,
-          contactName: form.contactName,
-          phone: form.phone,
-          email: form.email,
-          addressLine1: form.addressLine1,
-          city: form.city,
-          postcode: form.postcode,
-          vatNumber: form.vatNumber,
-          vatRateBp: Number.isFinite(vatBp) && vatBp >= 0 ? vatBp : 2000,
-          validityDays: Number.isFinite(days) && days > 0 ? days : 30,
-          paymentTerms: form.paymentTerms,
-        }),
-      });
-      const body = await res.json().catch(() => null);
-      if (!res.ok) {
-        setError(body?.error ?? "Something went wrong creating your business.");
-        return;
+      try {
+        await clientApi("/api/business", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: form.name,
+            contactName: form.contactName,
+            phone: form.phone,
+            email: form.email,
+            addressLine1: form.addressLine1,
+            city: form.city,
+            postcode: form.postcode,
+            vatNumber: form.vatNumber,
+            vatRateBp: Number.isFinite(vatBp) && vatBp >= 0 ? vatBp : 2000,
+            validityDays: Number.isFinite(days) && days > 0 ? days : 30,
+            paymentTerms: form.paymentTerms,
+          }),
+        });
+        router.push("/dashboard");
+        router.refresh();
+      } catch (e) {
+        setError(errorMessage(e, "Something went wrong creating your business."));
       }
-      router.push("/dashboard");
-      router.refresh();
     });
   }
 

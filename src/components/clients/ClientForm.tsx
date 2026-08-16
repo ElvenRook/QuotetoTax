@@ -6,6 +6,7 @@ import type { Client } from "@prisma/client";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
+import { clientApi, errorMessage } from "@/lib/client-api";
 
 export interface ClientFormValues {
   name: string;
@@ -84,21 +85,20 @@ export function ClientForm({
     const method = clientId ? "PATCH" : "POST";
     const url = clientId ? `/api/clients/${clientId}` : "/api/clients";
     startTransition(async () => {
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
-      });
-      const body = await res.json().catch(() => null);
-      if (!res.ok) {
-        setError(body?.error ?? "Something went wrong saving the client.");
-        return;
-      }
-      const savedId = clientId ?? body?.data?.client?.id;
-      if (onSaved && savedId) onSaved(savedId);
-      else {
-        router.push("/clients");
-        router.refresh();
+      try {
+        const data = await clientApi<{ client?: { id: string } }>(url, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(form),
+        });
+        const savedId = clientId ?? data?.client?.id;
+        if (onSaved && savedId) onSaved(savedId);
+        else {
+          router.push("/clients");
+          router.refresh();
+        }
+      } catch (e) {
+        setError(errorMessage(e, "Something went wrong saving the client."));
       }
     });
   }

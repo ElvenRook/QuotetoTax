@@ -104,6 +104,7 @@ describe("QuoteEditor + SpecFieldsEditor integration", () => {
         return {
           ok: true,
           json: async () => ({
+            ok: true,
             data: {
               quote: serverQuote({
                 tradeType: body.fields?.tradeType ?? null,
@@ -118,6 +119,7 @@ describe("QuoteEditor + SpecFieldsEditor integration", () => {
         return {
           ok: true,
           json: async () => ({
+            ok: true,
             data: {
               output: {
                 tradeType: "Roofing & guttering",
@@ -167,7 +169,7 @@ describe("QuoteEditor + SpecFieldsEditor integration", () => {
 
   it("existing quote with missing details can navigate freely to Line items", async () => {
     const user = userEvent.setup();
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ data: { quote: serverQuote() } }) })));
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ ok: true, data: { quote: serverQuote() } }) })));
 
     const initial = serverQuote({ description: "", siteAddressLine1: null, siteCity: null, sitePostcode: null });
     render(<QuoteEditor initial={initial as never} />);
@@ -185,8 +187,8 @@ describe("QuoteEditor + SpecFieldsEditor integration", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
-        if (url === "/api/quotations") return { ok: true, json: async () => ({ data: { quote: serverQuote() } }) };
-        return { ok: true, json: async () => ({ data: {} }) };
+        if (url === "/api/quotations") return { ok: true, json: async () => ({ ok: true, data: { quote: serverQuote() } }) };
+        return { ok: true, json: async () => ({ ok: true, data: {} }) };
       }),
     );
 

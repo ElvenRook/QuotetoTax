@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Gavel } from "lucide-react";
 import { Spinner } from "@/components/ui/display";
 import { formatPenceAsGBP, formatBpAsPercent } from "@/lib/money";
+import { clientApi, errorMessage } from "@/lib/client-api";
 import type { InvoiceDto } from "@/server/invoices";
 
 interface InterestState {
@@ -24,12 +25,10 @@ export function InvoiceInterestPanel({ invoice }: { invoice: InvoiceDto }) {
     let alive = true;
     void (async () => {
       try {
-        const res = await fetch(`/api/invoices/${invoice.id}/interest`);
-        const body = (await res.json()) as { ok?: boolean; error?: string; data?: InterestState };
-        if (!res.ok || !body.ok) throw new Error(body?.error ?? "Could not compute interest");
-        if (alive) setData(body.data ?? null);
+        const data = await clientApi<InterestState>(`/api/invoices/${invoice.id}/interest`);
+        if (alive) setData(data ?? null);
       } catch (e) {
-        if (alive) setError(e instanceof Error ? e.message : "Could not compute interest");
+        if (alive) setError(errorMessage(e, "Could not compute interest"));
       }
     })();
     return () => {

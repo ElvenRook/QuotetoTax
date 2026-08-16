@@ -5,6 +5,7 @@ import { ImagePlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/display";
 import { cn } from "@/lib/cn";
+import { clientApi, errorMessage } from "@/lib/client-api";
 
 const ACCEPTED = ["image/png", "image/jpeg", "image/webp"];
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -62,13 +63,11 @@ export function LogoUploader() {
     try {
       const form = new FormData();
       form.append("logo", file);
-      const res = await fetch("/api/business/logo", { method: "POST", body: form });
-      const body = (await res.json().catch(() => null)) as { error?: string } | null;
-      if (!res.ok) throw new Error(body?.error ?? "Could not upload logo");
+      await clientApi("/api/business/logo", { method: "POST", body: form });
       setMessage("Logo updated.");
       void refresh(`?t=${Date.now()}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not upload logo");
+      setError(errorMessage(e, "Could not upload logo"));
     } finally {
       setBusy(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -80,13 +79,11 @@ export function LogoUploader() {
     setError(null);
     setMessage(null);
     try {
-      const res = await fetch("/api/business/logo", { method: "DELETE" });
-      const body = (await res.json().catch(() => null)) as { error?: string } | null;
-      if (!res.ok) throw new Error(body?.error ?? "Could not remove logo");
+      await clientApi("/api/business/logo", { method: "DELETE" });
       setUrl(null);
       setMessage("Logo removed.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not remove logo");
+      setError(errorMessage(e, "Could not remove logo"));
     } finally {
       setBusy(false);
     }

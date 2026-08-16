@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { clientApi, errorMessage } from "@/lib/client-api";
 import type { InvoiceDto } from "@/server/invoices";
 import type { InvoiceStatus } from "@prisma/client";
 
@@ -52,13 +53,11 @@ export function InvoiceList() {
     params.set("sort", sort);
     params.set("page", String(page));
     try {
-      const res = await fetch(`/api/invoices?${params.toString()}`);
-      const body = (await res.json()) as { ok?: boolean; error?: string; data?: ListResult };
-      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Failed to load invoices");
-      setData(body.data ?? null);
+      const body = await clientApi<ListResult>(`/api/invoices?${params.toString()}`);
+      setData(body ?? null);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load invoices");
+      setError(errorMessage(e, "Failed to load invoices"));
     }
   }, [q, status, sort, page]);
 

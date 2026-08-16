@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Search, Pencil, Trash2, Users, FileText } from "lucide-react";
 import { Card, EmptyState, Spinner, PageHeader } from "@/components/ui/display";
 import { Input } from "@/components/ui/inputs";
+import { clientApi, errorMessage } from "@/lib/client-api";
 
 interface ClientRow {
   id: string;
@@ -31,15 +32,13 @@ export function ClientList() {
   async function load(query: string, skip = 0) {
     const url = `/api/clients?take=${PAGE_SIZE}&skip=${skip}${query ? `&q=${encodeURIComponent(query)}` : ""}`;
     try {
-      const res = await fetch(url);
-      const body = await res.json();
-      if (!res.ok) throw new Error(body?.error);
+      const data = await clientApi<{ items: ClientRow[]; total: number }>(url);
       if (!mounted.current) return;
-      setItems(body.data.items);
-      setTotal(body.data.total);
+      setItems(data.items);
+      setTotal(data.total);
       setError(null);
     } catch (e) {
-      if (mounted.current) setError(e instanceof Error ? e.message : "Failed to load clients.");
+      if (mounted.current) setError(errorMessage(e, "Failed to load clients."));
     }
   }
 
@@ -87,19 +86,13 @@ export function ClientList() {
 
   async function remove(id: string, name: string) {
     if (!window.confirm(`Delete ${name}? Their quotations are kept, but the client record is removed.`)) return;
-    const res = await fetch(`/api/clients/${id}`, { method: "DELETE" });
-    if (!res.ok) {
-      let message = "Could not delete the client.";
-      try {
-        const body = await res.json();
-        if (body?.error) message = body.error;
-      } catch {
-        // keep the default message
-      }
-      setError(message);
+    try {
+      await clientApi<{ ok: boolean }>(`/api/clients/${id}`, { method: "DELETE" });
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e, "Could not delete the client."));
       return;
     }
-    setError(null);
     router.refresh();
     // If we removed the last row on a page, step back a page.
     if (items && items.length === 1 && page > 0) {

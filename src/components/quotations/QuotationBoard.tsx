@@ -20,6 +20,7 @@ import { Select } from "@/components/ui/inputs";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { clientApi, errorMessage } from "@/lib/client-api";
 import type { QuoteDto } from "@/server/quotations";
 import type { QuoteStatus } from "@prisma/client";
 
@@ -54,16 +55,14 @@ export function QuotationBoard() {
   const load = useCallback(async () => {
     try {
       const params = new URLSearchParams({ limit: "100", sort: "updated" });
-      const res = await fetch(`/api/quotations?${params.toString()}`);
-      const body = (await res.json()) as { ok?: boolean; error?: string; data?: BoardResult };
-      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Failed to load quotations");
+      const body = await clientApi<BoardResult>(`/api/quotations?${params.toString()}`);
       setData({
-        total: body.data?.total ?? 0,
-        items: (body.data?.items ?? []).filter((i) => i.status !== "ARCHIVED"),
+        total: body?.total ?? 0,
+        items: (body?.items ?? []).filter((i) => i.status !== "ARCHIVED"),
       });
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load quotations");
+      setError(errorMessage(e, "Failed to load quotations"));
     }
   }, []);
 
@@ -90,15 +89,13 @@ export function QuotationBoard() {
       d ? { ...d, items: d.items.map((i) => (i.id === quote.id ? { ...i, status: to } : i)) } : d,
     );
     try {
-      const res = await fetch(`/api/quotations/${quote.id}/status`, {
+      await clientApi(`/api/quotations/${quote.id}/status`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: to }),
       });
-      const body = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok || !body.ok) throw new Error(body?.error ?? "Could not update status");
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Could not update status";
+      const msg = errorMessage(e, "Could not update status");
       setData((d) =>
         d ? { ...d, items: d.items.map((i) => (i.id === quote.id ? { ...i, status: from } : i)) } : d,
       );

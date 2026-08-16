@@ -95,6 +95,7 @@ describe("SpecFieldsEditor interaction", () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
+        ok: true,
         data: {
           output: {
             tradeType: "Roofing & guttering",
@@ -126,6 +127,7 @@ describe("SpecFieldsEditor interaction", () => {
       vi.fn().mockResolvedValue({
         ok: true,
         json: async () => ({
+          ok: true,
           data: {
             output: {
               tradeType: "Roofing & guttering",
