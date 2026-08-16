@@ -1,0 +1,48 @@
+export type CspOptions = {
+  /** Per-request nonce, generated fresh on the edge (proxy). */
+  nonce: string;
+  /** Dev keeps 'unsafe-eval' (Turbopack HMR) and 'unsafe-inline'; prod goes strict. */
+  isDev?: boolean;
+  /** Optional Sentry-compatible (GlitchTip) client DSN; its origin is added to connect-src. */
+  sentryDsn?: string;
+};
+
+/**
+ * Builds the Content-Security-Policy header value. Pure and side-effect free so
+ * it can be unit tested and shared by the proxy (per-request nonce) without
+ * importing anything Next-specific.
+ *
+ * Production drops 'unsafe-inline'/'unsafe-eval' from script-src in favour of a
+ * per-request nonce + 'strict-dynamic' (Next.js applies the nonce to its inline
+ * bootstrap/RSC scripts). style-src keeps 'unsafe-inline': Tailwind/React style
+ * attributes are pervasive and the script vector is the meaningful risk.
+ */
+export function buildCsp({ nonce, isDev = false, sentryDsn }: CspOptions): string {
+  const scriptSrc = isDev
+    ? `'self' 'unsafe-inline' 'unsafe-eval'`
+    : `'self' 'nonce-${nonce}' 'strict-dynamic'`;
+
+  const connectSrc = ["'self'"];
+  const clientSentryDsn = sentryDsn?.trim();
+  if (clientSentryDsn) {
+    try {
+      const origin = new URL(clientSentryDsn).origin;
+      if (origin && origin !== "null") connectSrc.push(origin);
+    } catch {
+      // Malformed DSN — app still works; client errors simply stay local.
+    }
+  }
+
+  return [
+    "default-src 'self'",
+    `script-src ${scriptSrc}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    `connect-src ${connectSrc.join(" ")}`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+  ].join("; ");
+}

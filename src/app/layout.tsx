@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -27,11 +28,15 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Reading headers() marks this layout dynamic, which Next requires in order
+  // to attach the per-request CSP nonce (set on the x-nonce request header by
+  // the proxy) to its inline bootstrap/RSC scripts.
+  await headers();
   return (
     <html lang="en-GB" suppressHydrationWarning>
       <body

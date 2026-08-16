@@ -1,8 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
+import { buildCsp } from "./lib/csp";
 
 const protectedPrefixes = ["/dashboard", "/quotations", "/invoices", "/clients", "/calendar", "/settings", "/onboarding"];
 const authPrefixes = ["/auth"];
+
+// Edge runtime has Web Crypto but not node:crypto. A fresh base64 nonce per
+// request lets the prod CSP drop 'unsafe-inline'/'unsafe-eval' from script-src.
+function generateNonce(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return btoa(String.fromCharCode(...bytes));
+}
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -11,10 +20,24 @@ export function proxy(request: NextRequest) {
   // both the request (so route handlers see it) and the response.
   let requestId = request.headers.get("x-request-id") ?? "";
   if (!requestId) requestId = crypto.randomUUID();
+
+  // CSP must carry a per-request nonce, so it is emitted here (the proxy runs
+  // on every document request) rather than as a static next.config header.
+  // x-nonce is passed to the renderer so Next applies the nonce to its inline
+  // bootstrap/RSC scripts (requires dynamic rendering, see layout.tsx).
+  const nonce = generateNonce();
+  const csp = buildCsp({
+    nonce,
+    isDev: process.env.NODE_ENV !== "production",
+    sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  });
+
   const responseHeaders = new Headers();
   responseHeaders.set("x-request-id", requestId);
+  responseHeaders.set("Content-Security-Policy", csp);
   const nextHeaders = new Headers(request.headers);
   nextHeaders.set("x-request-id", requestId);
+  nextHeaders.set("x-nonce", nonce);
 
   // API routes: only attach the correlation id — never redirect.
   if (pathname.startsWith("/api")) {

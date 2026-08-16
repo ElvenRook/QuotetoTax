@@ -1,0 +1,47 @@
+import { describe, it, expect } from "vitest";
+import { buildCsp } from "@/lib/csp";
+
+describe("buildCsp", () => {
+  it("uses a strict nonce-based script-src in production", () => {
+    const csp = buildCsp({ nonce: "abc123", isDev: false });
+    expect(csp).toContain("script-src 'self' 'nonce-abc123' 'strict-dynamic'");
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-eval'/);
+  });
+
+  it("keeps unsafe-inline and unsafe-eval in dev for Turbopack HMR", () => {
+    const csp = buildCsp({ nonce: "abc123", isDev: true });
+    expect(csp).toContain("script-src 'self' 'unsafe-inline' 'unsafe-eval'");
+    expect(csp).not.toContain("nonce-");
+  });
+
+  it("keeps style-src unsafe-inline but not script-src unsafe-inline in prod", () => {
+    const csp = buildCsp({ nonce: "n1", isDev: false });
+    expect(csp).toContain("style-src 'self' 'unsafe-inline'");
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+  });
+
+  it("includes the Sentry origin in connect-src when a DSN is set", () => {
+    const csp = buildCsp({
+      nonce: "abc123",
+      sentryDsn: "https://key@glitchtip.example.com/42",
+    });
+    expect(csp).toContain("connect-src 'self' https://glitchtip.example.com");
+  });
+
+  it("ignores a malformed DSN", () => {
+    const csp = buildCsp({ nonce: "abc123", sentryDsn: "not-a-url" });
+    expect(csp).toContain("connect-src 'self'");
+  });
+
+  it("keeps the static directives intact", () => {
+    const csp = buildCsp({ nonce: "abc123" });
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("img-src 'self' data: blob:");
+    expect(csp).toContain("font-src 'self'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("base-uri 'self'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("form-action 'self'");
+  });
+});
