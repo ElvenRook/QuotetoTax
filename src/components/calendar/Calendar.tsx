@@ -350,12 +350,16 @@ function DayPanel({
   const [formError, setFormError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  useEffect(() => {
+  // Close/reset the form when the selected day changes. Documented "adjust
+  // state when props change" render-phase pattern.
+  const [lastSelected, setLastSelected] = useState(selected);
+  if (selected !== lastSelected) {
+    setLastSelected(selected);
     setFormOpen(false);
     setEditing(null);
     setValues(null);
     setFormError(null);
-  }, [selected]);
+  }
 
   function openCreate() {
     setEditing(null);

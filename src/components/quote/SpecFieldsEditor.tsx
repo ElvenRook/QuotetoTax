@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Plus, Sparkles, Trash2, Wand2 } from "lucide-react";
 import type { QuoteDto } from "@/server/quotations";
 import { Button } from "@/components/ui/Button";
@@ -45,13 +45,16 @@ export function SpecFieldsEditor({
   const [preview, setPreview] = useState<DraftSpecResult | null>(null);
 
   // Keep the trade select in sync when the stored trade changes (e.g. after
-  // applying an AI draft or loading a saved quotation).
-  useEffect(() => {
+  // applying an AI draft or loading a saved quotation). Documented "adjust
+  // state when props change" render-phase pattern.
+  const [lastTradeType, setLastTradeType] = useState(quote.tradeType);
+  if (quote.tradeType !== lastTradeType) {
+    setLastTradeType(quote.tradeType);
     const slug = tradeSlugOf(quote.tradeType);
     const known = Boolean(slug && TRADES.some((t) => t.value === slug));
     setTradeValue(known ? slug : TRADE_OTHER);
     setCustomTrade(quote.tradeType && !known ? quote.tradeType : "");
-  }, [quote.tradeType]);
+  }
 
   const selectedTrade = tradeValue === TRADE_OTHER ? customTrade.trim() : tradeValue;
 
@@ -318,9 +321,10 @@ function BufferedValueInput({ field, onValue }: { field: SpecField; onValue: (ra
 
   // When the stored value changes from outside (e.g. a save round-trip or a
   // type switch), reset the buffer so the input tracks the stored value again.
-  const lastValue = useRef(field.value);
-  if (field.value !== lastValue.current) {
-    lastValue.current = field.value;
+  // Documented "adjust state when props change" render-phase pattern.
+  const [lastValue, setLastValue] = useState(field.value);
+  if (field.value !== lastValue) {
+    setLastValue(field.value);
     if (buf !== null) setBuf(null);
   }
 

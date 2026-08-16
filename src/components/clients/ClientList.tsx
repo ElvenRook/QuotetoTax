@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Search, Pencil, Trash2, Users, FileText } from "lucide-react";
@@ -26,10 +26,8 @@ export function ClientList() {
   const [page, setPage] = useState(0);
   const PAGE_SIZE = 20;
   const mounted = useRef(true);
-  const qRef = useRef(q);
-  qRef.current = q;
 
-  async function load(query: string, skip = 0) {
+  const load = useCallback(async (query: string, skip = 0) => {
     const url = `/api/clients?take=${PAGE_SIZE}&skip=${skip}${query ? `&q=${encodeURIComponent(query)}` : ""}`;
     try {
       const data = await clientApi<{ items: ClientRow[]; total: number }>(url);
@@ -40,7 +38,7 @@ export function ClientList() {
     } catch (e) {
       if (mounted.current) setError(errorMessage(e, "Failed to load clients."));
     }
-  }
+  }, []);
 
   useEffect(() => {
     mounted.current = true;
@@ -48,33 +46,35 @@ export function ClientList() {
     return () => {
       mounted.current = false;
     };
-  }, []);
+  }, [load]);
 
   // Refresh whenever this page becomes active again — back/forward navigation
   // (bfcache), tab refocus, or returning after creating/editing a client — so
   // the list always reflects newly added clients.
   useEffect(() => {
-    const refresh = () => {
-      const currentPage = pageRef.current;
-      void load(qRef.current, currentPage * PAGE_SIZE);
-    };
+    const refresh = () => void load(q, page * PAGE_SIZE);
     window.addEventListener("pageshow", refresh);
     window.addEventListener("focus", refresh);
     return () => {
       window.removeEventListener("pageshow", refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, []);
+  }, [q, page, load]);
 
-  // debounced search — restart at the first page
-  useEffect(() => {
+  // Restart at the first page whenever the search term changes. This is the
+  // documented "adjust state when props change" render-phase pattern, applied
+  // to the debounced search below.
+  const [lastQ, setLastQ] = useState(q);
+  if (q !== lastQ) {
+    setLastQ(q);
     setPage(0);
+  }
+
+  // debounced search
+  useEffect(() => {
     const t = setTimeout(() => void load(q, 0), 250);
     return () => clearTimeout(t);
-  }, [q]);
-
-  const pageRef = useRef(page);
-  pageRef.current = page;
+  }, [q, load]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 

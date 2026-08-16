@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Plus, Trash2, Sparkles, Check, ChevronDown, ChevronRight } from "lucide-react";
 import type { LineItemCategory } from "@prisma/client";
 import type { LineItemDto } from "@/server/quotations";
@@ -51,7 +51,9 @@ export function LineItemsEditor({
   onChange: (items: LineItemDto[]) => void;
 }) {
   const itemsRef = useRef(items);
-  itemsRef.current = items;
+  useEffect(() => {
+    itemsRef.current = items;
+  });
 
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(items.map((it) => it.id)));
 

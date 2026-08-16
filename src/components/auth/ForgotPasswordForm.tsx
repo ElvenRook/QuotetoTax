@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, useTransition, type FormEvent } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
 import { requestPasswordReset } from "@/lib/auth-client";
 import { Card } from "@/components/ui/display";

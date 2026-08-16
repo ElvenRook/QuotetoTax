@@ -220,9 +220,13 @@ function PreviewPane({
   onClose: () => void;
 }) {
   const [applied, setApplied] = useState<Set<string>>(() => new Set());
-  useEffect(() => {
+  // Reset applied state when a new preview arrives. Documented "adjust state
+  // when props change" render-phase pattern (preview is a fresh object per run).
+  const [lastPreview, setLastPreview] = useState(preview);
+  if (preview !== lastPreview) {
+    setLastPreview(preview);
     setApplied(new Set());
-  }, [preview]);
+  }
 
   const mark = (key: string) => setApplied((s) => new Set(s).add(key));
   const isApplied = (key: string) => applied.has(key);

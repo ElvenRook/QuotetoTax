@@ -47,7 +47,9 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quoteRef = useRef(quote);
-  quoteRef.current = quote;
+  useEffect(() => {
+    quoteRef.current = quote;
+  });
   const saveToken = useRef(0);
 
   const flushSave = useCallback(async () => {
@@ -149,20 +151,18 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
     };
   }, [initial, router, initialClientId, patch]);
 
-  // Unsaved-changes guard.
+  // Unsaved-changes guard. Reads the latest quote/saveState directly; the
+  // listener re-registers whenever saveState changes.
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
-      if (quoteRef.current && saveStateRef.current === "dirty") {
+      if (quoteRef.current && saveState === "dirty") {
         e.preventDefault();
         e.returnValue = "";
       }
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, []);
-
-  const saveStateRef = useRef(saveState);
-  saveStateRef.current = saveState;
+  }, [saveState]);
 
   // calcConfigOf reads only the costing fields listed in the deps array, so the
   // config reference stays stable while the user types elsewhere in the editor.
