@@ -136,4 +136,10 @@ describe("invoicePatchSchema", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("accepts the explicit revise opt-in and treats it as optional", () => {
+    expect(invoicePatchSchema.safeParse({ title: "T", revise: true }).success).toBe(true);
+    expect(invoicePatchSchema.safeParse({ title: "T", revise: false }).success).toBe(true);
+    expect(invoicePatchSchema.safeParse({ title: "T" }).success).toBe(true);
+  });
 });

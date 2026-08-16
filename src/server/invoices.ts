@@ -13,8 +13,9 @@ import type { Prisma, InvoiceStatus } from "@prisma/client";
  *  - invoice numbers are assigned inside a transaction (sequential, no gaps,
  *    unique per business — HMRC requirement)
  *  - all totals are computed deterministically in integer pence, never by clients
- *  - invoices snapshot VAT/CIS/payment terms at issue time and are immutable
- *    once SENT (corrections are VOID + reissue)
+ *  - invoices snapshot VAT/CIS/payment terms at issue time; sent invoices can
+ *    only be changed via an explicit revision that snapshots the previous
+ *    amount and bumps the revision counter (credit notes handle PAID cases)
  *  - statutory interest & compensation follow the Late Payment of Commercial
  *    Debts (Interest) Act 1998 (B2B only)
  */
@@ -607,7 +608,7 @@ export async function listInvoices(ownerId: string, opts: InvoiceListOptions = {
 }
 
 // ----------------------------------------------------------------------------
-// Update (DRAFT only — sent invoices are immutable for record integrity)
+// Update — DRAFT is free-form; sent invoices need an explicit revision
 // ----------------------------------------------------------------------------
 
 export interface InvoicePatch {
@@ -623,16 +624,65 @@ export interface InvoicePatch {
   aiWarningsJson?: string | null;
 }
 
-export async function updateInvoice(ownerId: string, invoiceId: string, patch: InvoicePatch, lineItems?: InvoiceLineItemInput[]) {
+/**
+ * Revise a sent invoice. Snapshot the current (pre-change) state into
+ * InvoiceRevision under the current revision number, then bump the counter so
+ * the amended amount is clearly identified as revision N+1.
+ */
+async function snapshotInvoiceRevision(
+  tx: Prisma.TransactionClient,
+  invoiceId: string,
+  revisionNumber: number,
+  dataJson: unknown,
+  createdById: string,
+) {
+  await tx.invoiceRevision.create({
+    data: {
+      invoiceId,
+      revisionNumber,
+      dataJson: JSON.stringify(dataJson),
+      createdById,
+    },
+  });
+}
+
+export async function listInvoiceRevisions(ownerId: string, invoiceId: string) {
+  const businessId = await tenantId(ownerId);
+  return db.invoiceRevision.findMany({
+    where: { invoiceId, invoice: { businessId } },
+    orderBy: { revisionNumber: "desc" },
+    take: 50,
+    select: { revisionNumber: true, createdAt: true, createdById: true },
+  });
+}
+
+export async function updateInvoice(
+  ownerId: string,
+  invoiceId: string,
+  patch: InvoicePatch,
+  lineItems?: InvoiceLineItemInput[],
+  opts: { revise?: boolean } = {},
+) {
   const businessId = await tenantId(ownerId);
   return db.$transaction(async (tx) => {
-    const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId } });
+    const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId }, include: INVOICE_INCLUDE });
     if (!inv) throw new ApiError("Invoice not found", 404);
-    if (inv.status !== "DRAFT") {
-      throw new ApiError("Only draft invoices can be edited. To correct a sent invoice, void it and issue a replacement.", 409);
+
+    if (inv.status === "VOID") throw new ApiError("A voided invoice cannot be edited.", 409);
+    if (inv.status === "PAID") throw new ApiError("A paid invoice cannot be edited — issue a credit note instead.", 409);
+    const revising = opts.revise === true && inv.status !== "DRAFT";
+    if (!revising && inv.status !== "DRAFT") {
+      throw new ApiError("Only draft invoices can be edited. To correct a sent invoice, revise it explicitly.", 409);
     }
 
-    const data: Prisma.InvoiceUpdateInput = { updatedByUserId: ownerId };
+    if (revising) {
+      await snapshotInvoiceRevision(tx, invoiceId, inv.revision, serializeInvoice(inv), ownerId);
+    }
+
+    const data: Prisma.InvoiceUpdateInput = {
+      updatedByUserId: ownerId,
+      ...(revising ? { revision: { increment: 1 } } : {}),
+    };
     if (patch.clientId !== undefined) {
       if (patch.clientId) {
         const ok = await tx.client.findFirst({ where: { id: patch.clientId, businessId }, select: { id: true } });
@@ -682,6 +732,20 @@ export async function updateInvoice(ownerId: string, invoiceId: string, patch: I
       }));
       await tx.invoiceLineItem.deleteMany({ where: { invoiceId } });
       final = await persistInvoice(tx, invoiceId, mapped, updated.vatRateBp, updated.isCisReverseCharge);
+    }
+
+    // A revision that brings a PARTIAL invoice down to (or below) what has
+    // already been paid leaves nothing outstanding — flip it to PAID.
+    if (revising && inv.status === "PARTIAL") {
+      const paid = sum(final.payments.map((p) => Number(p.amountPence)));
+      const grand = toNum(final.grandTotalPence) ?? 0;
+      if (grand > 0 && paid >= grand) {
+        final = await tx.invoice.update({
+          where: { id: invoiceId },
+          data: { status: "PAID", paidAt: new Date(), updatedByUserId: ownerId },
+          include: INVOICE_INCLUDE,
+        });
+      }
     }
     return serializeInvoice(final);
   });

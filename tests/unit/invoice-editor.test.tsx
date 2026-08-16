@@ -111,3 +111,61 @@ describe("InvoiceEditor AI review gate", () => {
     expect((screen.getByRole("button", { name: "Send invoice" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
+
+describe("InvoiceEditor revise flow", () => {
+  it("revises a sent invoice: enters edit mode, patches with revise, and emails the updated PDF", async () => {
+    const user = userEvent.setup();
+    const calls: Array<{ url: string; method: string; body?: string }> = [];
+    vi.stubGlobal("confirm", () => true);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        calls.push({ url: String(url), method, body: init?.body ? String(init.body) : undefined });
+        if (method === "GET" && String(url).endsWith("/api/invoices/i1")) {
+          return ok({ invoice: serverInvoice({ status: "SENT", revision: 1 }) });
+        }
+        if (method === "PATCH" && String(url).endsWith("/api/invoices/i1")) {
+          return ok({ invoice: serverInvoice({ status: "SENT", revision: 2 }) });
+        }
+        if (method === "POST" && String(url).endsWith("/email")) {
+          return ok({ emailRecord: { status: "SENT", id: "e1" } });
+        }
+        throw new Error(`Unexpected fetch: ${url} ${method}`);
+      }),
+    );
+
+    render(<InvoiceEditor invoiceId="i1" />);
+
+    await user.click(await screen.findByRole("button", { name: "Revise invoice" }));
+
+    expect(await screen.findByTestId("revise-banner")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Send invoice" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Save & send updated invoice" }));
+
+    await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+    const patch = calls.find((c) => c.method === "PATCH")!;
+    expect(patch.body).toContain('"revise":true');
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/email"))).toBe(true);
+    const email = calls.find((c) => c.method === "POST" && c.url.endsWith("/email"))!;
+    expect(email.body).toContain("revised amount");
+    await waitFor(() => expect(screen.getByTestId("revise-email-sent")).toBeTruthy());
+  });
+
+  it("does not offer a revise action on a draft invoice", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (String(url).endsWith("/api/invoices/i1")) return ok({ invoice: serverInvoice() });
+        throw new Error(`Unexpected fetch: ${url}`);
+      }),
+    );
+
+    render(<InvoiceEditor invoiceId="i1" />);
+
+    await screen.findByRole("button", { name: "Send invoice" });
+    expect(screen.queryByRole("button", { name: "Revise invoice" })).toBeNull();
+  });
+});

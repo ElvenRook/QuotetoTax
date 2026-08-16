@@ -309,6 +309,7 @@ export const invoicePatchSchema = z.object({
   paymentTerms: z.string().max(1600).optional(),
   lineItems: invoiceLineItemsSchema.optional(),
   aiWarningsJson: z.string().max(10_000).nullish(),
+  revise: z.boolean().optional(),
 });
 
 export const invoiceStatusSchema = z.object({

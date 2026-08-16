@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Sparkles, Send, Save, Ban, Trash2, Plus, Download } from "lucide-react";
+import { Sparkles, Send, Save, Ban, Trash2, Plus, Download, PencilLine } from "lucide-react";
 import { Card, Spinner, InvoiceStatusBadge, INVOICE_STATUS_LABELS } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
@@ -33,10 +33,12 @@ interface DraftLine {
 }
 
 const canVoid: InvoiceStatus[] = ["DRAFT", "SENT", "PARTIAL", "OVERDUE"];
+const canRevise: InvoiceStatus[] = ["SENT", "PARTIAL", "OVERDUE"];
 
 export function InvoiceEditor({ invoiceId }: { invoiceId: string }) {
   const [invoice, setInvoice] = useState<InvoiceDto | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [revising, setRevising] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -97,8 +99,22 @@ export function InvoiceEditor({ invoiceId }: { invoiceId: string }) {
           onError={setError}
           onVoided={() => void load()}
         />
+      ) : revising ? (
+        <DraftEditor
+          invoice={invoice}
+          mode="revise"
+          onUpdated={(next) => setInvoice(next)}
+          onError={setError}
+          onVoided={() => void load()}
+          onExit={() => setRevising(false)}
+        />
       ) : (
-        <SentView invoice={invoice} onUpdated={(next) => setInvoice(next)} onVoided={() => void load()} />
+        <SentView
+          invoice={invoice}
+          onUpdated={(next) => setInvoice(next)}
+          onVoided={() => void load()}
+          onRevise={() => setRevising(true)}
+        />
       )}
     </div>
   );
@@ -113,17 +129,24 @@ function DraftEditor({
   onUpdated,
   onError,
   onVoided,
+  mode = "draft",
+  onExit,
 }: {
   invoice: InvoiceDto;
   onUpdated: (next: InvoiceDto) => void;
   onError: (msg: string | null) => void;
   onVoided: () => void;
+  mode?: "draft" | "revise";
+  onExit?: () => void;
 }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
+  const [emailing, setEmailing] = useState(false);
+  const [emailSent, setEmailSent] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [issuedAt, setIssuedAt] = useState(toISODate(new Date()));
+  const revising = mode === "revise";
 
   const [title, setTitle] = useState(invoice.title);
   const [description, setDescription] = useState(invoice.description);
@@ -196,6 +219,7 @@ function DraftEditor({
           clientIsBusiness,
           isCisReverseCharge,
           clientId: client?.id ?? null,
+          revise: revising || undefined,
           lineItems: lines.map((l) => ({
             description: l.description,
             quantity: l.quantity,
@@ -244,6 +268,33 @@ function DraftEditor({
     }
   }
 
+  async function sendUpdated() {
+    if (!window.confirm(`Send the updated invoice (revision ${invoice.revision + 1}) to the client? The current PDF will be emailed.`)) return;
+    setEmailing(true);
+    setEmailSent(false);
+    onError(null);
+    try {
+      // Persist the edits first (snapshots the old amount and bumps the
+      // revision) so the emailed PDF matches what is now on record.
+      const saved = await save();
+      if (!saved) return;
+      await clientApi(`/api/invoices/${saved.id}/email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to: null,
+          subject: `Invoice ${saved.invoiceNumber} — revised amount`,
+          message: `Dear {CLIENT_NAME},\n\nPlease find attached our revised invoice {INVOICE_NUMBER} for the updated amount.\n\nKind regards,\n{BUSINESS_NAME}`,
+        }),
+      });
+      setEmailSent(true);
+    } catch (e) {
+      onError(errorMessage(e, "Could not send the updated invoice"));
+    } finally {
+      setEmailing(false);
+    }
+  }
+
   async function draftAiLines() {
     if (!invoice.sourceQuotationId) {
       onError("This invoice has no source quotation — attach line items manually.");
@@ -282,6 +333,19 @@ function DraftEditor({
 
   return (
     <div className="mt-6 space-y-6">
+      {revising ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3" data-testid="revise-banner">
+          <p className="text-sm text-blue-900">
+            Revising a sent invoice — revision {invoice.revision} → {invoice.revision + 1}. The previous amount stays on
+            record; the client will see the updated total.
+          </p>
+          {onExit ? (
+            <button type="button" onClick={onExit} className="text-sm font-medium text-blue-700 hover:text-blue-900">
+              Back to summary
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <AiReviewBanner warningsJson={invoice.aiWarningsJson} onReview={markAiReviewed} />
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <div className="space-y-6">
@@ -391,24 +455,50 @@ function DraftEditor({
         </Card>
 
         <Card className="p-4 sm:p-5">
-          <h2 className="text-sm font-semibold text-slate-800">Send</h2>
-          <p className="mt-1 text-xs text-slate-500">Issue date (tax point):</p>
-          <Input type="date" className="mt-2" value={issuedAt} onChange={(e) => setIssuedAt(e.target.value)} aria-label="Issue date" />
+          <h2 className="text-sm font-semibold text-slate-800">{revising ? "Revision" : "Send"}</h2>
+          {revising ? (
+            <p className="mt-1 text-xs text-slate-500">
+              The invoice is already sent — save the change and email the updated PDF to the client.
+            </p>
+          ) : (
+            <>
+              <p className="mt-1 text-xs text-slate-500">Issue date (tax point):</p>
+              <Input type="date" className="mt-2" value={issuedAt} onChange={(e) => setIssuedAt(e.target.value)} aria-label="Issue date" />
+            </>
+          )}
           <div className="mt-3 flex flex-col gap-2">
-            <Button type="button" onClick={() => void save()} loading={saving} loadingLabel="Saving…" icon={<Save className="size-4" aria-hidden />} fullWidth>
-              Save draft
-            </Button>
+            {revising ? (
+              <>
+                <Button type="button" onClick={() => void sendUpdated()} loading={emailing} loadingLabel="Sending…" icon={<Send className="size-4" aria-hidden />} fullWidth>
+                  Save & send updated invoice
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => void save()} loading={saving} loadingLabel="Saving…" icon={<Save className="size-4" aria-hidden />} fullWidth>
+                  Save revision only
+                </Button>
+                {emailSent ? (
+                  <p className="text-xs text-green-700" data-testid="revise-email-sent">
+                    Updated invoice emailed to the client.
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <Button type="button" onClick={() => void save()} loading={saving} loadingLabel="Saving…" icon={<Save className="size-4" aria-hidden />} fullWidth>
+                  Save draft
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => void send()} loading={sending} loadingLabel="Sending…" icon={<Send className="size-4" aria-hidden />} fullWidth disabled={Boolean(invoice.aiWarningsJson)}>
+                  Send invoice
+                </Button>
+                {invoice.aiWarningsJson ? (
+                  <p className="text-xs text-amber-700" data-testid="invoice-ai-pending-note">
+                    Review the AI-drafted content above before sending.
+                  </p>
+                ) : null}
+              </>
+            )}
             <Button type="button" variant="secondary" onClick={() => window.open(`/api/invoices/${invoice.id}/pdf`, "_blank")} icon={<Download className="size-4" aria-hidden />} fullWidth>
               Download PDF
             </Button>
-            <Button type="button" variant="secondary" onClick={() => void send()} loading={sending} loadingLabel="Sending…" icon={<Send className="size-4" aria-hidden />} fullWidth disabled={Boolean(invoice.aiWarningsJson)}>
-              Send invoice
-            </Button>
-            {invoice.aiWarningsJson ? (
-              <p className="text-xs text-amber-700" data-testid="invoice-ai-pending-note">
-                Review the AI-drafted content above before sending.
-              </p>
-            ) : null}
             <VoidButton invoice={invoice} onDone={onVoided} />
           </div>
         </Card>
@@ -426,10 +516,12 @@ function SentView({
   invoice,
   onUpdated,
   onVoided,
+  onRevise,
 }: {
   invoice: InvoiceDto;
   onUpdated: (next: InvoiceDto) => void;
   onVoided: () => void;
+  onRevise?: () => void;
 }) {
   return (
     <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
@@ -531,6 +623,15 @@ function SentView({
 
         {invoice.status !== "PAID" && invoice.status !== "VOID" ? (
           <InvoiceEmailPanel invoice={invoice} />
+        ) : null}
+
+        {canRevise.includes(invoice.status) ? (
+          <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <Button type="button" variant="secondary" size="md" icon={<PencilLine className="size-4" aria-hidden />} fullWidth onClick={onRevise}>
+              Revise invoice
+            </Button>
+            <p className="mt-2 text-xs text-slate-500">Edit the amount and resend the updated PDF. The previous amount stays on record.</p>
+          </div>
         ) : null}
 
         {canVoid.includes(invoice.status) ? (

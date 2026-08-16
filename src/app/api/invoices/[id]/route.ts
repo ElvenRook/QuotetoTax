@@ -48,12 +48,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       isManual: li.isManual,
     }));
 
-    const invoice = await updateInvoice(session.user.id, id, parsed.data, lineItems);
+    const invoice = await updateInvoice(session.user.id, id, parsed.data, lineItems, { revise: parsed.data.revise ?? false });
     await writeAudit({
       action: "invoice.update",
       userId: session.user.id,
       invoiceId: invoice.id,
-      metadata: { invoiceNumber: invoice.invoiceNumber },
+      metadata: { invoiceNumber: invoice.invoiceNumber, revision: invoice.revision },
       ip: getClientIp(req),
     });
     return jsonOk({ invoice });
