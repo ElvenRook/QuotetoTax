@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { ZodError } from "zod";
-import { ApiError } from "@/server/session";
+import { ApiError } from "@/server/errors";
 import { log } from "@/lib/log";
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB

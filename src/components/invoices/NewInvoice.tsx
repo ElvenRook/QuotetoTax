@@ -10,7 +10,7 @@ import { Input, Select } from "@/components/ui/inputs";
 import { ClientPicker, type PickableClient } from "@/components/quote/ClientPicker";
 import { formatPenceAsGBP } from "@/lib/money";
 import { cn } from "@/lib/cn";
-import { clientApi, errorMessage } from "@/lib/client-api";
+import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
 
 interface AcceptedQuote {
   id: string;
@@ -33,12 +33,14 @@ export function NewInvoice({ acceptedQuotations }: { acceptedQuotations: Accepte
   const [isCisReverseCharge, setIsCisReverseCharge] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErr, setFieldErr] = useState<FieldErrors | null>(null);
 
   const selectedQuote = acceptedQuotations.find((q) => q.id === quoteId) ?? null;
 
   async function create() {
     setBusy(true);
     setError(null);
+    setFieldErr(null);
     try {
       const payload: Record<string, unknown> = {
         paymentDueDays: Number(paymentDueDays) || 30,
@@ -59,7 +61,9 @@ export function NewInvoice({ acceptedQuotations }: { acceptedQuotations: Accepte
       router.push(`/invoices/${data?.invoice?.id}`);
       router.refresh();
     } catch (e) {
-      setError(errorMessage(e, "Could not create the invoice"));
+      const fe = fieldErrors(e);
+      if (fe) setFieldErr(fe);
+      else setError(errorMessage(e, "Could not create the invoice"));
     } finally {
       setBusy(false);
     }
@@ -115,8 +119,8 @@ export function NewInvoice({ acceptedQuotations }: { acceptedQuotations: Accepte
                 <Field label="Client" className="sm:col-span-2">
                   <ClientPicker value={client} onSelect={setClient} onClear={() => setClient(null)} />
                 </Field>
-                <Field label="Title">
-                  <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Refurbishment, Jan" />
+                <Field label="Title" error={fieldErr?.title?.[0]}>
+                  <Input invalid={!!fieldErr?.title} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Refurbishment, Jan" />
                 </Field>
                 <Field label="Client type">
                   <Select value={clientIsBusiness} onChange={(e) => setClientIsBusiness(e.target.value as "business" | "consumer")}>
@@ -142,8 +146,8 @@ export function NewInvoice({ acceptedQuotations }: { acceptedQuotations: Accepte
               <Field label="Client" className="sm:col-span-2">
                 <ClientPicker value={client} onSelect={setClient} onClear={() => setClient(null)} />
               </Field>
-              <Field label="Title">
-                <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Refurbishment, Jan" />
+              <Field label="Title" error={fieldErr?.title?.[0]}>
+                <Input invalid={!!fieldErr?.title} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Refurbishment, Jan" />
               </Field>
               <Field label="Client type">
                 <Select value={clientIsBusiness} onChange={(e) => setClientIsBusiness(e.target.value as "business" | "consumer")}>
@@ -159,8 +163,8 @@ export function NewInvoice({ acceptedQuotations }: { acceptedQuotations: Accepte
       <div className="space-y-4">
         <Card className="p-4 sm:p-5">
           <h2 className="text-sm font-semibold text-slate-800">Create invoice</h2>
-          <Field label="Payment due (days)" className="mt-3">
-            <Input inputMode="numeric" value={paymentDueDays} onChange={(e) => setPaymentDueDays(e.target.value)} />
+          <Field label="Payment due (days)" className="mt-3" error={fieldErr?.paymentDueDays?.[0]}>
+            <Input invalid={!!fieldErr?.paymentDueDays} inputMode="numeric" value={paymentDueDays} onChange={(e) => setPaymentDueDays(e.target.value)} />
           </Field>
           {error ? (
             <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">

@@ -1,5 +1,5 @@
-import { describe, expect, it, vi, afterEach } from "vitest";
-import { clientApi, ClientApiError, errorMessage, NETWORK_ERROR_MESSAGE } from "@/lib/client-api";
+import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
+import { clientApi, ClientApiError, errorMessage, fieldErrors, logClientError, NETWORK_ERROR_MESSAGE } from "@/lib/client-api";
 
 const originalFetch = globalThis.fetch;
 
@@ -23,6 +23,14 @@ function caughtError(p: Promise<unknown>): Promise<ClientApiError> {
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
+});
+
+beforeEach(() => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe("clientApi", () => {
@@ -86,5 +94,41 @@ describe("errorMessage", () => {
   it("uses the fallback for non-Error values", () => {
     expect(errorMessage("boom", "fallback")).toBe("fallback");
     expect(errorMessage(null, "fallback")).toBe("fallback");
+  });
+});
+
+describe("fieldErrors", () => {
+  it("extracts the per-field map from a ClientApiError carrying details", () => {
+    const err = new ClientApiError("Invalid input", 400, { name: ["Required"], email: ["Not a valid email", "Too long"] });
+    expect(fieldErrors(err)).toEqual({ name: ["Required"], email: ["Not a valid email", "Too long"] });
+  });
+
+  it("normalises string details into single-element arrays", () => {
+    const err = new ClientApiError("Invalid input", 400, { name: "Required" });
+    expect(fieldErrors(err)).toEqual({ name: ["Required"] });
+  });
+
+  it("returns null for non-ClientApiError values", () => {
+    expect(fieldErrors(new Error("boom"))).toBeNull();
+    expect(fieldErrors(null)).toBeNull();
+  });
+
+  it("returns null when details are missing or not a field map", () => {
+    expect(fieldErrors(new ClientApiError("nope", 400))).toBeNull();
+    expect(fieldErrors(new ClientApiError("nope", 400, "just a string"))).toBeNull();
+    expect(fieldErrors(new ClientApiError("nope", 400, []))).toBeNull();
+    expect(fieldErrors(new ClientApiError("nope", 400, {}))).toBeNull();
+  });
+});
+
+describe("logClientError", () => {
+  it("reports the request context via console.error", () => {
+    logClientError(new ClientApiError("boom", 500, undefined, "req-1"), { url: "/api/x", method: "POST", status: 500, requestId: "req-1" });
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith("[api]", "POST", "/api/x", expect.objectContaining({ status: 500, requestId: "req-1" }));
+  });
+
+  it("never throws even if console.error is unavailable", () => {
+    expect(() => logClientError("oops", { url: "/api/x" })).not.toThrow();
   });
 });

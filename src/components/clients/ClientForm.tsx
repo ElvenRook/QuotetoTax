@@ -6,7 +6,7 @@ import type { Client } from "@prisma/client";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
-import { clientApi, errorMessage } from "@/lib/client-api";
+import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
 
 export interface ClientFormValues {
   name: string;
@@ -69,15 +69,25 @@ export function ClientForm({
   const router = useRouter();
   const [form, setForm] = useState<ClientFormValues>(initial);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErr, setFieldErr] = useState<FieldErrors | null>(null);
   const [isPending, startTransition] = useTransition();
 
   function set<K extends keyof ClientFormValues>(key: K, value: ClientFormValues[K]) {
     setForm((f) => ({ ...f, [key]: value }));
+    if (fieldErr?.[key]) {
+      setFieldErr((fe) => {
+        if (!fe) return fe;
+        const next = { ...fe };
+        delete next[key];
+        return Object.keys(next).length > 0 ? next : null;
+      });
+    }
   }
 
   function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    setFieldErr(null);
     if (!form.name.trim()) {
       setError("Please enter the client's name.");
       return;
@@ -98,42 +108,44 @@ export function ClientForm({
           router.refresh();
         }
       } catch (e) {
-        setError(errorMessage(e, "Something went wrong saving the client."));
+        const fe = fieldErrors(e);
+        if (fe) setFieldErr(fe);
+        else setError(errorMessage(e, "Something went wrong saving the client."));
       }
     });
   }
 
   return (
     <form onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2" noValidate>
-      <Field label="Client name" htmlFor="c-name" className="sm:col-span-2">
-        <Input id="c-name" required autoComplete="name" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Mr A. Smith" />
+      <Field label="Client name" htmlFor="c-name" className="sm:col-span-2" error={fieldErr?.name?.[0]}>
+        <Input id="c-name" required autoComplete="name" invalid={!!fieldErr?.name} value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Mr A. Smith" />
       </Field>
-      <Field label="Company name" htmlFor="c-company" optional className="sm:col-span-2">
-        <Input id="c-company" autoComplete="organization" value={form.companyName} onChange={(e) => set("companyName", e.target.value)} placeholder="Smith Properties Ltd" />
+      <Field label="Company name" htmlFor="c-company" optional className="sm:col-span-2" error={fieldErr?.companyName?.[0]}>
+        <Input id="c-company" invalid={!!fieldErr?.companyName} autoComplete="organization" value={form.companyName} onChange={(e) => set("companyName", e.target.value)} placeholder="Smith Properties Ltd" />
       </Field>
-      <Field label="Address line 1" htmlFor="c-a1" optional className="sm:col-span-2">
-        <Input id="c-a1" autoComplete="address-line1" value={form.addressLine1} onChange={(e) => set("addressLine1", e.target.value)} placeholder="14 Rosewood Avenue" />
+      <Field label="Address line 1" htmlFor="c-a1" optional className="sm:col-span-2" error={fieldErr?.addressLine1?.[0]}>
+        <Input id="c-a1" invalid={!!fieldErr?.addressLine1} autoComplete="address-line1" value={form.addressLine1} onChange={(e) => set("addressLine1", e.target.value)} placeholder="14 Rosewood Avenue" />
       </Field>
-      <Field label="Address line 2" htmlFor="c-a2" optional className="sm:col-span-2">
-        <Input id="c-a2" autoComplete="address-line2" value={form.addressLine2} onChange={(e) => set("addressLine2", e.target.value)} />
+      <Field label="Address line 2" htmlFor="c-a2" optional className="sm:col-span-2" error={fieldErr?.addressLine2?.[0]}>
+        <Input id="c-a2" invalid={!!fieldErr?.addressLine2} autoComplete="address-line2" value={form.addressLine2} onChange={(e) => set("addressLine2", e.target.value)} />
       </Field>
-      <Field label="City" htmlFor="c-city" optional>
-        <Input id="c-city" autoComplete="address-level2" value={form.city} onChange={(e) => set("city", e.target.value)} placeholder="Bristol" />
+      <Field label="City" htmlFor="c-city" optional error={fieldErr?.city?.[0]}>
+        <Input id="c-city" invalid={!!fieldErr?.city} autoComplete="address-level2" value={form.city} onChange={(e) => set("city", e.target.value)} placeholder="Bristol" />
       </Field>
-      <Field label="County" htmlFor="c-county" optional>
-        <Input id="c-county" autoComplete="address-level1" value={form.county} onChange={(e) => set("county", e.target.value)} placeholder="Somerset" />
+      <Field label="County" htmlFor="c-county" optional error={fieldErr?.county?.[0]}>
+        <Input id="c-county" invalid={!!fieldErr?.county} autoComplete="address-level1" value={form.county} onChange={(e) => set("county", e.target.value)} placeholder="Somerset" />
       </Field>
-      <Field label="Postcode" htmlFor="c-pc" optional>
-        <Input id="c-pc" autoComplete="postal-code" value={form.postcode} onChange={(e) => set("postcode", e.target.value)} placeholder="BS1 4DJ" />
+      <Field label="Postcode" htmlFor="c-pc" optional error={fieldErr?.postcode?.[0]}>
+        <Input id="c-pc" invalid={!!fieldErr?.postcode} autoComplete="postal-code" value={form.postcode} onChange={(e) => set("postcode", e.target.value)} placeholder="BS1 4DJ" />
       </Field>
-      <Field label="Phone" htmlFor="c-phone" optional>
-        <Input id="c-phone" type="tel" autoComplete="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="0117 496 0000" />
+      <Field label="Phone" htmlFor="c-phone" optional error={fieldErr?.phone?.[0]}>
+        <Input id="c-phone" invalid={!!fieldErr?.phone} type="tel" autoComplete="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="0117 496 0000" />
       </Field>
-      <Field label="Email" htmlFor="c-email" optional className="sm:col-span-2">
-        <Input id="c-email" type="email" autoComplete="email" inputMode="email" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder="a.smith@example.co.uk" />
+      <Field label="Email" htmlFor="c-email" optional className="sm:col-span-2" error={fieldErr?.email?.[0]}>
+        <Input id="c-email" invalid={!!fieldErr?.email} type="email" autoComplete="email" inputMode="email" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder="a.smith@example.co.uk" />
       </Field>
-      <Field label="Notes" htmlFor="c-notes" optional className="sm:col-span-2">
-        <Textarea id="c-notes" rows={3} value={form.notes} onChange={(e) => set("notes", e.target.value)} placeholder="Access notes, preferences, payment history…" />
+      <Field label="Notes" htmlFor="c-notes" optional className="sm:col-span-2" error={fieldErr?.notes?.[0]}>
+        <Textarea id="c-notes" invalid={!!fieldErr?.notes} rows={3} value={form.notes} onChange={(e) => set("notes", e.target.value)} placeholder="Access notes, preferences, payment history…" />
       </Field>
 
       <label htmlFor="c-chaser" className="flex items-start gap-3 rounded-lg border border-slate-200 p-3 sm:col-span-2">

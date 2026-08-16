@@ -31,6 +31,24 @@ export class ClientApiError extends Error {
 type ApiEnvelope<T> = { ok: true; data: T } | { ok: false; error: string; details?: unknown };
 
 /**
+ * Client-side error logger. Centralises where failed API calls are reported so
+ * a transport (console now, Sentry/GlitchTip later) can be swapped in one place.
+ * Never throws.
+ */
+export function logClientError(error: unknown, context: { url: string; method?: string; status?: number; requestId?: string }) {
+  try {
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error("[api]", context.method ?? "GET", context.url, {
+      status: context.status ?? 0,
+      requestId: context.requestId ?? null,
+      detail,
+    });
+  } catch {
+    // Logging must never take the app down.
+  }
+}
+
+/**
  * Fetch + envelope handling. Pass an object as `body` to send JSON.
  * Returns the unwrapped `data` from the response envelope.
  */
@@ -39,7 +57,9 @@ export async function clientApi<T>(url: string, init?: RequestInit): Promise<T> 
   try {
     res = await fetch(url, init);
   } catch {
-    throw new ClientApiError(NETWORK_ERROR_MESSAGE, 0);
+    const err = new ClientApiError(NETWORK_ERROR_MESSAGE, 0);
+    logClientError(err, { url, method: init?.method });
+    throw err;
   }
 
   const requestId = res.headers?.get("x-request-id") ?? undefined;
@@ -54,7 +74,9 @@ export async function clientApi<T>(url: string, init?: RequestInit): Promise<T> 
   if (!res.ok) {
     const message = body && "error" in body && body.error ? body.error : `Request failed (${res.status})`;
     const details = body && "details" in body ? body.details : undefined;
-    throw new ClientApiError(message, res.status, details, requestId);
+    const err = new ClientApiError(message, res.status, details, requestId);
+    logClientError(err, { url, method: init?.method, status: res.status, requestId });
+    throw err;
   }
 
   if (body && "ok" in body && body.ok) {
@@ -62,7 +84,9 @@ export async function clientApi<T>(url: string, init?: RequestInit): Promise<T> 
   }
 
   // 2xx but not the expected envelope (e.g. empty body) — treat as a network-level failure.
-  throw new ClientApiError(NETWORK_ERROR_MESSAGE, res.status, undefined, requestId);
+  const err = new ClientApiError(NETWORK_ERROR_MESSAGE, res.status, undefined, requestId);
+  logClientError(err, { url, method: init?.method, status: res.status, requestId });
+  throw err;
 }
 
 /**
@@ -72,4 +96,22 @@ export async function clientApi<T>(url: string, init?: RequestInit): Promise<T> 
 export function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof Error && e.message) return e.message;
   return fallback;
+}
+
+/**
+ * Extract per-field validation messages from a ClientApiError's `details`
+ * (the server sends zod's `flatten().fieldErrors`). Returns null when the
+ * error carries no usable field map so callers can fall back to the banner.
+ */
+export type FieldErrors = Record<string, string[]>;
+
+export function fieldErrors(e: unknown): FieldErrors | null {
+  if (!(e instanceof ClientApiError)) return null;
+  if (!e.details || typeof e.details !== "object" || Array.isArray(e.details)) return null;
+  const out: FieldErrors = {};
+  for (const [key, value] of Object.entries(e.details as Record<string, unknown>)) {
+    if (typeof value === "string") out[key] = [value];
+    else if (Array.isArray(value)) out[key] = value.map((v) => String(v));
+  }
+  return Object.keys(out).length > 0 ? out : null;
 }

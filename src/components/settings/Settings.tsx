@@ -11,7 +11,7 @@ import { Field } from "@/components/ui/Field";
 import { LogoUploader } from "@/components/settings/LogoUploader";
 import { PrivacySection } from "@/components/settings/PrivacySection";
 import { cn } from "@/lib/cn";
-import { clientApi, errorMessage } from "@/lib/client-api";
+import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
 
 type Section = "profile" | "defaults" | "terms" | "bank" | "privacy";
 
@@ -68,6 +68,7 @@ export function Settings() {
 
   const [profile, setProfile] = useState<Record<string, string>>({});
   const [settings, setSettings] = useState<Record<string, string | number | boolean | null>>({});
+  const [fieldErr, setFieldErr] = useState<FieldErrors | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -156,6 +157,7 @@ export function Settings() {
     setSaving(true);
     setSaved(false);
     setError(null);
+    setFieldErr(null);
 
     const body: Record<string, unknown> = {
       name: profile.name?.trim(),
@@ -207,7 +209,9 @@ export function Settings() {
       setSaved(true);
       router.refresh();
     } catch (e) {
-      setError(errorMessage(e, "Could not save settings"));
+      const fe = fieldErrors(e);
+      if (fe) setFieldErr(fe);
+      else setError(errorMessage(e, "Could not save settings"));
     } finally {
       setSaving(false);
     }
@@ -408,6 +412,20 @@ export function Settings() {
               <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
                 {error}
               </p>
+            ) : null}
+            {fieldErr && Object.keys(fieldErr).length > 0 ? (
+              <div role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                <p className="font-medium">Check the following before saving:</p>
+                <ul className="mt-1 list-inside list-disc space-y-0.5">
+                  {Object.entries(fieldErr).map(([key, messages]) =>
+                    messages.map((m, i) => (
+                      <li key={`${key}-${i}`}>
+                        {key}: {m}
+                      </li>
+                    )),
+                  )}
+                </ul>
+              </div>
             ) : null}
             {saved ? (
               <p className="mt-4 flex items-center gap-1.5 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">

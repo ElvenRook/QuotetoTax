@@ -19,7 +19,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const body = await readJson(req);
     const parsed = quotationStatusSchema.safeParse(body);
-    if (!parsed.success) return jsonError("Invalid status", 400);
+    if (!parsed.success) return jsonError("Invalid status", 400, parsed.error.flatten().fieldErrors);
 
     const quote = await setQuoteStatus(session.user.id, id, parsed.data.status);
     await snapshotRevision(session.user.id, id, session.user.id, quote);

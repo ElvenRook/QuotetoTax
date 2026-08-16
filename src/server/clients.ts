@@ -1,5 +1,5 @@
 import { db } from "@/server/db";
-import { ApiError } from "@/server/session";
+import { ApiError } from "@/server/errors";
 import { getBusinessIdForOwner } from "@/server/businesses";
 
 /**

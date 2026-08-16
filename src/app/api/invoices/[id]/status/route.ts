@@ -19,7 +19,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const body = await readJson(req);
     const parsed = invoiceStatusSchema.safeParse(body);
-    if (!parsed.success) return jsonError("Invalid status", 400);
+    if (!parsed.success) return jsonError("Invalid status", 400, parsed.error.flatten().fieldErrors);
 
     const invoice = await setInvoiceStatus(session.user.id, id, parsed.data.status, {
       issuedAt: parsed.data.issuedAt,

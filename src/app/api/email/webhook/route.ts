@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await readJson(req);
     const parsed = webhookSchema.safeParse(body);
-    if (!parsed.success) return jsonError("Invalid webhook payload", 400);
+    if (!parsed.success) return jsonError("Invalid webhook payload", 400, parsed.error.flatten().fieldErrors);
 
     const record = await handleEmailWebhook({
       secret: parsed.data.secret,

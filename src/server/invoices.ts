@@ -1,5 +1,5 @@
 import { db } from "@/server/db";
-import { ApiError } from "@/server/session";
+import { ApiError } from "@/server/errors";
 import { getBusinessWithSettings } from "@/server/businesses";
 import { renderQuoteNumber } from "@/lib/calc/numbering";
 import { mulBp, mulHoursPrice, mulQtyPrice, sum } from "@/lib/money";

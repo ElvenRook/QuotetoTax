@@ -38,5 +38,3 @@ export async function requireApiUser(): Promise<Session> {
   if (!session?.user) throw new ApiError("Not signed in", 401);
   return session;
 }
-
-export { ApiError };

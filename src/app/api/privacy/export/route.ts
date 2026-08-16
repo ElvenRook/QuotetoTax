@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
     const session = await requireApiUser();
     const body = await readJson(req);
     const parsed = erasureSchema.safeParse(body);
-    if (!parsed.success) return jsonError("A client is required", 400);
+    if (!parsed.success) return jsonError("A client is required", 400, parsed.error.flatten().fieldErrors);
 
     const bucketKey = `export:${session.user.id}`;
     if (!rateLimit(bucketKey, { limit: 10, windowMs: 60_000 })) {
