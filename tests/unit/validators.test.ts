@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { optionalText, optionalEmail, clientSchema, quotationPatchSchema } from "@/lib/validators";
+import { optionalText, optionalEmail, clientSchema, quotationPatchSchema, invoicePatchSchema } from "@/lib/validators";
 
 describe("optionalText", () => {
   it("accepts a normal string and trims it", () => {
@@ -92,5 +92,48 @@ describe("quotationPatchSchema", () => {
   it("clears tradeType and specJson with null", () => {
     const result = quotationPatchSchema.safeParse({ tradeType: null, specJson: null });
     expect(result.success).toBe(true);
+  });
+});
+
+describe("invoicePatchSchema", () => {
+  const lineItem = {
+    description: "Balance of accepted quotation (overheads, contingency, discount, profit)",
+    quantity: 1,
+    unit: "",
+    unitCostPence: -2107,
+    labourHours: null,
+    labourRatePencePerHour: null,
+    vatRateBp: 2000,
+    isManual: true,
+    isAiSuggested: false,
+    isConfirmed: true,
+  };
+
+  it("accepts a negative unitCostPence balancing line (regression: invoices from quotations failed to save)", () => {
+    const result = invoicePatchSchema.safeParse({
+      title: "Extension Repair - replace damp course — invoice",
+      description: "",
+      vatRateBp: 2000,
+      paymentDueDays: 30,
+      clientIsBusiness: false,
+      isCisReverseCharge: false,
+      clientId: "cmsuhuwjl00eovqr0dftqgtvr",
+      lineItems: [lineItem],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("still rejects an absurdly negative unit cost", () => {
+    expect(
+      invoicePatchSchema.safeParse({
+        title: "T",
+        vatRateBp: 2000,
+        paymentDueDays: 30,
+        clientIsBusiness: false,
+        isCisReverseCharge: false,
+        clientId: "x",
+        lineItems: [{ ...lineItem, unitCostPence: -1_000_000_000_001 }],
+      }).success,
+    ).toBe(false);
   });
 });
