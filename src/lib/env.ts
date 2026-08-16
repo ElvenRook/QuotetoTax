@@ -26,6 +26,9 @@ export const env = {
   emailFrom: text("EMAIL_FROM") || text("EMAIL_USER"),
 
   webhookSecret: text("WEBHOOK_SECRET"),
+
+  // Error tracking — Sentry-compatible (GlitchTip), optional
+  sentryDsn: text("SENTRY_DSN"),
 } as const;
 
 export function hasMissingSecrets(): string[] {

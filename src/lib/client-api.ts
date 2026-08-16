@@ -9,6 +9,8 @@
  * fetch mechanics are centralised here.
  */
 
+import { captureClientError } from "@/lib/client-error-monitor";
+
 export const NETWORK_ERROR_MESSAGE = "Could not reach the server. Check your connection.";
 
 export class ClientApiError extends Error {
@@ -31,18 +33,13 @@ export class ClientApiError extends Error {
 type ApiEnvelope<T> = { ok: true; data: T } | { ok: false; error: string; details?: unknown };
 
 /**
- * Client-side error logger. Centralises where failed API calls are reported so
- * a transport (console now, Sentry/GlitchTip later) can be swapped in one place.
- * Never throws.
+ * Client-side error logger. Centralises where failed API calls are reported —
+ * always to the console, plus Sentry/GlitchTip when a DSN is configured (see
+ * `@/lib/client-error-monitor`). Never throws.
  */
 export function logClientError(error: unknown, context: { url: string; method?: string; status?: number; requestId?: string }) {
   try {
-    const detail = error instanceof Error ? error.message : String(error);
-    console.error("[api]", context.method ?? "GET", context.url, {
-      status: context.status ?? 0,
-      requestId: context.requestId ?? null,
-      detail,
-    });
+    captureClientError(error, context);
   } catch {
     // Logging must never take the app down.
   }
