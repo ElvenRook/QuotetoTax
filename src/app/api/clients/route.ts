@@ -4,6 +4,7 @@ import { listClients, createClient } from "@/server/clients";
 import { clientSchema } from "@/lib/validators";
 import { intParam } from "@/lib/query";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 
 // GET /api/clients?q=&take=&skip=
@@ -25,6 +26,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await requireApiUser();
+    const limited = rateLimitHeaders(`create-client:${getClientIp(req)}`, { limit: 30, windowMs: 60_000 });
+    if (limited) return limited;
     const body = await readJson(req);
     const parsed = clientSchema.safeParse(body);
     if (!parsed.success) {

@@ -652,7 +652,7 @@ export async function listInvoiceRevisions(ownerId: string, invoiceId: string) {
     where: { invoiceId, invoice: { businessId } },
     orderBy: { revisionNumber: "desc" },
     take: 50,
-    select: { revisionNumber: true, createdAt: true, createdById: true },
+    select: { revisionNumber: true, createdAt: true, createdById: true, dataJson: true },
   });
 }
 
@@ -685,7 +685,10 @@ export async function updateInvoice(
     };
     if (patch.clientId !== undefined) {
       if (patch.clientId) {
-        const ok = await tx.client.findFirst({ where: { id: patch.clientId, businessId }, select: { id: true } });
+        const ok = await tx.client.findFirst({
+          where: { id: patch.clientId, businessId, deletedAt: null },
+          select: { id: true },
+        });
         if (!ok) throw new ApiError("Client not found", 404);
         data.client = { connect: { id: patch.clientId } };
       } else {
@@ -928,9 +931,12 @@ export async function redactClientData(ownerId: string, clientId: string) {
     const erasedName = `[Erased client — ${new Date().toISOString().slice(0, 10)}]`;
     const retainUntil = addDays(new Date(), RETAIN_INVOICES_YEARS * 365);
 
+    // Erasure wins over HMRC record-keeping: invoices keep amounts, dates and
+    // numbers (6-year retention) but lose every scrap of identifying text —
+    // including the client name, which previously survived inside the title.
     await tx.invoice.updateMany({
       where: { businessId, clientId },
-      data: { clientId: null, title: `${erasedName} (${client.companyName || client.name})` },
+      data: { clientId: null, title: erasedName },
     });
     await tx.quotation.updateMany({
       where: { businessId, clientId },
@@ -945,10 +951,12 @@ export async function redactClientData(ownerId: string, clientId: string) {
     });
     // Only match email records when the client has a stored email — an undefined
     // `to` would match every record in the business and redact unrelated mail.
+    // Body/subject/error can all contain the client's name or address, so they
+    // are redacted too, not just the recipient field.
     if (client.email) {
       await tx.emailRecord.updateMany({
         where: { businessId, to: client.email },
-        data: { retainedUntil: retainUntil, to: "[erased]" },
+        data: { retainedUntil: retainUntil, to: "[erased]", subject: "[erased]", body: "[erased]", error: null },
       });
     }
     // Null out the client row (soft-delete pattern used across the app).

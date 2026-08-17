@@ -30,6 +30,7 @@ export const ClientPicker = memo(function ClientPicker({
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(null);
 
@@ -42,12 +43,14 @@ export const ClientPicker = memo(function ClientPicker({
         setSearching(false);
         return;
       }
-setSearching(true);
+      setSearching(true);
+      setSearchError(null);
       try {
         const data = await clientApi<{ items: PickableClient[] }>(`/api/clients?q=${encodeURIComponent(query)}&take=8`);
         setResults(data.items);
       } catch {
         setResults([]);
+        setSearchError("Couldn't search clients — check your connection and try again.");
       } finally {
         setSearching(false);
       }
@@ -155,8 +158,12 @@ async function addClient(e: React.FormEvent) {
                 </li>
               ))}
             </ul>
-          ) : q.trim() && results && results.length === 0 ? (
-            <p className="text-sm text-slate-500">No clients found.</p>
+          ) : q.trim() && results && results.length === 0 && !searching ? (
+            searchError ? (
+              <p role="alert" className="text-sm text-red-600">{searchError}</p>
+            ) : (
+              <p className="text-sm text-slate-500">No clients found. Try a different search, or add a new client below.</p>
+            )
           ) : null}
 
           {adding ? (

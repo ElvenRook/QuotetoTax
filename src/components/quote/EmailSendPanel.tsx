@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Send, MailCheck, ShieldAlert } from "lucide-react";
 import type { QuoteDto } from "@/server/quotations";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { clientApi, errorMessage } from "@/lib/client-api";
+import { useEmailDefaults } from "@/components/quote/useEmailDefaults";
 
 export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; aiPending?: boolean }) {
   const [to, setTo] = useState(quote.client?.email ?? "");
@@ -14,6 +15,15 @@ export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; 
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
+  const { applyDefaults, markSubjectTouched, markMessageTouched } = useEmailDefaults();
+
+  useEffect(() => {
+    applyDefaults(
+      { QUOTE_NUMBER: quote.quoteNumber, CLIENT_NAME: quote.client?.companyName || quote.client?.name || "there" },
+      setSubject,
+      setMessage,
+    );
+  }, [applyDefaults, quote]);
 
   async function send() {
     setSending(true);
@@ -65,14 +75,20 @@ export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; 
           <input
             type="text"
             value={subject}
-            onChange={(e) => setSubject(e.target.value)}
+            onChange={(e) => {
+              markSubjectTouched();
+              setSubject(e.target.value);
+            }}
             className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
           />
         </Field>
         <Field label="Message (optional)">
           <textarea
             value={message}
-            onChange={(e) => setMessage(e.target.value)}
+            onChange={(e) => {
+              markMessageTouched();
+              setMessage(e.target.value);
+            }}
             rows={4}
             placeholder="Dear client, please find our quotation attached…"
             className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"

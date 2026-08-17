@@ -6,7 +6,7 @@ import { rateLimit } from "@/server/rate-limit";
 import { getQuoteForOwner, tenantId } from "@/server/quotations";
 import { getInvoiceForOwner } from "@/server/invoices";
 import { db } from "@/server/db";
-import { runAiAction, recordAiGeneration, sanitiseBrief, AiValidationError, aiConfiguredFlag, aiModelName, aiTypeForAction, type QuoteBrief } from "@/server/ai/service";
+import { runAiAction, recordAiGeneration, sanitiseBrief, truncateInputValue, AiValidationError, aiConfiguredFlag, aiModelName, aiTypeForAction, type QuoteBrief } from "@/server/ai/service";
 import { runOfflineAction } from "@/server/ai/offline";
 import { AI_SCHEMAS, type AiAction } from "@/server/ai/schemas";
 import { isAiConfigured } from "@/lib/env";
@@ -97,8 +97,16 @@ export async function POST(req: NextRequest) {
       };
     }
 
-    const promptInput = { ...(input ?? {}), ...invoiceContext, instructions };
+    // Client `input` is unbounded by nature — bound it before it reaches the
+    // model or the audit record (also caps AiGeneration.prompt row size).
+    const promptInput = { ...(truncateInputValue(input) as Record<string, unknown> | undefined), ...invoiceContext, instructions };
     const model = privacyMode ? OFFLINE_MODEL : modelName();
+
+    // Persist a bounded prompt only (diagnostic, not a data store).
+    const promptJson = (() => {
+      const json = JSON.stringify({ brief, input: promptInput });
+      return json.length > 200_000 ? json.slice(0, 200_000) : json;
+    })();
 
     try {
       const { output, raw } = privacyMode || !isAiConfigured()
@@ -112,7 +120,7 @@ export async function POST(req: NextRequest) {
         userId: session.user.id,
         type: aiTypeForAction(action),
         model,
-        prompt: JSON.stringify({ brief, input: promptInput }),
+        prompt: promptJson,
         rawResponse: raw,
         validated: JSON.stringify(output),
         status: "SUCCESS",
@@ -138,7 +146,7 @@ export async function POST(req: NextRequest) {
         userId: session.user.id,
         type: aiTypeForAction(action),
         model,
-        prompt: JSON.stringify({ brief, input: promptInput }),
+        prompt: promptJson,
         status,
         errorCode,
       });

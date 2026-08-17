@@ -35,6 +35,8 @@ export type BusinessCreateInput = Omit<Prisma.BusinessUncheckedCreateInput, "own
   Partial<Prisma.BusinessSettingsUncheckedCreateInput>;
 
 export async function createBusiness(ownerId: string, input: BusinessCreateInput) {
+  const existing = await db.business.findFirst({ where: { ownerId } });
+  if (existing) throw new ApiError("A business profile already exists for this account.", 409);
   const slug = makeSlug(input.name, ownerId);
   await assertSlugAvailable(slug);
   return db.$transaction(async (tx) => {

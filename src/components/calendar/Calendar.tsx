@@ -219,8 +219,19 @@ export function Calendar() {
             <Spinner />
           </div>
         ) : error ? (
-          <div className="flex h-72 items-center justify-center">
-            <p className="text-sm text-red-600">{error}</p>
+          <div className="flex h-72 flex-col items-center justify-center gap-3">
+            <p role="alert" className="text-sm text-red-600">{error}</p>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => {
+                setError(null);
+                setLoading(true);
+                void load();
+              }}
+            >
+              Try again
+            </Button>
           </div>
         ) : (
           <div className="flex flex-col gap-6 lg:flex-row">

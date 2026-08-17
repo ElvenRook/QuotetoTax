@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Search, FileText, Pencil, Trash2, LayoutGrid, LayoutList } from "lucide-react";
+import { Plus, Search, FileText, Pencil, Trash2, LayoutGrid, LayoutList, Check } from "lucide-react";
 import { Card, EmptyState, Spinner, PageHeader, StatusBadge, QUOTE_STATUS_LABELS } from "@/components/ui/display";
 import { Input, Select } from "@/components/ui/inputs";
 import { Button } from "@/components/ui/Button";
@@ -48,6 +48,9 @@ export function QuotationList() {
   const [view, setView] = useState<"list" | "board">(searchParams.get("view") === "board" ? "board" : "list");
   const [data, setData] = useState<ListResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const listTabRef = useRef<HTMLButtonElement>(null);
+  const boardTabRef = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(async () => {
     const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
@@ -69,6 +72,17 @@ export function QuotationList() {
     return () => clearTimeout(t);
   }, [load]);
 
+  // Refresh when the tab becomes active again (matches ClientList / Board).
+  useEffect(() => {
+    const refresh = () => void load();
+    window.addEventListener("pageshow", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("pageshow", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [load]);
+
   function syncUrl() {
     const params = new URLSearchParams();
     if (q) params.set("q", q);
@@ -80,6 +94,8 @@ export function QuotationList() {
     const href = qs ? `/quotations?${qs}` : "/quotations";
     router.replace(href, { scroll: false });
     void navigator.clipboard?.writeText(`${window.location.origin}${href}`);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
   }
 
   async function archive(id: string, title: string) {
@@ -109,11 +125,24 @@ export function QuotationList() {
       />
 
       <div className="mt-6">
-        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5" role="tablist" aria-label="Quotation view">
+        <div
+          role="tablist"
+          aria-label="Quotation view"
+          className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5"
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+            e.preventDefault();
+            const next = view === "list" ? "board" : "list";
+            setView(next);
+            (next === "list" ? listTabRef : boardTabRef).current?.focus();
+          }}
+        >
           <button
             type="button"
             role="tab"
             aria-selected={view === "list"}
+            ref={listTabRef}
+            tabIndex={view === "list" ? 0 : -1}
             onClick={() => setView("list")}
             className={cn(
               "flex h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors",
@@ -126,6 +155,8 @@ export function QuotationList() {
             type="button"
             role="tab"
             aria-selected={view === "board"}
+            ref={boardTabRef}
+            tabIndex={view === "board" ? 0 : -1}
             onClick={() => setView("board")}
             className={cn(
               "flex h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors",
@@ -139,7 +170,7 @@ export function QuotationList() {
 
       {view === "board" ? (
         <div className="mt-4">
-          <QuotationBoard />
+          <QuotationBoard filterStatus={status} />
         </div>
       ) : (
         <>
@@ -188,15 +219,38 @@ export function QuotationList() {
         </Select>
       </div>
 
-      <button type="button" onClick={syncUrl} className="mt-2 text-xs text-slate-400 underline-offset-2 hover:underline">
-        Copy link to this view
+      <button type="button" onClick={syncUrl} className="mt-2 inline-flex items-center gap-1.5 text-xs text-slate-400 underline-offset-2 hover:underline">
+        {copied ? (
+          <>
+            <Check className="size-3.5 text-green-600" aria-hidden /> Link copied
+          </>
+        ) : (
+          "Copy link to this view"
+        )}
       </button>
 
       <div className="mt-4">
         {!data ? (
-          <div className="flex justify-center py-16">
-            <Spinner />
-          </div>
+          error ? (
+            <div className="rounded-lg bg-red-50 px-4 py-8 text-center">
+              <p role="alert" className="text-sm text-red-700">{error}</p>
+              <Button
+                variant="secondary"
+                size="md"
+                className="mt-3"
+                onClick={() => {
+                  setError(null);
+                  void load();
+                }}
+              >
+                Try again
+              </Button>
+            </div>
+          ) : (
+            <div className="flex justify-center py-16">
+              <Spinner />
+            </div>
+          )
         ) : data.items.length === 0 ? (
           <EmptyState
             icon={<FileText className="size-8" />}

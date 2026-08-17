@@ -123,6 +123,8 @@ model Session {
   userAgent String?
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, name: "user_sessions")
+
+  @@index([userId])
 }
 
 model Account {
@@ -149,6 +151,8 @@ model Verification {
   expiresAt  DateTime
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
 }
 
 // Better Auth two-factor plugin — keep exact field names/shapes for the
@@ -542,6 +546,7 @@ model InvoicePayment {
   createdAt    DateTime @default(now())
 
   @@index([invoiceId, receivedAt])
+  @@index([recordedById])
 }
 
 model InvoiceRevision {
@@ -609,6 +614,7 @@ model EmailRecord {
   @@index([businessId, createdAt])
   @@index([quotationId])
   @@index([invoiceId])
+  @@index([providerMessageId])
 }
 
 model CalendarEvent {

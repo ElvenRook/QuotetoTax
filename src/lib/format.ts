@@ -39,9 +39,22 @@ export function formatDateTime(value: Date | string | null | undefined): string 
 /** Parse an ISO date string (yyyy-mm-dd) into a Date at local midnight. */
 export function parseISODate(input: string | null | undefined): Date | null {
   if (!input) return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input)) return null;
-  const d = new Date(`${input}T00:00:00`);
-  return Number.isNaN(d.getTime()) ? null : d;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input);
+  if (!m) return null;
+  const [, y, mo, d] = m;
+  const month = Number(mo);
+  const day = Number(d);
+  // Reject impossible dates (e.g. 2026-02-30) instead of letting Date roll them over.
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const dt = new Date(Number(y), month - 1, day);
+  if (
+    dt.getFullYear() !== Number(y) ||
+    dt.getMonth() !== month - 1 ||
+    dt.getDate() !== day
+  ) {
+    return null;
+  }
+  return dt;
 }
 
 /** Convert a Date to yyyy-mm-dd for <input type="date"> values. */

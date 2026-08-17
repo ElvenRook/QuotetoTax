@@ -7,6 +7,7 @@ import {
   DragOverlay,
   KeyboardSensor,
   MouseSensor,
+  TouchSensor,
   useDraggable,
   useDroppable,
   useSensor,
@@ -16,6 +17,7 @@ import {
 } from "@dnd-kit/core";
 import { FileText, GripVertical, Plus } from "lucide-react";
 import { EmptyState, Spinner, StatusBadge, QUOTE_STATUS_LABELS } from "@/components/ui/display";
+import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/inputs";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
@@ -41,7 +43,7 @@ interface BoardResult {
   total: number;
 }
 
-export function QuotationBoard() {
+export function QuotationBoard({ filterStatus }: { filterStatus?: QuoteStatus | "" }) {
   const [data, setData] = useState<BoardResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -49,6 +51,7 @@ export function QuotationBoard() {
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
     useSensor(KeyboardSensor),
   );
 
@@ -118,7 +121,9 @@ export function QuotationBoard() {
   }
 
   const items = data?.items ?? [];
-  const byStatus = (status: QuoteStatus) => items.filter((i) => i.status === status);
+  const filterIsBoardStatus = filterStatus ? (BOARD_STATUSES as readonly string[]).includes(filterStatus) : false;
+  const visibleItems = filterIsBoardStatus ? items.filter((i) => i.status === filterStatus) : items;
+  const byStatus = (status: QuoteStatus) => visibleItems.filter((i) => i.status === status);
 
   return (
     <div className="animate-fade-in">
@@ -128,8 +133,45 @@ export function QuotationBoard() {
         </p>
       ) : null}
 
-      {error ? (
+      {error && !data ? (
+        <div className="mt-4 rounded-lg bg-red-50 px-4 py-8 text-center">
+          <p role="alert" className="text-sm text-red-700">{error}</p>
+          <Button
+            variant="secondary"
+            size="md"
+            className="mt-3"
+            onClick={() => {
+              setError(null);
+              void load();
+            }}
+          >
+            Try again
+          </Button>
+        </div>
+      ) : error ? (
         <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+      ) : null}
+
+      {data && !filterStatus && data.total > 100 ? (
+        <p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          Showing the 100 most recently updated quotations — use the list view to browse the full history.
+        </p>
+      ) : null}
+
+      {filterStatus && !filterIsBoardStatus ? (
+        <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+          The board shows active quotations only. Switch to the list view to see{" "}
+          {QUOTE_STATUS_LABELS[filterStatus as QuoteStatus] ?? "archived"} quotations.
+        </p>
+      ) : null}
+
+      {filterIsBoardStatus ? (
+        <p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          Filtered to {QUOTE_STATUS_LABELS[filterStatus as QuoteStatus]}.
+          <Link href="/quotations?view=board" className="ml-1 font-medium text-primary-700 underline-offset-2 hover:underline">
+            Clear filter
+          </Link>
+        </p>
       ) : null}
 
       {!data ? (

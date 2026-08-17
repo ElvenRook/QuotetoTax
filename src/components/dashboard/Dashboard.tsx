@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { FileText, Plus, TrendingUp, Banknote, ArrowRight, LayoutDashboard, ReceiptText, AlertTriangle, Sparkles } from "lucide-react";
 import { Card, EmptyState, Spinner, PageHeader, StatusBadge, InvoiceStatusBadge } from "@/components/ui/display";
@@ -38,27 +38,52 @@ export function Dashboard() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let mounted = true;
+  const load = useCallback(() => {
     clientApi<DashboardStats>("/api/dashboard/stats")
       .then((data) => {
-        if (mounted) setStats(data ?? null);
+        setStats(data ?? null);
+        setError(null);
       })
       .catch((e) => {
-        if (mounted) setError(errorMessage(e, "Failed to load dashboard"));
+        setError(errorMessage(e, "Failed to load dashboard"));
       });
-    return () => {
-      mounted = false;
-    };
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Refresh when the tab becomes active again (matches ClientList / Board).
+  useEffect(() => {
+    const refresh = () => void load();
+    window.addEventListener("pageshow", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("pageshow", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [load]);
 
   if (error) {
     return (
       <div>
         <PageHeader title="Dashboard" />
-        <p role="alert" className="mt-6 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
+        <div className="mt-6 rounded-lg bg-red-50 px-4 py-8 text-center">
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+          <Button
+            variant="secondary"
+            size="md"
+            className="mt-3"
+            onClick={() => {
+              setError(null);
+              void load();
+            }}
+          >
+            Try again
+          </Button>
+        </div>
       </div>
     );
   }

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Gavel } from "lucide-react";
 import { Spinner } from "@/components/ui/display";
+import { Button } from "@/components/ui/Button";
 import { formatPenceAsGBP, formatBpAsPercent } from "@/lib/money";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import type { InvoiceDto } from "@/server/invoices";
@@ -21,20 +22,19 @@ export function InvoiceInterestPanel({ invoice }: { invoice: InvoiceDto }) {
   const [data, setData] = useState<InterestState | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    void (async () => {
-      try {
-        const data = await clientApi<InterestState>(`/api/invoices/${invoice.id}/interest`);
-        if (alive) setData(data ?? null);
-      } catch (e) {
-        if (alive) setError(errorMessage(e, "Could not compute interest"));
-      }
-    })();
-    return () => {
-      alive = false;
-    };
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const data = await clientApi<InterestState>(`/api/invoices/${invoice.id}/interest`);
+      setData(data ?? null);
+    } catch (e) {
+      setError(errorMessage(e, "Could not compute interest"));
+    }
   }, [invoice.id]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   return (
     <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
@@ -50,7 +50,12 @@ export function InvoiceInterestPanel({ invoice }: { invoice: InvoiceDto }) {
           <Spinner />
         </div>
       ) : error ? (
-        <p className="mt-2 text-xs text-red-700">{error}</p>
+        <div className="mt-2">
+          <p className="text-xs text-red-700">{error}</p>
+          <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={() => void load()}>
+            Try again
+          </Button>
+        </div>
       ) : data ? (
         <div className="mt-3 space-y-1.5 text-sm">
           <div className="flex justify-between text-amber-900">

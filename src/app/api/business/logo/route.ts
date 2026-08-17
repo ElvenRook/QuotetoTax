@@ -10,6 +10,15 @@ const ALLOWED = ["image/png", "image/jpeg", "image/webp"];
 export async function POST(req: NextRequest) {
   try {
     const session = await requireApiUser();
+
+    // Reject oversized bodies before buffering the multipart form — the
+    // server would otherwise parse the whole request before we ever look at
+    // the file (a 100 MB upload is cheap for an attacker, not for us).
+    const contentLength = Number(req.headers.get("content-length") ?? "0");
+    if (contentLength > 2 * 1024 * 1024 + 64 * 1024) {
+      return jsonError("Logo must be smaller than 2 MB", 413);
+    }
+
     const form = await req.formData();
     const file = form.get("logo");
     if (!(file instanceof File)) return jsonError("No logo file provided", 400);

@@ -8,10 +8,28 @@ const optional = ["DATABASE_URL", "APP_URL"];
 
 const text = (name: string) => process.env[name]?.trim() ?? "";
 
+const fallbackAppUrl = "http://localhost:3000";
+
+/** Validate an APP_URL value — http(s) only, else the dev fallback. Exported for tests. */
+export function parseAppUrl(raw: string): string {
+  try {
+    const u = new URL(raw);
+    return u.protocol === "http:" || u.protocol === "https:" ? raw : fallbackAppUrl;
+  } catch {
+    return fallbackAppUrl;
+  }
+}
+
+/** Validate a port number — integer 1..65535, else the fallback. Exported for tests. */
+export function parsePort(raw: string, fallback: number): number {
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 && n <= 65535 ? n : fallback;
+}
+
 export const env = {
   databaseUrl: text("DATABASE_URL") || "file:./dev.db",
   authSecret: text("BETTER_AUTH_SECRET"),
-  appUrl: text("APP_URL") || "http://localhost:3000",
+  appUrl: parseAppUrl(text("APP_URL") || fallbackAppUrl),
 
   // AI — optional
   aiApiKey: text("OPENAI_API_KEY"),
@@ -20,7 +38,7 @@ export const env = {
 
   // Email — Gmail SMTP, optional
   emailHost: text("EMAIL_HOST") || "smtp.gmail.com",
-  emailPort: Number(process.env.EMAIL_PORT || "587"),
+  emailPort: parsePort(process.env.EMAIL_PORT || "587", 587),
   emailUser: text("EMAIL_USER"),
   emailPass: text("EMAIL_PASS"),
   emailFrom: text("EMAIL_FROM") || text("EMAIL_USER"),

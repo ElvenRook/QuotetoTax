@@ -66,6 +66,17 @@ export function InvoiceList() {
     return () => clearTimeout(t);
   }, [load]);
 
+  // Refresh when the tab becomes active again (matches ClientList / Board).
+  useEffect(() => {
+    const refresh = () => void load();
+    window.addEventListener("pageshow", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("pageshow", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [load]);
+
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 
   return (
@@ -128,9 +139,26 @@ export function InvoiceList() {
 
       <div className="mt-4">
         {!data ? (
-          <div className="flex justify-center py-16">
-            <Spinner />
-          </div>
+          error ? (
+            <div className="rounded-lg bg-red-50 px-4 py-8 text-center">
+              <p role="alert" className="text-sm text-red-700">{error}</p>
+              <Button
+                variant="secondary"
+                size="md"
+                className="mt-3"
+                onClick={() => {
+                  setError(null);
+                  void load();
+                }}
+              >
+                Try again
+              </Button>
+            </div>
+          ) : (
+            <div className="flex justify-center py-16">
+              <Spinner />
+            </div>
+          )
         ) : data.items.length === 0 ? (
           <EmptyState
             icon={<ReceiptText className="size-8" />}

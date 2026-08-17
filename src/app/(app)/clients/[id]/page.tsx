@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 import { Card, PageHeader, StatusBadge, InvoiceStatusBadge } from "@/components/ui/display";
 import { ClientForm, toFormValues } from "@/components/clients/ClientForm";
 import { requireBusiness } from "@/server/session";
@@ -17,6 +18,9 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
 
   return (
     <div>
+      <Link href="/clients" className="mb-3 inline-flex h-11 items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-900">
+        <ArrowLeft className="size-4" aria-hidden /> Back to clients
+      </Link>
       <PageHeader title="Edit client" description={client.name} />
       <div className="mt-6 grid gap-6 lg:grid-cols-[2fr_1fr]">
         <Card className="p-5 sm:p-6">

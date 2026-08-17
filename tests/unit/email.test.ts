@@ -64,4 +64,63 @@ describe("Email service — webhook status updates", () => {
     expect(arg.data.deliveredAt).toBeInstanceOf(Date);
     expect(result.status).toBe("DELIVERED");
   });
+
+  it("no-ops on a duplicate DELIVERED webhook (idempotent)", async () => {
+    const { db } = await import("@/server/db");
+    vi.mocked(db.emailRecord.findFirst).mockResolvedValue({ id: "rec-1", status: "DELIVERED" } as never);
+
+    const result = await handleEmailWebhook({ secret: "wh-secret", messageId: "m-1", status: "DELIVERED" });
+    expect(db.emailRecord.update).not.toHaveBeenCalled();
+    expect(result.status).toBe("DELIVERED");
+  });
+
+  it("no-ops on OPENED after DELIVERED, then records the first OPENED", async () => {
+    const { db } = await import("@/server/db");
+    vi.mocked(db.emailRecord.findFirst).mockResolvedValue({ id: "rec-1", status: "DELIVERED" } as never);
+    vi.mocked(db.emailRecord.update).mockResolvedValue({ id: "rec-1", status: "OPENED", openedAt: new Date() } as never);
+
+    const result = await handleEmailWebhook({ secret: "wh-secret", messageId: "m-1", status: "OPENED" });
+    expect(db.emailRecord.update).toHaveBeenCalledOnce();
+    const [arg] = vi.mocked(db.emailRecord.update).mock.calls[0] as [{ where: unknown; data: { status: string; openedAt: Date } }];
+    expect(arg.data.status).toBe("OPENED");
+    expect(arg.data.openedAt).toBeInstanceOf(Date);
+    expect(result.status).toBe("OPENED");
+  });
+
+  it("never regresses an already-OPENED record", async () => {
+    const { db } = await import("@/server/db");
+    vi.mocked(db.emailRecord.findFirst).mockResolvedValue({ id: "rec-1", status: "OPENED" } as never);
+
+    const result = await handleEmailWebhook({ secret: "wh-secret", messageId: "m-1", status: "DELIVERED" });
+    expect(db.emailRecord.update).not.toHaveBeenCalled();
+    expect(result.status).toBe("OPENED");
+  });
+
+  it("treats BOUNCED and FAILED as terminal — nothing updates afterwards", async () => {
+    const { db } = await import("@/server/db");
+    vi.mocked(db.emailRecord.findFirst).mockResolvedValue({ id: "rec-1", status: "BOUNCED" } as never);
+
+    const result = await handleEmailWebhook({ secret: "wh-secret", messageId: "m-1", status: "DELIVERED" });
+    expect(db.emailRecord.update).not.toHaveBeenCalled();
+    expect(result.status).toBe("BOUNCED");
+  });
+
+  it("records BOUNCED with the provider error, then refuses further transitions", async () => {
+    const { db } = await import("@/server/db");
+    vi.mocked(db.emailRecord.findFirst).mockResolvedValueOnce({ id: "rec-1" } as never);
+    vi.mocked(db.emailRecord.update).mockResolvedValue({ id: "rec-1", status: "BOUNCED", error: "550 invalid" } as never);
+
+    const first = await handleEmailWebhook({ secret: "wh-secret", messageId: "m-1", status: "BOUNCED", error: "550 invalid mailbox" });
+    expect(db.emailRecord.update).toHaveBeenCalledOnce();
+    const [arg] = vi.mocked(db.emailRecord.update).mock.calls[0] as [{ where: unknown; data: { status: string; error: string } }];
+    expect(arg.data.status).toBe("BOUNCED");
+    expect(arg.data.error).toBe("550 invalid mailbox");
+    expect(first.status).toBe("BOUNCED");
+
+    // The same record is now terminal: an OPENED webhook must not revive it.
+    vi.mocked(db.emailRecord.findFirst).mockResolvedValueOnce({ id: "rec-1", status: "BOUNCED", error: "550 invalid mailbox" } as never);
+    const later = await handleEmailWebhook({ secret: "wh-secret", messageId: "m-1", status: "OPENED" });
+    expect(db.emailRecord.update).toHaveBeenCalledOnce();
+    expect(later.status).toBe("BOUNCED");
+  });
 });

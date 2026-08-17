@@ -43,6 +43,7 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
   const [saveError, setSaveError] = useState<string | null>(null);
   const [finalising, setFinalising] = useState(false);
   const [finalised, setFinalised] = useState(false);
+  const [finalisedRevision, setFinalisedRevision] = useState<number | null>(null);
   const [detailsError, setDetailsError] = useState<string | null>(null);
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -52,9 +53,9 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
   });
   const saveToken = useRef(0);
 
-  const flushSave = useCallback(async () => {
+  const flushSave = useCallback(async (): Promise<boolean> => {
     const q = quoteRef.current;
-    if (!q) return;
+    if (!q) return true;
     setSaveState((s) => (s === "idle" || s === "dirty" ? "saving" : s));
     setSaveError(null);
     try {
@@ -70,9 +71,11 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
         return cur ? mergeServerTotals(cur, data.quote) : cur;
       });
       if (token === saveToken.current) setSaveState("saved");
+      return true;
     } catch {
       setSaveError("Could not save changes");
       setSaveState("error");
+      return false;
     }
   }, []);
 
@@ -234,11 +237,13 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
     if (!quote) return;
     setFinalising(true);
     try {
-      await flushSave();
+      const saved = await flushSave();
+      if (!saved) throw new Error("Could not save changes — check your connection and try again.");
       const q = quoteRef.current;
       if (!q) throw new Error("Could not save changes");
-      await clientApi(`/api/quotations/${q.id}/revisions`, { method: "POST" });
+      const data = await clientApi<{ revision: number }>(`/api/quotations/${q.id}/revisions`, { method: "POST" });
       setFinalised(true);
+      setFinalisedRevision(data.revision);
       setSaveState("idle");
     } catch (e) {
       setSaveError(errorMessage(e, "Could not finalise the quotation"));
@@ -253,7 +258,8 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
     if (!q) return;
     try {
       // Ensure any pending AI-flag autosave lands first, then clear it server-side.
-      await flushSave();
+      const saved = await flushSave();
+      if (!saved) return;
       await clientApi<{ quote: QuoteDto }>(`/api/quotations/${q.id}/review-ai`, { method: "POST" });
       setQuote((cur) => (cur ? { ...cur, aiWarningsJson: null } : cur));
     } catch (e) {
@@ -290,7 +296,7 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
       ) : null}
       {finalised ? (
         <p className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
-          <Check className="size-4 shrink-0" aria-hidden /> Quotation finalised — revision {quote.revision} locked in.
+          <Check className="size-4 shrink-0" aria-hidden /> Quotation finalised — revision {finalisedRevision ?? quote.revision} locked in.
         </p>
       ) : null}
 

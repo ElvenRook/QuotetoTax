@@ -16,10 +16,12 @@ function generateNonce(): string {
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Request correlation id: honour the caller's, else generate one. Set on
-  // both the request (so route handlers see it) and the response.
+  // Request correlation id: honour the caller's (only when it looks like a real
+  // UUID, so clients can't poison logs with arbitrary values), else generate
+  // one. Set on both the request (so route handlers see it) and the response.
   let requestId = request.headers.get("x-request-id") ?? "";
-  if (!requestId) requestId = crypto.randomUUID();
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidPattern.test(requestId)) requestId = crypto.randomUUID();
 
   // CSP must carry a per-request nonce, so it is emitted here (the proxy runs
   // on every document request) rather than as a static next.config header.
@@ -75,5 +77,8 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\..*).*)"],
+  // Skip Next's static assets, the favicon and paths that look like file
+  // downloads (end in a short extension). Everything else — pages and API
+  // routes — runs through the proxy for auth checks, CSP and correlation ids.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.[a-z0-9]{1,8}$).*)"],
 };

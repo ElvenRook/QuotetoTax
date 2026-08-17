@@ -8,6 +8,7 @@ import {
 } from "@/server/businesses";
 import { businessCreateSchema, businessUpdateSchema, businessSettingsUpdateSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 
 // GET /api/business — current business + settings
@@ -28,6 +29,8 @@ export async function GET(_req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await requireApiUser();
+    const limited = rateLimitHeaders(`create-business:${getClientIp(req)}`, { limit: 10, windowMs: 60_000 });
+    if (limited) return limited;
     const body = await readJson(req);
     const parsed = businessCreateSchema.safeParse(body);
     if (!parsed.success) return jsonError("Please check the business details", 400, parsed.error.flatten().fieldErrors);

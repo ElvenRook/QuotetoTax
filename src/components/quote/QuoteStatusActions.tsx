@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Send, CheckCircle2, XCircle, Archive, Clock } from "lucide-react";
+import { Send, CheckCircle2, XCircle, Archive, Clock, Copy } from "lucide-react";
 import type { QuoteDto } from "@/server/quotations";
 import type { QuoteStatus } from "@prisma/client";
 import { StatusBadge } from "@/components/ui/display";
@@ -35,6 +35,7 @@ const ACTION_BY_STATUS: Partial<Record<QuoteStatus, Array<{ to: QuoteStatus; lab
 export function QuoteStatusActions({ quote }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
+  const [duplicating, setDuplicating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const actions = ACTION_BY_STATUS[quote.status] ?? [];
@@ -64,6 +65,20 @@ export function QuoteStatusActions({ quote }: Props) {
     }
   }
 
+  async function duplicate() {
+    if (!window.confirm("Duplicate this archived quotation? It creates a fresh draft with the same content.")) return;
+    setDuplicating(true);
+    setError(null);
+    try {
+      const data = await clientApi<{ quote: QuoteDto }>(`/api/quotations/${quote.id}/duplicate`, { method: "POST" });
+      router.push(`/quotations/${data.quote.id}`);
+    } catch (e) {
+      setError(errorMessage(e, "Could not duplicate the quotation"));
+    } finally {
+      setDuplicating(false);
+    }
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <StatusBadge status={quote.status} />
@@ -89,6 +104,23 @@ export function QuoteStatusActions({ quote }: Props) {
         <p role="status" className="w-full rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700" data-testid="ai-pending-note">
           AI-drafted content needs your review before this quotation can be sent.
         </p>
+      ) : null}
+      {quote.status === "ARCHIVED" ? (
+        <>
+          <Button
+            variant="secondary"
+            size="md"
+            loading={duplicating}
+            loadingLabel="Duplicating…"
+            onClick={() => void duplicate()}
+            icon={<Copy className="size-4" aria-hidden />}
+          >
+            Duplicate quotation
+          </Button>
+          <p className="w-full text-xs text-slate-500">
+            Archived quotations are kept on record — duplicate to start a fresh draft with the same content.
+          </p>
+        </>
       ) : null}
       {error ? (
         <p role="alert" className="w-full rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

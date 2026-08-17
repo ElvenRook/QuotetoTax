@@ -144,7 +144,7 @@ export function LogoUploader() {
           ) : null}
         </div>
       </div>
-      <p className="mt-2 text-xs text-slate-500">PNG, JPEG or WebP, up to 2 MB. Shown on your quotation PDF.</p>
+      <p className="mt-2 text-xs text-slate-500">PNG, JPEG or WebP, up to 2 MB. Shown on your quotation and invoice PDFs.</p>
       {error ? (
         <p role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}

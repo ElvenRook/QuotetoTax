@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ReceiptText, ShieldEllipsis } from "lucide-react";
@@ -70,12 +70,11 @@ export function Settings() {
   const [settings, setSettings] = useState<Record<string, string | number | boolean | null>>({});
   const [fieldErr, setFieldErr] = useState<FieldErrors | null>(null);
 
-  useEffect(() => {
-    let mounted = true;
+  const load = useCallback(() => {
     clientApi<BusinessData>("/api/business")
       .then((d) => {
-        if (!mounted) return;
         setData(d);
+        setError(null);
         setProfile({
           name: d.business.name,
           contactName: d.business.contactName ?? "",
@@ -117,21 +116,35 @@ export function Settings() {
         });
       })
       .catch((e) => {
-        if (mounted) setError(errorMessage(e, "Failed to load settings"));
+        setError(errorMessage(e, "Failed to load settings"));
       });
-    return () => {
-      mounted = false;
-    };
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   if (!data) {
     return (
       <div>
         <h1 className="text-xl font-semibold text-slate-900">Settings</h1>
         {error ? (
-          <p role="alert" className="mt-6 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-            {error}
-          </p>
+          <div className="mt-6 rounded-lg bg-red-50 px-4 py-8 text-center">
+            <p role="alert" className="text-sm text-red-700">
+              {error}
+            </p>
+            <Button
+              variant="secondary"
+              size="md"
+              className="mt-3"
+              onClick={() => {
+                setError(null);
+                void load();
+              }}
+            >
+              Try again
+            </Button>
+          </div>
         ) : (
           <div className="flex justify-center py-16">
             <Spinner />

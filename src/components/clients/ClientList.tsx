@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Search, Pencil, Trash2, Users, FileText } from "lucide-react";
 import { Card, EmptyState, Spinner, PageHeader } from "@/components/ui/display";
+import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 import { clientApi, errorMessage } from "@/lib/client-api";
 
@@ -130,7 +131,24 @@ export function ClientList() {
 
       <div className="mt-4">
         {items === null ? (
-          <div className="flex justify-center py-16"><Spinner /></div>
+          error ? (
+            <div className="rounded-lg bg-red-50 px-4 py-8 text-center">
+              <p role="alert" className="text-sm text-red-700">{error}</p>
+              <Button
+                variant="secondary"
+                size="md"
+                className="mt-3"
+                onClick={() => {
+                  setError(null);
+                  void load(q, page * PAGE_SIZE);
+                }}
+              >
+                Try again
+              </Button>
+            </div>
+          ) : (
+            <div className="flex justify-center py-16"><Spinner /></div>
+          )
         ) : items.length === 0 ? (
           <EmptyState
             icon={<Users className="size-8" />}

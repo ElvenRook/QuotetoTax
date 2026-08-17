@@ -36,6 +36,11 @@ export function assertAiConfigured(): void {
   }
 }
 
+/** Strip the configured base URL (may contain gateway credentials) from text. */
+function redactProviderText(s: string): string {
+  return s.replaceAll(env.aiBaseUrl, "<AI_BASE_URL>").slice(0, 300);
+}
+
 /** Lowest-level call: raw text completion via the OpenAI-compatible API. */
 export async function chatCompletion(opts: ChatCompletionOptions): Promise<string> {
   assertAiConfigured();
@@ -63,19 +68,32 @@ export async function chatCompletion(opts: ChatCompletionOptions): Promise<strin
     });
   } catch (e) {
     throw new ApiError(
-      `Could not reach the AI service (${env.aiBaseUrl}). ${e instanceof Error ? e.message : ""}`,
+      `Could not reach the AI service. ${redactProviderText(e instanceof Error ? e.message : "")}`,
       502,
     );
   }
 
   if (!res.ok) {
-    const detail = (await res.text().catch(() => "")).slice(0, 500);
-    throw new ApiError(`AI service returned ${res.status}. ${detail}`, 502);
+    const body = await res.text().catch(() => "");
+    let errorCode: string | undefined;
+    try {
+      errorCode = (JSON.parse(body) as { error?: { code?: string } }).error?.code;
+    } catch {
+      // not JSON — fall through to the generic error below
+    }
+    if (errorCode === "model_not_found") {
+      throw new ApiError(
+        `AI model "${env.aiModel}" was not found — your AI provider may have retired it. ` +
+          `Update AI_MODEL in your .env file (see .env.example for current options).`,
+        502,
+      );
+    }
+    throw new ApiError(`AI service returned ${res.status}. ${redactProviderText(body)}`, 502);
   }
 
   const data = (await res.json()) as ChatCompletionResponse;
   if (data.error?.message) {
-    throw new ApiError(`AI service error: ${data.error.message}`, 502);
+    throw new ApiError(`AI service error: ${redactProviderText(data.error.message)}`, 502);
   }
   const content = data.choices?.[0]?.message?.content ?? null;
   if (!content) {

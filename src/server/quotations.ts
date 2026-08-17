@@ -340,6 +340,18 @@ export interface QuotePatch {
   aiWarningsJson?: string | null;
 }
 
+/** QuotePatch keys that feed into the totals calculation. */
+const PRICING_FIELDS = [
+  "vatRateBp",
+  "labourMarkupBp",
+  "materialMarkupBp",
+  "overheadPctBp",
+  "profitPctBp",
+  "contingencyPctBp",
+  "discountType",
+  "discountValueBp",
+] as const satisfies ReadonlyArray<keyof QuotePatch>;
+
 export async function updateQuote(
   ownerId: string,
   quoteId: string,
@@ -354,7 +366,10 @@ export async function updateQuote(
     const data: Prisma.QuotationUpdateInput = { updatedByUserId: ownerId };
     if (patch.clientId !== undefined) {
       if (patch.clientId) {
-        const ok = await tx.client.findFirst({ where: { id: patch.clientId, businessId }, select: { id: true } });
+        const ok = await tx.client.findFirst({
+          where: { id: patch.clientId, businessId, deletedAt: null },
+          select: { id: true },
+        });
         if (!ok) throw new ApiError("Client not found", 404);
         data.client = { connect: { id: patch.clientId } };
       } else {
@@ -427,6 +442,16 @@ export async function updateQuote(
         });
       }
       // Re-fetch so totals are computed from the just-written items, not the pre-patch set.
+      const withItems = await tx.quotation.findFirst({
+        where: { id: quoteId },
+        include: QUOTE_INCLUDE,
+      });
+      if (!withItems) throw new ApiError("Quotation not found", 404);
+      finalQuote = await applyTotals(tx, quoteId, withItems);
+    } else if (PRICING_FIELDS.some((f) => patch[f] !== undefined)) {
+      // Fields-only patch that touches pricing (VAT, markups, discount) must
+      // recompute totals — otherwise the returned quote disagrees with its
+      // own configuration (matches the invoice behaviour).
       const withItems = await tx.quotation.findFirst({
         where: { id: quoteId },
         include: QUOTE_INCLUDE,
@@ -571,7 +596,7 @@ export async function listRevisionSnapshots(ownerId: string, quoteId: string) {
     where: { quotationId: quoteId, quotation: { businessId } },
     orderBy: { revisionNumber: "desc" },
     take: 50,
-    select: { revisionNumber: true, createdAt: true, createdById: true },
+    select: { revisionNumber: true, createdAt: true, createdById: true, dataJson: true },
   });
 }
 

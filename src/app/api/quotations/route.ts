@@ -4,6 +4,7 @@ import { createQuoteDraft, listQuotations, type QuoteListOptions } from "@/serve
 import { quotationCandidateSchema } from "@/lib/validators";
 import { intParam } from "@/lib/query";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 import type { QuoteStatus } from "@prisma/client";
 
@@ -13,6 +14,8 @@ const VALID_STATUSES: QuoteStatus[] = ["DRAFT", "SENT", "ACCEPTED", "REJECTED", 
 export async function POST(req: NextRequest) {
   try {
     const session = await requireApiUser();
+    const limited = rateLimitHeaders(`create-quotation:${getClientIp(req)}`, { limit: 30, windowMs: 60_000 });
+    if (limited) return limited;
     const body = await readJson(req);
     const parsed = quotationCandidateSchema.safeParse(body);
     if (!parsed.success) {

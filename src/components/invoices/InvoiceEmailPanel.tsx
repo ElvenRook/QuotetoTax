@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Send, MailCheck, Sparkles, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Input, Textarea } from "@/components/ui/inputs";
 import { clientApi, errorMessage } from "@/lib/client-api";
+import { useEmailDefaults } from "@/components/quote/useEmailDefaults";
 import type { InvoiceDto } from "@/server/invoices";
 
 export function InvoiceEmailPanel({
@@ -26,6 +27,18 @@ export function InvoiceEmailPanel({
   const [aiBusy, setAiBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
+  const { applyDefaults, markSubjectTouched, markMessageTouched } = useEmailDefaults();
+
+  // Fill from business settings, but never clobber an AI-drafted chaser or
+  // anything the user has typed. Chasers keep their reminder-flavoured defaults.
+  useEffect(() => {
+    if (isChaser || chaserSuggestion) return;
+    applyDefaults(
+      { INVOICE_NUMBER: invoice.invoiceNumber, CLIENT_NAME: invoice.client?.companyName || invoice.client?.name || "there" },
+      setSubject,
+      setMessage,
+    );
+  }, [applyDefaults, isChaser, chaserSuggestion, invoice]);
 
   async function send() {
     setSending(true);
@@ -54,8 +67,14 @@ export function InvoiceEmailPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "draftChaser", invoiceId: invoice.id, input: {} }),
       });
-      if (data.output?.subject) setSubject(data.output.subject);
-      if (data.output?.message) setMessage(data.output.message);
+      if (data.output?.subject) {
+        markSubjectTouched();
+        setSubject(data.output.subject);
+      }
+      if (data.output?.message) {
+        markMessageTouched();
+        setMessage(data.output.message);
+      }
     } catch (e) {
       setError(errorMessage(e, "Could not draft the chaser"));
     } finally {
@@ -101,10 +120,24 @@ export function InvoiceEmailPanel({
           <Input type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="client@example.com" />
         </Field>
         <Field label="Subject">
-          <Input value={subject} onChange={(e) => setSubject(e.target.value)} />
+          <Input
+            value={subject}
+            onChange={(e) => {
+              markSubjectTouched();
+              setSubject(e.target.value);
+            }}
+          />
         </Field>
         <Field label="Message (optional)">
-          <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={5} placeholder="Dear client, please find our invoice attached…" />
+          <Textarea
+            value={message}
+            onChange={(e) => {
+              markMessageTouched();
+              setMessage(e.target.value);
+            }}
+            rows={5}
+            placeholder="Dear client, please find our invoice attached…"
+          />
         </Field>
         <Button onClick={() => void send()} loading={sending} loadingLabel="Sending…" icon={<Send className="size-4" aria-hidden />} disabled={!to.trim()}>
           {isChaser ? "Send reminder" : "Send email"}

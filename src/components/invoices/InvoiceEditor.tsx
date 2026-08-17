@@ -9,8 +9,9 @@ import { Field } from "@/components/ui/Field";
 import { Input, Textarea, Select, MoneyInput, PercentInput } from "@/components/ui/inputs";
 import { ClientPicker, type PickableClient } from "@/components/quote/ClientPicker";
 import { AiReviewBanner } from "@/components/ui/AiReviewBanner";
+import { RevisionHistory } from "@/components/ui/RevisionHistory";
 import { PaymentsPanel } from "./PaymentsPanel";
-import { InvoiceEmailPanel } from "./InvoiceEmailPanel";
+import { InvoiceEmailPanel, ChaserButton } from "./InvoiceEmailPanel";
 import { InvoiceInterestPanel } from "./InvoiceInterestPanel";
 import { mulQtyPrice, mulBp, formatPenceAsGBP, formatBpAsPercent } from "@/lib/money";
 import { toISODate } from "@/lib/format";
@@ -56,9 +57,23 @@ export function InvoiceEditor({ invoiceId }: { invoiceId: string }) {
 
   if (error) {
     return (
-      <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-        {error}
-      </p>
+      <div className="rounded-lg bg-red-50 px-4 py-8 text-center">
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+        <Button
+          type="button"
+          variant="secondary"
+          size="md"
+          className="mt-3"
+          onClick={() => {
+            setError(null);
+            void load();
+          }}
+        >
+          Try again
+        </Button>
+      </div>
     );
   }
 
@@ -85,11 +100,14 @@ export function InvoiceEditor({ invoiceId }: { invoiceId: string }) {
           </div>
           <InvoiceStatusBadge status={invoice.status} />
         </div>
-        {pendingAi ? (
-          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
-            AI-suggested line items are excluded from the total until reviewed.
-          </p>
-        ) : null}
+        <div className="flex flex-col items-end gap-2">
+          <RevisionHistory endpoint={`/api/invoices/${invoice.id}/revisions`} />
+          {pendingAi ? (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
+              AI-suggested line items are excluded from the total until reviewed.
+            </p>
+          ) : null}
+        </div>
       </div>
 
       {invoice.status === "DRAFT" ? (
@@ -146,7 +164,21 @@ function DraftEditor({
   const [emailSent, setEmailSent] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [issuedAt, setIssuedAt] = useState(toISODate(new Date()));
+  const [dirty, setDirty] = useState(false);
+  const markDirty = useCallback(() => setDirty(true), []);
   const revising = mode === "revise";
+
+  // Unsaved-changes guard — matches QuoteEditor.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (dirty) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   const [title, setTitle] = useState(invoice.title);
   const [description, setDescription] = useState(invoice.description);
@@ -186,6 +218,7 @@ function DraftEditor({
   }, [lines, isCisReverseCharge]);
 
   function changeVatRate(bp: number) {
+    markDirty();
     setVatRateBp(bp);
     // The invoice-level rate is the default: apply it to every line so the
     // server's per-line VAT computation and this preview agree.
@@ -193,14 +226,17 @@ function DraftEditor({
   }
 
   function updateLine(idx: number, patch: Partial<DraftLine>) {
+    markDirty();
     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
   }
 
   function addLine() {
+    markDirty();
     setLines((prev) => [...prev, { description: "", quantity: 1, unit: "", unitCostPence: null, labourHours: null, labourRatePencePerHour: null, vatRateBp, isConfirmed: true }]);
   }
 
   function removeLine(idx: number) {
+    markDirty();
     setLines((prev) => prev.filter((_, i) => i !== idx));
   }
 
@@ -236,6 +272,7 @@ function DraftEditor({
       });
       const updated = data.invoice ?? invoice;
       onUpdated(updated);
+      setDirty(false);
       return updated;
     } catch (e) {
       onError(errorMessage(e, "Could not save invoice"));
@@ -352,16 +389,46 @@ function DraftEditor({
         <Card className="p-4 sm:p-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Client" className="sm:col-span-2">
-              <ClientPicker value={client} onSelect={setClient} onClear={() => setClient(null)} />
+              <ClientPicker
+                value={client}
+                onSelect={(c) => {
+                  markDirty();
+                  setClient(c);
+                }}
+                onClear={() => {
+                  markDirty();
+                  setClient(null);
+                }}
+              />
             </Field>
             <Field label="Title">
-              <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Invoice title" />
+              <Input
+                value={title}
+                onChange={(e) => {
+                  markDirty();
+                  setTitle(e.target.value);
+                }}
+                placeholder="Invoice title"
+              />
             </Field>
             <Field label="Payment due (days)">
-              <Input inputMode="numeric" value={String(paymentDueDays)} onChange={(e) => setPaymentDueDays(Number(e.target.value))} />
+              <Input
+                inputMode="numeric"
+                value={String(paymentDueDays)}
+                onChange={(e) => {
+                  markDirty();
+                  setPaymentDueDays(Number(e.target.value));
+                }}
+              />
             </Field>
             <Field label="Client type">
-              <Select value={clientIsBusiness ? "business" : "consumer"} onChange={(e) => setClientIsBusiness(e.target.value === "business")}>
+              <Select
+                value={clientIsBusiness ? "business" : "consumer"}
+                onChange={(e) => {
+                  markDirty();
+                  setClientIsBusiness(e.target.value === "business");
+                }}
+              >
                 <option value="business">Business (B2B)</option>
                 <option value="consumer">Consumer (B2C)</option>
               </Select>
@@ -371,14 +438,30 @@ function DraftEditor({
             </Field>
             <Field label="CIS reverse charge" className="sm:col-span-2">
               <label className="flex items-start gap-2 text-sm text-slate-700">
-                <input type="checkbox" checked={isCisReverseCharge} onChange={(e) => setIsCisReverseCharge(e.target.checked)} className="mt-1 size-4" />
+                <input
+                  type="checkbox"
+                  checked={isCisReverseCharge}
+                  onChange={(e) => {
+                    markDirty();
+                    setIsCisReverseCharge(e.target.checked);
+                  }}
+                  className="mt-1 size-4"
+                />
                 <span>
                   CIS subcontractor — reverse charge (VAT Act 1994 Section 55A). No VAT charged; the customer self-accounts for it.
                 </span>
               </label>
             </Field>
             <Field label="Description" className="sm:col-span-2">
-              <Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional note for the invoice" />
+              <Textarea
+                rows={2}
+                value={description}
+                onChange={(e) => {
+                  markDirty();
+                  setDescription(e.target.value);
+                }}
+                placeholder="Optional note for the invoice"
+              />
             </Field>
           </div>
         </Card>
@@ -463,7 +546,16 @@ function DraftEditor({
           ) : (
             <>
               <p className="mt-1 text-xs text-slate-500">Issue date (tax point):</p>
-              <Input type="date" className="mt-2" value={issuedAt} onChange={(e) => setIssuedAt(e.target.value)} aria-label="Issue date" />
+              <Input
+                type="date"
+                className="mt-2"
+                value={issuedAt}
+                onChange={(e) => {
+                  markDirty();
+                  setIssuedAt(e.target.value);
+                }}
+                aria-label="Issue date"
+              />
             </>
           )}
           <div className="mt-3 flex flex-col gap-2">
@@ -623,6 +715,10 @@ function SentView({
 
         {invoice.status !== "PAID" && invoice.status !== "VOID" ? (
           <InvoiceEmailPanel invoice={invoice} />
+        ) : null}
+
+        {invoice.status === "SENT" || invoice.status === "PARTIAL" || invoice.status === "OVERDUE" ? (
+          <ChaserButton invoice={invoice} />
         ) : null}
 
         {canRevise.includes(invoice.status) ? (

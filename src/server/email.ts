@@ -234,6 +234,9 @@ export async function sendInvoiceEmail(
 /**
  * Apply a delivery-status update pushed from a provider webhook.
  * Only mutates when the status is a forward transition and the secret matches.
+ * BOUNCED/FAILED are terminal; DELIVERED/OPENED never regress an already-OPENED
+ * record. Duplicate or backward webhooks no-op (idempotent) instead of erroring,
+ * so provider retries don't loop.
  */
 export async function handleEmailWebhook(input: { secret: string; messageId: string; status: string; error?: string | null }) {
   if (!env.webhookSecret) throw new ApiError("Unauthorized", 401);
@@ -245,6 +248,12 @@ export async function handleEmailWebhook(input: { secret: string; messageId: str
   const status = input.status.toUpperCase();
   const allowed = ["DELIVERED", "OPENED", "BOUNCED", "FAILED"] as const;
   if (!(allowed as readonly string[]).includes(status)) throw new ApiError("Unsupported status", 400);
+
+  const current = record.status;
+  const terminal = current === "BOUNCED" || current === "FAILED";
+  if (terminal) return record; // terminal states are final — never regress
+  if (status === "OPENED" && current === "OPENED") return record; // already opened
+  if (status === "DELIVERED" && (current === "OPENED" || current === "DELIVERED")) return record;
 
   const data: { status: "DELIVERED" | "OPENED" | "BOUNCED" | "FAILED"; deliveredAt?: Date; openedAt?: Date; error?: string } = { status: status as "DELIVERED" | "OPENED" | "BOUNCED" | "FAILED" };
   if (status === "DELIVERED") data.deliveredAt = new Date();

@@ -1,4 +1,4 @@
-import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
+import { Document, Page, Text, View, Image, StyleSheet } from "@react-pdf/renderer";
 import type { QuoteDto } from "@/server/quotations";
 import { formatPenceAsGBP, formatBpAsPercent } from "@/lib/money";
 import { formatDate } from "@/lib/format";
@@ -53,6 +53,8 @@ const styles = StyleSheet.create({
     fontFamily: "Helvetica",
   },
   header: { flexDirection: "row", justifyContent: "space-between", marginBottom: 24 },
+  logoWrap: { height: 48, width: 160, marginBottom: 6 },
+  logo: { width: "100%", height: "100%", objectFit: "contain" },
   bizName: { fontSize: 20, fontWeight: "bold", color: "#0f172a" },
   bizContact: { fontSize: 9, color: "#475569", marginTop: 2, lineHeight: 1.4 },
   docTitle: { fontSize: 22, fontWeight: "bold", color: "#0f172a", textAlign: "right" },
@@ -127,6 +129,12 @@ export function QuotationPdf({ quote, business, client, paymentTerms, termsAndCo
         {/* Header */}
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
+            {business.logoDataUri ? (
+              <View style={styles.logoWrap}>
+                {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt prop */}
+                <Image src={business.logoDataUri} style={styles.logo} />
+              </View>
+            ) : null}
             <Text style={styles.bizName}>{business.name}</Text>
             <Text style={styles.bizContact}>
               {[business.contactName, business.addressLine1, business.city, business.county, business.postcode]

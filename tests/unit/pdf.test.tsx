@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { QuotationPdf } from "@/components/pdf/QuotationPdf";
+import { InvoicePdf } from "@/components/pdf/InvoicePdf";
 import type { QuoteDto } from "@/server/quotations";
+import type { InvoiceDto } from "@/server/invoices";
+
+const TINY_PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 function sampleQuote(): QuoteDto {
   return {
@@ -165,5 +170,118 @@ describe("QuotationPdf", () => {
     );
     const bytes = Buffer.from(buf);
     expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  });
+
+  it("embeds the business logo when provided", async () => {
+    const noLogo = Buffer.from(
+      await renderToBuffer(
+        <QuotationPdf quote={sampleQuote()} business={{ name: "ACME Electrical Ltd" }} client={null} />,
+      ),
+    );
+    const withLogo = Buffer.from(
+      await renderToBuffer(
+        <QuotationPdf
+          quote={sampleQuote()}
+          business={{ name: "ACME Electrical Ltd", logoDataUri: TINY_PNG }}
+          client={null}
+        />,
+      ),
+    );
+    expect(withLogo.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    expect(withLogo.length).toBeGreaterThan(noLogo.length);
+  });
+});
+
+describe("InvoicePdf", () => {
+  it("renders a valid PDF buffer and embeds the business logo", async () => {
+    const invoice: InvoiceDto = {
+      id: "inv-1",
+      businessId: "biz-1",
+      clientId: "c-1",
+      sourceQuotationId: null,
+      invoiceNumber: "INV-00001-2026",
+      status: "SENT",
+      title: "Kitchen rewire",
+      description: "Second fix and consumer unit replacement.",
+      currency: "GBP",
+      clientIsBusiness: true,
+      isVatRegistered: true,
+      vatNumber: "GB 123 4567 89",
+      vatRateBp: 2000,
+      isCisReverseCharge: false,
+      cisVatWouldHaveBeenPence: null,
+      statutoryInterestBaseRateBp: 425,
+      paymentTerms: "Payment due within 14 days.",
+      paymentDueDays: 14,
+      issuedAt: "2026-08-13",
+      dueAt: "2026-08-27",
+      sentAt: "2026-08-13T10:00:00.000Z",
+      paidAt: null,
+      voidedAt: null,
+      voidReason: null,
+      netSubtotalPence: 200000,
+      vatAmountPence: 40000,
+      grandTotalPence: 240000,
+      isComputed: true,
+      aiWarningsJson: null,
+      revision: 1,
+      createdAt: "2026-08-13T10:00:00.000Z",
+      updatedAt: "2026-08-13T10:00:00.000Z",
+      paidPence: 0,
+      outstandingPence: 240000,
+      client: { id: "c-1", name: "Jane Doe", companyName: "Doe Properties Ltd", email: "jane@example.com", phone: "020 7946 0958" },
+      sourceQuotation: null,
+      lineItems: [
+        {
+          id: "li-1",
+          description: "Electrician",
+          quantity: 8,
+          unit: "hrs",
+          unitCostPence: null,
+          labourHours: 8,
+          labourRatePencePerHour: 2500,
+          vatRateBp: 2000,
+          sortOrder: 0,
+          isManual: true,
+          isAiSuggested: false,
+          isConfirmed: true,
+          subtotalPence: 20000,
+        },
+        {
+          id: "li-2",
+          description: "Consumer unit",
+          quantity: 1,
+          unit: "no.",
+          unitCostPence: 180000,
+          labourHours: null,
+          labourRatePencePerHour: null,
+          vatRateBp: 2000,
+          sortOrder: 1,
+          isManual: true,
+          isAiSuggested: false,
+          isConfirmed: true,
+          subtotalPence: 180000,
+        },
+      ],
+      payments: [],
+    };
+
+    const noLogo = Buffer.from(
+      await renderToBuffer(
+        <InvoicePdf invoice={invoice} business={{ name: "ACME Electrical Ltd" }} client={null} />,
+      ),
+    );
+    const withLogo = Buffer.from(
+      await renderToBuffer(
+        <InvoicePdf
+          invoice={invoice}
+          business={{ name: "ACME Electrical Ltd", logoDataUri: TINY_PNG }}
+          client={null}
+        />,
+      ),
+    );
+    expect(withLogo.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    expect(withLogo.subarray(withLogo.length - 20).toString("latin1")).toContain("%%EOF");
+    expect(withLogo.length).toBeGreaterThan(noLogo.length);
   });
 });
