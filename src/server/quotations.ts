@@ -855,7 +855,7 @@ export async function getDashboardStats(ownerId: string) {
     data: { status: "EXPIRED", expiredAt: { set: new Date() } },
   });
 
-  const [byStatus, totalValue, acceptedValue, recent] = await Promise.all([
+  const [byStatus, totalValue, acceptedValue, recent, invoicingDue] = await Promise.all([
     db.quotation.groupBy({
       by: ["status"],
       where: { businessId },
@@ -875,6 +875,25 @@ export async function getDashboardStats(ownerId: string) {
       take: 5,
       include: QUOTE_INCLUDE,
     }),
+    // Jobs complete (accepted + completion date passed) but never invoiced.
+    db.quotation.findMany({
+      where: {
+        businessId,
+        status: "ACCEPTED",
+        completionDate: { lt: new Date() },
+        invoices: { none: {} },
+      },
+      orderBy: { completionDate: "asc" },
+      take: 20,
+      select: {
+        id: true,
+        quoteNumber: true,
+        title: true,
+        grandTotalPence: true,
+        completionDate: true,
+        client: { select: { name: true, companyName: true } },
+      },
+    }),
   ]);
 
   const counts = Object.fromEntries(byStatus.map((b) => [b.status, b._count._all])) as Record<string, number>;
@@ -890,6 +909,14 @@ export async function getDashboardStats(ownerId: string) {
     totalValuePence: toNum(totalValue._sum.grandTotalPence) ?? 0,
     acceptedValuePence: toNum(acceptedValue._sum.grandTotalPence) ?? 0,
     recent: recent.map(serializeQuote),
+    invoicingDue: invoicingDue.map((q) => ({
+      quoteId: q.id,
+      quoteNumber: q.quoteNumber,
+      title: q.title,
+      clientName: q.client?.companyName || q.client?.name || null,
+      grandTotalPence: toNum(q.grandTotalPence) ?? 0,
+      completionDate: q.completionDate ? iso(q.completionDate) : null,
+    })),
   };
 }
 

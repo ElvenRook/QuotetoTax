@@ -11,6 +11,7 @@ import { cn } from "@/lib/cn";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import type { QuoteDto } from "@/server/quotations";
 import type { InvoiceDto } from "@/server/invoices";
+import { InvoicingDueCard, type InvoicingDueItem } from "@/components/dashboard/InvoicingDueCard";
 
 interface DashboardStats {
   counts: {
@@ -32,6 +33,7 @@ interface DashboardStats {
     recent: InvoiceDto[];
     overdueInvoices: Array<{ id: string; invoiceNumber: string; client: { name: string; companyName: string | null } | null; outstandingPence: number; dueAt: string | null }>;
   };
+  invoicingDue: InvoicingDueItem[];
 }
 
 export function Dashboard() {
@@ -120,6 +122,8 @@ export function Dashboard() {
         <MetricCard label="Accepted value" value={stats.acceptedValuePence} icon={<Banknote className="size-5" aria-hidden />} tone="emerald" money />
         <MetricCard label="Accepted count" value={stats.counts.ACCEPTED} icon={<Banknote className="size-5" aria-hidden />} tone="amber" />
       </div>
+
+      <InvoicingDueCard items={stats.invoicingDue} className="mt-6" onInvoiced={() => void load()} />
 
       {stats.receivables ? <ReceivablesCard receivables={stats.receivables} className="mt-6" /> : null}
 
