@@ -3,7 +3,7 @@
 import { useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
 import { requestPasswordReset } from "@/lib/auth-client";
-import { Card } from "@/components/ui/display";
+import { AuthCard } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
@@ -41,27 +41,26 @@ export default function ForgotPasswordForm({ emailConfigured }: { emailConfigure
 
   if (submitted) {
     return (
-      <Card className="p-6 sm:p-8">
-        <h1 className="text-xl font-semibold text-slate-900">Check your email</h1>
-        <p className="mt-2 text-sm text-slate-500">
-          If an account exists for <span className="font-medium text-slate-700">{email}</span>, we&apos;ve sent a
-          link to reset your password. It expires in 1 hour.
-        </p>
-        <p className="mt-4 text-sm text-slate-500">
+      <AuthCard
+        eyebrow="Email sent"
+        title="Check your email"
+        subtitle={`If an account exists for ${email}, we've sent a link to reset your password. It expires in 1 hour.`}
+      >
+        <p className="text-sm text-slate-500">
           <Link href="/auth/signin" className="font-medium text-primary-700 hover:underline">
             Back to sign in
           </Link>
         </p>
-      </Card>
+      </AuthCard>
     );
   }
 
   return (
-    <Card className="p-6 sm:p-8">
-      <h1 className="text-xl font-semibold text-slate-900">Reset your password</h1>
-      <p className="mt-1 text-sm text-slate-500">
-        Enter the email address linked to your account and we&apos;ll send you a reset link.
-      </p>
+    <AuthCard
+      eyebrow="Account recovery"
+      title="Reset your password"
+      subtitle="Enter the email address linked to your account and we'll send you a reset link."
+    >
 
       {!emailConfigured ? (
         <p role="alert" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -69,7 +68,7 @@ export default function ForgotPasswordForm({ emailConfigured }: { emailConfigure
         </p>
       ) : null}
 
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-4" noValidate>
+      <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         <Field label="Email" htmlFor="email">
           <Input
             id="email"
@@ -100,6 +99,6 @@ export default function ForgotPasswordForm({ emailConfigured }: { emailConfigure
           Sign in
         </Link>
       </p>
-    </Card>
+    </AuthCard>
   );
 }

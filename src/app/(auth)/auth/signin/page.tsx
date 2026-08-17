@@ -4,7 +4,7 @@ import { Suspense, useState, useTransition, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { signIn, authClient } from "@/lib/auth-client";
-import { Card } from "@/components/ui/display";
+import { AuthCard } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
@@ -61,14 +61,25 @@ function SignInForm() {
   }
 
   return (
-    <Card className="p-6 sm:p-8">
+    <AuthCard
+      eyebrow={step === "twoFactor" ? "Security check" : "Welcome back"}
+      title={step === "twoFactor" ? "Two-factor verification" : "Sign in"}
+      subtitle={
+        step === "twoFactor"
+          ? "Enter the 6-digit code from your authenticator app."
+          : "Sign in to create quotations for your business."
+      }
+      footer={
+        step === "twoFactor" ? undefined : (
+          <p className="text-center text-xs text-slate-400">
+            Protected with two-factor authentication · Your data stays yours
+          </p>
+        )
+      }
+    >
       {step === "twoFactor" ? (
         <>
-          <h1 className="text-xl font-semibold text-slate-900">Two-factor verification</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Enter the 6-digit code from your authenticator app.
-          </p>
-          <form onSubmit={submitCode} className="mt-6 flex flex-col gap-4" noValidate>
+          <form onSubmit={submitCode} className="flex flex-col gap-4" noValidate>
             <Field label="Authentication code" htmlFor="code">
               <Input
                 id="code"
@@ -100,12 +111,7 @@ function SignInForm() {
         </>
       ) : (
         <>
-          <h1 className="text-xl font-semibold text-slate-900">Sign in</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Sign in to create quotations for your business.
-          </p>
-
-          <form onSubmit={submit} className="mt-6 flex flex-col gap-4" noValidate>
+          <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
             <Field label="Email" htmlFor="email">
               <Input
                 id="email"
@@ -155,13 +161,13 @@ function SignInForm() {
           </p>
         </>
       )}
-    </Card>
+    </AuthCard>
   );
 }
 
 export default function SignInPage() {
   return (
-    <Suspense fallback={<Card className="p-6 sm:p-8">Loading…</Card>}>
+    <Suspense fallback={<AuthCard title="Sign in">Loading…</AuthCard>}>
       <SignInForm />
     </Suspense>
   );

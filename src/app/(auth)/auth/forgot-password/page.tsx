@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { Card } from "@/components/ui/display";
+import { AuthCard } from "@/components/auth/AuthCard";
 import ForgotPasswordForm from "@/components/auth/ForgotPasswordForm";
 import { isEmailConfigured } from "@/lib/env";
 
@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Forgot password" };
 
 export default function ForgotPasswordPage() {
   return (
-    <Suspense fallback={<Card className="p-6 sm:p-8">Loading…</Card>}>
+    <Suspense fallback={<AuthCard title="Reset password">Loading…</AuthCard>}>
       <ForgotPasswordForm emailConfigured={isEmailConfigured()} />
     </Suspense>
   );

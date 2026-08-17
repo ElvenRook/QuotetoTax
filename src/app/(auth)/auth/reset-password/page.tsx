@@ -4,7 +4,7 @@ import { Suspense, useState, useTransition, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { resetPassword } from "@/lib/auth-client";
-import { Card } from "@/components/ui/display";
+import { AuthCard } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
@@ -45,13 +45,12 @@ function ResetPasswordForm() {
   }
 
   return (
-    <Card className="p-6 sm:p-8">
-      <h1 className="text-xl font-semibold text-slate-900">Choose a new password</h1>
-      <p className="mt-1 text-sm text-slate-500">
-        Pick a password of at least 12 characters.
-      </p>
-
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-4" noValidate>
+    <AuthCard
+      eyebrow="Reset password"
+      title="Choose a new password"
+      subtitle="Pick a password of at least 12 characters."
+    >
+      <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         <Field label="New password" htmlFor="password" hint="At least 12 characters.">
           <Input
             id="password"
@@ -91,13 +90,13 @@ function ResetPasswordForm() {
           Back to sign in
         </Link>
       </p>
-    </Card>
+    </AuthCard>
   );
 }
 
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={<Card className="p-6 sm:p-8">Loading…</Card>}>
+    <Suspense fallback={<AuthCard title="Reset password">Loading…</AuthCard>}>
       <ResetPasswordForm />
     </Suspense>
   );

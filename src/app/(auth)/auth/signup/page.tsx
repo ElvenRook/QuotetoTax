@@ -4,7 +4,7 @@ import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { signUp } from "@/lib/auth-client";
-import { Card } from "@/components/ui/display";
+import { AuthCard } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
@@ -49,13 +49,12 @@ export default function SignUpPage() {
   }
 
   return (
-    <Card className="p-6 sm:p-8">
-      <h1 className="text-xl font-semibold text-slate-900">Create your account</h1>
-      <p className="mt-1 text-sm text-slate-500">
-        Set up your account, then add your business details.
-      </p>
-
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-4" noValidate>
+    <AuthCard
+      eyebrow="Get started"
+      title="Create your account"
+      subtitle="Set up your account, then add your business details."
+    >
+      <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         {/* Honeypot field — hidden from real users, present for bots. */}
         <div className="absolute -left-[9999px] top-auto h-px w-px overflow-hidden" aria-hidden="true">
           <Field label="Company website" htmlFor="website">
@@ -92,7 +91,7 @@ export default function SignUpPage() {
           Sign in
         </Link>
       </p>
-    </Card>
+    </AuthCard>
   );
 }
 
