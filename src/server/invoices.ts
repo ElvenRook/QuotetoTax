@@ -648,6 +648,8 @@ async function snapshotInvoiceRevision(
 
 export async function listInvoiceRevisions(ownerId: string, invoiceId: string) {
   const businessId = await tenantId(ownerId);
+  const invoice = await db.invoice.findFirst({ where: { id: invoiceId, businessId }, select: { id: true } });
+  if (!invoice) throw new ApiError("Invoice not found", 404);
   return db.invoiceRevision.findMany({
     where: { invoiceId, invoice: { businessId } },
     orderBy: { revisionNumber: "desc" },

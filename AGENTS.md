@@ -91,7 +91,8 @@
 - Test timeout: 30s, hook timeout: 60s
 - Calculation tests in `tests/unit/calc.test.ts` use hand-computed reference values
 - Run single test file: `npx vitest run tests/unit/calc.test.ts`
-- Current suite: 205 tests across 28 files (all pass, verified Aug 2026)
+- **Tenant isolation:** `tests/integration/isolation.test.ts` proves one tenant can never read/write another's rows. It runs against a throwaway SQLite DB in the OS temp dir — it overrides `DATABASE_URL` (and sets `WEBHOOK_SECRET`) at the top of the file **before** any app module import, so the suite's imports must stay dynamic. `prisma db push` in `beforeAll`, DB deleted in `afterAll`; never point it at the dev DB. Any new DAO that takes an ID from a request must follow the `findFirst({ id, businessId }) → 404` convention — the suite is the regression guard
+- Current suite: 230 tests across 32 files (216 unit + 14 isolation, all pass, verified Aug 2026)
 
 ---
 

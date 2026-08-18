@@ -213,7 +213,7 @@ model Business {
   aiGenerations AiGeneration[]
   auditEvents   AuditEvent[]
 
-  @@index([ownerId])
+  @@unique([ownerId])
 }
 
 model BusinessSettings {

@@ -592,6 +592,8 @@ export async function snapshotRevision(ownerId: string, quoteId: string, created
 
 export async function listRevisionSnapshots(ownerId: string, quoteId: string) {
   const businessId = await tenantId(ownerId);
+  const quote = await db.quotation.findFirst({ where: { id: quoteId, businessId }, select: { id: true } });
+  if (!quote) throw new ApiError("Quotation not found", 404);
   return db.quotationRevision.findMany({
     where: { quotationId: quoteId, quotation: { businessId } },
     orderBy: { revisionNumber: "desc" },

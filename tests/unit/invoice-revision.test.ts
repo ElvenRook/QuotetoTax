@@ -21,6 +21,7 @@ const { mockTx } = vi.hoisted(() => ({
 vi.mock("@/server/db", () => ({
   db: {
     $transaction: vi.fn((fn: (tx: typeof mockTx) => unknown) => fn(mockTx)),
+    invoice: { findFirst: vi.fn() },
     invoiceRevision: { findMany: vi.fn() },
   },
 }));
@@ -197,6 +198,7 @@ describe("updateInvoice — revising sent invoices", () => {
 describe("listInvoiceRevisions", () => {
   it("returns snapshots newest-first for the owner's business", async () => {
     const { db } = await import("@/server/db");
+    (db.invoice.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue({ id: "i1" });
     (db.invoiceRevision.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([
       { revisionNumber: 2, createdAt: new Date("2026-01-02"), createdById: "u1" },
       { revisionNumber: 1, createdAt: new Date("2026-01-01"), createdById: "u1" },

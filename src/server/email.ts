@@ -237,8 +237,11 @@ export async function sendInvoiceEmail(
  * BOUNCED/FAILED are terminal; DELIVERED/OPENED never regress an already-OPENED
  * record. Duplicate or backward webhooks no-op (idempotent) instead of erroring,
  * so provider retries don't loop.
+ *
+ * Returns a redacted projection ({ id, status }) — never the recipient/subject/
+ * body of another tenant's email.
  */
-export async function handleEmailWebhook(input: { secret: string; messageId: string; status: string; error?: string | null }) {
+export async function handleEmailWebhook(input: { secret: string; messageId: string; status: string; error?: string | null }): Promise<{ id: string; status: string }> {
   if (!env.webhookSecret) throw new ApiError("Unauthorized", 401);
   if (!secretsEqual(input.secret, env.webhookSecret)) throw new ApiError("Unauthorized", 401);
 
@@ -251,16 +254,17 @@ export async function handleEmailWebhook(input: { secret: string; messageId: str
 
   const current = record.status;
   const terminal = current === "BOUNCED" || current === "FAILED";
-  if (terminal) return record; // terminal states are final — never regress
-  if (status === "OPENED" && current === "OPENED") return record; // already opened
-  if (status === "DELIVERED" && (current === "OPENED" || current === "DELIVERED")) return record;
+  if (terminal) return { id: record.id, status: record.status }; // terminal states are final — never regress
+  if (status === "OPENED" && current === "OPENED") return { id: record.id, status: record.status }; // already opened
+  if (status === "DELIVERED" && (current === "OPENED" || current === "DELIVERED")) return { id: record.id, status: record.status };
 
   const data: { status: "DELIVERED" | "OPENED" | "BOUNCED" | "FAILED"; deliveredAt?: Date; openedAt?: Date; error?: string } = { status: status as "DELIVERED" | "OPENED" | "BOUNCED" | "FAILED" };
   if (status === "DELIVERED") data.deliveredAt = new Date();
   if (status === "OPENED") data.openedAt = new Date();
   if ((status === "BOUNCED" || status === "FAILED") && input.error) data.error = input.error.slice(0, 500);
 
-  return db.emailRecord.update({ where: { id: record.id }, data });
+  const updated = await db.emailRecord.update({ where: { id: record.id }, data });
+  return { id: updated.id, status: updated.status };
 }
 
 /** Constant-time comparison for shared secrets. */
