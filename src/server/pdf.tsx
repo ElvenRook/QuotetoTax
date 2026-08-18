@@ -154,22 +154,24 @@ export async function renderInvoicePdf(ownerId: string, invoiceId: string): Prom
     logoDataUri,
   };
 
-  const clientInfo: PdfClientInfo | null = invoice.clientId
-    ? await db.client.findFirst({
-        where: { id: invoice.clientId, businessId: business.id, deletedAt: null },
-        select: {
-          name: true,
-          companyName: true,
-          addressLine1: true,
-          addressLine2: true,
-          city: true,
-          county: true,
-          postcode: true,
-          phone: true,
-          email: true,
-        },
-      })
-    : null;
+  // Bill-to from the immutable snapshot (client address, site-address fallback
+  // at creation), falling back to the live client record for legacy invoices
+  // created before snapshots existed.
+  const liveClient = invoice.client;
+  const clientInfo: PdfClientInfo | null =
+    invoice.billToName || liveClient
+      ? {
+          name: invoice.billToName ?? liveClient?.name ?? "",
+          companyName: invoice.billToCompanyName ?? liveClient?.companyName,
+          addressLine1: invoice.billToAddressLine1 ?? liveClient?.addressLine1,
+          addressLine2: invoice.billToAddressLine2 ?? liveClient?.addressLine2,
+          city: invoice.billToCity ?? liveClient?.city,
+          county: invoice.billToCounty ?? liveClient?.county,
+          postcode: invoice.billToPostcode ?? liveClient?.postcode,
+          phone: invoice.billToPhone ?? liveClient?.phone,
+          email: invoice.billToEmail ?? liveClient?.email,
+        }
+      : null;
 
   const pdf = await renderToBuffer(
     <InvoicePdf

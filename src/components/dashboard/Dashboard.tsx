@@ -367,9 +367,9 @@ function MiniStat({ label, value, className }: { label: string; value: string; c
 
 function PipelineStrip({ counts, className }: { counts: DashboardStats["counts"]; className?: string }) {
   const stages = [
-    { label: "Drafted", count: counts.DRAFT, bar: "bg-slate-400", text: "text-slate-700", dot: "bg-slate-500" },
-    { label: "Sent", count: counts.SENT, bar: "bg-blue-500", text: "text-blue-700", dot: "bg-blue-500" },
-    { label: "Accepted", count: counts.ACCEPTED, bar: "bg-green-500", text: "text-green-700", dot: "bg-green-500" },
+    { label: "Drafted", count: counts.DRAFT, bar: "bg-white/70", text: "text-white/80", dot: "bg-white/80" },
+    { label: "Sent", count: counts.SENT, bar: "bg-blue-400", text: "text-blue-100", dot: "bg-blue-300" },
+    { label: "Accepted", count: counts.ACCEPTED, bar: "bg-green-400", text: "text-green-100", dot: "bg-green-300" },
   ];
   const max = Math.max(counts.DRAFT, counts.SENT, counts.ACCEPTED, 1);
   const sentRate = counts.DRAFT ? Math.round((counts.SENT / counts.DRAFT) * 100) : 0;
@@ -377,10 +377,16 @@ function PipelineStrip({ counts, className }: { counts: DashboardStats["counts"]
   const rates = [100, sentRate, acceptedRate];
 
   return (
-    <Card className={cn("p-4", className)} hoverable>
+    <Card
+      className={cn(
+        "border-0 bg-gradient-to-br from-violet-600 from-80% to-primary-800 p-4 shadow-[0_5px_0_0_#1e3a8a,0_16px_28px_-12px_rgba(30,64,175,0.55)] transition-all",
+        "hover:-translate-y-0.5 hover:shadow-[0_7px_0_0_#1e3a8a,0_20px_32px_-12px_rgba(30,64,175,0.6)]",
+        className,
+      )}
+    >
       <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold text-slate-900">Pipeline</p>
-        <Link href="/quotations?view=board" className="text-sm font-medium text-primary-700 hover:text-primary-800">
+        <p className="text-sm font-semibold text-white">Pipeline</p>
+        <Link href="/quotations?view=board" className="text-sm font-medium text-primary-100 hover:text-white">
           Open board
         </Link>
       </div>
@@ -389,13 +395,13 @@ function PipelineStrip({ counts, className }: { counts: DashboardStats["counts"]
           <div key={s.label} className="flex flex-1 items-center gap-3 sm:flex-row">
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
+                <span className="flex items-center gap-1.5 text-sm font-medium text-white/90">
                   <span className={cn("size-2 rounded-full", s.dot)} aria-hidden />
                   {s.label}
                 </span>
-                <span className="text-sm font-semibold text-slate-900">{s.count}</span>
+                <span className="text-sm font-bold text-white">{s.count}</span>
               </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/25">
                 <div
                   className={cn("h-1.5 rounded-full transition-all", s.bar)}
                   style={{ width: `${Math.round((s.count / max) * 100)}%` }}
@@ -404,7 +410,7 @@ function PipelineStrip({ counts, className }: { counts: DashboardStats["counts"]
               <p className={cn("mt-1 text-xs font-medium", s.text)}>{rates[i]}% of previous</p>
             </div>
             {i < stages.length - 1 ? (
-              <ArrowRight className="hidden size-4 shrink-0 text-slate-300 sm:block" aria-hidden />
+              <ArrowRight className="hidden size-4 shrink-0 text-white/50 sm:block" aria-hidden />
             ) : null}
           </div>
         ))}

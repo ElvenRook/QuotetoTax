@@ -62,6 +62,18 @@ export interface InvoiceDto {
   clientIsBusiness: boolean;
   isVatRegistered: boolean;
   vatNumber: string | null;
+  // Bill-to snapshot taken at creation / client-attach (client address with
+  // source-quotation site-address fallback) — immutable history for sent
+  // invoices, survives client edits and deletion.
+  billToName: string | null;
+  billToCompanyName: string | null;
+  billToAddressLine1: string | null;
+  billToAddressLine2: string | null;
+  billToCity: string | null;
+  billToCounty: string | null;
+  billToPostcode: string | null;
+  billToPhone: string | null;
+  billToEmail: string | null;
   vatRateBp: number;
   isCisReverseCharge: boolean;
   cisVatWouldHaveBeenPence: number | null;
@@ -84,14 +96,40 @@ export interface InvoiceDto {
   updatedAt: string;
   paidPence: number;
   outstandingPence: number;
-  client: { id: string; name: string; companyName: string | null; email: string | null; phone: string | null } | null;
+  client:
+    | {
+        id: string;
+        name: string;
+        companyName: string | null;
+        email: string | null;
+        phone: string | null;
+        addressLine1: string | null;
+        addressLine2: string | null;
+        city: string | null;
+        county: string | null;
+        postcode: string | null;
+      }
+    | null;
   sourceQuotation: { id: string; quoteNumber: string; title: string } | null;
   lineItems: InvoiceLineItemDto[];
   payments: InvoicePaymentDto[];
 }
 
 const INVOICE_INCLUDE = {
-  client: { select: { id: true, name: true, companyName: true, email: true, phone: true } },
+  client: {
+    select: {
+      id: true,
+      name: true,
+      companyName: true,
+      email: true,
+      phone: true,
+      addressLine1: true,
+      addressLine2: true,
+      city: true,
+      county: true,
+      postcode: true,
+    },
+  },
   sourceQuotation: { select: { id: true, quoteNumber: true, title: true } },
   lineItems: { orderBy: { sortOrder: "asc" as const } },
   payments: { orderBy: { receivedAt: "asc" as const } },
@@ -127,6 +165,15 @@ export function serializeInvoice(inv: InvoiceRow): InvoiceDto {
     clientIsBusiness: inv.clientIsBusiness,
     isVatRegistered: inv.isVatRegistered,
     vatNumber: inv.vatNumber,
+    billToName: inv.billToName,
+    billToCompanyName: inv.billToCompanyName,
+    billToAddressLine1: inv.billToAddressLine1,
+    billToAddressLine2: inv.billToAddressLine2,
+    billToCity: inv.billToCity,
+    billToCounty: inv.billToCounty,
+    billToPostcode: inv.billToPostcode,
+    billToPhone: inv.billToPhone,
+    billToEmail: inv.billToEmail,
     vatRateBp: inv.vatRateBp,
     isCisReverseCharge: inv.isCisReverseCharge,
     cisVatWouldHaveBeenPence: toNum(inv.cisVatWouldHaveBeenPence),
@@ -194,6 +241,71 @@ function addDays(base: Date, days: number): Date {
   d.setDate(d.getDate() + days);
   return d;
 }
+
+/** Bill-to snapshot source — the client row (address may be absent). */
+export interface BillToClientSource {
+  name: string;
+  companyName?: string | null;
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  city?: string | null;
+  county?: string | null;
+  postcode?: string | null;
+  phone?: string | null;
+  email?: string | null;
+}
+
+/** Site-address fallback — the source quotation's site address. */
+export interface BillToSiteSource {
+  siteAddressLine1?: string | null;
+  siteAddressLine2?: string | null;
+  siteCity?: string | null;
+  sitePostcode?: string | null;
+}
+
+export type BillToSnapshot = {
+  billToName: string | null;
+  billToCompanyName: string | null;
+  billToAddressLine1: string | null;
+  billToAddressLine2: string | null;
+  billToCity: string | null;
+  billToCounty: string | null;
+  billToPostcode: string | null;
+  billToPhone: string | null;
+  billToEmail: string | null;
+};
+
+/**
+ * Build the bill-to snapshot for a new/reattached client. Client-record
+ * values win; the source quotation's site address fills any missing address
+ * fields so "Bill to" renders even when the client record has no address.
+ */
+export function billToSnapshot(client: BillToClientSource, site?: BillToSiteSource | null): BillToSnapshot {
+  return {
+    billToName: client.name,
+    billToCompanyName: client.companyName ?? null,
+    billToAddressLine1: client.addressLine1 ?? site?.siteAddressLine1 ?? null,
+    billToAddressLine2: client.addressLine2 ?? site?.siteAddressLine2 ?? null,
+    billToCity: client.city ?? site?.siteCity ?? null,
+    billToCounty: client.county ?? null,
+    billToPostcode: client.postcode ?? site?.sitePostcode ?? null,
+    billToPhone: client.phone ?? null,
+    billToEmail: client.email ?? null,
+  };
+}
+
+/** All-null bill-to snapshot, used when the client is detached. */
+export const clearBillToSnapshot: BillToSnapshot = {
+  billToName: null,
+  billToCompanyName: null,
+  billToAddressLine1: null,
+  billToAddressLine2: null,
+  billToCity: null,
+  billToCounty: null,
+  billToPostcode: null,
+  billToPhone: null,
+  billToEmail: null,
+};
 
 async function resolveBusiness(ownerId: string): Promise<{
   businessId: string;
@@ -457,6 +569,7 @@ export async function createInvoiceFromQuotation(
     const now = new Date();
     const invoiceNumber = await nextInvoiceNumber(tx, businessId, settings.invoiceNumberFormat, now);
     const paymentDueDays = Math.max(opts.paymentDueDays ?? settings.defaultInvoicePaymentDays, 1);
+    const billTo = quote.client ? billToSnapshot(quote.client, quote) : null;
 
     const invoice = await tx.invoice.create({
       data: {
@@ -470,6 +583,7 @@ export async function createInvoiceFromQuotation(
         clientIsBusiness: opts.clientIsBusiness ?? Boolean(quote.client?.companyName),
         isVatRegistered: settings.isVatRegistered,
         vatNumber: settings.isVatRegistered ? vatNumber : null,
+        ...(billTo ?? {}),
         vatRateBp: quote.vatRateBp,
         isCisReverseCharge: opts.isCisReverseCharge ?? false,
         statutoryInterestBaseRateBp: settings.statutoryInterestBaseRateBp,
@@ -501,10 +615,11 @@ export async function createManualInvoice(
   const { businessId, vatNumber, settings } = await resolveBusiness(ownerId);
   return db.$transaction(async (tx) => {
     const clientId: string | null = input.clientId ?? null;
-    if (clientId) {
-      const ok = await tx.client.findFirst({ where: { id: clientId, businessId, deletedAt: null }, select: { id: true } });
-      if (!ok) throw new ApiError("Client not found", 404);
-    }
+    const client = clientId
+      ? await tx.client.findFirst({ where: { id: clientId, businessId, deletedAt: null } })
+      : null;
+    if (clientId && !client) throw new ApiError("Client not found", 404);
+    const billTo = client ? billToSnapshot(client) : null;
 
     const now = new Date();
     const invoiceNumber = await nextInvoiceNumber(tx, businessId, settings.invoiceNumberFormat, now);
@@ -522,6 +637,7 @@ export async function createManualInvoice(
         clientIsBusiness: input.clientIsBusiness ?? true,
         isVatRegistered: settings.isVatRegistered,
         vatNumber: settings.isVatRegistered ? vatNumber : null,
+        ...(billTo ?? {}),
         vatRateBp,
         isCisReverseCharge: input.isCisReverseCharge ?? false,
         statutoryInterestBaseRateBp: settings.statutoryInterestBaseRateBp,
@@ -687,14 +803,15 @@ export async function updateInvoice(
     };
     if (patch.clientId !== undefined) {
       if (patch.clientId) {
-        const ok = await tx.client.findFirst({
+        const client = await tx.client.findFirst({
           where: { id: patch.clientId, businessId, deletedAt: null },
-          select: { id: true },
         });
-        if (!ok) throw new ApiError("Client not found", 404);
+        if (!client) throw new ApiError("Client not found", 404);
         data.client = { connect: { id: patch.clientId } };
+        Object.assign(data, billToSnapshot(client));
       } else {
         data.client = { disconnect: true };
+        Object.assign(data, clearBillToSnapshot);
       }
     }
     if (patch.title !== undefined) data.title = patch.title;

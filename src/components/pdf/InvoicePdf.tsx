@@ -13,18 +13,28 @@ export interface InvoicePdfProps {
 
 const styles = StyleSheet.create({
   page: { padding: 36, fontSize: 10, color: "#1e293b", fontFamily: "Helvetica" },
-  header: { flexDirection: "row", justifyContent: "space-between", marginBottom: 24 },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    borderBottomWidth: 1,
+    borderBottomColor: "#e2e8f0",
+    paddingBottom: 14,
+    marginBottom: 14,
+  },
   logoWrap: { height: 48, width: 160, marginBottom: 6 },
   logo: { width: "100%", height: "100%", objectFit: "contain" },
   bizName: { fontSize: 20, fontWeight: "bold", color: "#0f172a" },
   bizContact: { fontSize: 9, color: "#475569", marginTop: 2, lineHeight: 1.4 },
-  docTitle: { fontSize: 22, fontWeight: "bold", color: "#0f172a", textAlign: "right" },
-  docMeta: { fontSize: 9, color: "#475569", textAlign: "right", marginTop: 4, lineHeight: 1.4 },
+  clientBlock: { alignItems: "flex-end", maxWidth: 280 },
+  clientLabel: { fontSize: 8, color: "#94a3b8", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 3 },
+  clientName: { fontSize: 11, fontWeight: "bold", color: "#0f172a", textAlign: "right" },
+  clientValue: { fontSize: 9, color: "#475569", lineHeight: 1.4, textAlign: "right", marginTop: 1 },
+  titleBand: { alignItems: "center", paddingTop: 4, marginBottom: 16 },
+  docTitle: { fontSize: 22, fontWeight: "bold", color: "#6d28d9" },
+  docMeta: { fontSize: 9, color: "#475569", marginTop: 4, textAlign: "center", lineHeight: 1.4 },
   section: { marginTop: 18 },
   sectionTitle: { fontSize: 11, fontWeight: "bold", color: "#334155", marginBottom: 6 },
-  grid: { flexDirection: "row" },
-  gridCol: { flex: 1 },
-  value: { fontSize: 10, color: "#1e293b", lineHeight: 1.4 },
   titleValue: { fontSize: 13, fontWeight: "bold", color: "#0f172a" },
   descValue: { fontSize: 9, color: "#475569", lineHeight: 1.5, marginTop: 4 },
   table: { marginTop: 4 },
@@ -61,6 +71,7 @@ export function InvoicePdf({ invoice, business, client, bankDetailsJson }: Invoi
   return (
     <Document title={`${invoice.invoiceNumber} — ${invoice.title}`} author={business.name} subject={invoice.title}>
       <Page size="A4" style={styles.page}>
+        {/* Header — business left, client right */}
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
             {business.logoDataUri ? (
@@ -81,42 +92,36 @@ export function InvoicePdf({ invoice, business, client, bankDetailsJson }: Invoi
             {business.registrationNo ? <Text style={styles.bizContact}>Company: {business.registrationNo}</Text> : null}
             {business.vatNumber ? <Text style={styles.bizContact}>VAT Reg No: {business.vatNumber}</Text> : null}
           </View>
-          <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.docTitle}>Invoice</Text>
-            <Text style={styles.docMeta}>
-              {`${invoice.invoiceNumber}\n`}
-              {`Issue date (tax point): ${formatDate(invoice.issuedAt)}\n`}
-              {`Payment due: ${formatDate(invoice.dueAt)}\n`}
-              {`Revision ${invoice.revision}`}
-            </Text>
-          </View>
+          {client ? (
+            <View style={styles.clientBlock}>
+              <Text style={styles.clientLabel}>Bill to</Text>
+              <Text style={styles.clientName}>{client.companyName || client.name}</Text>
+              {client.companyName ? <Text style={styles.clientValue}>{client.name}</Text> : null}
+              {client.addressLine1 || client.addressLine2 ? (
+                <Text style={styles.clientValue}>
+                  {[client.addressLine1, client.addressLine2].filter(Boolean).join("\n")}
+                </Text>
+              ) : null}
+              {client.city || client.county || client.postcode ? (
+                <Text style={styles.clientValue}>
+                  {[client.city, client.county, client.postcode].filter(Boolean).join(", ")}
+                </Text>
+              ) : null}
+              {client.phone ? <Text style={styles.clientValue}>T: {client.phone}</Text> : null}
+              {client.email ? <Text style={styles.clientValue}>{client.email}</Text> : null}
+            </View>
+          ) : null}
         </View>
 
-        {client ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Bill to</Text>
-            <View style={styles.grid}>
-              <View style={styles.gridCol}>
-                <Text style={styles.value}>
-                  {client.companyName || client.name}
-                  {client.companyName ? `\n${client.name}` : ""}
-                </Text>
-                {client.addressLine1 || client.addressLine2 || client.city || client.postcode ? (
-                  <Text style={styles.value}>
-                    {[client.addressLine1, client.addressLine2].filter(Boolean).join("\n")}
-                    {[client.city, client.county, client.postcode].filter(Boolean).join(", ")
-                      ? `\n${[client.city, client.county, client.postcode].filter(Boolean).join(", ")}`
-                      : ""}
-                  </Text>
-                ) : null}
-              </View>
-              <View style={styles.gridCol}>
-                {client.phone ? <Text style={styles.value}>T: {client.phone}</Text> : null}
-                {client.email ? <Text style={styles.value}>{client.email}</Text> : null}
-              </View>
-            </View>
-          </View>
-        ) : null}
+        {/* Document title band */}
+        <View style={styles.titleBand}>
+          <Text style={styles.docTitle}>Invoice</Text>
+          <Text style={styles.docMeta}>
+            {`${invoice.invoiceNumber} · Issue date (tax point): ${formatDate(invoice.issuedAt)}`}
+            {` · Payment due: ${formatDate(invoice.dueAt)}`}
+            {` · Revision ${invoice.revision}`}
+          </Text>
+        </View>
 
         <View style={styles.section}>
           <Text style={styles.titleValue}>{invoice.title || "Invoice"}</Text>

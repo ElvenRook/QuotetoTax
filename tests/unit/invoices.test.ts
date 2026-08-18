@@ -7,7 +7,7 @@ vi.mock("@/lib/env", () => ({
 }));
 vi.mock("@/server/db", () => ({ db: {} }));
 
-import { lineSubtotalPence, computeInvoiceTotals, calculateStatutoryInterest } from "@/server/invoices";
+import { lineSubtotalPence, computeInvoiceTotals, calculateStatutoryInterest, billToSnapshot, clearBillToSnapshot } from "@/server/invoices";
 
 describe("lineSubtotalPence — labour-hours preference", () => {
   it("prefers hours × rate over qty × unitCost when both are present", () => {
@@ -123,5 +123,77 @@ describe("calculateStatutoryInterest — Late Payment of Commercial Debts (Inter
     const r = calculateStatutoryInterest({ dueAt, outstandingPence: 0, baseRateBp, asOf });
     expect(r.interestPence).toBe(0);
     expect(r.compensationPence).toBe(0);
+  });
+});
+
+describe("billToSnapshot — bill-to address snapshot at invoice creation", () => {
+  it("takes the client record values when present", () => {
+    const snap = billToSnapshot({
+      name: "Jane Doe",
+      companyName: "Doe Properties Ltd",
+      addressLine1: "12 High Street",
+      city: "Leeds",
+      postcode: "LS1 2AA",
+      phone: "020 7946 0958",
+      email: "jane@example.com",
+    });
+    expect(snap).toMatchObject({
+      billToName: "Jane Doe",
+      billToCompanyName: "Doe Properties Ltd",
+      billToAddressLine1: "12 High Street",
+      billToCity: "Leeds",
+      billToPostcode: "LS1 2AA",
+      billToPhone: "020 7946 0958",
+      billToEmail: "jane@example.com",
+    });
+  });
+
+  it("fills missing address fields from the source quotation site address", () => {
+    const snap = billToSnapshot(
+      { name: "Andrew Reid", email: "a@example.com", addressLine1: null, city: null, postcode: null },
+      {
+        siteAddressLine1: "88, the causeway",
+        siteAddressLine2: null,
+        siteCity: "Horley",
+        sitePostcode: "RH6 4JY",
+      },
+    );
+    expect(snap.billToAddressLine1).toBe("88, the causeway");
+    expect(snap.billToCity).toBe("Horley");
+    expect(snap.billToPostcode).toBe("RH6 4JY");
+    expect(snap.billToName).toBe("Andrew Reid");
+  });
+
+  it("client-record values win over the site address", () => {
+    const snap = billToSnapshot(
+      { name: "N", addressLine1: "Client HQ", city: "London", postcode: "SW1A 1AA" },
+      { siteAddressLine1: "88, the causeway", siteCity: "Horley", sitePostcode: "RH6 4JY" },
+    );
+    expect(snap.billToAddressLine1).toBe("Client HQ");
+    expect(snap.billToCity).toBe("London");
+    expect(snap.billToPostcode).toBe("SW1A 1AA");
+  });
+
+  it("produces all-null fields when nothing is known (site absent)", () => {
+    const snap = billToSnapshot({ name: "No Address" });
+    expect(snap.billToName).toBe("No Address");
+    expect(snap.billToAddressLine1).toBeNull();
+    expect(snap.billToCity).toBeNull();
+    expect(snap.billToPostcode).toBeNull();
+    expect(snap.billToEmail).toBeNull();
+  });
+
+  it("clearBillToSnapshot clears every field when the client is detached", () => {
+    expect(clearBillToSnapshot).toMatchObject({
+      billToName: null,
+      billToCompanyName: null,
+      billToAddressLine1: null,
+      billToAddressLine2: null,
+      billToCity: null,
+      billToCounty: null,
+      billToPostcode: null,
+      billToPhone: null,
+      billToEmail: null,
+    });
   });
 });

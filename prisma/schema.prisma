@@ -462,6 +462,19 @@ model Invoice {
   clientIsBusiness Boolean      @default(true)
   isVatRegistered Boolean       @default(false)
   vatNumber      String?
+  // Bill-to snapshot taken at creation / client-attach: the client's address,
+  // falling back to the source quotation's site address when the client record
+  // has none. Survives client edits and deletion (clientId → SetNull) so "Bill
+  // to" on sent invoices is immutable history.
+  billToName            String?
+  billToCompanyName     String?
+  billToAddressLine1    String?
+  billToAddressLine2    String?
+  billToCity            String?
+  billToCounty          String?
+  billToPostcode        String?
+  billToPhone           String?
+  billToEmail           String?
   vatRateBp      Int           @default(2000)
   isCisReverseCharge Boolean    @default(false)
   cisVatWouldHaveBeenPence BigInt?
