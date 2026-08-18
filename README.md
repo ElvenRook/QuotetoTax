@@ -14,19 +14,23 @@ Create accurate, professional UK quotations for local service businesses.
 - **Client management** — search, add and manage clients; link straight into a new quotation
 - **Branding** — upload your company logo in Settings; it appears on the branded quotation PDF
 - **PDF export & email** — branded quotation PDF (via `@react-pdf/renderer`) and Gmail SMTP sending
+- **Invoices** — create invoices from accepted quotations, VAT + CIS handling, statutory late-payment interest, payment tracking (partials, methods), revision history
+- **Dashboard** — active/total/accepted value, "Money in" card (quarterly takings, top payers, payment methods), outstanding/overdue receivables
 - **Business calendar** — scheduled jobs from quotation start/completion dates plus your own events, in a month-grid view
 - **Revisions & status lifecycle** — Draft → Sent → Accepted / Rejected / Expired → Archived; sent quotations auto-expire after their validity window (default 30 days)
-- **Dashboard** — active/total/accepted value, status counts (including expired) and recent quotations
+- **AI assistant (review-gated)** — draft descriptions, line items, risks, phases and trade spec sheets; every AI-suggested item requires review + confirmation before it counts in totals or can be sent
+- **Security hardening** — optional Turnstile bot challenge on auth forms, Google sign-in, behavioural rate limiting/banning, per-request CSP with nonces, tenant-isolated data access
 - **Mobile-optimised** — responsive app shell with bottom tab bar, iOS safe-area support, 44px touch targets
 
 ## Tech Stack
 
-- **Framework:** Next.js 15 (App Router, Turbopack), React 19, TypeScript (strict)
-- **Auth:** Better Auth with Prisma adapter (`qm` cookie prefix, 30-day sessions)
+- **Framework:** Next.js 16 (App Router, Turbopack), React 19, TypeScript (strict)
+- **Auth:** Better Auth with Prisma adapter (`qm` cookie prefix, 30-day sessions, 2FA, optional Turnstile + Google sign-in)
 - **Database:** Prisma + SQLite (dev), PostgreSQL ready via `DATABASE_URL`
 - **Styling:** Tailwind CSS v4, `@tailwindcss/postcss`
 - **PDF:** `@react-pdf/renderer`
 - **Testing:** Vitest
+- **Error tracking:** optional Sentry/GlitchTip via `SENTRY_DSN`
 
 ## Getting Started
 
@@ -84,9 +88,44 @@ Open [http://localhost:3000](http://localhost:3000).
 | Typecheck | `npm run typecheck` |
 | Test (once) | `npm run test` |
 | Test (watch) | `npm run test:watch` |
+| Dependency audit | `npm run audit` |
 | DB migrate | `npm run db:migrate` |
 | DB push | `npm run db:push` |
 | DB seed | `npm run db:seed` |
+| DB backup | `npm run db:backup` |
+
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs lint, typecheck, the full test
+suite and `npm audit` on every push to `main` and pull request.
+
+## Deployment
+
+The app is a standard Next.js 16 build — `npm run build` then `npm run start`
+behind a reverse proxy, or deploy to any Next.js-compatible host (e.g. Vercel).
+For production, set `DATABASE_URL` to PostgreSQL, `APP_URL` to the public URL,
+and a production `BETTER_AUTH_SECRET`. A liveness/readiness probe is exposed
+unauthenticated at `/api/health` (200 with `{"status":"ok","db":"up"}`, 503 if
+the database is unreachable).
+
+**Resource limits:** cap Node's heap (`NODE_OPTIONS=--max-old-space-size=512`)
+in the process manager and set host-level memory/CPU limits (systemd
+`MemoryMax`, container `--memory`/`--cpus`) — the app is a single small
+instance and should never be allowed to exhaust the host.
+
+**CORS policy:** the app deliberately sets no CORS headers — the UI and API
+share one origin, and browsers block cross-origin reads by default, so nothing
+is exposed to third-party sites and no wildcard is ever configured. Do not add
+a permissive `Access-Control-Allow-Origin` in front of it.
+
+## Backups
+
+- **SQLite (dev):** `npm run db:backup` snapshots `prisma/dev.db` (plus WAL/SHM)
+  into `backups/` and keeps the 14 most recent. Schedule it however you like
+  (Task Scheduler, cron).
+- **PostgreSQL (prod):** use `pg_dump` — e.g.
+  `pg_dump "$DATABASE_URL" -Fc -f backup-$(date +%F).dump`, keep snapshots
+  off-host (S3, Backblaze, etc.). Test a restore at least once.
 
 ## Project Structure
 
