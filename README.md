@@ -1,6 +1,6 @@
 # Quotation Master
 
-Create accurate, professional UK quotations for local service businesses in under a minute.
+Create accurate, professional UK quotations for local service businesses.
 
 ## Features
 
