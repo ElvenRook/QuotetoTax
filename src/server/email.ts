@@ -3,6 +3,7 @@ import { timingSafeEqual } from "crypto";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { env, isEmailConfigured } from "@/lib/env";
+import { retry } from "@/lib/retry";
 import { getQuoteForOwner, tenantId } from "@/server/quotations";
 import { getInvoiceForOwner, tenantId as invoiceTenantId } from "@/server/invoices";
 import { renderQuotePdf, renderInvoicePdf } from "@/server/pdf";
@@ -18,8 +19,22 @@ function transporter(): Transporter | null {
     port: env.emailPort,
     secure: env.emailPort === 465,
     auth: { user: env.emailUser, pass: env.emailPass },
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 30_000,
   });
   return cached;
+}
+
+/** Transient SMTP failures worth one retry: network/socket errors or 4xx server replies (421/450/451/452). Auth (5xx) and permanent errors are not retried. */
+function smtpRetryable(e: unknown): boolean {
+  if (!(e instanceof Error)) return true;
+  const code = (e as { code?: string }).code;
+  if (typeof code === "string" && ["ECONNECTION", "ECONNREFUSED", "ETIMEDOUT", "ESOCKET", "ECONNRESET", "EDNS"].includes(code)) {
+    return true;
+  }
+  const responseCode = (e as { responseCode?: number }).responseCode;
+  return typeof responseCode === "number" && responseCode >= 400 && responseCode < 500;
 }
 
 function fillTemplate(template: string, vars: Record<string, string>): string {
@@ -52,7 +67,12 @@ export async function sendPasswordResetEmail(user: { email: string; name?: strin
       "",
       "If you didn't ask for this, you can safely ignore this email — your password won't change.",
     ].join("\n");
-    await send.sendMail({ from, to: user.email, subject, text: message });
+    await retry(() => send.sendMail({ from, to: user.email, subject, text: message }), {
+      attempts: 3,
+      baseDelayMs: 300,
+      maxDelayMs: 2000,
+      isRetryable: smtpRetryable,
+    });
   } catch (e) {
     console.error("[email] failed to send password reset:", e instanceof Error ? e.message : e);
   }
@@ -116,12 +136,17 @@ export async function sendQuoteEmail(
 
   try {
     const pdf = await renderQuotePdf(ownerId, quotationId);
-    const sent = await send.sendMail({
+    const sent = await retry(() => send.sendMail({
       from,
       to,
       subject,
       text: message,
       attachments: [{ filename: `${quote.quoteNumber}.pdf`, content: pdf }],
+    }), {
+      attempts: 3,
+      baseDelayMs: 300,
+      maxDelayMs: 2000,
+      isRetryable: smtpRetryable,
     });
 
     const updated = await db.emailRecord.update({
@@ -205,12 +230,17 @@ export async function sendInvoiceEmail(
 
   try {
     const pdf = await renderInvoicePdf(ownerId, invoiceId);
-    const sent = await send.sendMail({
+    const sent = await retry(() => send.sendMail({
       from,
       to,
       subject,
       text: message,
       attachments: [{ filename: `${invoice.invoiceNumber}.pdf`, content: pdf }],
+    }), {
+      attempts: 3,
+      baseDelayMs: 300,
+      maxDelayMs: 2000,
+      isRetryable: smtpRetryable,
     });
 
     const updated = await db.emailRecord.update({
