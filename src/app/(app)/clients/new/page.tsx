@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Card, PageHeader } from "@/components/ui/display";
-import { ClientForm, toFormValues } from "@/components/clients/ClientForm";
+import { ClientForm } from "@/components/clients/ClientForm";
+import { toFormValues } from "@/lib/client-form-values";
 
 export const metadata: Metadata = { title: "New client" };
 

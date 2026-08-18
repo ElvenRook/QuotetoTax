@@ -2,60 +2,11 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import type { Client } from "@prisma/client";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
-
-export interface ClientFormValues {
-  name: string;
-  companyName: string;
-  addressLine1: string;
-  addressLine2: string;
-  city: string;
-  county: string;
-  postcode: string;
-  phone: string;
-  email: string;
-  notes: string;
-  emailChaserOptOut: boolean;
-}
-
-export function toFormValues(client?: Client): ClientFormValues {
-  if (!client) return emptyValues;
-  return fill(client);
-}
-
-const emptyValues: ClientFormValues = {
-  name: "",
-  companyName: "",
-  addressLine1: "",
-  addressLine2: "",
-  city: "",
-  county: "",
-  postcode: "",
-  phone: "",
-  email: "",
-  notes: "",
-  emailChaserOptOut: false,
-};
-
-function fill(client: Client): ClientFormValues {
-  return {
-    name: client.name ?? "",
-    companyName: client.companyName ?? "",
-    addressLine1: client.addressLine1 ?? "",
-    addressLine2: client.addressLine2 ?? "",
-    city: client.city ?? "",
-    county: client.county ?? "",
-    postcode: client.postcode ?? "",
-    phone: client.phone ?? "",
-    email: client.email ?? "",
-    notes: client.notes ?? "",
-    emailChaserOptOut: client.emailChaserOptOut ?? false,
-  };
-}
+import type { ClientFormValues } from "@/lib/client-form-values";
 
 export function ClientForm({
   clientId,
