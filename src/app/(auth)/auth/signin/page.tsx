@@ -5,11 +5,15 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { signIn, authClient } from "@/lib/auth-client";
 import { AuthCard } from "@/components/auth/AuthCard";
+import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 
 type Step = "password" | "twoFactor";
+
+const turnstileEnabled = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
 
 function SignInForm() {
   const router = useRouter();
@@ -19,16 +23,28 @@ function SignInForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  const [cfToken, setCfToken] = useState<string | null>(null);
+  const [widgetKey, setWidgetKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (turnstileEnabled && !cfToken) {
+      setError("Please complete the security check below.");
+      return;
+    }
     startTransition(async () => {
-      const res = await signIn.email({ email, password });
+      const res = await signIn.email({
+        email,
+        password,
+        fetchOptions: { body: { cfTurnstileToken: cfToken ?? undefined } },
+      });
       if (res.error) {
         setError(prettySignInError(res.error));
+        setCfToken(null);
+        setWidgetKey((k) => k + 1);
         return;
       }
       // The two-factor plugin overrides the sign-in response shape at runtime.
@@ -111,6 +127,15 @@ function SignInForm() {
         </>
       ) : (
         <>
+          <GoogleSignInButton next={next} className="mb-5" />
+          <div className="mb-5 flex items-center gap-3" aria-hidden>
+            <span className="h-px flex-1 bg-slate-200" />
+            <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
+              or continue with email
+            </span>
+            <span className="h-px flex-1 bg-slate-200" />
+          </div>
+
           <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
             <Field label="Email" htmlFor="email">
               <Input
@@ -140,6 +165,10 @@ function SignInForm() {
               <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
                 {error}
               </p>
+            ) : null}
+
+            {turnstileEnabled ? (
+              <TurnstileWidget key={widgetKey} onTokenChange={setCfToken} className="min-h-[65px]" />
             ) : null}
 
             <Button type="submit" loading={isPending} loadingLabel="Signing in…" fullWidth>

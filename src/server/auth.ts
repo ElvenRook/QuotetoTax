@@ -43,6 +43,17 @@ export const auth = betterAuth({
     cookieSameSite: "lax",
     useSecureCookies: isHttps,
   },
+  // Google OAuth is only registered when both credentials exist — unset
+  // credentials must never produce a broken login button or a 500 on click.
+  socialProviders:
+    env.googleClientId && env.googleClientSecret
+      ? {
+          google: {
+            clientId: env.googleClientId,
+            clientSecret: env.googleClientSecret,
+          },
+        }
+      : {},
   plugins: [
     twoFactor({
       issuer: "Quotation Master",

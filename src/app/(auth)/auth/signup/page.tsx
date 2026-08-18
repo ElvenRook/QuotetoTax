@@ -5,9 +5,12 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { signUp } from "@/lib/auth-client";
 import { AuthCard } from "@/components/auth/AuthCard";
+import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
+
+const turnstileEnabled = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
 
 export default function SignUpPage() {
   const router = useRouter();
@@ -16,6 +19,8 @@ export default function SignUpPage() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [honeypot, setHoneypot] = useState("");
+  const [cfToken, setCfToken] = useState<string | null>(null);
+  const [widgetKey, setWidgetKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -37,10 +42,21 @@ export default function SignUpPage() {
       setError(problem);
       return;
     }
+    if (turnstileEnabled && !cfToken) {
+      setError("Please complete the security check below.");
+      return;
+    }
     startTransition(async () => {
-      const res = await signUp.email({ name: name.trim(), email, password });
+      const res = await signUp.email({
+        name: name.trim(),
+        email,
+        password,
+        fetchOptions: { body: { cfTurnstileToken: cfToken ?? undefined } },
+      });
       if (res.error) {
         setError(prettySignUpError(res.error));
+        setCfToken(null);
+        setWidgetKey((k) => k + 1);
         return;
       }
       router.push("/onboarding");
@@ -78,6 +94,10 @@ export default function SignUpPage() {
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}
           </p>
+        ) : null}
+
+        {turnstileEnabled ? (
+          <TurnstileWidget key={widgetKey} onTokenChange={setCfToken} className="min-h-[65px]" />
         ) : null}
 
         <Button type="submit" loading={isPending} loadingLabel="Creating account…" fullWidth>

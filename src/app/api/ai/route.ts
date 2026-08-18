@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/server/session";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
@@ -11,6 +11,7 @@ import { runOfflineAction } from "@/server/ai/offline";
 import { AI_SCHEMAS, type AiAction } from "@/server/ai/schemas";
 import { isAiConfigured } from "@/lib/env";
 import { writeAudit } from "@/server/audit";
+import { guardCheck, guardNote, guardKeyForIp } from "@/server/security-guard";
 
 export const OFFLINE_MODEL = "offline-starter";
 
@@ -48,7 +49,20 @@ export async function POST(req: NextRequest) {
     const ip = getClientIp(req) ?? "unknown";
     const bucketKey = `ai:${session.user.id}:${ip}`;
     if (!rateLimit(bucketKey, { limit: 30, windowMs: 60_000 })) {
+      // Persistent abuse escalates on the behavioural guard (cost protection).
+      guardNote(guardKeyForIp(ip), "ai-spike");
       return jsonError("Too many AI requests. Please wait a moment and try again.", 429);
+    }
+
+    // Behavioural guard: an address repeatedly hitting the AI route (or any
+    // other guarded route) gets throttled/banned before the rate limit alone.
+    const guard = guardCheck(guardKeyForIp(ip), { route: "/api/ai" });
+    if (!guard.allow) {
+      await writeAudit({ action: "ai.guard_blocked", ip, metadata: { level: guard.level } });
+      return NextResponse.json(
+        { ok: false, error: guard.message },
+        { status: guard.status, headers: guard.headers },
+      );
     }
 
     const body = await readJson(req);

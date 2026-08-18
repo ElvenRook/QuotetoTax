@@ -19,10 +19,10 @@ export type CspOptions = {
  */
 export function buildCsp({ nonce, isDev = false, sentryDsn }: CspOptions): string {
   const scriptSrc = isDev
-    ? `'self' 'unsafe-inline' 'unsafe-eval'`
-    : `'self' 'nonce-${nonce}' 'strict-dynamic'`;
+    ? `'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com`
+    : `'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com`;
 
-  const connectSrc = ["'self'"];
+  const connectSrc = ["'self'", "https://challenges.cloudflare.com"];
   const clientSentryDsn = sentryDsn?.trim();
   if (clientSentryDsn) {
     try {
@@ -42,6 +42,8 @@ export function buildCsp({ nonce, isDev = false, sentryDsn }: CspOptions): strin
     `connect-src ${connectSrc.join(" ")}`,
     "object-src 'none'",
     "base-uri 'self'",
+    // Turnstile renders its challenge inside an iframe hosted by Cloudflare.
+    "frame-src https://challenges.cloudflare.com",
     "frame-ancestors 'none'",
     "form-action 'self'",
   ].join("; ");

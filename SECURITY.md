@@ -48,9 +48,11 @@ DB Storage  AI
 | Layer | Status | Where it lives |
 |---|---|---|
 | TLS / HTTPS | ✅ (prod) | Terminated by host; `Strict-Transport-Security` header in `next.config.ts` |
-| WAF / edge rate limiting | ⏳ | Deferred until a host is chosen. Cloudflare free plan recommended ($0). App-level rate limiter exists meanwhile (`src/server/rate-limit.ts`) |
-| Rate limit (app-level) | ⚠️ | In-memory, single-instance: AI 30/min, email 10/min, status 30/min, sign-in 5/15min per email+IP |
-| Authentication | ✅ | Better Auth, scrypt-hashed passwords, 30-day sessions, `SameSite=lax`, secure cookies over HTTPS, generic errors (no user enumeration), TOTP 2FA plugin, per-account sign-in lockout |
+| WAF / edge rate limiting | ⏳ | Deferred until a host is chosen. Cloudflare free plan recommended ($0). Bot challenge (Turnstile) + behavioural guard exist meanwhile (see below) |
+| Rate limit (app-level) | ✅ | In-memory, single-instance: AI 30/min, email 10/min, status 30/min, sign-in 5/15min per email+IP |
+| Bot protection | ✅ (optional) | Cloudflare Turnstile on sign-in / sign-up / forgot-password when `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` are set (`src/server/turnstile.ts`, `TurnstileWidget`); server-verified before Better Auth; CSP allows `challenges.cloudflare.com` |
+| Behavioural guard | ✅ | Escalation ladder per address (`src/server/security-guard.ts`): observe → throttle (429 + `Retry-After`) → temporary ban (5min → 30min → 2h → 24h). Signals weighted — repeated auth failures and AI-cost spikes count hardest; a successful sign-in earns a reward; strike history resets after 24h clean. Wired into auth + AI routes |
+| Authentication | ✅ | Better Auth, scrypt-hashed passwords, 30-day sessions, `SameSite=lax`, secure cookies over HTTPS, generic errors (no user enumeration), TOTP 2FA plugin, per-account sign-in lockout; Google OAuth optional (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, button gated by `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED`) |
 | Password reset | ✅ | `forgetPassword`/`resetPassword` pages under `/auth/*`, email via Gmail SMTP, 1h expiry, revokes sessions |
 | Authorisation | ⚠️ | Single-owner model — every mutation server-side guards `requireApiUser()`; no role matrix (single operator by design) |
 | Tenant isolation | ⚠️ | DAO-level: every query scoped by `businessId` derived from `ownerId`. **RLS ⏳** until Postgres host is chosen |
@@ -68,7 +70,7 @@ DB Storage  AI
 
 1. **Email verification off** — signup keeps friction low; identity is verified at sign-in. Reconsider if the app adds team members.
 2. **No RLS / Postgres** — tenancy relies on disciplined DAO scoping. Add RLS when a Postgres host is chosen (Neon/Supabase free tiers support it).
-3. **WAF / edge limiting** — only app-level, in-memory limiting today. Add Cloudflare free plan at deploy time.
+3. **WAF / edge limiting** — app-level Turnstile + behavioural guard + rate limiting exist today; a Cloudflare free plan at deploy time adds edge-scale protection. See `docs/playbook/ddos.md` for the full DDoS response plan (before / during / after, with and without Cloudflare).
 4. **CSP** — prod `script-src` is strict (`'self' 'nonce-…' 'strict-dynamic'`; no `'unsafe-inline'`/`'unsafe-eval'`), emitted per-request from the proxy (`src/proxy.ts` via `src/lib/csp.ts`). Dev keeps `'unsafe-eval'` for Turbopack HMR. `style-src` retains `'unsafe-inline'` (inline style-attribute risk only).
 5. **No 2FA lockout hardening beyond plugin defaults** — the plugin's account lockout (10 attempts/15 min) and our per-account sign-in limiter cover brute force; both are in-memory (single-instance).
 
@@ -126,7 +128,8 @@ document a truthful reflection of the system.
 - **Suspect a breach:** rotate `BETTER_AUTH_SECRET` immediately (invalidates all sessions/tokens), then `npm run db:migrate` is unaffected; revoke via DB if needed.
 - **Password reset link abuse:** tokens expire in 1h and are single-use; resetting revokes all active sessions for that account.
 - **Email / SMTP compromise:** rotate the Gmail app password; check `EmailRecord` rows for suspicious sends.
-- **Rate-limit storms:** audit `AuditEvent` rows with action `auth.signin_failed` / `auth.signin_blocked` and `ai.generate`.
+- **Rate-limit storms:** audit `AuditEvent` rows with action `auth.signin_failed` / `auth.signin_blocked` / `auth.guard_blocked` / `auth.challenge_failed` / `ai.guard_blocked` and `ai.generate`; `guardStats()` reports live entries/bans.
+- **DDoS / abuse storm:** follow `docs/playbook/ddos.md` (preparation, during-attack response, recovery, tabletop checklist).
 
 ## Malware & virus defence
 

@@ -55,7 +55,13 @@
 **CSP & nonce:**
 - CSP is built per-request in `src/lib/csp.ts` and emitted by the proxy via the `x-nonce` request header — do **not** add a static CSP to `next.config.ts` (it needs the per-request nonce)
 - Root layout `await headers()` (src/app/layout.tsx) is required so Next attaches the nonce to inline scripts — keep it
-- Dev keeps `unsafe-inline`/`unsafe-eval` in script-src for Turbopack HMR; prod drops them. `NEXT_PUBLIC_SENTRY_DSN` origin is auto-added to connect-src
+- Dev keeps `unsafe-inline`/`unsafe-eval` in script-src for Turbopack HMR; prod drops them. `NEXT_PUBLIC_SENTRY_DSN` origin is auto-added to connect-src; `challenges.cloudflare.com` is always in script-src/connect-src/frame-src for Turnstile
+
+**Bot protection & hardening:**
+- **Turnstile** (optional): set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` to enable. Server verifies tokens in the auth POST route (`src/server/turnstile.ts`) for `/sign-in/email`, `/sign-up/email`, `/forget-password/email`; unconfigured = no challenge (current behaviour). The widget (`TurnstileWidget`) hides itself when the site key is unset and reports tokens via `onTokenChange` — forms gate submit on the token and re-key the widget after a failure
+- **Behavioural guard** (`src/server/security-guard.ts`): per-address escalation ladder observe → throttle (429 + `Retry-After`) → temp ban (5/30/120/1440 min). Wired into the auth route (`auth.guard_blocked`) and the AI route (`ai.guard_blocked`, `ai-spike` signal). New high-volume public routes should call `guardCheck`/`guardNote` too; it is in-memory (single-instance), so keep the Redis/KV seam in mind
+- **Proxy hardening** (`src/proxy.ts`): stateless rejections only (oversized URL/body, scanner-bait paths) — the Edge runtime cannot import Node server modules, so escalation must stay in route handlers
+- **DDoS response:** `docs/playbook/ddos.md` (before/during/after, Cloudflare vs bare-host); `SECURITY.md` tracks layer status
 
 **Mobile & responsive:**
 - App shell flips at `lg` (1024px): desktop sidebar ≥1024, mobile top bar + bottom tab nav <1024
@@ -72,7 +78,7 @@
 
 **Environment (`src/lib/env.ts`, `.env.example`):**
 - Required: `BETTER_AUTH_SECRET` (generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`); `assertEnvOk()` throws at import in `src/server/auth.ts` if missing
-- Optional: `DATABASE_URL`, `APP_URL`, `OPENAI_API_KEY`/`OPENAI_BASE_URL`/`AI_MODEL` (any OpenAI-compatible API — Groq works), `EMAIL_HOST/PORT/USER/PASS/FROM` (Gmail app password; needed for password reset), `WEBHOOK_SECRET` (email-status webhook), `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN`
+- Optional: `DATABASE_URL`, `APP_URL`, `OPENAI_API_KEY`/`OPENAI_BASE_URL`/`AI_MODEL` (any OpenAI-compatible API — Groq works), `EMAIL_HOST/PORT/USER/PASS/FROM` (Gmail app password; needed for password reset), `WEBHOOK_SECRET` (email-status webhook), `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (bot challenge), `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` + `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED` (Google sign-in; the server pair gates the provider, the public flag gates the button)
 
 ---
 

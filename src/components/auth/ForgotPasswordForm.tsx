@@ -4,13 +4,18 @@ import { useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
 import { requestPasswordReset } from "@/lib/auth-client";
 import { AuthCard } from "@/components/auth/AuthCard";
+import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 
+const turnstileEnabled = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
+
 export default function ForgotPasswordForm({ emailConfigured }: { emailConfigured: boolean }) {
   const [email, setEmail] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [cfToken, setCfToken] = useState<string | null>(null);
+  const [widgetKey, setWidgetKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -25,14 +30,21 @@ export default function ForgotPasswordForm({ emailConfigured }: { emailConfigure
       setError("Password reset emails are not configured on this server yet.");
       return;
     }
+    if (turnstileEnabled && !cfToken) {
+      setError("Please complete the security check below.");
+      return;
+    }
     startTransition(async () => {
       const res = await requestPasswordReset({
         email,
         redirectTo: "/auth/reset-password",
+        fetchOptions: { body: { cfTurnstileToken: cfToken ?? undefined } },
       });
       if (res.error) {
         // Generic message on every path — never reveal whether the account exists.
         setError("Could not send a reset email. Please try again shortly.");
+        setCfToken(null);
+        setWidgetKey((k) => k + 1);
         return;
       }
       setSubmitted(true);
@@ -86,6 +98,10 @@ export default function ForgotPasswordForm({ emailConfigured }: { emailConfigure
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}
           </p>
+        ) : null}
+
+        {turnstileEnabled ? (
+          <TurnstileWidget key={widgetKey} onTokenChange={setCfToken} className="min-h-[65px]" />
         ) : null}
 
         <Button type="submit" loading={isPending} loadingLabel="Sending link…" fullWidth>

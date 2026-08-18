@@ -18,10 +18,18 @@ export function proxy(request: NextRequest) {
 
   // Request correlation id: honour the caller's (only when it looks like a real
   // UUID, so clients can't poison logs with arbitrary values), else generate
-  // one. Set on both the request (so route handlers see it) and the response.
+  // one. Set on both the request (so route handlers see it) and the response —
+  // including rejections, so every rejected request is traceable.
   let requestId = request.headers.get("x-request-id") ?? "";
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (!uuidPattern.test(requestId)) requestId = crypto.randomUUID();
+
+  // Stateless abuse hardening (Edge runtime — no imports beyond Next's API):
+  // rejects clearly-malformed or scanner-style requests before they consume
+  // app resources. Stateless by design: per-address escalation lives in
+  // src/server/security-guard.ts (route handlers), which can afford memory.
+  const malformed = rejectIfMalformed(request, requestId);
+  if (malformed) return malformed;
 
   // CSP must carry a per-request nonce, so it is emitted here (the proxy runs
   // on every document request) rather than as a static next.config header.
@@ -82,3 +90,36 @@ export const config = {
   // routes — runs through the proxy for auth checks, CSP and correlation ids.
   matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.[a-z0-9]{1,8}$).*)"],
 };
+
+const MAX_PATH_LENGTH = 2048;
+const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB — mirrors the app's body cap
+
+// Scanner-bait path shapes: nothing in the app serves these, and their mere
+// presence marks a hostile client. Conservative on purpose — the matcher
+// excludes static assets, so legit routes (e.g. /auth/forgot-password) never
+// match. `%2e` is a dotted segment and `%2f` a slash in disguise (traversal
+// attempts in a single layer).
+const SCANNER_PATTERN =
+  /(^|\/)(\.\.)(\/|$)|%2e%2e|%2f|\.php(\?|$)|wp-|\.env$|etc\/passwd|\.git\/|\.aws\/|\.ssh\/|shell\.php/i;
+
+function rejectIfMalformed(request: NextRequest, requestId: string): NextResponse | null {
+  const { pathname } = request.nextUrl;
+
+  if (pathname.length > MAX_PATH_LENGTH) return reject("URI too long.", 414, requestId);
+  if (pathname.includes("%00") || /[\u0000-\u001f\u007f]/.test(pathname)) return reject("Malformed request.", 400, requestId);
+  if (SCANNER_PATTERN.test(pathname)) return reject("Bad request.", 400, requestId);
+
+  // Body guard: only meaningful when the client declared a length. Chunked
+  // bodies get the same 2 MB cap in the route handlers themselves.
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) return reject("Request too large.", 413, requestId);
+
+  return null;
+}
+
+function reject(message: string, status: 400 | 413 | 414, requestId: string): NextResponse {
+  // Minimal static body — never echo anything from the request.
+  const res = NextResponse.json({ ok: false, error: message }, { status });
+  res.headers.set("x-request-id", requestId);
+  return res;
+}

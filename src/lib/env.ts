@@ -45,6 +45,15 @@ export const env = {
 
   webhookSecret: text("WEBHOOK_SECRET"),
 
+  // Turnstile bot protection (optional). Set TURNSTILE_SECRET_KEY (server) and
+  // NEXT_PUBLIC_TURNSTILE_SITE_KEY (client) to enforce; unset = current
+  // behaviour (no challenge). Test keys for local dev are in .env.example.
+  turnstileSecretKey: text("TURNSTILE_SECRET_KEY"),
+
+  // Google OAuth (optional). Both required to enable "Sign in with Google".
+  googleClientId: text("GOOGLE_CLIENT_ID"),
+  googleClientSecret: text("GOOGLE_CLIENT_SECRET"),
+
   // Error tracking — Sentry-compatible (GlitchTip), optional
   sentryDsn: text("SENTRY_DSN"),
 } as const;
