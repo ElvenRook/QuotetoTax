@@ -236,39 +236,43 @@ export function Calendar() {
         ) : (
           <div className="flex flex-col gap-6 lg:flex-row">
             <div className="min-w-0 flex-1">
-              {/* Weekday header */}
-              <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
-                {WEEKDAY_LABELS.map((w, i) => (
-                  <div
-                    key={w}
-                    className={cn(
-                      "pb-1.5 text-center text-xs font-bold uppercase tracking-wide sm:text-[13px]",
-                      i >= 5 ? "text-violet-600" : "text-slate-500",
-                    )}
-                  >
-                    <span className="hidden sm:inline">{w}</span>
-                    <span className="sm:hidden">{w[0]}</span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Month grid */}
-              <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
-                {grid.map((day) => {
-                  const dayItems = itemsByDay.get(day.date) ?? [];
-                  const visible = dayItems.slice(0, 3);
-                  const hidden = dayItems.length - visible.length;
-                  const isSelected = day.date === selected;
-                  const weekend = isWeekend(day.date);
-                  return (
-                    <button
-                      key={day.date}
-                      type="button"
-                      onClick={() => setSelected(day.date)}
-                      aria-pressed={isSelected}
-                      aria-label={day.date}
+              {/* Weekday header + month grid share one scroll container: on very
+                  narrow phones the grid keeps 44px-wide day cells and scrolls
+                  horizontally instead of squeezing below the touch target. */}
+              <div className="overflow-x-auto pb-1">
+                {/* Weekday header */}
+                <div className="grid min-w-[20.75rem] grid-cols-7 gap-1 sm:min-w-[21.5rem] sm:gap-1.5">
+                  {WEEKDAY_LABELS.map((w, i) => (
+                    <div
+                      key={w}
                       className={cn(
-                        "flex min-h-11 flex-col gap-1 rounded-xl border p-1 text-left transition-all sm:min-h-20 sm:p-1.5",
+                        "pb-1.5 text-center text-xs font-bold uppercase tracking-wide sm:text-[13px]",
+                        i >= 5 ? "text-violet-600" : "text-slate-500",
+                      )}
+                    >
+                      <span className="hidden sm:inline">{w}</span>
+                      <span className="sm:hidden">{w[0]}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Month grid */}
+                <div className="grid min-w-[20.75rem] grid-cols-7 gap-1 sm:min-w-[21.5rem] sm:gap-1.5">
+                  {grid.map((day) => {
+                    const dayItems = itemsByDay.get(day.date) ?? [];
+                    const visible = dayItems.slice(0, 3);
+                    const hidden = dayItems.length - visible.length;
+                    const isSelected = day.date === selected;
+                    const weekend = isWeekend(day.date);
+                    return (
+                      <button
+                        key={day.date}
+                        type="button"
+                        onClick={() => setSelected(day.date)}
+                        aria-pressed={isSelected}
+                        aria-label={day.date}
+                        className={cn(
+                          "flex min-h-11 min-w-11 flex-col gap-1 rounded-xl border p-1 text-left transition-all sm:min-h-20 sm:p-1.5",
                         "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-600",
                         day.inCurrentMonth
                           ? weekend
@@ -316,6 +320,7 @@ export function Calendar() {
                     </button>
                   );
                 })}
+              </div>
               </div>
             </div>
 
@@ -445,7 +450,7 @@ function DayPanel({
             {!formOpen ? (
               <Button
                 variant="secondary"
-                size="sm"
+                size="md"
                 onClick={openCreate}
                 icon={<Plus className="size-4" aria-hidden />}
               >

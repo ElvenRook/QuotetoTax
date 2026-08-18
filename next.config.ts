@@ -16,6 +16,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // The e2e suite runs its own dev server on :3100; give it a separate
+  // distDir so it never collides with the :3000 dev server's .next lock.
+  ...(process.env.NEXT_E2E_DIST ? { distDir: ".next-e2e" } : {}),
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

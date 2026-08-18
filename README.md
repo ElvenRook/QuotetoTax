@@ -93,11 +93,29 @@ Open [http://localhost:3000](http://localhost:3000).
 | DB push | `npm run db:push` |
 | DB seed | `npm run db:seed` |
 | DB backup | `npm run db:backup` |
+| E2E tests | `npm run test:e2e` |
+| E2E tests (UI mode) | `npm run test:e2e:ui` |
+
+## E2E / cross-browser tests
+
+Playwright drives the app across Chrome, Firefox, Safari, Android Chrome
+(Pixel 7, Galaxy S8) and iOS Safari (iPhone 15) — 54 tests covering auth,
+the app shell, client management and the full quote → accepted → invoice →
+paid-in-full journey. See `docs/playbook/cross-browser.md` for the matrix,
+known engine quirks and how to add tests.
+
+- Runs on **port 3100** against a throwaway `prisma/e2e.db` (never the dev DB).
+- `npm run test:e2e` re-seeds the e2e database, then runs the suite.
+- Requires `@playwright/test` browsers: `npx playwright install chromium firefox webkit`.
+- Do **not** run the e2e suite while `npm run dev` is active on port 3000's
+  `.next`… actually you can: the e2e dev server builds into `.next-e2e`
+  (`NEXT_E2E_DIST=1`) so it never conflicts with the main dev server.
 
 ## CI
 
 GitHub Actions (`.github/workflows/ci.yml`) runs lint, typecheck, the full test
-suite and `npm audit` on every push to `main` and pull request.
+suite, `npm audit` and the cross-browser Playwright suite on every push to
+`main` and pull request.
 
 ## Deployment
 

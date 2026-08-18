@@ -12,9 +12,15 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
+
+# e2e database (disposable, rebuilt by scripts/e2e-setup.ps1)
+/prisma/e2e.db*
 
 # next.js
 /.next/
+/.next-e2e/
 /out/
 
 # production

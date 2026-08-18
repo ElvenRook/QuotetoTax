@@ -37,7 +37,7 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-dvh bg-slate-50">
+    <div className="min-h-screen supports-[min-height:100dvh]:min-h-dvh bg-slate-50">
       {/* Desktop sidebar */}
       <aside className="print-hidden fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-slate-200 bg-white lg:flex">
         <div className="flex items-center gap-2 px-5 py-5">

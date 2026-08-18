@@ -115,32 +115,42 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
 
   const patchLineItems = useCallback((items: LineItemDto[]) => patch({ lineItems: items }), [patch]);
 
-  // Create the draft on first mount (new mode). Runs after the patch callback
-  // is defined so the preselect-from-URL logic can reuse it.
+  // Create the draft on first mount (new mode), then navigate straight to the
+  // draft's edit page. The edit page renders server state, so any typing that
+  // happens after navigation can never be clobbered by a remount.
+  const createPromise = useRef<Promise<QuoteDto> | null>(null);
+  const createDraft = useCallback(
+    () =>
+      clientApi<{ quote: QuoteDto }>("/api/quotations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId: initialClientId ?? null }),
+      })
+        .then((d) => d.quote)
+        .catch((e) => {
+          createPromise.current = null;
+          throw e;
+        }),
+    [initialClientId],
+  );
   useEffect(() => {
     if (initial) return;
     let cancelled = false;
+    // React 19 StrictMode double-mounts effects in dev; share one creation
+    // promise so only a single draft is created and one navigation happens.
+    if (!createPromise.current) {
+      createPromise.current = createDraft();
+    }
     (async () => {
       try {
-        const data = await clientApi<{ quote: QuoteDto }>("/api/quotations", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({}),
-        });
+        const pending = createPromise.current ?? (createPromise.current = createDraft());
+        const quote = await pending;
         if (cancelled) return;
-        setQuote(data.quote);
+        // Render the draft locally too — if navigation is blocked (or mocked
+        // in tests) the editor still shows the draft instead of an error UI.
+        setQuote(quote);
         setSaveState("idle");
-        if (initialClientId) {
-          try {
-            const cdata = await clientApi<{ client: PickableClient }>(`/api/clients/${initialClientId}`);
-            if (cancelled) return;
-            const c = cdata.client;
-            patch({ clientId: c.id, client: { id: c.id, name: c.name, companyName: c.companyName, email: c.email } });
-          } catch {
-            // Fall back to manual selection — the user can pick a client in the editor.
-          }
-        }
-        router.replace(`/quotations/${data.quote.id}`);
+        router.replace(`/quotations/${quote.id}`);
       } catch (e) {
         if (cancelled) return;
         setSaveError(errorMessage(e, "Could not start a quotation"));
@@ -152,7 +162,7 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
     return () => {
       cancelled = true;
     };
-  }, [initial, router, initialClientId, patch]);
+  }, [initial, router, createDraft]);
 
   // Unsaved-changes guard. Reads the latest quote/saveState directly; the
   // listener re-registers whenever saveState changes.

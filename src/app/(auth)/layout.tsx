@@ -40,7 +40,7 @@ function DotGrid({ className, color }: { className?: string; color: string }) {
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <main className="relative min-h-dvh overflow-hidden bg-gradient-to-br from-slate-50 via-white to-indigo-50/70">
+    <main className="relative min-h-screen supports-[min-height:100dvh]:min-h-dvh overflow-hidden bg-gradient-to-br from-slate-50 via-white to-indigo-50/70">
       {/* Decorative backdrop for the light (form) side */}
       <div
         aria-hidden
@@ -52,7 +52,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       />
       <DotGrid color="#cbd5e1" className="opacity-40" />
 
-      <div className="relative flex min-h-dvh flex-col lg:flex-row">
+      <div className="relative flex min-h-screen supports-[min-height:100dvh]:min-h-dvh flex-col lg:flex-row">
         {/* Brand panel — desktop only */}
         <aside className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-primary-800 via-primary-700 to-indigo-800 p-10 text-white lg:flex lg:w-[55%] xl:p-14">
           <div

@@ -10,6 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "pwsh -File scripts/e2e-setup.ps1 && playwright test",
+    "test:e2e:ui": "pwsh -File scripts/e2e-setup.ps1 && playwright test --ui",
     "audit": "npm audit --audit-level=high",
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
@@ -33,6 +35,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
+    "@playwright/test": "^1.62.1",
     "@tailwindcss/postcss": "^4",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^7.0.1",

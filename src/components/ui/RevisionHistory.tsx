@@ -96,7 +96,7 @@ export function RevisionHistory({ endpoint, label = "History" }: { endpoint: str
             role="dialog"
             aria-modal="true"
             aria-label={`${label} — revision list`}
-            className="max-h-[80dvh] w-full max-w-md overflow-y-auto rounded-xl bg-white p-5 shadow-xl"
+            className="max-h-[80vh] supports-[max-height:80dvh]:max-h-[80dvh] w-full max-w-md overflow-y-auto rounded-xl bg-white p-5 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3">

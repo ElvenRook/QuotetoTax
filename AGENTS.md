@@ -3,13 +3,14 @@
 ## Quick Reference
 
 | Task | Command |
-|------|---------|
 | Dev server | `npm run dev` |
 | Build | `npm run build` |
 | Lint | `npm run lint` |
 | Typecheck | `npm run typecheck` |
 | Test (once) | `npm run test` |
 | Test (watch) | `npm run test:watch` |
+| E2E (cross-browser) | `npm run test:e2e` |
+| E2E (UI mode) | `npm run test:e2e:ui` |
 | Dependency audit | `npm run audit` |
 | DB migrate | `npm run db:migrate` |
 | DB push | `npm run db:push` |
@@ -37,48 +38,43 @@
 ## Critical Conventions
 
 **Money handling** (enforced in Prisma schema, calc engine & validators):
-- All monetary values = **integer pence** (`BigInt` in DB, plain `number` as `Money` in TS — see `src/lib/money.ts`)
-- Percentages = **basis points** (1% = 100bp, stored as `Int`)
-- **Never use floats for money.** Convert at the API↔DB boundary with `Number(BigInt)` / `BigInt(n)` (see `src/server/quotations.ts`, `src/server/invoices.ts`)
+All monetary values = **integer pence** (`BigInt` in DB, plain `number` as `Money` in TS — see `src/lib/money.ts`) Percentages = **basis points** (1% = 100bp, stored as `Int`)
+**Never use floats for money.** Convert at the API↔DB boundary with `Number(BigInt)` / `BigInt(n)` (see `src/server/quotations.ts`, `src/server/invoices.ts`)
 
 **Money & percent inputs** (`src/components/ui/inputs.tsx`):
-- Use `MoneyInput` (`valuePence`/`onChange(pence)`) and `PercentInput` (`valueBp`/`onChange(bp)`) for all money/percent fields — they are **buffered**: they hold loose text while typing and parse on blur (`parsePence`, `parsePercentToBp`)
-- `MoneyInput` displays via `penceToInputString` (2000p → "20.00"); display logic lives in `src/lib/money.ts` — don't render raw pence
-- Never wire a controlled `value`/`onChange` string straight to a money field (creates a 0.00 feedback loop)
+Use `MoneyInput` (`valuePence`/`onChange(pence)`) and `PercentInput` (`valueBp`/`onChange(bp)`) for all money/percent fields — they are **buffered**: they hold loose text while typing and parse on blur (`parsePence`, `parsePercentToBp`)
+`MoneyInput` displays via `penceToInputString` (2000p → "20.00"); display logic lives in `src/lib/money.ts` — don't render raw pence
+Never wire a controlled `value`/`onChange` string straight to a money field (creates a 0.00 feedback loop)
 
 **Auth & proxy (`src/proxy.ts`, Edge runtime):**
-- Protected prefixes: `/dashboard`, `/quotations`, `/invoices`, `/clients`, `/calendar`, `/settings`, `/onboarding`
-- `/auth` routes redirect to `/dashboard` when signed in — **except** `/auth/reset-password`
-- API routes (`/api/*`) are never redirected, only get `x-request-id` + CSP headers
-- Proxy reads `qm` session cookie via `better-auth/cookies`
+Protected prefixes: `/dashboard`, `/quotations`, `/invoices`, `/clients`, `/calendar`, `/settings`, `/onboarding` `/auth` routes redirect to `/dashboard` when signed in — **except** `/auth/reset-password` API routes (`/api/*`) are never redirected, only get `x-request-id` + CSP headers
+Proxy reads `qm` session cookie via `better-auth/cookies`
 
 **CSP & nonce:**
-- CSP is built per-request in `src/lib/csp.ts` and emitted by the proxy via the `x-nonce` request header — do **not** add a static CSP to `next.config.ts` (it needs the per-request nonce)
-- Root layout `await headers()` (src/app/layout.tsx) is required so Next attaches the nonce to inline scripts — keep it
-- Dev keeps `unsafe-inline`/`unsafe-eval` in script-src for Turbopack HMR; prod drops them. `NEXT_PUBLIC_SENTRY_DSN` origin is auto-added to connect-src; `challenges.cloudflare.com` is always in script-src/connect-src/frame-src for Turnstile
+CSP is built per-request in `src/lib/csp.ts` and emitted by the proxy via the `x-nonce` request header — do **not** add a static CSP to `next.config.ts` (it needs the per-request nonce)
+Root layout `await headers()` (src/app/layout.tsx) is required so Next attaches the nonce to inline scripts — keep it
+Dev keeps `unsafe-inline`/`unsafe-eval` in script-src for Turbopack HMR; prod drops them. `NEXT_PUBLIC_SENTRY_DSN` origin is auto-added to connect-src; `challenges.cloudflare.com` is always in script-src/connect-src/frame-src for Turnstile
 
 **Bot protection & hardening:**
-- **Turnstile** (optional): set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` to enable. Server verifies tokens in the auth POST route (`src/server/turnstile.ts`) for `/sign-in/email`, `/sign-up/email`, `/forget-password/email`; unconfigured = no challenge (current behaviour). The widget (`TurnstileWidget`) hides itself when the site key is unset and reports tokens via `onTokenChange` — forms gate submit on the token and re-key the widget after a failure
-- **Behavioural guard** (`src/server/security-guard.ts`): per-address escalation ladder observe → throttle (429 + `Retry-After`) → temp ban (5/30/120/1440 min). Wired into the auth route (`auth.guard_blocked`) and the AI route (`ai.guard_blocked`, `ai-spike` signal). New high-volume public routes should call `guardCheck`/`guardNote` too; it is in-memory (single-instance), so keep the Redis/KV seam in mind
-- **Proxy hardening** (`src/proxy.ts`): stateless rejections only (oversized URL/body, scanner-bait paths) — the Edge runtime cannot import Node server modules, so escalation must stay in route handlers
-- **DDoS response:** `docs/playbook/ddos.md` (before/during/after, Cloudflare vs bare-host); `SECURITY.md` tracks layer status
+**Turnstile** (optional): set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` to enable. Server verifies tokens in the auth POST route (`src/server/turnstile.ts`) for `/sign-in/email`, `/sign-up/email`, `/forget-password/email`; unconfigured = no challenge (current behaviour). The widget (`TurnstileWidget`) hides itself when the site key is unset and reports tokens via `onTokenChange` — forms gate submit on the token and re-key the widget after a failure
+**Behavioural guard** (`src/server/security-guard.ts`): per-address escalation ladder observe → throttle (429 + `Retry-After`) → temp ban (5/30/120/1440 min). Wired into the auth route (`auth.guard_blocked`) and the AI route (`ai.guard_blocked`, `ai-spike` signal). New high-volume public routes should call `guardCheck`/`guardNote` too; it is in-memory (single-instance), so keep the Redis/KV seam in mind
+**Proxy hardening** (`src/proxy.ts`): stateless rejections only (oversized URL/body, scanner-bait paths) — the Edge runtime cannot import Node server modules, so escalation must stay in route handlers
+**DDoS response:** `docs/playbook/ddos.md` (before/during/after, Cloudflare vs bare-host); `SECURITY.md` tracks layer status
 
 **Mobile & responsive:**
-- App shell flips at `lg` (1024px): desktop sidebar ≥1024, mobile top bar + bottom tab nav <1024
-- Root layout exports `viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" }` — **keep `viewportFit: "cover"`** or iOS safe-area insets (`env(safe-area-inset-*)`) report 0
-- Bottom tab nav uses `pb-[env(safe-area-inset-bottom)]`; mobile top bar uses `pt-[env(safe-area-inset-top)]` with `min-h-14`
-- Touch targets: **≥44px** (WCAG 2.5.5). Bump icon/row actions to `size-11`/`h-11`; primary buttons to `size="md"` (Button `sm` = 36px is for dense desktop only)
-- No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to `grid-cols-1` at base, expand at `sm`/`md`/`lg`
+App shell flips at `lg` (1024px): desktop sidebar ≥1024, mobile top bar + bottom tab nav <1024
+Root layout exports `viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" }` — **keep `viewportFit: "cover"`** or iOS safe-area insets (`env(safe-area-inset-*)`) report 0
+Bottom tab nav uses `pb-[env(safe-area-inset-bottom)]`; mobile top bar uses `pt-[env(safe-area-inset-top)]` with `min-h-14`
+Touch targets: **≥44px** (WCAG 2.5.5). Bump icon/row actions to `size-11`/`h-11`; primary buttons to `size="md"` (Button `sm` = 36px is for dense desktop only)
+No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to `grid-cols-1` at base, expand at `sm`/`md`/`lg`
 
 **Server structure:**
-- `src/server/` — server-only modules (db, auth, quotes, invoices, calendar, AI, API helpers)
-- `src/lib/` — shared utilities (calc, money, validators, env, csp, client-api)
-- `src/components/` — React components (ui, quote, layout, clients, calendar, invoices)
-- API utilities in `src/server/api-utils.ts`: `jsonOk`, `jsonError`, `handleApiError`; client side uses the `src/lib/client-api.ts` envelope (`ClientApiError`, `fieldErrors`)
+`src/server/` — server-only modules (db, auth, quotes, invoices, calendar, AI, API helpers)
+`src/lib/` — shared utilities (calc, money, validators, env, csp, client-api)
+`src/components/` — React components (ui, quote, layout, clients, calendar, invoices) API utilities in `src/server/api-utils.ts`: `jsonOk`, `jsonError`, `handleApiError`; client side uses the `src/lib/client-api.ts` envelope (`ClientApiError`, `fieldErrors`)
 
 **Environment (`src/lib/env.ts`, `.env.example`):**
-- Required: `BETTER_AUTH_SECRET` (generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`); `assertEnvOk()` throws at import in `src/server/auth.ts` if missing
-- Optional: `DATABASE_URL`, `APP_URL`, `OPENAI_API_KEY`/`OPENAI_BASE_URL`/`AI_MODEL` (any OpenAI-compatible API — Groq works), `EMAIL_HOST/PORT/USER/PASS/FROM` (Gmail app password; needed for password reset), `WEBHOOK_SECRET` (email-status webhook), `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (bot challenge), `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` + `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED` (Google sign-in; the server pair gates the provider, the public flag gates the button)
+Required: `BETTER_AUTH_SECRET` (generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`); `assertEnvOk()` throws at import in `src/server/auth.ts` if missing Optional: `DATABASE_URL`, `APP_URL`, `OPENAI_API_KEY`/`OPENAI_BASE_URL`/`AI_MODEL` (any OpenAI-compatible API — Groq works), `EMAIL_HOST/PORT/USER/PASS/FROM` (Gmail app password; needed for password reset), `WEBHOOK_SECRET` (email-status webhook), `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (bot challenge), `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` + `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED` (Google sign-in; the server pair gates the provider, the public flag gates the button)
 
 ---
 
@@ -99,6 +95,7 @@
 - Run single test file: `npx vitest run tests/unit/calc.test.ts`
 - **Tenant isolation:** `tests/integration/isolation.test.ts` proves one tenant can never read/write another's rows. It runs against a throwaway SQLite DB in the OS temp dir — it overrides `DATABASE_URL` (and sets `WEBHOOK_SECRET`) at the top of the file **before** any app module import, so the suite's imports must stay dynamic. `prisma db push` in `beforeAll`, DB deleted in `afterAll`; never point it at the dev DB. Any new DAO that takes an ID from a request must follow the `findFirst({ id, businessId }) → 404` convention — the suite is the regression guard
 - Current suite: 230 tests across 32 files (216 unit + 14 isolation, all pass, verified Aug 2026)
+- **E2E (Playwright, cross-browser):** `npm run test:e2e` = seed `prisma/e2e.db` + run 54 tests on port 3100 across chromium/firefox/webkit/pixel-7/galaxy-s8/iphone-15. E2E dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it coexists with the :3000 dev server. See `docs/playbook/cross-browser.md`. **Critical test rules:** every navigation must use `gotoStable()` and every fill `fillStable()` from `tests/e2e/helpers.ts` (hydration races on slow engines otherwise); never raw `page.goto`/`fill`. New tests must follow the per-test `x-forwarded-for` isolation and the 44px tap-target check on mobile projects. Never point the suite at the dev DB
 
 ---
 
@@ -118,7 +115,6 @@
 ## Key Files to Know
 
 | File | Purpose |
-|------|---------|
 | `prisma/schema.prisma` | Full data model + money conventions |
 | `src/proxy.ts` | Route protection, CSP emission, `x-request-id` (replaces middleware) |
 | `src/lib/csp.ts` | Per-request nonce-based CSP builder |
