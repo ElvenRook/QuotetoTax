@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Banknote, Plus, Trash2 } from "lucide-react";
+import { Banknote, CheckCircle2, Plus, Trash2 } from "lucide-react";
 import { Card, EmptyState } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Input, Select, MoneyInput } from "@/components/ui/inputs";
 import { formatPenceAsGBP } from "@/lib/money";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import type { InvoiceDto } from "@/server/invoices";
 
@@ -16,9 +16,12 @@ const PAYMENT_METHODS = ["BANK_TRANSFER", "CARD", "CHEQUE", "CASH", "STANDING_OR
 export function PaymentsPanel({
   invoice,
   onUpdated,
+  readOnly = false,
 }: {
   invoice: InvoiceDto;
   onUpdated: (next: InvoiceDto) => void;
+  /** Read-only mode: hides the record form and delete actions (PAID invoices). */
+  readOnly?: boolean;
 }) {
   const [amountPence, setAmountPence] = useState<number | null>(null);
   const [method, setMethod] = useState<string>("BANK_TRANSFER");
@@ -55,53 +58,64 @@ export function PaymentsPanel({
   }
 
   return (
-    <Card className="p-4 sm:p-6">
+    <Card className={readOnly && invoice.status === "PAID" ? "border-emerald-200 bg-emerald-50/40 p-4 sm:p-6" : "p-4 sm:p-6"}>
       <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-        <Banknote className="size-4 text-primary-600" aria-hidden /> Payments
+        <Banknote className={readOnly && invoice.status === "PAID" ? "size-4 text-emerald-600" : "size-4 text-primary-600"} aria-hidden /> Payments
       </h2>
-      <p className="mt-1 text-xs text-slate-500">
-        {outstanding > 0
-          ? `${formatPenceAsGBP(outstanding)} still outstanding — a payment of ${fullyCovered ? "or exceeding " : ""}${formatPenceAsGBP(outstanding)} marks it fully paid.`
-          : "Fully paid."}
-      </p>
+      {invoice.status === "PAID" ? (
+        <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-emerald-100/80 px-3 py-2 text-sm font-medium text-emerald-800">
+          <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+          Paid in full{invoice.paidAt ? ` on ${formatDate(invoice.paidAt)}` : ""} — {formatPenceAsGBP(invoice.paidPence)}
+        </p>
+      ) : (
+        <p className="mt-1 text-xs text-slate-500">
+          {invoice.outstandingPence > 0
+            ? `${formatPenceAsGBP(invoice.outstandingPence)} still outstanding — a payment of ${fullyCovered ? "or exceeding " : ""}${formatPenceAsGBP(invoice.outstandingPence)} marks it fully paid.`
+            : "Fully paid."}
+        </p>
+      )}
 
       {error ? (
         <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>
       ) : null}
 
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[140px_180px_1fr]">
-        <Field label="Amount">
-          <MoneyInput aria-label="Payment amount" valuePence={amountPence} onChange={(p) => setAmountPence(p)} />
-        </Field>
-        <Field label="Method">
-          <Select value={method} onChange={(e) => setMethod(e.target.value)} aria-label="Payment method">
-            {PAYMENT_METHODS.map((m) => (
-              <option key={m} value={m}>
-                {m.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase())}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Reference (optional)">
-          <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. BACS ref" />
-        </Field>
-      </div>
-      <div className="mt-3 flex flex-wrap items-end gap-3">
-        <Field label="Received at">
-          <Input type="datetime-local" value={receivedAt} onChange={(e) => setReceivedAt(e.target.value)} aria-label="Payment received at" />
-        </Field>
-        <Button onClick={() => void addPayment()} loading={saving} loadingLabel="Recording…" icon={<Plus className="size-4" aria-hidden />} disabled={!amountPence}>
-          Record payment
-        </Button>
-      </div>
+      {!readOnly ? (
+        <>
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[140px_180px_1fr]">
+            <Field label="Amount">
+              <MoneyInput aria-label="Payment amount" valuePence={amountPence} onChange={(p) => setAmountPence(p)} />
+            </Field>
+            <Field label="Method">
+              <Select value={method} onChange={(e) => setMethod(e.target.value)} aria-label="Payment method">
+                {PAYMENT_METHODS.map((m) => (
+                  <option key={m} value={m}>
+                    {m.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase())}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Reference (optional)">
+              <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. BACS ref" />
+            </Field>
+          </div>
+          <div className="mt-3 flex flex-wrap items-end gap-3">
+            <Field label="Received at">
+              <Input type="datetime-local" value={receivedAt} onChange={(e) => setReceivedAt(e.target.value)} aria-label="Payment received at" />
+            </Field>
+            <Button onClick={() => void addPayment()} loading={saving} loadingLabel="Recording…" icon={<Plus className="size-4" aria-hidden />} disabled={!amountPence}>
+              Record payment
+            </Button>
+          </div>
+        </>
+      ) : null}
 
-      <div className="mt-4">
+      <div className={readOnly ? "mt-2" : "mt-4"}>
         {invoice.payments.length === 0 ? (
-          <EmptyState icon={<Banknote className="size-6" />} title="No payments recorded" description="Record the first payment above." />
+          <EmptyState icon={<Banknote className="size-6" />} title="No payments recorded" description={readOnly ? "No payment rows exist for this invoice." : "Record the first payment above."} />
         ) : (
           <ul className="divide-y divide-slate-100">
             {invoice.payments.map((p) => (
-              <PaymentRow key={p.id} payment={p} invoice={invoice} onUpdated={onUpdated} />
+              <PaymentRow key={p.id} payment={p} invoice={invoice} onUpdated={onUpdated} readOnly={readOnly} />
             ))}
           </ul>
         )}
@@ -114,10 +128,12 @@ function PaymentRow({
   payment,
   invoice,
   onUpdated,
+  readOnly,
 }: {
   payment: InvoiceDto["payments"][number];
   invoice: InvoiceDto;
   onUpdated: (next: InvoiceDto) => void;
+  readOnly?: boolean;
 }) {
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -153,15 +169,17 @@ function PaymentRow({
         </p>
         {error ? <p className="text-xs text-red-600">{error}</p> : null}
       </div>
-      <button
-        type="button"
-        onClick={() => void remove()}
-        disabled={removing}
-        className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-        aria-label="Delete payment"
-      >
-        <Trash2 className="size-4" aria-hidden />
-      </button>
+      {readOnly ? null : (
+        <button
+          type="button"
+          onClick={() => void remove()}
+          disabled={removing}
+          className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+          aria-label="Delete payment"
+        >
+          <Trash2 className="size-4" aria-hidden />
+        </button>
+      )}
     </li>
   );
 }

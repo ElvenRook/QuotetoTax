@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { FileText, Plus, TrendingUp, Banknote, ArrowRight, LayoutDashboard, ReceiptText, AlertTriangle, Sparkles } from "lucide-react";
+import { FileText, Plus, TrendingUp, Banknote, ArrowRight, LayoutDashboard, ReceiptText, AlertTriangle, Sparkles, HandCoins } from "lucide-react";
 import { Card, EmptyState, Spinner, PageHeader, StatusBadge, InvoiceStatusBadge } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { formatPenceAsGBP } from "@/lib/money";
@@ -10,8 +10,9 @@ import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import type { QuoteDto } from "@/server/quotations";
-import type { InvoiceDto } from "@/server/invoices";
+import type { InvoiceDto, PaymentsDashboardDto } from "@/server/invoices";
 import { InvoicingDueCard, type InvoicingDueItem } from "@/components/dashboard/InvoicingDueCard";
+import { PaymentsCard } from "@/components/dashboard/PaymentsCard";
 
 interface DashboardStats {
   counts: {
@@ -32,6 +33,7 @@ interface DashboardStats {
     overduePence: number;
     recent: InvoiceDto[];
     overdueInvoices: Array<{ id: string; invoiceNumber: string; client: { name: string; companyName: string | null } | null; outstandingPence: number; dueAt: string | null }>;
+    payments: PaymentsDashboardDto;
   };
   invoicingDue: InvoicingDueItem[];
 }
@@ -120,8 +122,17 @@ export function Dashboard() {
         <MetricCard label="Active quotations" value={liveTotal} icon={<FileText className="size-5" aria-hidden />} tone="indigo" />
         <MetricCard label="Total quoted value" value={stats.totalValuePence} icon={<TrendingUp className="size-5" aria-hidden />} tone="sky" money />
         <MetricCard label="Accepted value" value={stats.acceptedValuePence} icon={<Banknote className="size-5" aria-hidden />} tone="emerald" money />
-        <MetricCard label="Accepted count" value={stats.counts.ACCEPTED} icon={<Banknote className="size-5" aria-hidden />} tone="amber" />
+        <MetricCard
+          label="Paid this quarter"
+          value={stats.receivables?.payments.thisQuarterPence ?? 0}
+          icon={<HandCoins className="size-5" aria-hidden />}
+          tone="teal"
+          money
+          caption={paidCaption(stats.receivables?.payments.pctChange ?? null)}
+        />
       </div>
+
+      {stats.receivables?.payments ? <PaymentsCard payments={stats.receivables.payments} className="mt-6" /> : null}
 
       <InvoicingDueCard items={stats.invoicingDue} className="mt-6" onInvoiced={() => void load()} />
 
@@ -187,18 +198,21 @@ function MetricCard({
   icon,
   tone,
   money,
+  caption,
 }: {
   label: string;
   value: number;
   icon: React.ReactNode;
-  tone: "indigo" | "sky" | "emerald" | "amber";
+  tone: "indigo" | "sky" | "emerald" | "amber" | "teal";
   money?: boolean;
+  caption?: string;
 }) {
   const tones = {
     indigo: "from-indigo-500 via-indigo-600 to-violet-700",
     sky: "from-sky-400 via-sky-500 to-blue-600",
     emerald: "from-emerald-400 via-emerald-500 to-teal-600",
     amber: "from-amber-400 via-amber-500 to-orange-600",
+    teal: "from-teal-400 via-teal-500 to-emerald-600",
   };
   return (
     <Card className={cn("group relative overflow-hidden bg-gradient-to-br p-4 text-white shadow-md transition-shadow hover:shadow-lg", tones[tone])}>
@@ -208,9 +222,15 @@ function MetricCard({
         <div className="flex size-10 items-center justify-center rounded-xl bg-white/20 shadow-sm ring-1 ring-white/30 backdrop-blur-sm">{icon}</div>
         <p className="mt-3 text-sm font-medium text-white/80">{label}</p>
         <p className="mt-0.5 break-words text-2xl font-bold tracking-tight">{money ? formatPenceAsGBP(value) : value}</p>
+        {caption ? <p className="mt-1 text-xs font-medium text-white/70">{caption}</p> : null}
       </div>
     </Card>
   );
+}
+
+function paidCaption(pctChange: number | null): string {
+  if (pctChange === null) return "vs last quarter — no prior payments";
+  return pctChange >= 0 ? `↑ ${pctChange}% vs last quarter` : `↓ ${Math.abs(pctChange)}% vs last quarter`;
 }
 
 function StatusPill({ label, count, color, href }: { label: string; count: number; color: string; href: string }) {
@@ -286,7 +306,7 @@ function ReceivablesCard({ receivables, className }: { receivables: NonNullable<
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <MiniStat label="Outstanding" value={formatPenceAsGBP(receivables.outstandingPence)} className="text-slate-900" />
-        <MiniStat label="Paid to date" value={formatPenceAsGBP(receivables.paidPence)} className="text-emerald-600" />
+        <MiniStat label="Paid (all time)" value={formatPenceAsGBP(receivables.paidPence)} className="text-emerald-600" />
         <MiniStat label="Overdue" value={formatPenceAsGBP(receivables.overduePence)} className={receivables.overduePence > 0 ? "text-red-600" : "text-slate-900"} />
         <MiniStat label="Overdue count" value={String(receivables.overdueCount)} className={receivables.overdueCount > 0 ? "text-red-600" : "text-slate-900"} />
       </div>

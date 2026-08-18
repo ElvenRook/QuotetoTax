@@ -688,8 +688,8 @@ function SentView({
           </div>
         </Card>
 
-        {invoice.status !== "PAID" && invoice.status !== "VOID" ? (
-          <PaymentsPanel invoice={invoice} onUpdated={onUpdated} />
+        {invoice.status !== "VOID" ? (
+          <PaymentsPanel invoice={invoice} onUpdated={onUpdated} readOnly={invoice.status === "PAID"} />
         ) : null}
       </div>
 
