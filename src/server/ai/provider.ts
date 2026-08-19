@@ -1,6 +1,7 @@
 import { env, isAiConfigured } from "@/lib/env";
 import { ApiError } from "@/server/errors";
 import { retry } from "@/lib/retry";
+import { CircuitBreaker, CircuitOpenError } from "@/lib/circuit-breaker";
 
 /**
  * OpenAI-compatible chat-completions client.
@@ -42,6 +43,24 @@ function redactProviderText(s: string): string {
   return s.replaceAll(env.aiBaseUrl, "<AI_BASE_URL>").slice(0, 300);
 }
 
+/**
+ * Fail-fast guard for provider outages: after 3 consecutive transient failures
+ * the breaker opens for 30s, so a down provider turns into an instant 503
+ * instead of a 45s×3 hang per click (and stops queuing provider calls from
+ * repeated clicks while it's down). Permanent errors — wrong key, retired model
+ * — fail fast already and keep their actionable message, so they don't trip it.
+ * In-memory per process — single-instance app.
+ */
+export const aiBreaker = new CircuitBreaker({ threshold: 3, cooldownMs: 30_000 });
+
+/** Transient AI failures worth tripping the breaker: network blips, 429, 5xx. */
+function isTransientAiError(e: unknown): boolean {
+  return (
+    e instanceof RetryableFetchError ||
+    (e instanceof RetryableHttpError && (e.status === 429 || e.status >= 500))
+  );
+}
+
 /** Tagged errors so the retry policy can tell transient failures from permanent ones. */
 class RetryableFetchError extends Error {
   constructor(message: string) {
@@ -77,37 +96,48 @@ export async function chatCompletion(opts: ChatCompletionOptions): Promise<strin
 
   // Retry transient failures (network blips, provider 429/5xx) with backoff.
   // Chat completions are safe to retry: failed requests aren't billed.
+  // The circuit breaker wraps the retry: a call that exhausts its retries
+  // counts as one failure, and once the breaker opens, further calls fail
+  // fast with a 503 instead of hanging through the full retry budget.
   let res: Response;
   try {
-    res = await retry(
-      async () => {
-        let r: Response;
-        try {
-          r = await fetch(`${env.aiBaseUrl.replace(/\/$/, "")}/chat/completions`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${env.aiApiKey}`,
-            },
-            body: JSON.stringify(body),
-            signal: AbortSignal.timeout(45_000),
-          });
-        } catch (e) {
-          throw new RetryableFetchError(e instanceof Error ? e.message : "fetch failed");
-        }
-        if (!r.ok) throw new RetryableHttpError(r.status, r);
-        return r;
-      },
-      {
-        attempts: 3,
-        baseDelayMs: 400,
-        maxDelayMs: 4000,
-        isRetryable: (e) =>
-          e instanceof RetryableFetchError ||
-          (e instanceof RetryableHttpError && (e.status === 429 || e.status >= 500)),
-      },
+    res = await aiBreaker.call(
+      () =>
+        retry(
+          async () => {
+            let r: Response;
+            try {
+              r = await fetch(`${env.aiBaseUrl.replace(/\/$/, "")}/chat/completions`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${env.aiApiKey}`,
+                },
+                body: JSON.stringify(body),
+                signal: AbortSignal.timeout(45_000),
+              });
+            } catch (e) {
+              throw new RetryableFetchError(e instanceof Error ? e.message : "fetch failed");
+            }
+            if (!r.ok) throw new RetryableHttpError(r.status, r);
+            return r;
+          },
+          {
+            attempts: 3,
+            baseDelayMs: 400,
+            maxDelayMs: 4000,
+            isRetryable: isTransientAiError,
+          },
+        ),
+      isTransientAiError,
     );
   } catch (e) {
+    if (e instanceof CircuitOpenError) {
+      throw new ApiError(
+        "The AI service is temporarily unavailable. Please try again in a few minutes.",
+        503,
+      );
+    }
     if (e instanceof RetryableFetchError) {
       throw new ApiError(`Could not reach the AI service. ${redactProviderText(e.message)}`, 502);
     }

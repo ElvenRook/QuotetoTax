@@ -15,6 +15,14 @@ import { guardCheck, guardNote, guardKeyForIp } from "@/server/security-guard";
 
 export const OFFLINE_MODEL = "offline-starter";
 
+/**
+ * Single-flight registry: one in-flight generation per (user, action, document).
+ * Double-clicks across panels or browser tabs can't queue a second billable
+ * provider call while the first is still running — the duplicate gets a 409.
+ * Entries are deleted when the request settles; in-memory per process.
+ */
+const aiInFlight = new Set<string>();
+
 const bodySchema = z.object({
   action: z.enum(Object.keys(AI_SCHEMAS) as [AiAction, ...AiAction[]]),
   quotationId: z.string().min(1).optional(),
@@ -42,6 +50,9 @@ export async function GET() {
 // aiPrivacyMode, which forces the keyless offline starter so data never leaves
 // the machine). Returns validated output only; nothing is written here.
 export async function POST(req: NextRequest) {
+  // Single-flight key set after the body is parsed; released in `finally` so
+  // the lock always clears even when the handler errors.
+  let flightKey: string | undefined;
   try {
     const session = await requireApiUser();
 
@@ -71,6 +82,16 @@ export async function POST(req: NextRequest) {
       return jsonError("Invalid request", 400, parsed.error.flatten().fieldErrors);
     }
     const { action, quotationId, invoiceId, instructions, input } = parsed.data;
+
+    // Single-flight per (user, action, document) — see `aiInFlight` above.
+    flightKey = `${session.user.id}:${action}:${quotationId ?? "-"}:${invoiceId ?? "-"}`;
+    if (aiInFlight.has(flightKey)) {
+      return jsonError(
+        "An AI request for this document is already in progress. Wait for it to finish, or check another tab.",
+        409,
+      );
+    }
+    aiInFlight.add(flightKey);
 
     // Load quote context (optional) — tenant-scoped.
     let brief: QuoteBrief | undefined;
@@ -168,5 +189,7 @@ export async function POST(req: NextRequest) {
     }
   } catch (e) {
     return handleApiError(e);
+  } finally {
+    if (flightKey) aiInFlight.delete(flightKey);
   }
 }

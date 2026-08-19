@@ -12,6 +12,12 @@ export interface PickableClient {
   name: string;
   companyName: string | null;
   email: string | null;
+  phone?: string | null;
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  city?: string | null;
+  county?: string | null;
+  postcode?: string | null;
 }
 
 export const ClientPicker = memo(function ClientPicker({

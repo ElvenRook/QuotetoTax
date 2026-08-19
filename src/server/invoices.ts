@@ -3,6 +3,7 @@ import { ApiError } from "@/server/errors";
 import { getBusinessWithSettings } from "@/server/businesses";
 import { renderQuoteNumber } from "@/lib/calc/numbering";
 import { mulBp, mulHoursPrice, mulQtyPrice, sum } from "@/lib/money";
+import { retainUntilFor as retentionDate } from "@/lib/retention";
 import type { Prisma, InvoiceStatus } from "@prisma/client";
 
 /**
@@ -240,6 +241,15 @@ function addDays(base: Date, days: number): Date {
   const d = new Date(base);
   d.setDate(d.getDate() + days);
   return d;
+}
+
+const RETAIN_INVOICES_YEARS = 6; // HMRC: keep VAT records 6 years from issue
+
+/** UK GDPR storage limitation: personal data on invoices is kept for the
+ *  statutory HMRC period, running from the issue date (tax point) when known,
+ *  else from creation (drafts). Export for tests. */
+export function retainUntilFor(createdAt: Date, issuedAt: Date | null): Date {
+  return retentionDate(issuedAt ?? createdAt, RETAIN_INVOICES_YEARS);
 }
 
 /** Bill-to snapshot source — the client row (address may be absent). */
@@ -591,6 +601,7 @@ export async function createInvoiceFromQuotation(
         paymentDueDays,
         revision: 1,
         createdById: ownerId,
+        retainedUntil: retainUntilFor(now, null),
       },
     });
 
@@ -645,6 +656,7 @@ export async function createManualInvoice(
         paymentDueDays,
         revision: 1,
         createdById: ownerId,
+        retainedUntil: retainUntilFor(now, null),
       },
     });
 
@@ -808,7 +820,21 @@ export async function updateInvoice(
         });
         if (!client) throw new ApiError("Client not found", 404);
         data.client = { connect: { id: patch.clientId } };
-        Object.assign(data, billToSnapshot(client));
+        // Re-attaching must keep the same site-address fallback as creation —
+        // otherwise saving a draft created from a quotation drops the site
+        // address whenever the client record itself has no address.
+        const site = inv.sourceQuotationId
+          ? await tx.quotation.findFirst({
+              where: { id: inv.sourceQuotationId, businessId },
+              select: {
+                siteAddressLine1: true,
+                siteAddressLine2: true,
+                siteCity: true,
+                sitePostcode: true,
+              },
+            })
+          : null;
+        Object.assign(data, billToSnapshot(client, site));
       } else {
         data.client = { disconnect: true };
         Object.assign(data, clearBillToSnapshot);
@@ -903,7 +929,15 @@ export async function setInvoiceStatus(ownerId: string, invoiceId: string, statu
       if (Number.isNaN(issued.getTime())) throw new ApiError("Invalid issue date", 400);
       const updated = await tx.invoice.update({
         where: { id: invoiceId },
-        data: { status: "SENT", issuedAt: issued, dueAt: addDays(issued, inv.paymentDueDays || 30), sentAt: now, updatedByUserId: ownerId },
+        data: {
+          status: "SENT",
+          issuedAt: issued,
+          dueAt: addDays(issued, inv.paymentDueDays || 30),
+          sentAt: now,
+          updatedByUserId: ownerId,
+          // The tax point is now known — retention runs 6 years from it.
+          retainedUntil: retainUntilFor(inv.createdAt, issued),
+        },
         include: INVOICE_INCLUDE,
       });
       return serializeInvoice(updated);
@@ -1033,8 +1067,6 @@ export async function deleteInvoicePayment(ownerId: string, invoiceId: string, p
 // GDPR — erasure & subject access export
 // ----------------------------------------------------------------------------
 
-const RETAIN_INVOICES_YEARS = 6; // HMRC: keep VAT records 6 years
-
 /**
  * Erase a client's personal data per UK GDPR erasure request. HMRC record-keeping
  * (6 years for invoices) overrides erasure for tax documents, so invoices keep
@@ -1048,7 +1080,7 @@ export async function redactClientData(ownerId: string, clientId: string) {
     if (!client) throw new ApiError("Client not found", 404);
 
     const erasedName = `[Erased client — ${new Date().toISOString().slice(0, 10)}]`;
-    const retainUntil = addDays(new Date(), RETAIN_INVOICES_YEARS * 365);
+    const retainUntil = retentionDate(new Date(), RETAIN_INVOICES_YEARS);
 
     // Erasure wins over HMRC record-keeping: invoices keep amounts, dates and
     // numbers (6-year retention) but lose every scrap of identifying text —
@@ -1085,6 +1117,61 @@ export async function redactClientData(ownerId: string, clientId: string) {
     });
     return { erased: true };
   });
+}
+
+/**
+ * Storage-limitation sweep (UK GDPR Art. 5(1)(e), operator-run via
+ * `npm run db:purge-retired`): invoices past their statutory retention window
+ * keep what HMRC still needs — number, amounts, dates, status, payments,
+ * line items and revision history — but lose every piece of client PII
+ * (bill-to snapshot, client link, identifying title). The source quotation's
+ * client PII is detached too. Idempotent; returns the counts affected.
+ */
+export async function purgeRetiredInvoiceData(now: Date = new Date()) {
+  const expired = await db.invoice.findMany({
+    where: { retainedUntil: { not: null, lte: now } },
+    select: { id: true, sourceQuotationId: true },
+  });
+  if (expired.length === 0) return { invoices: 0, quotations: 0 };
+
+  const quotationIds = [
+    ...new Set(expired.map((e) => e.sourceQuotationId).filter((q): q is string => Boolean(q))),
+  ];
+  const retiredTitle = `[Retired invoice — ${now.toISOString().slice(0, 10)}]`;
+  await db.$transaction([
+    db.invoice.updateMany({
+      where: { id: { in: expired.map((e) => e.id) } },
+      data: {
+        clientId: null,
+        title: retiredTitle,
+        billToName: null,
+        billToCompanyName: null,
+        billToAddressLine1: null,
+        billToAddressLine2: null,
+        billToCity: null,
+        billToCounty: null,
+        billToPostcode: null,
+        billToPhone: null,
+        billToEmail: null,
+      },
+    }),
+    ...(quotationIds.length > 0
+      ? [
+          db.quotation.updateMany({
+            where: { id: { in: quotationIds } },
+            data: {
+              clientId: null,
+              siteContact: null,
+              siteAddressLine1: null,
+              siteAddressLine2: null,
+              siteCity: null,
+              sitePostcode: null,
+            },
+          }),
+        ]
+      : []),
+  ]);
+  return { invoices: expired.length, quotations: quotationIds.length };
 }
 
 /** Subject Access Request export — all personal data held about a client. */

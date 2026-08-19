@@ -16,9 +16,15 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  // The e2e suite runs its own dev server on :3100; give it a separate
-  // distDir so it never collides with the :3000 dev server's .next lock.
-  ...(process.env.NEXT_E2E_DIST ? { distDir: ".next-e2e" } : {}),
+  // Each mode gets its own distDir so dev/build never collide (a prod build's
+  // stale manifest in `.next` 404s routes when Turbopack dev starts on top of
+  // it). The e2e suite runs its own dev server on :3100; give it a separate
+  // distDir too so it never collides with the :3000 dev server's lock.
+  distDir: process.env.NEXT_E2E_DIST
+    ? ".next-e2e"
+    : process.env.NODE_ENV === "development"
+      ? ".next-dev"
+      : ".next",
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

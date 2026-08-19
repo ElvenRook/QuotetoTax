@@ -15,8 +15,8 @@
 
 - **Port 3100**, throwaway `prisma/e2e.db` (seeded by `scripts/e2e-setup.ps1`).
   The e2e dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it can run
-  alongside the normal dev server on :3000. In CI the production build uses the
-  default distDir and `next start`.
+  alongside the normal dev server on :3000 (which uses `.next-dev`). In CI the
+  production build uses the default distDir (`.next`) and `next start`.
 - **Suite:** 54 tests = auth (3) + app shell (4 routes) + client create/edit +
   full money journey (quote → accepted → invoice → sent → paid in full), across
   6 projects. `tests/e2e/helpers.ts` holds the shared utilities.

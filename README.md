@@ -108,8 +108,9 @@ known engine quirks and how to add tests.
 - `npm run test:e2e` re-seeds the e2e database, then runs the suite.
 - Requires `@playwright/test` browsers: `npx playwright install chromium firefox webkit`.
 - Do **not** run the e2e suite while `npm run dev` is active on port 3000's
-  `.next`… actually you can: the e2e dev server builds into `.next-e2e`
-  (`NEXT_E2E_DIST=1`) so it never conflicts with the main dev server.
+  `.next-dev`… actually you can: the e2e dev server builds into `.next-e2e`
+  (`NEXT_E2E_DIST=1`) so it never conflicts with the main dev server (which
+  uses `.next-dev`, separate from the production build's `.next`).
 
 ## CI
 

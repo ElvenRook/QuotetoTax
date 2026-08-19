@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, afterEach } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { ApiError } from "@/server/errors";
 
 vi.mock("@/lib/env", () => ({
@@ -10,7 +10,7 @@ vi.mock("@/lib/env", () => ({
   isAiConfigured: () => true,
 }));
 
-import { chatCompletion } from "@/server/ai/provider";
+import { chatCompletion, aiBreaker } from "@/server/ai/provider";
 
 function mockFetch(status: number, body: string): void {
   vi.stubGlobal(
@@ -22,6 +22,7 @@ function mockFetch(status: number, body: string): void {
 }
 
 describe("chatCompletion — provider error handling", () => {
+  beforeEach(() => aiBreaker.reset());
   afterEach(() => vi.unstubAllGlobals());
 
   it("surfaces an actionable message when the provider reports model_not_found", async () => {

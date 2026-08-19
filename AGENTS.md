@@ -15,6 +15,8 @@
 | DB migrate | `npm run db:migrate` |
 | DB push | `npm run db:push` |
 | DB seed | `npm run db:seed` |
+| DB backup | `npm run db:backup` |
+| DB retention purge (dry-run first) | `npm run db:purge-retired` |
 
 **Recommended order:** `lint → typecheck → test → build`
 
@@ -27,7 +29,7 @@
 - **Auth:** Better Auth + Prisma adapter, cookie prefix `qm`, 30-day sessions, 2FA plugin, rate limit 100 req/min; min password 12 chars; password reset silently can't send unless `EMAIL_*` is configured
 - **Database:** Prisma + SQLite (dev), PostgreSQL ready via `DATABASE_URL`
 - **Styling:** Tailwind CSS v4, `@tailwindcss/postcss`
-- **PDF:** `@react-pdf/renderer`; **Email:** nodemailer + Gmail SMTP
+- **PDF:** `@react-pdf/renderer`; **Email:** nodemailer (SMTP, any provider) or Resend HTTP API via `EMAIL_PROVIDER` — see `docs/email.md`
 - **Error tracking:** optional Sentry-compatible (GlitchTip/Sentry) via `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN`; `src/server/error-reporting.ts`
 - **Testing:** Vitest (node env), tests in `tests/unit/**/*.test.{ts,tsx}`
 - **Path alias:** `@/*` → `./src/*`
@@ -74,13 +76,13 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
 `src/components/` — React components (ui, quote, layout, clients, calendar, invoices) API utilities in `src/server/api-utils.ts`: `jsonOk`, `jsonError`, `handleApiError`; client side uses the `src/lib/client-api.ts` envelope (`ClientApiError`, `fieldErrors`)
 
 **Environment (`src/lib/env.ts`, `.env.example`):**
-Required: `BETTER_AUTH_SECRET` (generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`); `assertEnvOk()` throws at import in `src/server/auth.ts` if missing Optional: `DATABASE_URL`, `APP_URL`, `OPENAI_API_KEY`/`OPENAI_BASE_URL`/`AI_MODEL` (any OpenAI-compatible API — Groq works), `EMAIL_HOST/PORT/USER/PASS/FROM` (Gmail app password; needed for password reset), `WEBHOOK_SECRET` (email-status webhook), `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (bot challenge), `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` + `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED` (Google sign-in; the server pair gates the provider, the public flag gates the button)
+Required: `BETTER_AUTH_SECRET` (generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`); `assertEnvOk()` throws at import in `src/server/auth.ts` if missing Optional: `DATABASE_URL`, `APP_URL`, `OPENAI_API_KEY`/`OPENAI_BASE_URL`/`AI_MODEL` (any OpenAI-compatible API — Groq works), `EMAIL_PROVIDER` (`smtp` default | `resend`) + `EMAIL_HOST/PORT/USER/PASS/FROM` (any SMTP — Gmail app password etc.; needed for password reset) or `RESEND_API_KEY` + `EMAIL_FROM` (verified Resend domain), `WEBHOOK_SECRET` (email-status webhook), `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (bot challenge), `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` + `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED` (Google sign-in; the server pair gates the provider, the public flag gates the button)
 
 ---
 
 ## Build & Dev Gotchas
 
-1. **Never `npm run build` while the dev server is running** (Turbopack + `.next` conflict). Stop dev → delete `.next` → build → restart dev.
+1. **Dev and build use separate dist dirs** — `next dev` compiles into `.next-dev`, `npm run build`/`next start` use `.next` (and the e2e server uses `.next-e2e`). They never collide, so building after dev (or vice versa) is safe; the stale-manifest 404 (a prod build's manifest in `.next` breaking dev) is a thing of the past. Hygiene: still stop the dev server before `npm run build`. To reset a dev cache: delete `.next-dev` (not `.next`).
 2. **Quote numbering:** `Business.quoteSeq` + `BusinessSettings.quoteNumberFormat` (default `QT-{SEQ:5}-{YYYY}`); invoices use `invoiceSeq` + `invoiceNumberFormat` (default `INV-{SEQ:5}-{YYYY}`)
 3. **Prisma client singleton** in `src/server/db.ts` — reuse across hot reloads
 4. **Better Auth tables** must keep exact names/shapes for Prisma adapter (see schema comments)
@@ -94,7 +96,7 @@ Required: `BETTER_AUTH_SECRET` (generate: `node -e "console.log(require('crypto'
 - Calculation tests in `tests/unit/calc.test.ts` use hand-computed reference values
 - Run single test file: `npx vitest run tests/unit/calc.test.ts`
 - **Tenant isolation:** `tests/integration/isolation.test.ts` proves one tenant can never read/write another's rows. It runs against a throwaway SQLite DB in the OS temp dir — it overrides `DATABASE_URL` (and sets `WEBHOOK_SECRET`) at the top of the file **before** any app module import, so the suite's imports must stay dynamic. `prisma db push` in `beforeAll`, DB deleted in `afterAll`; never point it at the dev DB. Any new DAO that takes an ID from a request must follow the `findFirst({ id, businessId }) → 404` convention — the suite is the regression guard
-- Current suite: 230 tests across 32 files (216 unit + 14 isolation, all pass, verified Aug 2026)
+- Current suite: 264 tests across 35 files (250 unit + 14 isolation, all pass, verified Aug 2026)
 - **E2E (Playwright, cross-browser):** `npm run test:e2e` = seed `prisma/e2e.db` + run 54 tests on port 3100 across chromium/firefox/webkit/pixel-7/galaxy-s8/iphone-15. E2E dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it coexists with the :3000 dev server. See `docs/playbook/cross-browser.md`. **Critical test rules:** every navigation must use `gotoStable()` and every fill `fillStable()` from `tests/e2e/helpers.ts` (hydration races on slow engines otherwise); never raw `page.goto`/`fill`. New tests must follow the per-test `x-forwarded-for` isolation and the 44px tap-target check on mobile projects. Never point the suite at the dev DB
 
 ---
@@ -109,6 +111,7 @@ Required: `BETTER_AUTH_SECRET` (generate: `node -e "console.log(require('crypto'
 6. **Client list staleness** — `ClientList` refetches on `pageshow`/`focus`; keep that when editing the list
 7. **Sent invoices** — editing requires the explicit `revise: true` patch flag (snapshots previous state, bumps revision); PAID invoices can't be revised — credit note is the correct path; VOID can't be revised
 8. **Statutory interest & CIS** — UK late-payment interest is computed server-side in `src/server/invoices.ts` (BoE base rate + 8% p.a., compensation tiers £100/£70/£40); CIS reverse-charge zeroes VAT and records `cisVatWouldHaveBeenPence`
+9. **Storage limitation (GDPR)** — invoices keep client data 6 years from issue (`retainedUntil`), rejected quotations 12 months from rejection; `npm run db:purge-retired` (dry-run first) anonymises both, never deletes rows or renumbers. Shared date math in `src/lib/retention.ts`; full story in `docs/gdpr.md`
 
 ---
 
@@ -125,6 +128,9 @@ Required: `BETTER_AUTH_SECRET` (generate: `node -e "console.log(require('crypto'
 | `src/server/auth.ts` | Better Auth config (2FA, rate limit, cookie prefix) |
 | `src/server/db.ts` | Prisma singleton |
 | `src/server/quotations.ts` / `invoices.ts` | Core business logic + money BigInt↔number boundary |
+| `src/server/shares.ts` | 30-day share links (`SHARE_LINK_TTL_DAYS`) for WhatsApp/copy — token = capability, AI-review gate, `getShare` DTO for the public `/s/[token]` page |
+| `src/lib/phone.ts` | `toE164` — UK phone → WhatsApp international form |
+| `src/server/email.ts` | Transport abstraction: `EMAIL_PROVIDER` = `smtp` (nodemailer) or `resend` (fetch); breaker/retry/webhook shared |
 | `src/server/error-reporting.ts` | Sentry/GlitchTip init + `captureServerError` |
 | `src/lib/calc/quote.ts` | Quotation calculation engine (integer math) |
 | `src/lib/calc/types.ts` | Calculation types (Config, LineItemInput) |

@@ -121,6 +121,7 @@ export function AiPanel({ quote, onPatch }: AiPanelProps) {
           label="Generate quotation"
           hint="Title + description + line items"
           loading={loading === "generateQuote"}
+          disabled={loading !== null}
           onClick={() => void run("generateQuote")}
         />
         <ActionButton
@@ -128,6 +129,7 @@ export function AiPanel({ quote, onPatch }: AiPanelProps) {
           label="Suggest line items"
           hint="Add items to the current scope"
           loading={loading === "suggestLineItems"}
+          disabled={loading !== null}
           onClick={() => void run("suggestLineItems")}
         />
         <ActionButton
@@ -135,6 +137,7 @@ export function AiPanel({ quote, onPatch }: AiPanelProps) {
           label="Improve description"
           hint="Sharpen the job description"
           loading={loading === "improveDescription"}
+          disabled={loading !== null}
           onClick={() => void run("improveDescription")}
         />
         <ActionButton
@@ -142,6 +145,7 @@ export function AiPanel({ quote, onPatch }: AiPanelProps) {
           label="Draft scope of works"
           hint="Scope, assumptions, exclusions"
           loading={loading === "draftScope"}
+          disabled={loading !== null}
           onClick={() => void run("draftScope")}
         />
         <ActionButton
@@ -149,6 +153,7 @@ export function AiPanel({ quote, onPatch }: AiPanelProps) {
           label="Draft schedule"
           hint="Phased work plan"
           loading={loading === "draftSchedule"}
+          disabled={loading !== null}
           onClick={() => void run("draftSchedule")}
         />
         <ActionButton
@@ -156,6 +161,7 @@ export function AiPanel({ quote, onPatch }: AiPanelProps) {
           label="Draft method statement"
           hint="How the work will be done"
           loading={loading === "draftMethodStatement"}
+          disabled={loading !== null}
           onClick={() => void run("draftMethodStatement")}
         />
         <ActionButton
@@ -163,6 +169,7 @@ export function AiPanel({ quote, onPatch }: AiPanelProps) {
           label="Draft risk assessment"
           hint="HSE-style hazards + controls"
           loading={loading === "draftRiskAssessment"}
+          disabled={loading !== null}
           onClick={() => void run("draftRiskAssessment")}
           className="sm:col-span-2"
         />
@@ -187,6 +194,7 @@ function ActionButton({
   label,
   hint,
   loading,
+  disabled,
   onClick,
   className,
 }: {
@@ -194,11 +202,12 @@ function ActionButton({
   label: string;
   hint: string;
   loading?: boolean;
+  disabled?: boolean;
   onClick: () => void;
   className?: string;
 }) {
   return (
-    <Button type="button" variant="secondary" onClick={onClick} loading={loading} loadingLabel="Thinking…" className={cn("justify-start px-3 text-left", className)}>
+    <Button type="button" variant="secondary" onClick={onClick} loading={loading} disabled={disabled} loadingLabel="Thinking…" className={cn("justify-start px-3 text-left", className)}>
       {!loading && icon}
       <span className="flex flex-col items-start leading-tight">
         <span>{label}</span>

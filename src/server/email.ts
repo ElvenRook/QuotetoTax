@@ -4,17 +4,62 @@ import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { env, isEmailConfigured } from "@/lib/env";
 import { retry } from "@/lib/retry";
+import { CircuitBreaker, CircuitOpenError } from "@/lib/circuit-breaker";
 import { getQuoteForOwner, tenantId } from "@/server/quotations";
 import { getInvoiceForOwner, tenantId as invoiceTenantId } from "@/server/invoices";
 import { renderQuotePdf, renderInvoicePdf } from "@/server/pdf";
 import { formatPenceAsGBP } from "@/lib/money";
 
-let cached: Transporter | null = null;
+// ----------------------------------------------------------------------------
+// Transport abstraction — SMTP (any provider) or HTTP API (Resend)
+// ----------------------------------------------------------------------------
 
-function transporter(): Transporter | null {
-  if (!isEmailConfigured()) return null;
-  if (cached) return cached;
-  cached = nodemailer.createTransport({
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer;
+}
+
+export interface EmailMessage {
+  to: string;
+  subject: string;
+  text: string;
+  attachments?: EmailAttachment[];
+}
+
+export interface SendEmailResult {
+  providerMessageId: string | null;
+}
+
+export interface EmailTransport {
+  /** Provider name stored on EmailRecord — "smtp" | "resend". */
+  readonly name: string;
+  send(message: EmailMessage): Promise<SendEmailResult>;
+}
+
+let cached: EmailTransport | null = null;
+let cachedProvider = "";
+
+/** Build the active transport for the configured EMAIL_PROVIDER, or null when
+ *  that provider is not configured. Cached per provider so a re-read picks up
+ *  the current env without leaking stale credentials across config changes. */
+export function buildTransport(provider: string = env.emailProvider): EmailTransport | null {
+  if (provider === "resend") return resendTransport();
+  return smtpTransport();
+}
+
+function transport(): EmailTransport | null {
+  const provider = env.emailProvider;
+  if (cached && cachedProvider === provider) return cached;
+  cachedProvider = provider;
+  cached = buildTransport(provider);
+  return cached;
+}
+
+/** SMTP transport — nodemailer against any SMTP host (Gmail, Outlook, iCloud,
+ *  Zoho, generic). Requires EMAIL_USER / EMAIL_PASS. */
+function smtpTransport(): EmailTransport | null {
+  if (!env.emailUser || !env.emailPass) return null;
+  const nodemailerTransport: Transporter = nodemailer.createTransport({
     host: env.emailHost,
     port: env.emailPort,
     secure: env.emailPort === 465,
@@ -23,22 +68,137 @@ function transporter(): Transporter | null {
     greetingTimeout: 10_000,
     socketTimeout: 30_000,
   });
-  return cached;
+  return {
+    name: "smtp",
+    async send(message) {
+      const sent = await nodemailerTransport.sendMail({
+        from: env.emailFrom || env.emailUser,
+        to: message.to,
+        subject: message.subject,
+        text: message.text,
+        attachments: message.attachments,
+      });
+      return { providerMessageId: sent.messageId ?? null };
+    },
+  };
 }
 
-/** Transient SMTP failures worth one retry: network/socket errors or 4xx server replies (421/450/451/452). Auth (5xx) and permanent errors are not retried. */
-function smtpRetryable(e: unknown): boolean {
+/** Resend transport — HTTP API (any OpenAI-style key works the same way as
+ *  BREVO/Postmark would). Requires RESEND_API_KEY + EMAIL_FROM (a sender on a
+ *  verified Resend domain). No SDK dependency — plain fetch. */
+function resendTransport(): EmailTransport | null {
+  if (!env.resendApiKey || !env.emailFrom) return null;
+  return {
+    name: "resend",
+    async send(message) {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${env.resendApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: env.emailFrom,
+          to: [message.to],
+          subject: message.subject,
+          text: message.text,
+          attachments:
+            message.attachments?.map((a) => ({ filename: a.filename, content: a.content.toString("base64") })) ?? [],
+        }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!res.ok) {
+        const body = await res.text().catch(() => "");
+        const err = new Error(`Resend API error ${res.status}: ${body.slice(0, 300)}`);
+        (err as { status?: number }).status = res.status;
+        throw err;
+      }
+      const data = (await res.json().catch(() => null)) as { id?: string } | null;
+      return { providerMessageId: data?.id ?? null };
+    },
+  };
+}
+
+/**
+ * Fail-fast guard for mail outages: after 3 consecutive failed sends the
+ * breaker opens for 30s, so a down provider turns into an instant error
+ * instead of a 10–30s hang per click. In-memory per process — single instance.
+ */
+const emailBreaker = new CircuitBreaker({ threshold: 3, cooldownMs: 30_000 });
+
+/** Human-readable failure message: outage vs configuration. */
+export function emailFailureMessage(e: unknown): string {
+  if (e instanceof CircuitOpenError) {
+    return "Email service is temporarily unavailable. Please try again in a few minutes.";
+  }
+  const status = (e as { status?: number }).status ?? (e as { responseCode?: number }).responseCode;
+  if (typeof status === "number" && status >= 400 && status < 500 && status !== 429) {
+    return "Failed to send email. Check the email provider credentials and sender address.";
+  }
+  return "Failed to send email. Check the email provider credentials and recipient address.";
+}
+
+/** Transient failures worth one retry: socket/network errors, SMTP 4xx replies
+ *  (421/450/451/452), HTTP 429 and 5xx. Auth (SMTP 5xx / HTTP 4xx except 429)
+ *  and permanent errors are not retried. */
+export function emailRetryable(e: unknown): boolean {
   if (!(e instanceof Error)) return true;
   const code = (e as { code?: string }).code;
-  if (typeof code === "string" && ["ECONNECTION", "ECONNREFUSED", "ETIMEDOUT", "ESOCKET", "ECONNRESET", "EDNS"].includes(code)) {
+  if (
+    typeof code === "string" &&
+    ["ECONNECTION", "ECONNREFUSED", "ETIMEDOUT", "ESOCKET", "ECONNRESET", "EDNS"].includes(code)
+  ) {
+    return true;
+  }
+  // fetch network failures surface as TypeError with cause.code (ECONNREFUSED…)
+  const causeCode = (e as { cause?: { code?: string } }).cause?.code;
+  if (
+    typeof causeCode === "string" &&
+    ["ECONNECTION", "ECONNREFUSED", "ETIMEDOUT", "ESOCKET", "ECONNRESET", "EDNS", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET"].includes(causeCode)
+  ) {
     return true;
   }
   const responseCode = (e as { responseCode?: number }).responseCode;
-  return typeof responseCode === "number" && responseCode >= 400 && responseCode < 500;
+  if (typeof responseCode === "number") return responseCode >= 400 && responseCode < 500;
+  const status = (e as { status?: number }).status;
+  if (typeof status === "number") return status === 429 || status >= 500;
+  return false;
 }
 
 function fillTemplate(template: string, vars: Record<string, string>): string {
   return template.replace(/\{([A-Z_]+)\}/g, (m, key: string) => vars[key] ?? m);
+}
+
+/** Read-only status for the settings page — what provider is configured. */
+export function emailStatus(): { configured: boolean; provider: string; host: string; from: string } {
+  if (!isEmailConfigured()) {
+    return { configured: false, provider: env.emailProvider, host: "", from: "" };
+  }
+  return {
+    configured: true,
+    provider: env.emailProvider,
+    host: env.emailProvider === "resend" ? "api.resend.com" : env.emailHost,
+    from: env.emailFrom || "",
+  };
+}
+
+/** Send a plain test email to prove the configured provider works. */
+export async function sendTestEmail(to: string): Promise<void> {
+  const send = transport();
+  if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
+  await emailBreaker.call(
+    () =>
+      retry(
+        () =>
+          send.send({
+            to,
+            subject: "Test email from Quotation Master",
+            text: "If you can read this, your email provider is configured correctly.",
+          }),
+        { attempts: 2, baseDelayMs: 300, maxDelayMs: 1000, isRetryable: emailRetryable },
+      ),
+    emailRetryable,
+  );
 }
 
 /**
@@ -47,13 +207,12 @@ function fillTemplate(template: string, vars: Record<string, string>): string {
  * want a broken reset request to leak whether an account exists.
  */
 export async function sendPasswordResetEmail(user: { email: string; name?: string }, token: string): Promise<void> {
-  const send = transporter();
+  const send = transport();
   if (!send) {
     console.error("[email] reset-password skipped: email not configured");
     return;
   }
   try {
-    const from = env.emailFrom || env.emailUser;
     const resetUrl = `${env.appUrl}/auth/reset-password?token=${encodeURIComponent(token)}`;
     const subject = "Reset your Quotation Master password";
     const message = [
@@ -67,12 +226,15 @@ export async function sendPasswordResetEmail(user: { email: string; name?: strin
       "",
       "If you didn't ask for this, you can safely ignore this email — your password won't change.",
     ].join("\n");
-    await retry(() => send.sendMail({ from, to: user.email, subject, text: message }), {
-      attempts: 3,
-      baseDelayMs: 300,
-      maxDelayMs: 2000,
-      isRetryable: smtpRetryable,
-    });
+    await emailBreaker.call(
+      () => retry(() => send.send({ to: user.email, subject, text: message }), {
+        attempts: 3,
+        baseDelayMs: 300,
+        maxDelayMs: 2000,
+        isRetryable: emailRetryable,
+      }),
+      emailRetryable, // auth/permanent errors fail fast anyway — don't trip on them
+    );
   } catch (e) {
     console.error("[email] failed to send password reset:", e instanceof Error ? e.message : e);
   }
@@ -81,14 +243,14 @@ export async function sendPasswordResetEmail(user: { email: string; name?: strin
 /**
  * Send a quotation by email.
  * Returns the created EmailRecord (status PENDING → SENT on success).
- * Requires Gmail SMTP credentials (EMAIL_USER / EMAIL_PASS) — else ApiError 503.
+ * Requires SMTP credentials or a Resend API key — else ApiError 503.
  */
 export async function sendQuoteEmail(
   ownerId: string,
   quotationId: string,
   opts: { to?: string; subject?: string; message?: string } = {},
 ) {
-  const send = transporter();
+  const send = transport();
   if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
 
   const quote = await getQuoteForOwner(ownerId, quotationId);
@@ -120,7 +282,6 @@ export async function sendQuoteEmail(
     opts.message?.trim() || business.settings?.defaultEmailMessage || "Dear {CLIENT_NAME}, please find attached our quotation.",
     vars,
   );
-  const from = env.emailFrom || env.emailUser;
 
   const record = await db.emailRecord.create({
     data: {
@@ -129,48 +290,50 @@ export async function sendQuoteEmail(
       to,
       subject,
       body: message,
-      provider: "smtp",
+      provider: send.name,
       status: "PENDING",
     },
   });
 
   try {
     const pdf = await renderQuotePdf(ownerId, quotationId);
-    const sent = await retry(() => send.sendMail({
-      from,
-      to,
-      subject,
-      text: message,
-      attachments: [{ filename: `${quote.quoteNumber}.pdf`, content: pdf }],
-    }), {
-      attempts: 3,
-      baseDelayMs: 300,
-      maxDelayMs: 2000,
-      isRetryable: smtpRetryable,
-    });
+    const sent = await emailBreaker.call(
+      () => retry(() => send.send({
+        to,
+        subject,
+        text: message,
+        attachments: [{ filename: `${quote.quoteNumber}.pdf`, content: pdf }],
+      }), {
+        attempts: 3,
+        baseDelayMs: 300,
+        maxDelayMs: 2000,
+        isRetryable: emailRetryable,
+      }),
+      emailRetryable,
+    );
 
     const updated = await db.emailRecord.update({
       where: { id: record.id },
       data: {
         status: "SENT",
         sentAt: new Date(),
-        providerMessageId: sent.messageId ?? null,
+        providerMessageId: sent.providerMessageId,
       },
     });
     return { record: updated };
   } catch (e) {
     await db.emailRecord.update({
       where: { id: record.id },
-      data: { status: "FAILED", error: e instanceof Error ? e.message.slice(0, 500) : "Unknown SMTP error" },
+      data: { status: "FAILED", error: e instanceof Error ? e.message.slice(0, 500) : "Unknown send error" },
     });
-    throw new ApiError("Failed to send email. Check SMTP credentials and recipient address.", 502);
+    throw new ApiError(emailFailureMessage(e), 502);
   }
 }
 
 /**
  * Send an invoice by email.
  * Returns the created EmailRecord (status PENDING → SENT on success).
- * Requires Gmail SMTP credentials (EMAIL_USER / EMAIL_PASS) — else ApiError 503.
+ * Requires SMTP credentials or a Resend API key — else ApiError 503.
  * `isChaser` respects the client's PECR email-chaser opt-out.
  */
 export async function sendInvoiceEmail(
@@ -178,7 +341,7 @@ export async function sendInvoiceEmail(
   invoiceId: string,
   opts: { to?: string; subject?: string; message?: string; isChaser?: boolean } = {},
 ) {
-  const send = transporter();
+  const send = transport();
   if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
 
   const invoice = await getInvoiceForOwner(ownerId, invoiceId);
@@ -214,7 +377,6 @@ export async function sendInvoiceEmail(
     opts.message?.trim() || `Dear {CLIENT_NAME},\n\nPlease find attached our invoice {INVOICE_NUMBER}.\n\nKind regards,\n{BUSINESS_NAME}`,
     vars,
   );
-  const from = env.emailFrom || env.emailUser;
 
   const record = await db.emailRecord.create({
     data: {
@@ -223,41 +385,43 @@ export async function sendInvoiceEmail(
       to,
       subject,
       body: message,
-      provider: "smtp",
+      provider: send.name,
       status: "PENDING",
     },
   });
 
   try {
     const pdf = await renderInvoicePdf(ownerId, invoiceId);
-    const sent = await retry(() => send.sendMail({
-      from,
-      to,
-      subject,
-      text: message,
-      attachments: [{ filename: `${invoice.invoiceNumber}.pdf`, content: pdf }],
-    }), {
-      attempts: 3,
-      baseDelayMs: 300,
-      maxDelayMs: 2000,
-      isRetryable: smtpRetryable,
-    });
+    const sent = await emailBreaker.call(
+      () => retry(() => send.send({
+        to,
+        subject,
+        text: message,
+        attachments: [{ filename: `${invoice.invoiceNumber}.pdf`, content: pdf }],
+      }), {
+        attempts: 3,
+        baseDelayMs: 300,
+        maxDelayMs: 2000,
+        isRetryable: emailRetryable,
+      }),
+      emailRetryable,
+    );
 
     const updated = await db.emailRecord.update({
       where: { id: record.id },
       data: {
         status: "SENT",
         sentAt: new Date(),
-        providerMessageId: sent.messageId ?? null,
+        providerMessageId: sent.providerMessageId,
       },
     });
     return { record: updated };
   } catch (e) {
     await db.emailRecord.update({
       where: { id: record.id },
-      data: { status: "FAILED", error: e instanceof Error ? e.message.slice(0, 500) : "Unknown SMTP error" },
+      data: { status: "FAILED", error: e instanceof Error ? e.message.slice(0, 500) : "Unknown send error" },
     });
-    throw new ApiError("Failed to send email. Check SMTP credentials and recipient address.", 502);
+    throw new ApiError(emailFailureMessage(e), 502);
   }
 }
 
@@ -271,11 +435,17 @@ export async function sendInvoiceEmail(
  * Returns a redacted projection ({ id, status }) — never the recipient/subject/
  * body of another tenant's email.
  */
-export async function handleEmailWebhook(input: { secret: string; messageId: string; status: string; error?: string | null }): Promise<{ id: string; status: string }> {
+export async function handleEmailWebhook(input: { secret: string; messageId: string; status: string; error?: string | null; provider?: string }): Promise<{ id: string; status: string }> {
   if (!env.webhookSecret) throw new ApiError("Unauthorized", 401);
   if (!secretsEqual(input.secret, env.webhookSecret)) throw new ApiError("Unauthorized", 401);
 
-  const record = await db.emailRecord.findFirst({ where: { providerMessageId: input.messageId } });
+  // Provider discriminator: SMTP message IDs are not globally unique, so match
+  // within the provider the webhook was signed for (defaults to smtp — the
+  // only provider before multi-provider support, and the current records).
+  const provider = input.provider || "smtp";
+  const record = await db.emailRecord.findFirst({
+    where: { providerMessageId: input.messageId, provider },
+  });
   if (!record) throw new ApiError("Email record not found", 404);
 
   const status = input.status.toUpperCase();

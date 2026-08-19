@@ -16,6 +16,8 @@
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
+    "db:backfill-bill-to": "tsx scripts/backfill-bill-to.ts",
+    "db:purge-retired": "tsx scripts/purge-retired-invoices.ts",
     "db:backup": "pwsh -File scripts/backup-db.ps1"
   },
   "dependencies": {

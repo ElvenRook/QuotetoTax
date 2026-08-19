@@ -17,7 +17,7 @@ export default defineConfig({
     environment: "node",
     setupFiles: ["./vitest.setup.ts"],
     include: ["tests/**/*.test.{ts,tsx}"],
-    exclude: ["node_modules/**", ".next/**", "tests/integration/helpers/**"],
+    exclude: ["node_modules/**", ".next/**", ".next-dev/**", "tests/integration/helpers/**"],
     testTimeout: 30_000,
     hookTimeout: 60_000,
     restoreMocks: true,

@@ -10,6 +10,7 @@ import { Input, Textarea, Select, PercentInput, MoneyInput } from "@/components/
 import { Field } from "@/components/ui/Field";
 import { LogoUploader } from "@/components/settings/LogoUploader";
 import { PrivacySection } from "@/components/settings/PrivacySection";
+import { EmailStatusCard } from "@/components/settings/EmailStatusCard";
 import { cn } from "@/lib/cn";
 import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
 
@@ -366,7 +367,7 @@ export function Settings() {
                     onChange={(pence) => setS("defaultLabourRatePence", pence === null ? "" : String(pence))}
                   />
                 </Field>
-                <Field label="Quote number format" htmlFor="qf" className="sm:col-span-2" optional hint="Placeholders: {SEQ:5} zero-padded sequence, {YYYY}, {YY}, {MM}">
+                <Field label="Quote number format" htmlFor="qf" className="sm:col-span-2" hint="Placeholders: {SEQ:5} zero-padded sequence, {YYYY}, {YY}, {MM}. Must stay sequential and unique (HMRC requirement) — do not include client names or personal data.">
                   <Input id="qf" value={String(settings.quoteNumberFormat ?? "QT-{SEQ:5}-{YYYY}")} onChange={(e) => setS("quoteNumberFormat", e.target.value)} />
                 </Field>
                 <Field label="Hours of business" htmlFor="bh" className="sm:col-span-2" optional hint="Shown on your quotation PDF, e.g. Mon–Fri 9am–5pm">
@@ -386,7 +387,7 @@ export function Settings() {
                     <span>This business is registered for VAT</span>
                   </label>
                 </Field>
-                <Field label="Invoice number format" htmlFor="inff" optional hint="Placeholders: {SEQ:5} zero-padded sequence, {YYYY}, {YY}, {MM}">
+                <Field label="Invoice number format" htmlFor="inff" hint="Placeholders: {SEQ:5} zero-padded sequence, {YYYY}, {YY}, {MM}. Must stay sequential and unique (HMRC requirement) — do not include client names or personal data.">
                   <Input id="inff" value={String(settings.invoiceNumberFormat ?? "INV-{SEQ:5}-{YYYY}")} onChange={(e) => setS("invoiceNumberFormat", e.target.value)} />
                 </Field>
                 <Field label="Default payment due (days)" htmlFor="ipd" hint="How long clients have to pay, e.g. 30">
@@ -403,6 +404,7 @@ export function Settings() {
 
             {section === "terms" ? (
               <div className="grid grid-cols-1 gap-4">
+                <EmailStatusCard businessEmail={data?.business?.email ?? ""} />
                 <Field label="Standard terms and conditions" htmlFor="tc" hint="Printed at the foot of every quotation PDF.">
                   <Textarea id="tc" rows={5} value={String(settings.defaultTermsAndConditions ?? "")} onChange={(e) => setS("defaultTermsAndConditions", e.target.value)} />
                 </Field>

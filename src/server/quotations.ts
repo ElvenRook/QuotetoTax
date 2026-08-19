@@ -4,8 +4,13 @@ import { getBusinessWithSettings } from "@/server/businesses";
 import { renderQuoteNumber } from "@/lib/calc/numbering";
 import { computeBreakdown } from "@/lib/calc/quote";
 import type { CalcConfig, CalcLineItemInput } from "@/lib/calc/types";
+import { retainUntilFor as retentionDate } from "@/lib/retention";
 import type { LineItemCategory, Prisma, DiscountType, QuoteStatus } from "@prisma/client";
 import { parseAttributes, parseSpecFields, stringifyAttributes, type SpecAttribute, type SpecField } from "@/lib/spec";
+
+/** Rejected quotations keep their client data for this long after rejection
+ *  (re-quote / dispute window), then the operator purge anonymises them. */
+const RETAIN_REJECTED_QUOTES_YEARS = 1;
 
 /**
  * Quotation service — the core of the product.
@@ -741,6 +746,9 @@ export async function setQuoteStatus(ownerId: string, quoteId: string, status: Q
       data.issuedAt = quote.issuedAt ?? now;
     } else if (status === "REJECTED") {
       data.rejectedAt = now;
+      // UK GDPR storage limitation: rejected quotations keep their client data
+      // for the re-quote / dispute window, then the operator purge anonymises.
+      data.retainedUntil = retentionDate(now, RETAIN_REJECTED_QUOTES_YEARS);
     } else if (status === "EXPIRED") {
       data.expiredAt = now;
     }
@@ -939,6 +947,57 @@ export async function listAcceptedQuotations(ownerId: string) {
     client: q.client ? q.client.companyName || q.client.name : null,
     updatedAt: q.updatedAt,
   }));
+}
+
+// ----------------------------------------------------------------------------
+// GDPR — storage limitation
+// ----------------------------------------------------------------------------
+
+/** Pure eligibility check for the rejected-quote purge. Quotations that were
+ *  invoiced are skipped — the invoice's own 6-year purge already detaches the
+ *  source quotation's client PII, so they keep their data until then. */
+export function rejectedQuotePastRetention(
+  status: QuoteStatus,
+  retainedUntil: Date | null,
+  now: Date,
+): boolean {
+  if (status !== "REJECTED") return false;
+  if (!retainedUntil) return false;
+  return retainedUntil <= now;
+}
+
+/**
+ * Storage-limitation sweep (UK GDPR Art. 5(1)(e), operator-run via
+ * `npm run db:purge-retired`): rejected quotations past their 12-month
+ * re-quote / dispute window keep their number, amounts and line items (pricing
+ * analytics survive) but lose every piece of client PII. Quotations with
+ * invoices are left to the invoice purge. Idempotent; returns the count.
+ */
+export async function purgeRetiredQuoteData(now: Date = new Date()) {
+  const expired = await db.quotation.findMany({
+    where: {
+      status: "REJECTED",
+      retainedUntil: { not: null, lte: now },
+      invoices: { none: {} },
+    },
+    select: { id: true },
+  });
+  if (expired.length === 0) return { quotations: 0 };
+
+  const retiredTitle = `[Retired quotation — ${now.toISOString().slice(0, 10)}]`;
+  await db.quotation.updateMany({
+    where: { id: { in: expired.map((e) => e.id) } },
+    data: {
+      clientId: null,
+      title: retiredTitle,
+      siteContact: null,
+      siteAddressLine1: null,
+      siteAddressLine2: null,
+      siteCity: null,
+      sitePostcode: null,
+    },
+  });
+  return { quotations: expired.length };
 }
 
 // ----------------------------------------------------------------------------

@@ -36,12 +36,14 @@ export const env = {
   aiBaseUrl: text("OPENAI_BASE_URL") || "https://api.openai.com/v1",
   aiModel: text("AI_MODEL") || "gpt-4o-mini",
 
-  // Email — Gmail SMTP, optional
+  // Email — SMTP (any provider) or Resend HTTP API, optional
+  emailProvider: text("EMAIL_PROVIDER") || "smtp", // "smtp" | "resend"
   emailHost: text("EMAIL_HOST") || "smtp.gmail.com",
   emailPort: parsePort(process.env.EMAIL_PORT || "587", 587),
   emailUser: text("EMAIL_USER"),
   emailPass: text("EMAIL_PASS"),
   emailFrom: text("EMAIL_FROM") || text("EMAIL_USER"),
+  resendApiKey: text("RESEND_API_KEY"),
 
   webhookSecret: text("WEBHOOK_SECRET"),
 
@@ -81,5 +83,9 @@ export function isAiConfigured(): boolean {
 }
 
 export function isEmailConfigured(): boolean {
+  if (env.emailProvider === "resend") {
+    // Resend needs a verified-domain sender — EMAIL_FROM is mandatory there.
+    return Boolean(env.resendApiKey) && Boolean(env.emailFrom);
+  }
   return Boolean(env.emailUser) && Boolean(env.emailPass);
 }

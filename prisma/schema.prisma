@@ -30,6 +30,11 @@ enum InvoiceStatus {
   VOID
 }
 
+enum ShareDocumentType {
+  QUOTATION
+  INVOICE
+}
+
 enum LineItemCategory {
   LABOUR
   MATERIAL
@@ -210,6 +215,7 @@ model Business {
   templates     Template[]
   attachments   Attachment[]
   emailRecords  EmailRecord[]
+  shareLinks    ShareLink[]
   aiGenerations AiGeneration[]
   auditEvents   AuditEvent[]
 
@@ -378,6 +384,10 @@ model Quotation {
   rejectedAt   DateTime?
   expiredAt    DateTime?
   archivedAt   DateTime?
+  // UK GDPR storage limitation: rejected quotations keep their client data for
+  // 12 months from rejection (re-quote / dispute window), then the operator
+  // purge (`npm run db:purge-retired`) anonymises them.
+  retainedUntil DateTime?
 
   revision        Int      @default(1)
   createdById     String
@@ -394,6 +404,7 @@ model Quotation {
   attachments   Attachment[]
   auditEvents   AuditEvent[]
   invoices      Invoice[]
+  shareLinks    ShareLink[]
 
   @@unique([businessId, quoteNumber])
   @@index([businessId, status])
@@ -489,6 +500,10 @@ model Invoice {
   paidAt         DateTime?
   voidedAt       DateTime?
   voidReason     String?
+  // UK GDPR storage limitation: the bill-to snapshot (personal data) is kept
+  // for the statutory HMRC period (6 years from issue), then purged by
+  // scripts/purge-retired-invoices.ts. Amounts, dates and the number survive.
+  retainedUntil  DateTime?
 
   netSubtotalPence BigInt?
   vatAmountPence   BigInt?
@@ -514,6 +529,7 @@ model Invoice {
   emailRecords  EmailRecord[]
   aiGenerations AiGeneration[]
   auditEvents   AuditEvent[]
+  shareLinks    ShareLink[]
 
   @@unique([businessId, invoiceNumber])
   @@index([businessId, status])
@@ -628,6 +644,28 @@ model EmailRecord {
   @@index([quotationId])
   @@index([invoiceId])
   @@index([providerMessageId])
+}
+
+model ShareLink {
+  id              String            @id @default(cuid())
+  businessId      String
+  business        Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  documentType    ShareDocumentType
+  quotationId     String?
+  quotation       Quotation?        @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  invoiceId       String?
+  invoice         Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  // 192-bit random token — the share URL's capability: unguessable, expires
+  // after 30 days, and revocable. Never rendered in any client UI.
+  token           String            @unique
+  expiresAt       DateTime
+  lastAccessedAt  DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime          @default(now())
+
+  @@index([businessId, createdAt])
+  @@index([quotationId])
+  @@index([invoiceId])
 }
 
 model CalendarEvent {

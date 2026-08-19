@@ -1,0 +1,83 @@
+# Email sending — provider setup
+
+Quotation Master sends email (password resets, quotation/invoice PDFs) through
+one of two transports, chosen per instance with `EMAIL_PROVIDER`:
+
+- **`smtp`** (default) — any SMTP account: Gmail, Outlook.com, Microsoft 365,
+  iCloud, Yahoo, Zoho, Proton, or your web host's mail server.
+- **`resend`** — the Resend HTTP API. Use this when SMTP auth is blocked
+  (common with Microsoft 365) or you don't have an SMTP account at all.
+
+## Option A — SMTP
+
+| Provider | Host | Port | Credentials |
+| --- | --- | --- | --- |
+| Gmail (free) | `smtp.gmail.com` | 587 | App Password (Google Account → Security → 2-Step Verification → App passwords) — never your normal password |
+| Outlook.com / Hotmail | `smtp-mail.outlook.com` | 587 | App Password (account.live.com/proofs/manage) |
+| Microsoft 365 business | see note below | — | — |
+| iCloud Mail | `smtp.mail.me.com` | 587 | App Password (appleid.apple.com) |
+| Yahoo | `smtp.mail.yahoo.com` | 465 | App Password (Account security) |
+| Zoho | `smtp.zoho.eu` / `smtp.zoho.com` | 465 | normal mailbox password |
+| Proton Mail (paid) | see Proton settings | — | Proton app password |
+| Any web host | your host's SMTP | 465/587 | mailbox credentials |
+
+Port 465 = implicit SSL, port 587 = STARTTLS — the app picks this up
+automatically from `EMAIL_PORT`.
+
+> **Microsoft 365 note:** Microsoft has been phasing out SMTP basic auth for
+> business tenants. If `EMAIL_HOST="smtp.office365.com"` fails with an auth
+> error, switch to Option B (Resend) instead — it needs no SMTP at all.
+
+```env
+EMAIL_PROVIDER="smtp"
+EMAIL_HOST="smtp.gmail.com"
+EMAIL_PORT="587"
+EMAIL_USER="you@gmail.com"
+EMAIL_PASS="<app password>"
+EMAIL_FROM="you@gmail.com"
+```
+
+## Option B — Resend API
+
+1. Sign up at https://resend.com (free tier: 100 emails/day, 3,000/month).
+2. Add your domain and verify it (DNS records; `EMAIL_FROM` must be an address
+   on that verified domain).
+3. Create an API key, then:
+
+```env
+EMAIL_PROVIDER="resend"
+RESEND_API_KEY="re_..."
+EMAIL_FROM="quotes@yourdomain.com"
+```
+
+No SMTP host/port/user/pass needed. The app talks to `api.resend.com` directly.
+
+## Delivery status webhooks (Resend only)
+
+Resend can push delivery/open/bounce events back to the app (shown on
+`EmailRecord` statuses and the audit trail):
+
+1. Resend dashboard → Domains → your domain → Webhooks → Add webhook.
+2. URL: `https://yourdomain.com/api/email/webhook/resend`
+   (locally: `http://localhost:3000/api/email/webhook/resend`).
+3. Turn on **Basic auth** with username `webhook` and password = your
+   `WEBHOOK_SECRET` value. Enable the `email.delivered`, `email.opened`,
+   `email.bounced` and `email.complained` event types.
+
+Events map to the existing status flow (`DELIVERED`/`OPENED`/`BOUNCED`/`FAILED`),
+idempotently and never regressing a terminal state.
+
+SMTP has no delivery webhooks — statuses stay `SENT`.
+
+## Verifying your setup
+
+Settings → *Terms & email* shows the active provider and has a **Send test
+email** button (rate-limited to 5/min). Or send a quotation from its review
+step and watch the send panel.
+
+## WhatsApp sharing (not email)
+
+The send panels can also share a quotation/invoice as a **link** (30-day
+expiry, unguessable token) — via WhatsApp click-to-chat or copy-to-clipboard.
+This needs no email configuration at all; it only requires the app's public
+URL (`APP_URL`) to be reachable by the client.

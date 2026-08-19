@@ -1,13 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Send, MailCheck, Sparkles, RefreshCw } from "lucide-react";
+import { Send, MailCheck, Sparkles, RefreshCw, MessageCircle, Link2, Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Input, Textarea } from "@/components/ui/inputs";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { useEmailDefaults } from "@/components/quote/useEmailDefaults";
+import { toE164 } from "@/lib/phone";
 import type { InvoiceDto } from "@/server/invoices";
+
+function shareText(clientName: string, documentName: string, url: string): string {
+  return `Hi ${clientName},\n\nHere's your ${documentName}: ${url}\n\nPlease let me know if you have any questions.`;
+}
 
 export function InvoiceEmailPanel({
   invoice,
@@ -24,9 +29,11 @@ export function InvoiceEmailPanel({
   );
   const [message, setMessage] = useState(chaserSuggestion?.message ?? "");
   const [sending, setSending] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const { applyDefaults, markSubjectTouched, markMessageTouched } = useEmailDefaults();
 
   // Fill from business settings, but never clobber an AI-drafted chaser or
@@ -58,6 +65,57 @@ export function InvoiceEmailPanel({
     }
   }
 
+  async function createShare(): Promise<string | null> {
+    try {
+      const data = await clientApi<{ share: { url: string } }>(`/api/invoices/${invoice.id}/share`, { method: "POST" });
+      return data.share.url;
+    } catch (e) {
+      setError(errorMessage(e, "Could not create the share link"));
+      return null;
+    }
+  }
+
+  async function shareWhatsApp() {
+    setError(null);
+    const phone = toE164(invoice.client?.phone);
+    if (!phone) {
+      setError(
+        invoice.client?.phone
+          ? "Include the country code in the client's phone number for WhatsApp (e.g. +44…)."
+          : "Add a phone number to the client profile to share via WhatsApp.",
+      );
+      return;
+    }
+    setSharing(true);
+    try {
+      const url = await createShare();
+      if (!url) return;
+      const clientName = invoice.client?.companyName || invoice.client?.name || "there";
+      const text = shareText(clientName, `invoice ${invoice.invoiceNumber}`, url);
+      window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+    } finally {
+      setSharing(false);
+    }
+  }
+
+  async function copyShare() {
+    setError(null);
+    setCopied(false);
+    setSharing(true);
+    try {
+      const url = await createShare();
+      if (!url) return;
+      const clientName = invoice.client?.companyName || invoice.client?.name || "there";
+      const text = shareText(clientName, `invoice ${invoice.invoiceNumber}`, url);
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      setError("Could not copy to the clipboard.");
+    } finally {
+      setSharing(false);
+    }
+  }
+
   async function draftChaser() {
     setAiBusy(true);
     setError(null);
@@ -86,10 +144,12 @@ export function InvoiceEmailPanel({
     <div className="rounded-lg border border-slate-200 bg-white p-4">
       <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
         <MailCheck className="size-4 text-primary-600" aria-hidden />
-        {isChaser ? "Send a payment reminder (chaser)" : "Send by email"}
+        {isChaser ? "Send a payment reminder (chaser)" : "Send to client"}
       </h3>
       <p className="mt-1 text-xs text-slate-500">
-        Sends the invoice as a PDF attachment. Requires SMTP (Gmail) to be configured.
+        {isChaser
+          ? "Sends the invoice as a PDF attachment."
+          : "Email sends the invoice as a PDF. WhatsApp shares a secure link that stays live for 30 days."}
       </p>
 
       <div className="mt-2">
@@ -139,9 +199,34 @@ export function InvoiceEmailPanel({
             placeholder="Dear client, please find our invoice attached…"
           />
         </Field>
-        <Button onClick={() => void send()} loading={sending} loadingLabel="Sending…" icon={<Send className="size-4" aria-hidden />} disabled={!to.trim()}>
-          {isChaser ? "Send reminder" : "Send email"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={() => void send()} loading={sending} loadingLabel="Sending…" icon={<Send className="size-4" aria-hidden />} disabled={!to.trim()}>
+            {isChaser ? "Send reminder" : "Send email"}
+          </Button>
+          {!isChaser ? (
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => void shareWhatsApp()}
+                loading={sharing && !copied}
+                loadingLabel="Preparing…"
+                icon={<MessageCircle className="size-4" aria-hidden />}
+              >
+                WhatsApp
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => void copyShare()}
+                disabled={sharing}
+                icon={copied ? <Check className="size-4" aria-hidden /> : <Link2 className="size-4" aria-hidden />}
+              >
+                {copied ? "Copied" : "Copy link"}
+              </Button>
+            </>
+          ) : null}
+        </div>
       </div>
     </div>
   );
