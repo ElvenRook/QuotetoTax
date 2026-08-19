@@ -56,6 +56,7 @@ export default async function globalSetup(config: FullConfig) {
     "/invoices/new",
     "/calendar",
     "/settings",
+    "/help",
   ];
   for (const route of routes) {
     try {

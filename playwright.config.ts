@@ -33,6 +33,12 @@ export default defineConfig({
       DATABASE_URL: "file:./e2e.db",
       BETTER_AUTH_SECRET: "e2e-only-secret-not-for-production-use-0123456789",
       APP_URL: BASE_URL,
+      // Blank the Turnstile keys so the e2e server neither renders the widget
+      // (client gates submit on a token it can't get in headless browsers) nor
+      // verifies tokens server-side. CI never has a .env, so this only matters
+      // locally where .env is loaded.
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: "",
+      TURNSTILE_SECRET_KEY: "",
       // Locally, the :3000 dev server holds `.next`, so the e2e dev server
       // builds into its own dist dir. In CI there is no :3000 conflict, and
       // the production build must use the default distDir that `next start`

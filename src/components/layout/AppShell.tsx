@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { LayoutDashboard, FileText, ReceiptText, Users, Settings, CalendarDays, Plus, LogOut } from "lucide-react";
+import { LayoutDashboard, FileText, ReceiptText, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { signOut } from "@/lib/auth-client";
 
@@ -13,6 +13,7 @@ const NAV = [
   { href: "/invoices", label: "Invoices", icon: ReceiptText },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/clients", label: "Clients", icon: Users },
+  { href: "/help", label: "Help", icon: CircleHelp },
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
@@ -84,6 +85,10 @@ export function AppShell({
 
         <div className="border-t border-slate-200 px-4 py-4">
           <p className="truncate text-xs font-medium text-slate-500">{businessName}</p>
+          <nav className="mt-2 flex items-center gap-3 text-xs text-slate-400">
+            <Link href="/terms" className="hover:text-slate-600">Terms</Link>
+            <Link href="/privacy" className="hover:text-slate-600">Privacy</Link>
+          </nav>
           <button
             onClick={handleSignOut}
             className="mt-2 flex h-9 items-center gap-2 text-sm text-slate-500 hover:text-slate-900"
@@ -102,13 +107,22 @@ export function AppShell({
           </div>
           <span className="text-sm font-semibold text-slate-900">Quotation Master</span>
         </Link>
-        <button
-          onClick={handleSignOut}
-          className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
-          aria-label="Sign out"
-        >
-          <LogOut className="size-5" aria-hidden />
-        </button>
+        <div className="flex items-center gap-1">
+          <Link
+            href="/help"
+            aria-label="Help"
+            className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+          >
+            <CircleHelp className="size-5" aria-hidden />
+          </Link>
+          <button
+            onClick={handleSignOut}
+            className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+            aria-label="Sign out"
+          >
+            <LogOut className="size-5" aria-hidden />
+          </button>
+        </div>
       </header>
 
       {/* Content */}

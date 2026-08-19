@@ -78,6 +78,11 @@ export async function signIn(page: Page) {
   await page
     .context()
     .setExtraHTTPHeaders({ "x-forwarded-for": `10.10.0.${Math.floor(Math.random() * 250) + 1}` });
+  // Dismiss the cookie banner for the whole session — it is a fixed bottom
+  // overlay that would intercept pointer events on small screens.
+  await page.addInitScript(() => {
+    localStorage.setItem("qm.cookie-banner-dismissed", "1");
+  });
   await gotoStable(page, "/auth/signin");
   await fillStable(page.locator("#email"), OWNER_EMAIL);
   await fillStable(page.locator("#password"), OWNER_PASSWORD);

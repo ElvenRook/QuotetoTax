@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Download, Eraser, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ClientPicker, type PickableClient } from "@/components/quote/ClientPicker";
@@ -28,6 +29,14 @@ export function PrivacySection({
           <span>Use offline-only AI (GDPR-safe)</span>
         </label>
       </div>
+
+      <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
+        Read our full{" "}
+        <Link href="/privacy" className="font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800">
+          Privacy Policy
+        </Link>{" "}
+        for how client data is stored, retained and erased.
+      </p>
 
       <div className="border-t border-slate-100 pt-4">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">

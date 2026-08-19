@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { CalendarDays, ReceiptText, ShieldCheck, Sparkles } from "lucide-react";
 
 const FEATURES = [
@@ -99,6 +100,11 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
               <span className="text-lg font-semibold tracking-tight text-slate-900">Quotation Master</span>
             </div>
             {children}
+            <p className="mt-8 text-center text-xs text-slate-400">
+              <Link href="/terms" className="hover:text-slate-600">Terms of Service</Link>
+              {" · "}
+              <Link href="/privacy" className="hover:text-slate-600">Privacy Policy</Link>
+            </p>
           </div>
         </section>
       </div>

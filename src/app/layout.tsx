@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
+import { CookieBanner } from "@/components/layout/CookieBanner";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -44,6 +45,7 @@ export default async function RootLayout({
         suppressHydrationWarning
       >
         {children}
+        <CookieBanner />
       </body>
     </html>
   );

@@ -183,6 +183,10 @@ export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; 
             {copied ? "Copied" : "Copy link"}
           </Button>
         </div>
+        <p className="text-xs text-slate-500">
+          WhatsApp and share links are private — each link has a unique token, is valid for 30 days, and can be
+          regenerated any time.
+        </p>
         {aiPending ? (
           <p className="flex items-center gap-1.5 text-xs text-amber-700">
             <ShieldAlert className="size-3.5 shrink-0" aria-hidden />

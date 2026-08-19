@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { Tooltip } from "@/components/ui/Tooltip";
 
 export function Field({
   label,
@@ -7,6 +8,7 @@ export function Field({
   error,
   hint,
   optional,
+  tooltip,
   children,
   className,
 }: {
@@ -15,15 +17,20 @@ export function Field({
   error?: string;
   hint?: string;
   optional?: boolean;
+  /** Renders an info tooltip beside the label. */
+  tooltip?: string;
   children: ReactNode;
   className?: string;
 }) {
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
-      <label htmlFor={htmlFor} className="text-sm font-medium text-slate-800">
-        {label}
-        {optional && <span className="ml-1 text-xs font-normal text-slate-400">(optional)</span>}
-      </label>
+      <div className="flex items-center gap-1">
+        <label htmlFor={htmlFor} className="text-sm font-medium text-slate-800">
+          {label}
+          {optional && <span className="ml-1 text-xs font-normal text-slate-400">(optional)</span>}
+        </label>
+        {tooltip ? <Tooltip label={tooltip} /> : null}
+      </div>
       {children}
       {error ? (
         <p id={htmlFor ? `${htmlFor}-error` : undefined} role="alert" className="text-sm text-red-600">

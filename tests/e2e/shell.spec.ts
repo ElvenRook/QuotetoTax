@@ -15,7 +15,7 @@ async function expectShell(page: Page, mobile: boolean) {
   await expectNoHorizontalOverflow(page);
 }
 
-for (const page of ["/dashboard", "/calendar", "/invoices", "/settings"] as const) {
+for (const page of ["/dashboard", "/calendar", "/invoices", "/settings", "/help"] as const) {
   test(`${page} renders with the app shell intact`, async ({ page: p }, testInfo) => {
     await signIn(p);
     await gotoStable(p, page);
@@ -23,3 +23,10 @@ for (const page of ["/dashboard", "/calendar", "/invoices", "/settings"] as cons
     await expectShell(p, MOBILE_PROJECTS.includes(testInfo.project.name));
   });
 }
+
+test("help page links to terms and privacy", async ({ page: p }) => {
+  await signIn(p);
+  await gotoStable(p, "/help");
+  await expect(p.getByRole("link", { name: /Terms/ }).first()).toBeVisible();
+  await expect(p.getByRole("link", { name: /Privacy Policy/ }).first()).toBeVisible();
+});

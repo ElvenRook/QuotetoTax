@@ -1,0 +1,63 @@
+import type { ReactNode } from "react";
+import Link from "next/link";
+
+/**
+ * Standalone public layout for /terms and /privacy — no AppShell, no auth,
+ * matching the /s/[token] page pattern. Renders a marked-draft notice until
+ * the final legal text is confirmed.
+ */
+export function LegalPage({
+  title,
+  updated,
+  children,
+}: {
+  title: string;
+  updated: string;
+  children: ReactNode;
+}) {
+  return (
+    <main className="min-h-dvh bg-slate-50 px-4 py-10 sm:py-14">
+      <div className="mx-auto w-full max-w-3xl">
+        <Link href="/" className="text-sm font-medium text-primary-700 hover:text-primary-800">
+          ← Quotation Master
+        </Link>
+
+        <header className="mt-4">
+          <h1 className="text-2xl font-semibold text-slate-900 sm:text-3xl">{title}</h1>
+          <p className="mt-1 text-sm text-slate-500">Last updated: {updated}</p>
+        </header>
+
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <strong>Draft template.</strong> This page is a placeholder — the final legal text has not been
+          confirmed yet and will be completed before launch.
+        </div>
+
+        <div className="mt-6 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">{children}</div>
+      </div>
+    </main>
+  );
+}
+
+export function LegalSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="mt-8 first:mt-0">
+      <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+      <div className="mt-2 space-y-3 text-sm leading-relaxed text-slate-600">{children}</div>
+    </section>
+  );
+}
+
+/** Placeholder paragraph — the marked-draft body for "text later". */
+export function LegalDraft({ children }: { children?: ReactNode }) {
+  return (
+    <p className="text-slate-400 italic">
+      [Content to be completed — {children ?? "final wording pending"}]
+    </p>
+  );
+}
