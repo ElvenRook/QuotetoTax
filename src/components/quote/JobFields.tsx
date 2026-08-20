@@ -21,6 +21,7 @@ export function JobFields({
           value={quote.title}
           onChange={(e) => onPatch({ title: e.target.value })}
           placeholder="e.g. Replacement boiler installation"
+          maxLength={200}
           required
         />
       </Field>
@@ -31,6 +32,7 @@ export function JobFields({
           value={quote.description}
           onChange={(e) => onPatch({ description: e.target.value })}
           placeholder="e.g. Remove old combi boiler, supply and install new energy-efficient boiler, add magnetic filter and flush existing system…"
+          maxLength={10_000}
           required
         />
       </Field>

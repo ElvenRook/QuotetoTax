@@ -556,6 +556,7 @@ function DraftEditor({
                   setDescription(e.target.value);
                 }}
                 placeholder="Optional note for the invoice"
+                maxLength={10_000}
               />
             </Field>
           </div>

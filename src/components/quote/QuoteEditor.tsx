@@ -72,8 +72,8 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
       });
       if (token === saveToken.current) setSaveState("saved");
       return true;
-    } catch {
-      setSaveError("Could not save changes");
+    } catch (e) {
+      setSaveError(errorMessage(e, "Could not save changes"));
       setSaveState("error");
       return false;
     }
