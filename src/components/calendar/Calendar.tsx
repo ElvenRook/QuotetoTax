@@ -241,7 +241,7 @@ export function Calendar() {
                   horizontally instead of squeezing below the touch target. */}
               <div className="overflow-x-auto pb-1">
                 {/* Weekday header */}
-                <div className="grid min-w-[20.75rem] grid-cols-7 gap-1 sm:min-w-[21.5rem] sm:gap-1.5">
+                <div className="grid min-w-[20.75rem] grid-cols-7 sm:min-w-[21.5rem]">
                   {WEEKDAY_LABELS.map((w, i) => (
                     <div
                       key={w}
@@ -257,7 +257,7 @@ export function Calendar() {
                 </div>
 
                 {/* Month grid */}
-                <div className="grid min-w-[20.75rem] grid-cols-7 gap-1 sm:min-w-[21.5rem] sm:gap-1.5">
+                <div className="grid min-w-[20.75rem] grid-cols-7 border-l border-t border-slate-300 sm:min-w-[21.5rem]">
                   {grid.map((day) => {
                     const dayItems = itemsByDay.get(day.date) ?? [];
                     const visible = dayItems.slice(0, 3);
@@ -271,18 +271,18 @@ export function Calendar() {
                         onClick={() => setSelected(day.date)}
                         aria-pressed={isSelected}
                         aria-label={day.date}
-                        className={cn(
-                          "flex min-h-11 min-w-11 flex-col gap-1 rounded-xl border p-1 text-left transition-all sm:min-h-20 sm:p-1.5",
-                        "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-600",
-                        day.inCurrentMonth
-                          ? weekend
-                            ? "border-violet-100 bg-violet-50/40"
-                            : "border-slate-200 bg-white"
-                          : "border-slate-100 bg-slate-50",
-                        isSelected
-                          ? "border-primary-500 bg-primary-50/70 shadow-md ring-2 ring-primary-500/40"
-                          : "hover:border-primary-300 hover:shadow-sm",
-                      )}
+className={cn(
+                          "flex min-h-11 min-w-11 flex-col gap-1 border-b border-r border-slate-300 p-1 text-left transition-all sm:min-h-20 sm:p-1.5",
+                          "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-600",
+                          day.inCurrentMonth
+                            ? weekend
+                              ? "bg-violet-50/40"
+                              : "bg-white"
+                            : "bg-slate-50",
+                          isSelected
+                            ? "border-primary-500 bg-primary-50/70 shadow-md ring-2 ring-primary-500/40"
+                            : "hover:border-primary-400 hover:shadow-sm",
+                        )}
                     >
                       <span
                         className={cn(
