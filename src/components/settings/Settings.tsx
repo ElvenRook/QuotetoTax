@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ReceiptText, ShieldEllipsis } from "lucide-react";
+import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ReceiptText, ShieldEllipsis, Sparkles } from "lucide-react";
 import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea, Select, PercentInput, MoneyInput } from "@/components/ui/inputs";
@@ -269,6 +269,13 @@ export function Settings() {
           >
             <ShieldCheck className="size-4" aria-hidden />
             Account security
+          </Link>
+          <Link
+            href="/onboarding"
+            className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+          >
+            <Sparkles className="size-4" aria-hidden />
+            First-run setup
           </Link>
         </nav>
 

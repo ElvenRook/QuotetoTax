@@ -82,7 +82,7 @@ export function InvoiceEmailPanel({
       setError(
         invoice.client?.phone
           ? "Include the country code in the client's phone number for WhatsApp (e.g. +44…)."
-          : "Add a phone number to the client profile to share via WhatsApp.",
+          : "Add a phone number on the Client step of this invoice to share via WhatsApp.",
       );
       return;
     }

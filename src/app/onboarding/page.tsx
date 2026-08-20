@@ -30,7 +30,7 @@ const START_STEPS = [
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const [step, setStep] = useState<"welcome" | "details">("welcome");
+  const [step, setStep] = useState<"welcome" | "details" | "client">("welcome");
   const [expandDefaults, setExpandDefaults] = useState(false);
 
   const [form, setForm] = useState({
@@ -47,11 +47,18 @@ export default function OnboardingPage() {
     paymentTerms: "Payment due within 14 days of the quotation issue date.",
     validityDays: "30",
   });
+  const [clientForm, setClientForm] = useState({ name: "", phone: "", email: "" });
   const [error, setError] = useState<string | null>(null);
+  const [clientError, setClientError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [clientPending, startClientTransition] = useTransition();
 
   function set<K extends keyof typeof form>(key: K, value: string) {
     setForm((f) => ({ ...f, [key]: value }));
+  }
+
+  function setClient<K extends keyof typeof clientForm>(key: K, value: string) {
+    setClientForm((f) => ({ ...f, [key]: value }));
   }
 
   function submit(e: FormEvent) {
@@ -82,12 +89,91 @@ export default function OnboardingPage() {
             paymentTerms: form.paymentTerms,
           }),
         });
-        router.push("/dashboard");
-        router.refresh();
+        setStep("client");
       } catch (e) {
         setError(errorMessage(e, "Something went wrong creating your business."));
       }
     });
+  }
+
+  function submitClient(e: FormEvent) {
+    e.preventDefault();
+    setClientError(null);
+    if (!clientForm.name.trim()) {
+      setClientError("Enter the client's name.");
+      return;
+    }
+    startClientTransition(async () => {
+      try {
+        await clientApi("/api/clients", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: clientForm.name.trim(),
+            phone: clientForm.phone.trim() || undefined,
+            email: clientForm.email.trim() || undefined,
+          }),
+        });
+        router.push("/dashboard");
+        router.refresh();
+      } catch (e) {
+        setClientError(errorMessage(e, "Could not add the client."));
+      }
+    });
+  }
+
+  function finish() {
+    router.push("/dashboard");
+    router.refresh();
+  }
+
+  if (step === "client") {
+    return (
+      <Card className="p-6 sm:p-8">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-xl font-semibold text-slate-900">Add your first client</h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Optional — you can add clients any time. A phone number lets you share quotations on WhatsApp.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStep("details")}
+            className="flex h-11 items-center gap-1 rounded-lg px-3 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          >
+            <ChevronDown className="size-4 rotate-90" aria-hidden /> Back
+          </button>
+        </div>
+
+        <form onSubmit={submitClient} className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2" noValidate>
+          <Field label="Client name" htmlFor="clientName" className="sm:col-span-2">
+            <Input id="clientName" required autoComplete="name" value={clientForm.name} onChange={(e) => setClient("name", e.target.value)} placeholder="Jane Doe" />
+          </Field>
+          <Field label="Phone" htmlFor="clientPhone" optional hint="With country code, e.g. +44 7700 900000 — used for WhatsApp">
+            <Input id="clientPhone" type="tel" autoComplete="tel" value={clientForm.phone} onChange={(e) => setClient("phone", e.target.value)} placeholder="+44 7700 900000" />
+          </Field>
+          <Field label="Email" htmlFor="clientEmail" optional>
+            <Input id="clientEmail" type="email" autoComplete="email" value={clientForm.email} onChange={(e) => setClient("email", e.target.value)} placeholder="jane@example.co.uk" />
+          </Field>
+
+          {clientError ? (
+            <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 sm:col-span-2">
+              {clientError}
+            </p>
+          ) : null}
+
+          <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row">
+            <Button type="submit" loading={clientPending} loadingLabel="Adding…" fullWidth>
+              Save client
+            </Button>
+            <Button type="button" variant="secondary" fullWidth onClick={finish}>
+              Skip for now
+            </Button>
+          </div>
+        </form>
+      </Card>
+    );
   }
 
   if (step === "welcome") {

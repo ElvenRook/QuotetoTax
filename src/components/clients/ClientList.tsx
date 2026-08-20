@@ -127,6 +127,13 @@ export function ClientList() {
             className="pl-9"
           />
         </div>
+        <Link
+          href="/clients/new"
+          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg bg-primary-700 px-4 text-sm font-medium text-white hover:bg-primary-800"
+          aria-label="Add a client"
+        >
+          <Plus className="size-4" aria-hidden /> Add
+        </Link>
       </div>
 
       <div className="mt-4">

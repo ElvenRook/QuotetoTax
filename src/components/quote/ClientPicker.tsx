@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useRef, useState } from "react";
-import { Search, Plus, User, Check, X } from "lucide-react";
+import { Search, Plus, User, Check, X, Phone } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 import { Spinner } from "@/components/ui/display";
@@ -32,12 +32,16 @@ export const ClientPicker = memo(function ClientPicker({
   const [q, setQ] = useState("");
   const [results, setResults] = useState<PickableClient[] | null>(null);
   const [searching, setSearching] = useState(false);
-  const [adding, setAdding] = useState(false);
+const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
+  const [newPhone, setNewPhone] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [phoneInput, setPhoneInput] = useState("");
+  const [savingPhone, setSavingPhone] = useState(false);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(null);
 
   function search(query: string) {
@@ -74,13 +78,14 @@ async function addClient(e: React.FormEvent) {
       const data = await clientApi<{ client: PickableClient }>("/api/clients", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newName.trim(), email: newEmail.trim() || undefined }),
+        body: JSON.stringify({ name: newName.trim(), email: newEmail.trim() || undefined, phone: newPhone.trim() || undefined }),
       });
       const c = data.client;
-      onSelect({ id: c.id, name: c.name, companyName: c.companyName, email: c.email });
+      onSelect({ id: c.id, name: c.name, companyName: c.companyName, email: c.email, phone: c.phone ?? null });
       setAdding(false);
       setNewName("");
       setNewEmail("");
+      setNewPhone("");
       setOpen(false);
       setQ("");
     } catch (e) {
@@ -88,30 +93,78 @@ async function addClient(e: React.FormEvent) {
     }
   }
 
+  async function savePhone(e: React.FormEvent) {
+    e.preventDefault();
+    setPhoneError(null);
+    const phone = phoneInput.trim();
+    if (!phone) {
+      setPhoneError("Enter a phone number.");
+      return;
+    }
+    setSavingPhone(true);
+    try {
+      const data = await clientApi<{ client: PickableClient }>(`/api/clients/${value?.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone }),
+      });
+      if (value) onSelect({ ...value, phone: data.client.phone ?? phone });
+      setPhoneInput("");
+    } catch (e) {
+      setPhoneError(e instanceof Error ? e.message : "Could not save the phone number.");
+    } finally {
+      setSavingPhone(false);
+    }
+  }
+
   return (
     <div>
-      {value ? (
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5">
-          <div className="flex items-center gap-2 min-w-0">
-            <User className="size-4 shrink-0 text-slate-400" aria-hidden />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-slate-800">{value.name}</p>
-              {(value.companyName || value.email) && (
-                <p className="truncate text-xs text-slate-500">
-                  {value.companyName ? `${value.companyName}${value.email ? " · " : ""}` : ""}
-                  {value.email}
-                </p>
-              )}
+{value ? (
+        <div className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <User className="size-4 shrink-0 text-slate-400" aria-hidden />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-slate-800">{value.name}</p>
+                {(value.companyName || value.email) && (
+                  <p className="truncate text-xs text-slate-500">
+                    {value.companyName ? `${value.companyName}${value.email ? " · " : ""}` : ""}
+                    {value.email}
+                  </p>
+                )}
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => { onClear(); setOpen(true); }}
+              className="flex size-11 items-center justify-center rounded text-slate-500 hover:bg-slate-200"
+              aria-label="Change client"
+            >
+              <X className="size-4" aria-hidden />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => { onClear(); setOpen(true); }}
-            className="flex size-11 items-center justify-center rounded text-slate-500 hover:bg-slate-200"
-            aria-label="Change client"
-          >
-            <X className="size-4" aria-hidden />
-          </button>
+          {value.phone ? (
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-600">
+              <Phone className="size-3.5 shrink-0 text-slate-400" aria-hidden /> {value.phone}
+            </p>
+          ) : (
+            <form onSubmit={savePhone} className="mt-2">
+              <div className="flex items-center gap-2">
+                <Input
+                  aria-label="Client phone"
+                  type="tel"
+                  placeholder="+44 7700 900000 (for WhatsApp)"
+                  value={phoneInput}
+                  onChange={(e) => setPhoneInput(e.target.value)}
+                  className="h-11 flex-1"
+                />
+                <Button type="submit" size="md" variant="secondary" loading={savingPhone} loadingLabel="…">
+                  Save
+                </Button>
+              </div>
+              {phoneError ? <p className="mt-1.5 text-xs text-red-600">{phoneError}</p> : null}
+            </form>
+          )}
         </div>
       ) : (
         <button
@@ -175,9 +228,10 @@ async function addClient(e: React.FormEvent) {
           {adding ? (
             <form onSubmit={addClient} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
               <p className="mb-2 text-xs font-medium text-slate-500">Add a new client quickly</p>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Input aria-label="Client name" placeholder="Full name" value={newName} onChange={(e) => setNewName(e.target.value)} />
                 <Input aria-label="Client email" type="email" placeholder="Email (optional)" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
+                <Input aria-label="Client phone" type="tel" placeholder="Phone (optional, for WhatsApp)" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} className="sm:col-span-2" />
               </div>
               {error ? <p className="mt-2 text-xs text-red-600">{error}</p> : null}
               <div className="mt-2 flex gap-2">
