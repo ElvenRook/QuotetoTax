@@ -5,6 +5,7 @@ import { chatCompletion } from "@/server/ai/provider";
 import { AI_SCHEMAS, type AiAction, type AiOutput } from "@/server/ai/schemas";
 import { env, isAiConfigured } from "@/lib/env";
 import { parseSpecFields } from "@/lib/spec";
+import { formatPenceAsGBP } from "@/lib/money";
 import type { AiGenerationType } from "@prisma/client";
 
 /**
@@ -263,11 +264,37 @@ function buildPrompt(action: AiAction, brief: QuoteBrief, input: Record<string, 
               .join(", ")
           : "none"}`
       : null,
+    action === "draftChaser" && input.invoiceNumber
+      ? [
+          `Invoice: ${sanitiseUserText(String(input.invoiceNumber), 60)}`,
+          typeof input.outstandingPence === "number"
+            ? `Amount outstanding: ${formatPenceAsGBP(input.outstandingPence)}`
+            : null,
+          input.dueDate ? `Due date: ${sanitiseUserText(String(input.dueDate), 40)}` : null,
+          typeof input.daysLate === "number" ? `Days late: ${Math.max(Number(input.daysLate), 0)}` : null,
+          input.clientName ? `Client: ${sanitiseUserText(String(input.clientName), 120)}` : null,
+          `Client type: ${
+            input.clientIsBusiness === true
+              ? "business (B2B) — statutory interest under the Late Payment of Commercial Debts (Interest) Act 1998 may be referenced"
+              : "consumer (B2C) — must NOT reference statutory interest or the Late Payment Act"
+          }`,
+          input.businessName ? `Sender business: ${sanitiseUserText(String(input.businessName), 120)}` : null,
+          input.businessPhone ? `Sender phone: ${sanitiseUserText(String(input.businessPhone), 60)}` : null,
+          input.businessEmail ? `Sender email: ${sanitiseUserText(String(input.businessEmail), 200)}` : null,
+        ]
+          .filter(Boolean)
+          .join("\n")
+      : null,
   ]
     .filter(Boolean)
     .join("\n");
 
-  return `${context ? `CONTEXT:\n${context}\n\n` : ""}TASK: generate ${TYPE_LABEL[action]}.\nOUTPUT MUST BE A SINGLE JSON OBJECT matching this exact schema:\n${describeSchema(AI_SCHEMAS[action])}`;
+  const actionRules =
+    action === "draftChaser"
+      ? " Use ONLY the facts above. Never invent invoice numbers, amounts, dates, names, phone numbers or email addresses, and never leave placeholders like [Customer Name]. If a fact is missing, omit it."
+      : "";
+
+  return `${context ? `CONTEXT:\n${context}\n\n` : ""}TASK: generate ${TYPE_LABEL[action]}.${actionRules}\nOUTPUT MUST BE A SINGLE JSON OBJECT matching this exact schema:\n${describeSchema(AI_SCHEMAS[action])}`;
 }
 
 /** Render a Zod schema as a compact human-readable description for the prompt. */

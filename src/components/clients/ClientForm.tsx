@@ -110,7 +110,7 @@ export function ClientForm({
         <span>
           <span className="block text-sm font-medium text-slate-800">Stop payment chaser emails</span>
           <span className="block text-xs text-slate-500">
-            Respects PECR/UK GDPR. When set, this client won&apos;t receive automated payment reminder (chaser) emails.
+            Respects PECR/UK GDPR. When set, this client won&apos;t receive payment reminder (chaser) emails.
           </span>
         </span>
       </label>

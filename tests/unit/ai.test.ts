@@ -166,3 +166,76 @@ describe("AI service — mapping & persistence", () => {
     ).resolves.toBeUndefined();
   });
 });
+
+describe("AI service — chaser prompt carries real facts", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  function userMessageSent(): string {
+    const messages = vi.mocked(chatCompletion).mock.calls[0][0].messages;
+    const user = messages.find((m) => m.role === "user");
+    return user ? String(user.content) : "";
+  }
+
+  it("puts the real invoice and business facts into the draftChaser prompt", async () => {
+    vi.mocked(chatCompletion).mockResolvedValue(
+      JSON.stringify({
+        subject: "Invoice INV-00042 — payment reminder",
+        message: "Dear Jo Biggs,\n\nReminder about invoice INV-00042 for £1,250.00.",
+        urgency: "REMINDER",
+      }),
+    );
+
+    await runAiAction(
+      "draftChaser",
+      {},
+      {
+        invoiceNumber: "INV-00042",
+        outstandingPence: 125000,
+        clientName: "Jo Biggs",
+        clientIsBusiness: false,
+        daysLate: 12,
+        dueDate: "2026-08-14",
+        businessName: "Acme Roofing Ltd",
+        businessPhone: "020 1234 5678",
+        businessEmail: "hello@acme.example",
+      },
+    );
+
+    const prompt = userMessageSent();
+    expect(prompt).toContain("Invoice: INV-00042");
+    expect(prompt).toContain("Amount outstanding: £1,250.00");
+    expect(prompt).toContain("Days late: 12");
+    expect(prompt).toContain("Client: Jo Biggs");
+    expect(prompt).toContain("consumer (B2C)");
+    expect(prompt).toContain("Sender business: Acme Roofing Ltd");
+    expect(prompt).toContain("Sender phone: 020 1234 5678");
+    expect(prompt).toContain("Sender email: hello@acme.example");
+    expect(prompt).toContain("Never invent invoice numbers");
+  });
+
+  it("marks a business client as B2B so statutory interest may be referenced", async () => {
+    vi.mocked(chatCompletion).mockResolvedValue(
+      JSON.stringify({
+        subject: "Reminder: invoice INV-00042",
+        message: "Dear Acme Partners, invoice INV-00042 remains outstanding.",
+        urgency: "SECOND",
+      }),
+    );
+
+    await runAiAction("draftChaser", {}, { invoiceNumber: "INV-00042", outstandingPence: 50000, clientIsBusiness: true });
+
+    const prompt = userMessageSent();
+    expect(prompt).toContain("business (B2B)");
+    expect(prompt).toContain("Late Payment of Commercial Debts (Interest) Act 1998");
+  });
+
+  it("omits the invoice context entirely when no invoice number is given", async () => {
+    vi.mocked(chatCompletion).mockResolvedValue(
+      JSON.stringify({ subject: "Reminder", message: "Dear there, please pay.", urgency: "REMINDER" }),
+    );
+
+    await runAiAction("draftChaser", {}, {});
+
+    expect(userMessageSent()).not.toContain("Invoice:");
+  });
+});

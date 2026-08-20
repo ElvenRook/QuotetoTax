@@ -541,13 +541,19 @@ function draftChaser(input: Record<string, unknown>): AiOutput<"draftChaser"> {
     ? `\n\nPlease note that under the Late Payment of Commercial Debts (Interest) Act 1998 we are entitled to claim statutory interest (Bank of England base rate plus 8%) and a fixed compensation sum on overdue amounts.`
     : "";
 
+  const contact = [
+    input.businessPhone ? sanitiseUserText(String(input.businessPhone), 60) : null,
+    input.businessEmail ? sanitiseUserText(String(input.businessEmail), 200) : null,
+  ].filter(Boolean);
+  const signOff = `Kind regards,\n${businessName}${contact.length ? `\n${contact.join(" · ")}` : ""}`;
+
   let message: string;
   if (urgency === "FINAL" || daysLate >= 21) {
-    message = `Dear ${clientName},\n\nWe still haven't received payment for invoice ${invoiceNumber}${amount ? ` (${amount})` : ""}, which is now significantly overdue. This is the final reminder before we take further action${isBusiness ? interestClause : ""}.\n\nIf payment has already been sent, please ignore this email and accept our thanks. Otherwise, please arrange payment today or contact us to discuss a payment plan.\n\nKind regards,\n${businessName}`;
+    message = `Dear ${clientName},\n\nWe still haven't received payment for invoice ${invoiceNumber}${amount ? ` (${amount})` : ""}, which is now significantly overdue. This is the final reminder before we take further action${isBusiness ? interestClause : ""}.\n\nIf payment has already been sent, please ignore this email and accept our thanks. Otherwise, please arrange payment today or contact us to discuss a payment plan.\n\n${signOff}`;
   } else if (urgency === "SECOND" || daysLate >= 14) {
-    message = `Dear ${clientName},\n\nWe're writing to remind you that invoice ${invoiceNumber}${amount ? ` (${amount})` : ""} remains outstanding. We'd be grateful if you could arrange payment at your earliest convenience${isBusiness ? interestClause : ""}.\n\nIf you have any questions about the invoice, please don't hesitate to get in touch.\n\nKind regards,\n${businessName}`;
+    message = `Dear ${clientName},\n\nWe're writing to remind you that invoice ${invoiceNumber}${amount ? ` (${amount})` : ""} remains outstanding. We'd be grateful if you could arrange payment at your earliest convenience${isBusiness ? interestClause : ""}.\n\nIf you have any questions about the invoice, please don't hesitate to get in touch.\n\n${signOff}`;
   } else {
-    message = `Dear ${clientName},\n\nA quick reminder that invoice ${invoiceNumber}${amount ? ` for ${amount}` : ""} is now due for payment. If you've already sent payment, please ignore this message.\n\nThank you for your business.\n\nKind regards,\n${businessName}`;
+    message = `Dear ${clientName},\n\nA quick reminder that invoice ${invoiceNumber}${amount ? ` for ${amount}` : ""} is now due for payment. If you've already sent payment, please ignore this message.\n\nThank you for your business.\n\n${signOff}`;
   }
 
   return {

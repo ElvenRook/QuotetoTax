@@ -122,6 +122,10 @@ export async function POST(req: NextRequest) {
     let invoiceContext: Record<string, unknown> = {};
     if (invoiceId) {
       const invoice = await getInvoiceForOwner(session.user.id, invoiceId);
+      const business = await db.business.findFirst({
+        where: { id: businessId },
+        select: { name: true, phone: true, email: true },
+      });
       invoiceContext = {
         invoiceNumber: invoice.invoiceNumber,
         outstandingPence: invoice.outstandingPence,
@@ -129,6 +133,9 @@ export async function POST(req: NextRequest) {
         clientIsBusiness: invoice.clientIsBusiness,
         daysLate: invoice.dueAt ? Math.max(0, Math.floor((Date.now() - new Date(`${invoice.dueAt}T00:00:00`).getTime()) / 86_400_000)) : 0,
         dueDate: invoice.dueAt,
+        businessName: business?.name ?? null,
+        businessPhone: business?.phone ?? null,
+        businessEmail: business?.email ?? null,
       };
     }
 
