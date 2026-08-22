@@ -16,6 +16,7 @@
 | DB push | `npm run db:push` |
 | DB seed | `npm run db:seed` |
 | DB backup | `npm run db:backup` |
+| DB backfill bill-to | `npm run db:backfill-bill-to` |
 | DB retention purge (dry-run first) | `npm run db:purge-retired` |
 
 **Recommended order:** `lint → typecheck → test → build`
@@ -31,9 +32,12 @@
 - **Styling:** Tailwind CSS v4, `@tailwindcss/postcss`
 - **PDF:** `@react-pdf/renderer`; **Email:** nodemailer (SMTP, any provider) or Resend HTTP API via `EMAIL_PROVIDER` — see `docs/email.md`
 - **Error tracking:** optional Sentry-compatible (GlitchTip/Sentry) via `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN`; `src/server/error-reporting.ts`
-- **Testing:** Vitest (node env), tests in `tests/unit/**/*.test.{ts,tsx}`
+- **Testing:** Vitest (node env), tests in `tests/**/*.test.{ts,tsx}` — unit + the tenant-isolation integration suite
 - **Path alias:** `@/*` → `./src/*`
 - **Dev login (seed):** `owner@example.com` / `Passw0rd!x`
+- **AI:** any OpenAI-compatible API; **without keys the routes don't error** — they fall back to deterministic offline generation (`src/server/ai/offline.ts`, `runOfflineAction`, model name `OFFLINE_MODEL`); privacy mode forces the same path. Every action is Zod-validated and audited in `AiGeneration` (`src/server/ai/service.ts`)
+- **Trade spec sheets:** trade-specific measurement fields live as JSON via `src/lib/spec.ts` — informational job notes only; **they never affect totals**, so never wire them into `src/lib/calc/`
+- **Health probe:** `/api/health` is intentionally unauthenticated (200 `{"status":"ok","db":"up"}` / 503 when DB down) — don't wrap it in auth
 
 ---
 
@@ -49,7 +53,7 @@ Use `MoneyInput` (`valuePence`/`onChange(pence)`) and `PercentInput` (`valueBp`/
 Never wire a controlled `value`/`onChange` string straight to a money field (creates a 0.00 feedback loop)
 
 **Auth & proxy (`src/proxy.ts`, Edge runtime):**
-Protected prefixes: `/dashboard`, `/quotations`, `/invoices`, `/clients`, `/calendar`, `/settings`, `/onboarding` `/auth` routes redirect to `/dashboard` when signed in — **except** `/auth/reset-password` API routes (`/api/*`) are never redirected, only get `x-request-id` + CSP headers
+Protected prefixes: `/dashboard`, `/quotations`, `/invoices`, `/clients`, `/calendar`, `/settings`, `/onboarding`. `/auth` routes redirect to `/dashboard` when signed in — **except** `/auth/reset-password`. API routes (`/api/*`) are never redirected, only get `x-request-id` + CSP headers
 Proxy reads `qm` session cookie via `better-auth/cookies`
 
 **CSP & nonce:**
@@ -61,7 +65,7 @@ Dev keeps `unsafe-inline`/`unsafe-eval` in script-src for Turbopack HMR; prod dr
 **Turnstile** (optional): set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` to enable. Server verifies tokens in the auth POST route (`src/server/turnstile.ts`) for `/sign-in/email`, `/sign-up/email`, `/forget-password/email`; unconfigured = no challenge (current behaviour). The widget (`TurnstileWidget`) hides itself when the site key is unset and reports tokens via `onTokenChange` — forms gate submit on the token and re-key the widget after a failure
 **Behavioural guard** (`src/server/security-guard.ts`): per-address escalation ladder observe → throttle (429 + `Retry-After`) → temp ban (5/30/120/1440 min). Wired into the auth route (`auth.guard_blocked`) and the AI route (`ai.guard_blocked`, `ai-spike` signal). New high-volume public routes should call `guardCheck`/`guardNote` too; it is in-memory (single-instance), so keep the Redis/KV seam in mind
 **Proxy hardening** (`src/proxy.ts`): stateless rejections only (oversized URL/body, scanner-bait paths) — the Edge runtime cannot import Node server modules, so escalation must stay in route handlers
-**DDoS response:** `docs/playbook/ddos.md` (before/during/after, Cloudflare vs bare-host); `SECURITY.md` tracks layer status
+**DDoS response:** `docs/playbook/ddos.md` (before/during/after, Cloudflare vs bare-host); alerting playbook in `docs/playbook/alerting.md`; `SECURITY.md` tracks layer status
 
 **Mobile & responsive:**
 App shell flips at `lg` (1024px): desktop sidebar ≥1024, mobile top bar + bottom tab nav <1024
@@ -96,7 +100,7 @@ Required: `BETTER_AUTH_SECRET` (generate: `node -e "console.log(require('crypto'
 - Calculation tests in `tests/unit/calc.test.ts` use hand-computed reference values
 - Run single test file: `npx vitest run tests/unit/calc.test.ts`
 - **Tenant isolation:** `tests/integration/isolation.test.ts` proves one tenant can never read/write another's rows. It runs against a throwaway SQLite DB in the OS temp dir — it overrides `DATABASE_URL` (and sets `WEBHOOK_SECRET`) at the top of the file **before** any app module import, so the suite's imports must stay dynamic. `prisma db push` in `beforeAll`, DB deleted in `afterAll`; never point it at the dev DB. Any new DAO that takes an ID from a request must follow the `findFirst({ id, businessId }) → 404` convention — the suite is the regression guard
-- Current suite: 264 tests across 35 files (250 unit + 14 isolation, all pass, verified Aug 2026)
+- Current suite: 382 tests across 46 files (366 unit + 16 isolation, all pass, verified Aug 2026) — `npm run test` runs both; the isolation suite spins up its own throwaway SQLite DB and is the slow part
 - **E2E (Playwright, cross-browser):** `npm run test:e2e` = seed `prisma/e2e.db` + run 54 tests on port 3100 across chromium/firefox/webkit/pixel-7/galaxy-s8/iphone-15. E2E dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it coexists with the :3000 dev server. See `docs/playbook/cross-browser.md`. **Critical test rules:** every navigation must use `gotoStable()` and every fill `fillStable()` from `tests/e2e/helpers.ts` (hydration races on slow engines otherwise); never raw `page.goto`/`fill`. New tests must follow the per-test `x-forwarded-for` isolation and the 44px tap-target check on mobile projects. Never point the suite at the dev DB
 
 ---
@@ -125,6 +129,7 @@ Required: `BETTER_AUTH_SECRET` (generate: `node -e "console.log(require('crypto'
 | `src/lib/money.ts` | `Money`/`BasisPoints` types, `parsePence`, `parsePercentToBp`, `penceToInputString`, formatters |
 | `src/lib/validators.ts` | Zod schemas (`optionalUrl` accepts null, lenient `optionalPhone`, `bpInt` 0..100000) |
 | `src/lib/client-api.ts` | Client-side fetch envelope, `ClientApiError`, `fieldErrors` |
+| `src/lib/csv-clients.ts` | Client CSV/paste import (`/api/clients/import`) — column mapping, dedupe, custom-field values (`custom:`/`new:` prefixes) |
 | `src/server/auth.ts` | Better Auth config (2FA, rate limit, cookie prefix) |
 | `src/server/db.ts` | Prisma singleton |
 | `src/server/quotations.ts` / `invoices.ts` | Core business logic + money BigInt↔number boundary |

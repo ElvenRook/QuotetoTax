@@ -14,9 +14,14 @@ export interface ClientFormValues {
   county: string;
   postcode: string;
   phone: string;
+  mobile: string;
   email: string;
+  website: string;
+  vatNumber: string;
   notes: string;
   emailChaserOptOut: boolean;
+  /** Custom field values keyed by ClientCustomField id. */
+  customValues: Record<string, string>;
 }
 
 export const emptyClientFormValues: ClientFormValues = {
@@ -28,9 +33,13 @@ export const emptyClientFormValues: ClientFormValues = {
   county: "",
   postcode: "",
   phone: "",
+  mobile: "",
   email: "",
+  website: "",
+  vatNumber: "",
   notes: "",
   emailChaserOptOut: false,
+  customValues: {},
 };
 
 export function toFormValues(client?: Client): ClientFormValues {
@@ -44,8 +53,12 @@ export function toFormValues(client?: Client): ClientFormValues {
     county: client.county ?? "",
     postcode: client.postcode ?? "",
     phone: client.phone ?? "",
+    mobile: client.mobile ?? "",
     email: client.email ?? "",
+    website: client.website ?? "",
+    vatNumber: client.vatNumber ?? "",
     notes: client.notes ?? "",
     emailChaserOptOut: client.emailChaserOptOut ?? false,
+    customValues: (client.customValues as Record<string, string> | null) ?? {},
   };
 }

@@ -57,6 +57,26 @@ describe("clientSchema", () => {
   it("rejects a missing name", () => {
     expect(clientSchema.safeParse({}).success).toBe(false);
   });
+
+  it("accepts mobile, website and VAT number", () => {
+    const result = clientSchema.safeParse({
+      name: "Jane Smith",
+      mobile: "07700 900000",
+      website: "smithproperties.co.uk",
+      vatNumber: "GB123456789",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.mobile).toBe("07700 900000");
+      expect(result.data.website).toBe("https://smithproperties.co.uk");
+      expect(result.data.vatNumber).toBe("GB123456789");
+    }
+  });
+
+  it("rejects an invalid mobile number and an unresolvable website", () => {
+    expect(clientSchema.safeParse({ name: "Jane Smith", mobile: "not a phone!!" }).success).toBe(false);
+    expect(clientSchema.safeParse({ name: "Jane Smith", website: "not a url at all" }).success).toBe(false);
+  });
 });
 
 describe("quotationPatchSchema", () => {

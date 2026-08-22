@@ -8,13 +8,21 @@ import { Field } from "@/components/ui/Field";
 import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
 import type { ClientFormValues } from "@/lib/client-form-values";
 
+export interface CustomFieldOption {
+  id: string;
+  name: string;
+  type: string;
+}
+
 export function ClientForm({
   clientId,
   initial,
+  customFields = [],
   onSaved,
 }: {
   clientId?: string;
   initial: ClientFormValues;
+  customFields?: CustomFieldOption[];
   onSaved?: (id: string) => void;
 }) {
   const router = useRouter();
@@ -33,6 +41,10 @@ export function ClientForm({
         return Object.keys(next).length > 0 ? next : null;
       });
     }
+  }
+
+  function setCustomValue(fieldId: string, value: string) {
+    setForm((f) => ({ ...f, customValues: { ...f.customValues, [fieldId]: value } }));
   }
 
   function submit(e: FormEvent) {
@@ -92,12 +104,38 @@ export function ClientForm({
       <Field label="Phone" htmlFor="c-phone" optional error={fieldErr?.phone?.[0]}>
         <Input id="c-phone" invalid={!!fieldErr?.phone} type="tel" autoComplete="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="0117 496 0000" />
       </Field>
-      <Field label="Email" htmlFor="c-email" optional className="sm:col-span-2" error={fieldErr?.email?.[0]}>
+      <Field label="Mobile" htmlFor="c-mobile" optional error={fieldErr?.mobile?.[0]}>
+        <Input id="c-mobile" invalid={!!fieldErr?.mobile} type="tel" autoComplete="tel" value={form.mobile} onChange={(e) => set("mobile", e.target.value)} placeholder="07700 900000 (WhatsApp)" />
+      </Field>
+      <Field label="Email" htmlFor="c-email" optional error={fieldErr?.email?.[0]}>
         <Input id="c-email" invalid={!!fieldErr?.email} type="email" autoComplete="email" inputMode="email" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder="a.smith@example.co.uk" />
+      </Field>
+      <Field label="Website" htmlFor="c-website" optional className="sm:col-span-2" error={fieldErr?.website?.[0]}>
+        <Input id="c-website" invalid={!!fieldErr?.website} type="url" inputMode="url" autoComplete="url" value={form.website} onChange={(e) => set("website", e.target.value)} placeholder="smithproperties.co.uk" />
+      </Field>
+      <Field label="VAT number" htmlFor="c-vat" optional error={fieldErr?.vatNumber?.[0]}>
+        <Input id="c-vat" invalid={!!fieldErr?.vatNumber} value={form.vatNumber} onChange={(e) => set("vatNumber", e.target.value)} placeholder="GB123 4567 89" />
       </Field>
       <Field label="Notes" htmlFor="c-notes" optional className="sm:col-span-2" error={fieldErr?.notes?.[0]}>
         <Textarea id="c-notes" invalid={!!fieldErr?.notes} rows={3} value={form.notes} onChange={(e) => set("notes", e.target.value)} placeholder="Access notes, preferences, payment history…" />
       </Field>
+
+      {customFields.length > 0 ? (
+        <div className="space-y-4 border-t border-slate-100 pt-4 sm:col-span-2">
+          <h3 className="text-sm font-semibold text-slate-800">Extra details</h3>
+          {customFields.map((f) => (
+            <Field key={f.id} label={f.name} htmlFor={`cf-${f.id}`} optional>
+              <Input
+                id={`cf-${f.id}`}
+                type={f.type === "DATE" ? "date" : f.type === "PHONE" ? "tel" : f.type === "LINK" ? "url" : "text"}
+                inputMode={f.type === "PHONE" ? "tel" : f.type === "LINK" ? "url" : "text"}
+                value={form.customValues[f.id] ?? ""}
+                onChange={(e) => setCustomValue(f.id, e.target.value)}
+              />
+            </Field>
+          ))}
+        </div>
+      ) : null}
 
       <label htmlFor="c-chaser" className="flex items-start gap-3 rounded-lg border border-slate-200 p-3 sm:col-span-2">
         <input

@@ -218,8 +218,23 @@ model Business {
   shareLinks    ShareLink[]
   aiGenerations AiGeneration[]
   auditEvents   AuditEvent[]
+  clientCustomFields ClientCustomField[]
 
   @@unique([ownerId])
+}
+
+model ClientCustomField {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  // TEXT | LINK | PHONE | DATE — a display hint for the form and import.
+  type       String   @default("TEXT")
+  name       String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([businessId])
+  @@unique([businessId, name])
 }
 
 model BusinessSettings {
@@ -282,8 +297,13 @@ model Client {
   county       String?
   postcode     String?
   phone        String?
+  mobile       String?
   email        String?
+  website      String?
+  vatNumber    String?
   notes        String?
+  // Custom field values keyed by ClientCustomField id (Json = object map).
+  customValues Json?
   // PECR/UK GDPR: client opted out of AI-generated payment chaser emails.
   emailChaserOptOut Boolean @default(false)
   createdAt    DateTime @default(now())

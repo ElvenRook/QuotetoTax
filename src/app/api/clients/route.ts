@@ -1,11 +1,24 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireApiUser } from "@/server/session";
-import { listClients, createClient } from "@/server/clients";
+import { listClients, createClient, listCustomFields } from "@/server/clients";
 import { clientSchema } from "@/lib/validators";
 import { intParam } from "@/lib/query";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
+
+const createSchema = clientSchema.extend({
+  customValues: z.record(z.string().max(100), z.string().max(4000)).optional(),
+});
+
+/** Reject customValues keys that don't belong to this business's fields. */
+async function customFieldKeysAreValid(ownerId: string, customValues: Record<string, string> | undefined): Promise<boolean> {
+  if (!customValues || Object.keys(customValues).length === 0) return true;
+  const fields = await listCustomFields(ownerId);
+  const allowed = new Set(fields.map((f) => f.id));
+  return Object.keys(customValues).every((k) => allowed.has(k));
+}
 
 // GET /api/clients?q=&take=&skip=
 export async function GET(req: NextRequest) {
@@ -29,11 +42,15 @@ export async function POST(req: NextRequest) {
     const limited = rateLimitHeaders(`create-client:${getClientIp(req)}`, { limit: 30, windowMs: 60_000 });
     if (limited) return limited;
     const body = await readJson(req);
-    const parsed = clientSchema.safeParse(body);
+    const parsed = createSchema.safeParse(body);
     if (!parsed.success) {
       return jsonError("Please check the client details", 400, parsed.error.flatten().fieldErrors);
     }
-    const client = await createClient(session.user.id, parsed.data);
+    const ok = await customFieldKeysAreValid(session.user.id, parsed.data.customValues);
+    if (!ok) return jsonError("Unknown custom field", 400);
+    const customValues =
+      parsed.data.customValues && Object.keys(parsed.data.customValues).length > 0 ? parsed.data.customValues : undefined;
+    const client = await createClient(session.user.id, { ...parsed.data, customValues });
     await writeAudit({
       action: "client.create",
       userId: session.user.id,

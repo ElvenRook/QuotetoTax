@@ -23,9 +23,13 @@ const empty: ClientFormValues = {
   county: "",
   postcode: "",
   phone: "",
+  mobile: "",
   email: "",
+  website: "",
+  vatNumber: "",
   notes: "",
   emailChaserOptOut: false,
+  customValues: {},
 };
 
 describe("ClientForm", () => {
@@ -82,5 +86,31 @@ describe("ClientForm", () => {
 
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/clients"));
     expect(router.refresh).toHaveBeenCalled();
+  });
+
+  it("renders custom fields and sends their values", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(String(url)).toBe("/api/clients");
+      const body = JSON.parse(String(init?.body));
+      expect(body.name).toBe("Ada Lovelace");
+      expect(body.customValues).toEqual({ "cf-facebook": "facebook.com/ada" });
+      return ok({ client: { id: "c9" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <ClientForm
+        initial={empty}
+        customFields={[{ id: "cf-facebook", name: "Facebook page", type: "LINK" }]}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    await user.type(screen.getByLabelText("Client name"), "Ada Lovelace");
+    await user.type(screen.getByLabelText(/Facebook page/), "facebook.com/ada");
+    await user.click(screen.getByRole("button", { name: "Add client" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   });
 });

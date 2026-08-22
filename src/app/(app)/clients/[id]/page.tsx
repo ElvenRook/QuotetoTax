@@ -6,7 +6,7 @@ import { Card, PageHeader, StatusBadge, InvoiceStatusBadge } from "@/components/
 import { ClientForm } from "@/components/clients/ClientForm";
 import { toFormValues } from "@/lib/client-form-values";
 import { requireBusiness } from "@/server/session";
-import { getClientForOwnerWithStats } from "@/server/clients";
+import { getClientForOwnerWithStats, listCustomFields } from "@/server/clients";
 import { formatPenceAsGBP } from "@/lib/money";
 
 export const metadata: Metadata = { title: "Edit client" };
@@ -16,6 +16,7 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
   const { session } = await requireBusiness();
   const client = await getClientForOwnerWithStats(session.user.id, id).catch(() => null);
   if (!client) notFound();
+  const fields = await listCustomFields(session.user.id);
 
   return (
     <div>
@@ -25,7 +26,11 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
       <PageHeader title="Edit client" description={client.name} />
       <div className="mt-6 grid gap-6 lg:grid-cols-[2fr_1fr]">
         <Card className="p-5 sm:p-6">
-          <ClientForm clientId={client.id} initial={toFormValues(client)} />
+          <ClientForm
+            clientId={client.id}
+            initial={toFormValues(client)}
+            customFields={fields.map((f) => ({ id: f.id, name: f.name, type: f.type }))}
+          />
         </Card>
 
         <div className="space-y-6">

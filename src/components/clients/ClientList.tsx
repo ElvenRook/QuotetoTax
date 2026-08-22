@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Search, Pencil, Trash2, Users, FileText } from "lucide-react";
+import { Plus, Search, Pencil, Trash2, Users, FileText, Upload, Tags } from "lucide-react";
 import { Card, EmptyState, Spinner, PageHeader } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 import { clientApi, errorMessage } from "@/lib/client-api";
+import { ImportClientsModal } from "@/components/clients/ImportClientsModal";
+import { CustomFieldsModal } from "@/components/clients/CustomFieldsModal";
 
 interface ClientRow {
   id: string;
@@ -25,6 +27,8 @@ export function ClientList() {
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
+  const [importOpen, setImportOpen] = useState(false);
+  const [fieldsOpen, setFieldsOpen] = useState(false);
   const PAGE_SIZE = 20;
   const mounted = useRef(true);
 
@@ -110,11 +114,29 @@ export function ClientList() {
         title="Clients"
         description={`${total} client${total === 1 ? "" : "s"}`}
         actions={
-          <Link href="/clients/new" className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary-700 px-4 text-sm font-medium text-white hover:bg-primary-800">
-            <Plus className="size-4" aria-hidden /> New client
-          </Link>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" size="md" icon={<Tags className="size-4" aria-hidden />} onClick={() => setFieldsOpen(true)}>
+              Client fields
+            </Button>
+            <Button variant="secondary" size="md" icon={<Upload className="size-4" aria-hidden />} onClick={() => setImportOpen(true)}>
+              Import CSV
+            </Button>
+            <Link href="/clients/new" className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary-700 px-4 text-sm font-medium text-white hover:bg-primary-800">
+              <Plus className="size-4" aria-hidden /> New client
+            </Link>
+          </div>
         }
       />
+
+      {importOpen ? (
+        <ImportClientsModal
+          onClose={() => setImportOpen(false)}
+          onImported={() => {
+            void load(q, page * PAGE_SIZE);
+          }}
+        />
+      ) : null}
+      {fieldsOpen ? <CustomFieldsModal onClose={() => setFieldsOpen(false)} /> : null}
 
       <div className="mt-6 flex items-center gap-2">
         <div className="relative flex-1">

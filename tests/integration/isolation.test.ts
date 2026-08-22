@@ -195,6 +195,64 @@ describe("tenant isolation: creates", () => {
     const event = await calendar.createCalendarEvent(fixtures.ownerA, { title: "New A event", date: "2026-11-01" });
     expect(event.businessId).toBe(fixtures.businessA);
   });
+
+  it("dedupes CSV imports only against the caller's own tenant", async () => {
+    const existingA = await clients.clientEmailsForBusiness(fixtures.ownerA);
+    expect(existingA.has("client-a@isolation.test")).toBe(true);
+    // Business A must never see business B's email in its dedupe set.
+    expect(existingA.has("client-b@isolation.test")).toBe(false);
+
+    const result = await clients.importClients(
+      fixtures.ownerA,
+      [
+        { name: "New A import", email: "client-b@isolation.test" },
+        { name: "Dup A import", email: "client-a@isolation.test" },
+        { name: "Fresh A import", email: "fresh-a@isolation.test" },
+      ],
+      existingA,
+    );
+
+    expect(result).toEqual({ imported: 2, skippedExisting: 1, skippedInFile: 0 });
+
+    const rows = await db.client.findMany({
+      where: { businessId: fixtures.businessA, name: { in: ["New A import", "Fresh A import"] } },
+    });
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.businessId === fixtures.businessA)).toBe(true);
+
+    // Business B's original row is untouched (email collisions don't cross tenants).
+    const b = await db.client.findUnique({ where: { id: fixtures.clientB } });
+    expect(b?.email).toBe("client-b@isolation.test");
+  });
+
+  it("keeps custom client fields and their values inside one tenant", async () => {
+    const fieldA = await clients.createCustomField(fixtures.ownerA, "Facebook page", "LINK");
+    expect(fieldA.businessId).toBe(fixtures.businessA);
+
+    // Business B never sees A's fields, and can't delete them.
+    const fieldsB = await clients.listCustomFields(fixtures.ownerB);
+    expect(fieldsB).toEqual([]);
+    await rejectsWith(clients.deleteCustomField(fixtures.ownerB, fieldA.id), 404);
+
+    // Same field name is fine in the other tenant (names are per-business).
+    const fieldB = await clients.createCustomField(fixtures.ownerB, "Facebook page", "LINK");
+    expect(fieldB.id).not.toBe(fieldA.id);
+
+    // Imported rows keyed by the tenant's own field id are stamped with businessId.
+    const existing = await clients.clientEmailsForBusiness(fixtures.ownerA);
+    await clients.importClients(
+      fixtures.ownerA,
+      [{ name: "Custom A", email: "custom-a@isolation.test", customValues: { [fieldA.id]: "facebook.com/a" } }],
+      existing,
+    );
+    const row = await db.client.findFirst({ where: { businessId: fixtures.businessA, name: "Custom A" } });
+    expect(row?.customValues).toEqual({ [fieldA.id]: "facebook.com/a" });
+
+    // Deleting the field strips its values from every client in the tenant.
+    await clients.deleteCustomField(fixtures.ownerA, fieldA.id);
+    const stripped = await db.client.findFirst({ where: { businessId: fixtures.businessA, name: "Custom A" } });
+    expect(stripped?.customValues).toBeNull();
+  });
 });
 
 describe("email webhook", () => {

@@ -52,6 +52,18 @@ export const nullableUrl = z.preprocess(
   z.url().max(2048).nullable().optional(),
 );
 
+// Lenient URL for client websites: accepts "facebook.com/foo" (no scheme) by
+// prepending https:// — CSV exports rarely include the protocol.
+export const nullableLooseUrl = z.preprocess(
+  (v) => {
+    if (v === undefined) return undefined;
+    if (v === null || v === "") return null;
+    const s = String(v).trim();
+    return /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`;
+  },
+  z.url().max(2048).nullable().optional(),
+);
+
 export const nullablePhone = z.preprocess(
   (v) => (v === undefined ? undefined : v === null || v === "" ? null : v),
   z
@@ -143,7 +155,10 @@ export const clientSchema = z.object({
   county: nullableText(80),
   postcode: nullableText(16),
   phone: nullablePhone,
+  mobile: nullablePhone,
   email: nullableEmail,
+  website: nullableLooseUrl,
+  vatNumber: nullableText(32),
   notes: nullableText(4000),
   emailChaserOptOut: z.boolean().optional(),
 });
