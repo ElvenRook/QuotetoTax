@@ -23,17 +23,14 @@ export async function POST(req: NextRequest) {
     const file = form.get("logo");
     if (!(file instanceof File)) return jsonError("No logo file provided", 400);
 
-    const type = (file.type || "").toLowerCase();
-    if (!ALLOWED.includes(type)) {
-      return jsonError("Logo must be PNG, JPEG or WebP", 400);
-    }
     if (file.size > 2 * 1024 * 1024) {
       return jsonError("Logo must be smaller than 2 MB", 400);
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    if (!sniffMatches(buffer, type)) {
-      return jsonError("File content does not match its declared type", 400);
+    const type = sniffType(buffer);
+    if (!type || !ALLOWED.includes(type)) {
+      return jsonError("Logo must be a valid PNG, JPEG or WebP image", 400);
     }
 
     const business = await setBusinessLogo(session.user.id, buffer, type, file.size);
@@ -87,10 +84,10 @@ export async function DELETE(req: NextRequest) {
   }
 }
 
-function sniffMatches(buffer: Buffer, type: string): boolean {
+function sniffType(buffer: Buffer): string | null {
   const sig = buffer.subarray(0, 8).toString("hex");
-  if (type === "image/png") return sig.startsWith("89504e470d0a1a0a");
-  if (type === "image/jpeg") return sig.startsWith("ffd8ff");
-  if (type === "image/webp") return sig.startsWith("52494646");
-  return false;
+  if (sig.startsWith("89504e470d0a1a0a")) return "image/png";
+  if (sig.startsWith("ffd8ff")) return "image/jpeg";
+  if (sig.startsWith("52494646")) return "image/webp";
+  return null;
 }

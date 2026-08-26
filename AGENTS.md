@@ -44,7 +44,7 @@
 ## Critical Conventions
 
 **Money handling** (enforced in Prisma schema, calc engine & validators):
-All monetary values = **integer pence** (`BigInt` in DB, plain `number` as `Money` in TS — see `src/lib/money.ts`) Percentages = **basis points** (1% = 100bp, stored as `Int`)
+All monetary values = **integer pence** (`BigInt` in DB, plain `number` as `Money` in TS — see `src/lib/money.ts`). Percentages = **basis points** (1% = 100bp, stored as `Int`).
 **Never use floats for money.** Convert at the API↔DB boundary with `Number(BigInt)` / `BigInt(n)` (see `src/server/quotations.ts`, `src/server/invoices.ts`)
 
 **Money & percent inputs** (`src/components/ui/inputs.tsx`):
@@ -80,7 +80,16 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
 `src/components/` — React components (ui, quote, layout, clients, calendar, invoices) API utilities in `src/server/api-utils.ts`: `jsonOk`, `jsonError`, `handleApiError`; client side uses the `src/lib/client-api.ts` envelope (`ClientApiError`, `fieldErrors`)
 
 **Environment (`src/lib/env.ts`, `.env.example`):**
-Required: `BETTER_AUTH_SECRET` (generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`); `assertEnvOk()` throws at import in `src/server/auth.ts` if missing Optional: `DATABASE_URL`, `APP_URL`, `OPENAI_API_KEY`/`OPENAI_BASE_URL`/`AI_MODEL` (any OpenAI-compatible API — Groq works), `EMAIL_PROVIDER` (`smtp` default | `resend`) + `EMAIL_HOST/PORT/USER/PASS/FROM` (any SMTP — Gmail app password etc.; needed for password reset) or `RESEND_API_KEY` + `EMAIL_FROM` (verified Resend domain), `WEBHOOK_SECRET` (email-status webhook), `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (bot challenge), `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` + `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED` (Google sign-in; the server pair gates the provider, the public flag gates the button)
+- **Required:** `BETTER_AUTH_SECRET` (generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`; `assertEnvOk()` throws at import in `src/server/auth.ts` if missing)
+- **Optional:**
+  - `DATABASE_URL` (SQLite default, PostgreSQL ready)
+  - `APP_URL` (canonical public URL)
+  - `OPENAI_API_KEY` / `OPENAI_BASE_URL` / `AI_MODEL` (any OpenAI-compatible API — Groq works; app works fully without keys)
+  - `EMAIL_PROVIDER` (`smtp` default | `resend`) + `EMAIL_HOST/PORT/USER/PASS/FROM` or `RESEND_API_KEY` + `EMAIL_FROM` (needed for password reset — see `docs/email.md`)
+  - `WEBHOOK_SECRET` (email-status webhook)
+  - `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN` (error tracking)
+  - `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (bot challenge)
+  - `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` + `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED` (Google sign-in; server pair gates provider, public flag gates button)
 
 ---
 
@@ -139,6 +148,8 @@ Required: `BETTER_AUTH_SECRET` (generate: `node -e "console.log(require('crypto'
 | `src/server/error-reporting.ts` | Sentry/GlitchTip init + `captureServerError` |
 | `src/lib/calc/quote.ts` | Quotation calculation engine (integer math) |
 | `src/lib/calc/types.ts` | Calculation types (Config, LineItemInput) |
+| `src/lib/calc/numbering.ts` | Sequence generation for quote/invoice numbers |
+| `src/lib/calc/clientPricing.ts` | Client-specific pricing overrides |
 | `src/server/api-utils.ts` | `jsonOk`, `jsonError`, `handleApiError`, `readJson` |
 | `src/components/ui/inputs.tsx` | `MoneyInput`, `PercentInput`, `Input`, `Select`, `Textarea` |
 | `src/components/ui/RevisionHistory.tsx` | Revision-history modal for quotations + invoices (reads `dataJson` snapshots) |
