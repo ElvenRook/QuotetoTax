@@ -126,9 +126,11 @@ function splitPatch(body: Record<string, unknown>) {
     "vatNumber",
     "isVatRegistered",
     "invoiceNumberFormat",
+    "creditNoteNumberFormat",
     "defaultInvoicePaymentTerms",
     "defaultInvoicePaymentDays",
     "statutoryInterestBaseRateBp",
+    "recurringInvoiceRemindDays",
     "aiPrivacyMode",
   ];
   const profile: Record<string, unknown> = {};

@@ -1,0 +1,25 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { requireBusiness } from "@/server/session";
+import { getInvoiceForOwner } from "@/server/invoices";
+import { CreditNoteEditor } from "@/components/credit-notes/CreditNoteEditor";
+
+export const metadata: Metadata = { title: "Credit Note" };
+
+export default async function CreditNotePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const { session } = await requireBusiness();
+  const creditNote = await getInvoiceForOwner(session.user.id, id).catch(() => null);
+  if (!creditNote || creditNote.type !== "CREDIT_NOTE") notFound();
+
+  return (
+    <div className="mx-auto max-w-6xl">
+      <Link href="/credit-notes" className="mb-3 inline-flex h-11 items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-900">
+        <ArrowLeft className="size-4" aria-hidden /> Back to credit notes
+      </Link>
+      <CreditNoteEditor creditNoteId={creditNote.id} />
+    </div>
+  );
+}

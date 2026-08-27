@@ -1,0 +1,35 @@
+import { NextRequest } from "next/server";
+import { z } from "zod";
+import { requireApiUser } from "@/server/session";
+import { cancelRecurringInvoice } from "@/server/recurring-invoices";
+import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
+import { writeAudit } from "@/server/audit";
+
+const cancelSchema = z.object({
+  reason: z.string().max(500).optional(),
+});
+
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const session = await requireApiUser();
+    const { id } = await params;
+
+    const body = await readJson(req);
+    const parsed = cancelSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid request", 400, parsed.error.flatten().fieldErrors);
+    }
+
+    const recurring = await cancelRecurringInvoice(session.user.id, id, parsed.data.reason);
+
+    await writeAudit({
+      action: "recurring-invoice.cancel",
+      userId: session.user.id,
+      metadata: { recurringInvoiceId: id, title: recurring.title, reason: parsed.data.reason ?? null },
+      ip: getClientIp(req),
+    });
+    return jsonOk({ recurring });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}

@@ -14,7 +14,7 @@ import { clientApi, errorMessage } from "@/lib/client-api";
 import type { InvoiceDto } from "@/server/invoices";
 import type { InvoiceStatus } from "@prisma/client";
 
-const STATUSES: InvoiceStatus[] = ["DRAFT", "SENT", "PARTIAL", "PAID", "OVERDUE", "VOID"];
+const STATUSES: InvoiceStatus[] = ["DRAFT", "SENT", "PARTIAL", "PAID", "OVERDUE", "VOID", "ISSUED"];
 const PAGE_SIZE = 10;
 
 const rowAccent: Record<InvoiceStatus, string> = {
@@ -24,6 +24,7 @@ const rowAccent: Record<InvoiceStatus, string> = {
   PAID: "border-l-green-400",
   OVERDUE: "border-l-red-400",
   VOID: "border-l-slate-200",
+  ISSUED: "border-l-emerald-400",
 };
 
 interface ListResult {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ReceiptText, ShieldEllipsis, Sparkles } from "lucide-react";
+import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ReceiptText, ShieldEllipsis, Sparkles, RefreshCw } from "lucide-react";
 import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea, Select, PercentInput, MoneyInput } from "@/components/ui/inputs";
@@ -52,10 +52,12 @@ interface BusinessData {
     defaultEmailMessage: string;
     isVatRegistered: boolean;
     invoiceNumberFormat: string;
+    creditNoteNumberFormat: string;
     defaultInvoicePaymentTerms: string;
     defaultInvoicePaymentDays: number;
     statutoryInterestBaseRateBp: number;
     aiPrivacyMode: boolean;
+    recurringInvoiceRemindDays: number;
   };
 }
 
@@ -110,10 +112,12 @@ export function Settings() {
           defaultEmailMessage: d.settings.defaultEmailMessage,
           isVatRegistered: d.settings.isVatRegistered,
           invoiceNumberFormat: d.settings.invoiceNumberFormat,
+          creditNoteNumberFormat: d.settings.creditNoteNumberFormat,
           defaultInvoicePaymentTerms: d.settings.defaultInvoicePaymentTerms,
           defaultInvoicePaymentDays: d.settings.defaultInvoicePaymentDays,
           statutoryInterestBaseRateBp: d.settings.statutoryInterestBaseRateBp,
           aiPrivacyMode: d.settings.aiPrivacyMode,
+          recurringInvoiceRemindDays: d.settings.recurringInvoiceRemindDays,
         });
       })
       .catch((e) => {
@@ -208,10 +212,12 @@ export function Settings() {
       paymentTerms: settings.paymentTerms,
       isVatRegistered: Boolean(settings.isVatRegistered),
       invoiceNumberFormat: settings.invoiceNumberFormat,
+      creditNoteNumberFormat: settings.creditNoteNumberFormat,
       defaultInvoicePaymentTerms: settings.defaultInvoicePaymentTerms,
       defaultInvoicePaymentDays: numOr(settings.defaultInvoicePaymentDays, 30),
       statutoryInterestBaseRateBp: numOr(settings.statutoryInterestBaseRateBp, 500),
       aiPrivacyMode: Boolean(settings.aiPrivacyMode),
+      recurringInvoiceRemindDays: numOr(settings.recurringInvoiceRemindDays, 3),
     };
 
     try {
@@ -397,6 +403,9 @@ export function Settings() {
                 <Field label="Invoice number format" htmlFor="inff" hint="Placeholders: {SEQ:5} zero-padded sequence, {YYYY}, {YY}, {MM}. Must stay sequential and unique (HMRC requirement) — do not include client names or personal data.">
                   <Input id="inff" value={String(settings.invoiceNumberFormat ?? "INV-{SEQ:5}-{YYYY}")} onChange={(e) => setS("invoiceNumberFormat", e.target.value)} />
                 </Field>
+                <Field label="Credit note number format" htmlFor="cnff" hint="Placeholders: {SEQ:5} zero-padded sequence, {YYYY}, {YY}, {MM}. Must stay sequential and unique — do not include client names or personal data.">
+                  <Input id="cnff" value={String(settings.creditNoteNumberFormat ?? "CN-{SEQ:5}-{YYYY}")} onChange={(e) => setS("creditNoteNumberFormat", e.target.value)} />
+                </Field>
                 <Field label="Default payment due (days)" htmlFor="ipd" hint="How long clients have to pay, e.g. 30">
                   <Input id="ipd" inputMode="numeric" value={String(settings.defaultInvoicePaymentDays ?? 30)} onChange={(e) => setS("defaultInvoicePaymentDays", e.target.value)} />
                 </Field>
@@ -405,6 +414,14 @@ export function Settings() {
                 </Field>
                 <Field label="Statutory interest base rate (BoE, %)" htmlFor="irb" className="sm:col-span-2" hint="Base rate used when a B2B invoice goes overdue; the Late Payment Act adds 8%.">
                   <PercentInput id="irb" valueBp={settings.statutoryInterestBaseRateBp === "" ? null : numOr(settings.statutoryInterestBaseRateBp, 500)} onChange={(bp) => setS("statutoryInterestBaseRateBp", bp === null ? "" : String(bp))} />
+                </Field>
+                <div className="sm:col-span-2">
+                  <h3 className="flex items-center gap-2 border-b border-slate-100 pb-2 text-sm font-semibold text-slate-800">
+                    <RefreshCw className="size-4 text-primary-600" aria-hidden /> Recurring invoice defaults
+                  </h3>
+                </div>
+                <Field label="Remind days before" htmlFor="rid" hint="How many days before the next run to show a reminder on the dashboard and calendar.">
+                  <Input id="rid" type="number" min={0} max={30} value={String(settings.recurringInvoiceRemindDays ?? 3)} onChange={(e) => setS("recurringInvoiceRemindDays", e.target.value)} />
                 </Field>
               </div>
             ) : null}

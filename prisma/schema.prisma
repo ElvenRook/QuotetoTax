@@ -28,6 +28,12 @@ enum InvoiceStatus {
   PAID
   OVERDUE
   VOID
+  ISSUED
+}
+
+enum InvoiceType {
+  INVOICE
+  CREDIT_NOTE
 }
 
 enum ShareDocumentType {
@@ -90,6 +96,20 @@ enum TemplateKind {
 enum AttachmentKind {
   QUOTATION_PDF
   LOGO
+}
+
+enum RecurringFrequency {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  ANNUALLY
+}
+
+enum RecurringInvoiceStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
 }
 
 // ---------------------------------------------------------------------------
@@ -203,6 +223,7 @@ model Business {
   vatNumber      String?
   quoteSeq       Int      @default(0)
   invoiceSeq     Int      @default(0)
+  creditNoteSeq  Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   deletedAt      DateTime?
@@ -219,6 +240,7 @@ model Business {
   aiGenerations AiGeneration[]
   auditEvents   AuditEvent[]
   clientCustomFields ClientCustomField[]
+  recurringInvoices RecurringInvoice[]
 
   @@unique([ownerId])
 }
@@ -253,6 +275,7 @@ model BusinessSettings {
   // used for statutory interest (Late Payment Act 1998) on overdue invoices.
   isVatRegistered          Boolean @default(false)
   invoiceNumberFormat      String  @default("INV-{SEQ:5}-{YYYY}")
+  creditNoteNumberFormat   String  @default("CN-{SEQ:5}-{YYYY}")
   defaultInvoicePaymentTerms String @default("Payment due within 30 days of the invoice date.")
   defaultInvoicePaymentDays Int    @default(30)
   statutoryInterestBaseRateBp Int  @default(500)
@@ -280,6 +303,9 @@ model BusinessSettings {
   businessHours            String?
   defaultEmailSubject      String  @default("Your quotation {QUOTE_NUMBER}")
   defaultEmailMessage      String  @default("Dear {CLIENT_NAME},\n\nPlease find attached our quotation {QUOTE_NUMBER} for your consideration.\n\nIf you have any questions, please do not hesitate to contact us.\n\nKind regards,\n{BUSINESS_NAME}")
+
+  // Recurring invoices
+  recurringInvoiceRemindDays Int   @default(3)
 
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
@@ -312,6 +338,7 @@ model Client {
 
   quotations   Quotation[]
   invoices     Invoice[]
+  recurringInvoices RecurringInvoice[]
 
   @@index([businessId, name])
   @@index([businessId, deletedAt])
@@ -482,6 +509,13 @@ model Invoice {
   client         Client?       @relation(fields: [clientId], references: [id], onDelete: SetNull)
   sourceQuotationId String?
   sourceQuotation   Quotation? @relation(fields: [sourceQuotationId], references: [id], onDelete: SetNull)
+  type              InvoiceType  @default(INVOICE)
+  creditNoteOfId    String?
+  creditNoteOf      Invoice?     @relation("CreditNoteOrigin", fields: [creditNoteOfId], references: [id], onDelete: SetNull)
+  creditNotes       Invoice[]    @relation("CreditNoteOrigin")
+  creditNoteReason  String?
+  generatedFromRecurringId String?
+  generatedFromRecurring   RecurringInvoice? @relation("GeneratedFromRecurring", fields: [generatedFromRecurringId], references: [id], onDelete: SetNull)
   invoiceNumber  String
   status         InvoiceStatus @default(DRAFT)
   title          String
@@ -554,7 +588,9 @@ model Invoice {
   @@unique([businessId, invoiceNumber])
   @@index([businessId, status])
   @@index([businessId, createdAt])
+  @@index([businessId, type])
   @@index([clientId])
+  @@index([creditNoteOfId])
 }
 
 model InvoiceLineItem {
@@ -735,6 +771,76 @@ model Attachment {
   @@index([quotationId])
 }
 
+model RecurringInvoice {
+  id              String   @id @default(cuid())
+  businessId      String
+  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  clientId        String?
+  client          Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  // Template
+  title           String
+  description     String   @default("")
+  currency        String   @default("GBP")
+  isCisReverseCharge Boolean @default(false)
+
+  // Schedule
+  frequency       RecurringFrequency
+  interval        Int      @default(1)
+  dayOfMonth      Int?
+  startAt         DateTime
+  endAfterCount   Int?
+  endAt           DateTime?
+  generatedCount  Int      @default(0)
+
+  // Lifecycle
+  status          RecurringInvoiceStatus @default(ACTIVE)
+  cancelledAt     DateTime?
+  cancelledReason String?
+  pausedAt        DateTime?
+
+  // Next run tracking
+  nextRunAt       DateTime
+  lastRunAt       DateTime?
+
+  // Failsafe reminder
+  remindDaysBefore Int     @default(3)
+
+  // Audit
+  createdById     String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  lineItems       RecurringInvoiceLineItem[]
+  generatedInvoices Invoice[] @relation("GeneratedFromRecurring")
+  auditEvents     AuditEvent[]
+
+  @@index([businessId, status, nextRunAt])
+  @@index([businessId, nextRunAt])
+}
+
+model RecurringInvoiceLineItem {
+  id              String   @id @default(cuid())
+  recurringInvoiceId String
+  recurringInvoice   RecurringInvoice @relation(fields: [recurringInvoiceId], references: [id], onDelete: Cascade)
+
+  category           LineItemCategory @default(OTHER)
+  description     String
+  quantity        Float    @default(1)
+  unit            String   @default("")
+  unitCostPence   BigInt?
+  labourHours     Float?
+  labourRatePencePerHour BigInt?
+  markupBp        Int?
+  vatRateBp       Int      @default(2000)
+  // Trade-specific label/value pairs (JSON array of { label, value }) — informational only
+  attributesJson  String?
+  sortOrder       Int      @default(0)
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
 model AuditEvent {
   id            String    @id @default(cuid())
   businessId    String?
@@ -745,6 +851,8 @@ model AuditEvent {
   quotation     Quotation? @relation(fields: [quotationId], references: [id], onDelete: Cascade)
   invoiceId     String?
   invoice       Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  recurringInvoiceId String?
+  recurringInvoice   RecurringInvoice? @relation(fields: [recurringInvoiceId], references: [id], onDelete: SetNull)
   action        String
   metadataJson  String?
   ip            String?

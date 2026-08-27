@@ -1,6 +1,6 @@
 import {
   forwardRef,
-  useState,
+  useRef,
   type InputHTMLAttributes,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
@@ -68,35 +68,37 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(function
   { valuePence, onChange, prefix = "£", className, onBlur, onFocus, ...rest },
   ref,
 ) {
-  const [buf, setBuf] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  const display = buf ?? (valuePence === null || valuePence === undefined ? "" : penceToInputString(valuePence));
+  const display = valuePence === null || valuePence === undefined ? "" : penceToInputString(valuePence);
 
   return (
-    <div className="relative">
+    <div
+      className={cn("relative", className)}
+      onClick={() => inputRef.current?.focus()}
+    >
       {prefix ? (
         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400" aria-hidden>
           {prefix}
         </span>
       ) : null}
       <input
-        ref={ref}
+        ref={(node) => {
+          inputRef.current = node;
+          if (typeof ref === "function") ref(node);
+          else if (ref) ref.current = node;
+        }}
         type="text"
         inputMode="decimal"
         autoComplete="off"
-        value={display}
-        onFocus={(e) => {
-          setBuf(e.target.value);
-          onFocus?.(e);
-        }}
-        onChange={(e) => {
-          const v = e.target.value;
-          setBuf(v);
-        }}
+        defaultValue={display}
+        onFocus={onFocus}
         onBlur={(e) => {
-          const parsed = parsePence(buf ?? e.target.value);
+          const parsed = parsePence(e.target.value);
           onChange(parsed);
-          setBuf(null);
+          if (parsed !== null) {
+            e.target.value = penceToInputString(parsed);
+          }
           onBlur?.(e);
         }}
         className={cn(baseField, prefix && "pl-8", className)}
@@ -115,27 +117,32 @@ export const PercentInput = forwardRef<HTMLInputElement, PercentInputProps>(func
   { valueBp, onChange, className, onBlur, onFocus, ...rest },
   ref,
 ) {
-  const [buf, setBuf] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  const display = buf ?? (valueBp === null || valueBp === undefined ? "" : bpToPercentString(valueBp));
+  const display = valueBp === null || valueBp === undefined ? "" : bpToPercentString(valueBp);
 
   return (
-    <div className="relative">
+    <div
+      className={cn("relative", className)}
+      onClick={() => inputRef.current?.focus()}
+    >
       <input
-        ref={ref}
+        ref={(node) => {
+          inputRef.current = node;
+          if (typeof ref === "function") ref(node);
+          else if (ref) ref.current = node;
+        }}
         type="text"
         inputMode="decimal"
         autoComplete="off"
-        value={display}
-        onFocus={(e) => {
-          setBuf(e.target.value);
-          onFocus?.(e);
-        }}
-        onChange={(e) => setBuf(e.target.value)}
+        defaultValue={display}
+        onFocus={onFocus}
         onBlur={(e) => {
-          const parsed = parsePercentToBp(buf ?? e.target.value);
+          const parsed = parsePercentToBp(e.target.value);
           onChange(parsed);
-          setBuf(null);
+          if (parsed !== null) {
+            e.target.value = bpToPercentString(parsed);
+          }
           onBlur?.(e);
         }}
         className={cn(baseField, "pr-7", className)}

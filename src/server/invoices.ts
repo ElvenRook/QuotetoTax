@@ -55,6 +55,9 @@ export interface InvoiceDto {
   businessId: string;
   clientId: string | null;
   sourceQuotationId: string | null;
+  type: "INVOICE" | "CREDIT_NOTE";
+  creditNoteOfId: string | null;
+  creditNoteReason: string | null;
   invoiceNumber: string;
   status: InvoiceStatus;
   title: string;
@@ -158,6 +161,9 @@ export function serializeInvoice(inv: InvoiceRow): InvoiceDto {
     businessId: inv.businessId,
     clientId: inv.clientId,
     sourceQuotationId: inv.sourceQuotationId,
+    type: inv.type,
+    creditNoteOfId: inv.creditNoteOfId,
+    creditNoteReason: inv.creditNoteReason,
     invoiceNumber: inv.invoiceNumber,
     status: inv.status,
     title: inv.title,
@@ -517,6 +523,15 @@ async function nextInvoiceNumber(tx: Prisma.TransactionClient, businessId: strin
   return invoiceNumber;
 }
 
+async function nextCreditNoteNumber(tx: Prisma.TransactionClient, businessId: string, format: string, now: Date) {
+  const business = await tx.business.findUnique({ where: { id: businessId } });
+  if (!business) throw new ApiError("No business profile found", 404);
+  const seq = business.creditNoteSeq + 1;
+  const creditNoteNumber = renderQuoteNumber(format, seq, now);
+  await tx.business.update({ where: { id: businessId }, data: { creditNoteSeq: seq } });
+  return creditNoteNumber;
+}
+
 /** Create an invoice from an ACCEPTED quotation. */
 export async function createInvoiceFromQuotation(
   ownerId: string,
@@ -666,6 +681,149 @@ export async function createManualInvoice(
 }
 
 // ----------------------------------------------------------------------------
+// Credit notes
+// ----------------------------------------------------------------------------
+
+export interface CreditNoteInput {
+  originalInvoiceId: string;
+  reason?: string;
+  lineItems?: InvoiceLineItemInput[];
+  title?: string;
+}
+
+/**
+ * Create a credit note against a PAID invoice. Copies bill-to snapshot,
+ * VAT settings, and CIS flag from the original. Line items are negated.
+ * Starts as DRAFT — call issueCreditNote() to issue.
+ */
+export async function createCreditNote(ownerId: string, input: CreditNoteInput) {
+  const { businessId, settings } = await resolveBusiness(ownerId);
+  return db.$transaction(async (tx) => {
+    const original = await tx.invoice.findFirst({
+      where: { id: input.originalInvoiceId, businessId },
+      include: { lineItems: { orderBy: { sortOrder: "asc" } } },
+    });
+    if (!original) throw new ApiError("Invoice not found", 404);
+    if (original.type !== "INVOICE") throw new ApiError("Credit notes can only be created against invoices.", 409);
+    if (original.status !== "PAID") throw new ApiError("Credit notes can only be created against paid invoices.", 409);
+
+    // Build credit note line items — negate all amounts from the original
+    const lineItems: InvoiceLineItemInput[] = (input.lineItems && input.lineItems.length > 0
+      ? input.lineItems
+      : original.lineItems.map((li) => ({
+          description: li.description,
+          quantity: li.quantity,
+          unit: li.unit,
+          unitCostPence: li.unitCostPence !== null ? -Math.abs(Number(li.unitCostPence)) : null,
+          labourHours: li.labourHours,
+          labourRatePencePerHour: li.labourRatePencePerHour !== null ? -Math.abs(Number(li.labourRatePencePerHour)) : null,
+          vatRateBp: li.vatRateBp,
+          isManual: true,
+          isAiSuggested: false,
+          isConfirmed: true,
+        }))
+    );
+
+    const now = new Date();
+    const creditNoteNumber = await nextCreditNoteNumber(tx, businessId, settings.creditNoteNumberFormat, now);
+
+    const creditNote = await tx.invoice.create({
+      data: {
+        businessId,
+        clientId: original.clientId,
+        type: "CREDIT_NOTE",
+        creditNoteOfId: original.id,
+        creditNoteReason: input.reason?.trim() || null,
+        invoiceNumber: creditNoteNumber,
+        title: input.title?.trim() || `Credit note for ${original.invoiceNumber}`,
+        description: original.description ?? "",
+        currency: original.currency,
+        clientIsBusiness: original.clientIsBusiness,
+        isVatRegistered: original.isVatRegistered,
+        vatNumber: original.vatNumber,
+        billToName: original.billToName,
+        billToCompanyName: original.billToCompanyName,
+        billToAddressLine1: original.billToAddressLine1,
+        billToAddressLine2: original.billToAddressLine2,
+        billToCity: original.billToCity,
+        billToCounty: original.billToCounty,
+        billToPostcode: original.billToPostcode,
+        billToPhone: original.billToPhone,
+        billToEmail: original.billToEmail,
+        vatRateBp: original.vatRateBp,
+        isCisReverseCharge: original.isCisReverseCharge,
+        cisVatWouldHaveBeenPence: original.cisVatWouldHaveBeenPence,
+        statutoryInterestBaseRateBp: original.statutoryInterestBaseRateBp,
+        paymentTerms: "",
+        paymentDueDays: 0,
+        revision: 1,
+        createdById: ownerId,
+        retainedUntil: retentionDate(now, 6),
+      },
+    });
+
+    const row = await persistInvoice(tx, creditNote.id, lineItems, original.vatRateBp, original.isCisReverseCharge);
+    return serializeInvoice(row);
+  });
+}
+
+/**
+ * Issue a draft credit note — transitions DRAFT → ISSUED, stamps the tax point.
+ */
+export async function issueCreditNote(ownerId: string, creditNoteId: string) {
+  const businessId = await tenantId(ownerId);
+  return db.$transaction(async (tx) => {
+    const cn = await tx.invoice.findFirst({ where: { id: creditNoteId, businessId }, include: { lineItems: true } });
+    if (!cn) throw new ApiError("Credit note not found", 404);
+    if (cn.type !== "CREDIT_NOTE") throw new ApiError("This is not a credit note.", 409);
+    if (cn.status !== "DRAFT") throw new ApiError("Only draft credit notes can be issued.", 409);
+
+    const pending = await tx.invoiceLineItem.count({ where: { invoiceId: creditNoteId, isAiSuggested: true, isConfirmed: false } });
+    if (pending > 0) {
+      throw new ApiError(
+        `This credit note has ${pending} AI-suggested line item${pending === 1 ? "" : "s"} that ${pending === 1 ? "has" : "have"} not been reviewed. Confirm or remove them before issuing.`,
+        409,
+      );
+    }
+
+    const now = new Date();
+    const updated = await tx.invoice.update({
+      where: { id: creditNoteId },
+      data: {
+        status: "ISSUED",
+        issuedAt: now,
+        sentAt: now,
+        updatedByUserId: ownerId,
+        retainedUntil: retentionDate(cn.createdAt, 6),
+      },
+      include: INVOICE_INCLUDE,
+    });
+    return serializeInvoice(updated);
+  });
+}
+
+/**
+ * Void an issued credit note.
+ */
+export async function voidCreditNote(ownerId: string, creditNoteId: string, voidReason?: string) {
+  const businessId = await tenantId(ownerId);
+  return db.$transaction(async (tx) => {
+    const cn = await tx.invoice.findFirst({ where: { id: creditNoteId, businessId } });
+    if (!cn) throw new ApiError("Credit note not found", 404);
+    if (cn.type !== "CREDIT_NOTE") throw new ApiError("This is not a credit note.", 409);
+    if (cn.status === "VOID") throw new ApiError("Credit note is already void.", 409);
+    if (cn.status === "DRAFT") throw new ApiError("Draft credit notes cannot be voided — delete them instead.", 409);
+
+    const updated = await tx.invoice.update({
+      where: { id: creditNoteId },
+      data: { status: "VOID", voidedAt: new Date(), voidReason: voidReason?.trim() || null, updatedByUserId: ownerId },
+      include: INVOICE_INCLUDE,
+    });
+    return serializeInvoice(updated);
+  });
+}
+
+// ----------------------------------------------------------------------------
 // Retrieval / listing
 // ----------------------------------------------------------------------------
 
@@ -680,6 +838,7 @@ export async function getInvoiceForOwner(ownerId: string, invoiceId: string) {
 export interface InvoiceListOptions {
   q?: string;
   status?: InvoiceStatus;
+  type?: "INVOICE" | "CREDIT_NOTE";
   page?: number;
   limit?: number;
   sort?: "updated" | "created" | "value";
@@ -692,6 +851,7 @@ export async function sweepOverdue(businessId: string) {
   await db.invoice.updateMany({
     where: {
       businessId,
+      type: "INVOICE",
       status: { in: ["SENT", "PARTIAL"] },
       dueAt: { lt: startOfToday },
     },
@@ -707,6 +867,7 @@ export async function listInvoices(ownerId: string, opts: InvoiceListOptions = {
   const limit = Math.min(opts.limit ?? 20, 100);
   const where: Prisma.InvoiceWhereInput = {
     businessId,
+    ...(opts.type ? { type: opts.type } : { type: "INVOICE" }),
     ...(opts.status ? { status: opts.status } : {}),
     ...(opts.q
       ? {
@@ -997,6 +1158,7 @@ export async function recordInvoicePayment(
   return db.$transaction(async (tx) => {
     const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId }, include: { payments: true } });
     if (!inv) throw new ApiError("Invoice not found", 404);
+    if (inv.type === "CREDIT_NOTE") throw new ApiError("Payments cannot be recorded against a credit note.", 409);
     if (inv.status === "VOID" || inv.status === "DRAFT") {
       throw new ApiError("Payments can only be recorded against a sent invoice.", 409);
     }

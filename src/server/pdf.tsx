@@ -5,6 +5,7 @@ import { getQuoteForOwner } from "@/server/quotations";
 import { getInvoiceForOwner } from "@/server/invoices";
 import { QuotationPdf, type PdfBusinessInfo, type PdfClientInfo } from "@/components/pdf/QuotationPdf";
 import { InvoicePdf } from "@/components/pdf/InvoicePdf";
+import { CreditNotePdf } from "@/components/pdf/CreditNotePdf";
 
 export type { PdfBusinessInfo, PdfClientInfo };
 
@@ -179,6 +180,98 @@ export async function renderInvoicePdf(ownerId: string, invoiceId: string): Prom
       business={businessInfo}
       client={clientInfo}
       bankDetailsJson={business.settings?.bankDetailsJson ?? undefined}
+    />,
+  );
+
+  return Buffer.from(pdf);
+}
+
+/**
+ * Render an A4 credit note PDF for the given owner's credit note.
+ * Loads the credit note (with client) + business + settings, then renders.
+ */
+export async function renderCreditNotePdf(ownerId: string, creditNoteId: string): Promise<Buffer> {
+  const creditNote = await getInvoiceForOwner(ownerId, creditNoteId);
+  if (!creditNote || creditNote.type !== "CREDIT_NOTE") throw new ApiError("Credit note not found", 404);
+
+  const business = await db.business.findFirst({
+    where: { ownerId, deletedAt: null },
+    select: {
+      id: true,
+      name: true,
+      contactName: true,
+      addressLine1: true,
+      addressLine2: true,
+      city: true,
+      county: true,
+      postcode: true,
+      phone: true,
+      email: true,
+      website: true,
+      registrationNo: true,
+      vatNumber: true,
+      logoData: true,
+      logoMimeType: true,
+      settings: { select: { vatNumber: true, bankDetailsJson: true } },
+    },
+  });
+  if (!business) throw new ApiError("No business profile found", 404);
+
+  const logoDataUri = business.logoData
+    ? `data:${business.logoMimeType ?? "image/png"};base64,${Buffer.from(business.logoData).toString("base64")}`
+    : null;
+
+  const businessInfo: PdfBusinessInfo = {
+    name: business.name,
+    contactName: business.contactName,
+    addressLine1: business.addressLine1,
+    addressLine2: business.addressLine2,
+    city: business.city,
+    county: business.county,
+    postcode: business.postcode,
+    phone: business.phone,
+    email: business.email,
+    website: business.website,
+    registrationNo: business.registrationNo,
+    vatNumber: creditNote.isVatRegistered ? (creditNote.vatNumber ?? business.vatNumber) : null,
+    logoDataUri,
+  };
+
+  const liveClient = creditNote.client;
+  const clientInfo: PdfClientInfo | null =
+    creditNote.billToName || liveClient
+      ? {
+          name: creditNote.billToName ?? liveClient?.name ?? "",
+          companyName: creditNote.billToCompanyName ?? liveClient?.companyName,
+          addressLine1: creditNote.billToAddressLine1 ?? liveClient?.addressLine1,
+          addressLine2: creditNote.billToAddressLine2 ?? liveClient?.addressLine2,
+          city: creditNote.billToCity ?? liveClient?.city,
+          county: creditNote.billToCounty ?? liveClient?.county,
+          postcode: creditNote.billToPostcode ?? liveClient?.postcode,
+          phone: creditNote.billToPhone ?? liveClient?.phone,
+          email: creditNote.billToEmail ?? liveClient?.email,
+        }
+      : null;
+
+  // Load the original invoice for reference
+  let originalInvoiceNumber: string | null = null;
+  let originalIssuedAt: string | null = null;
+  if (creditNote.creditNoteOfId) {
+    const original = await getInvoiceForOwner(ownerId, creditNote.creditNoteOfId).catch(() => null);
+    if (original) {
+      originalInvoiceNumber = original.invoiceNumber;
+      originalIssuedAt = original.issuedAt;
+    }
+  }
+
+  // For now, reuse InvoicePdf with a flag — will be replaced with CreditNotePdf in Phase 4
+  const pdf = await renderToBuffer(
+    <CreditNotePdf
+      creditNote={creditNote}
+      business={businessInfo}
+      client={clientInfo}
+      originalInvoiceNumber={originalInvoiceNumber}
+      originalIssuedAt={originalIssuedAt}
     />,
   );
 

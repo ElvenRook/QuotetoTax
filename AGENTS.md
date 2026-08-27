@@ -104,13 +104,13 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
 
 ## Testing Notes
 
-- `vitest.config.ts`: node env, `@` alias, `vitest.setup.ts` imports `@testing-library/jest-dom/vitest`; `restoreMocks: true`
+- `vitest.config.mts`: node env, `@` alias, `vitest.setup.ts` imports `@testing-library/jest-dom/vitest`; `restoreMocks: true`
 - Test timeout: 30s, hook timeout: 60s
 - Calculation tests in `tests/unit/calc.test.ts` use hand-computed reference values
 - Run single test file: `npx vitest run tests/unit/calc.test.ts`
 - **Tenant isolation:** `tests/integration/isolation.test.ts` proves one tenant can never read/write another's rows. It runs against a throwaway SQLite DB in the OS temp dir — it overrides `DATABASE_URL` (and sets `WEBHOOK_SECRET`) at the top of the file **before** any app module import, so the suite's imports must stay dynamic. `prisma db push` in `beforeAll`, DB deleted in `afterAll`; never point it at the dev DB. Any new DAO that takes an ID from a request must follow the `findFirst({ id, businessId }) → 404` convention — the suite is the regression guard
-- Current suite: 382 tests across 46 files (366 unit + 16 isolation, all pass, verified Aug 2026) — `npm run test` runs both; the isolation suite spins up its own throwaway SQLite DB and is the slow part
-- **E2E (Playwright, cross-browser):** `npm run test:e2e` = seed `prisma/e2e.db` + run 54 tests on port 3100 across chromium/firefox/webkit/pixel-7/galaxy-s8/iphone-15. E2E dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it coexists with the :3000 dev server. See `docs/playbook/cross-browser.md`. **Critical test rules:** every navigation must use `gotoStable()` and every fill `fillStable()` from `tests/e2e/helpers.ts` (hydration races on slow engines otherwise); never raw `page.goto`/`fill`. New tests must follow the per-test `x-forwarded-for` isolation and the 44px tap-target check on mobile projects. Never point the suite at the dev DB
+- Current suite: 426 tests across 48 files (all pass, verified Aug 2026) — `npm run test` runs both; the isolation suite spins up its own throwaway SQLite DB and is the slow part
+- **E2E (Playwright, cross-browser):** `npm run test:e2e` = seed `prisma/e2e.db` + run 17 tests × 6 browser projects (chromium/firefox/webkit/pixel-7/galaxy-s8/iphone-15) on port 3100. E2E dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it coexists with the :3000 dev server. See `docs/playbook/cross-browser.md`. **Critical test rules:** every navigation must use `gotoStable()` and every fill `fillStable()` from `tests/e2e/helpers.ts` (hydration races on slow engines otherwise); never raw `page.goto`/`fill`. New tests must follow the per-test `x-forwarded-for` isolation and the 44px tap-target check on mobile projects. Never point the suite at the dev DB
 
 ---
 
@@ -167,3 +167,9 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
 5. **Env vars:** Update `.env.example` and `src/lib/env.ts`
 6. **Mobile:** verify at 375/390/768px (no horizontal overflow, 44px targets, safe areas intact)
 7. **Route protection / CSP:** edit `src/proxy.ts` + `src/lib/csp.ts` — don't add static headers to `next.config.ts`
+
+---
+
+## OpenCode Skills
+
+The `.opencode/skills/` directory contains specialized skill files for common patterns (accessible-components, api-routes-and-validation, auth-screens, etc.). Load a skill via the skill tool when a task matches its description — they provide workflow guidance and references to use in the current session.

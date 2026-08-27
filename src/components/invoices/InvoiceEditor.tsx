@@ -711,6 +711,7 @@ function SentView({
   onVoided: () => void;
   onRevise?: () => void;
 }) {
+  const router = useRouter();
   return (
     <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
       <div className="space-y-6">
@@ -828,6 +829,22 @@ function SentView({
         {canVoid.includes(invoice.status) ? (
           <div className="rounded-lg border border-slate-200 bg-white p-4">
             <VoidButton invoice={invoice} onDone={onVoided} />
+          </div>
+        ) : null}
+
+        {invoice.status === "PAID" ? (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              icon={<PencilLine className="size-4" aria-hidden />}
+              fullWidth
+              onClick={() => router.push(`/credit-notes/new?invoiceId=${invoice.id}&invoiceNumber=${invoice.invoiceNumber}`)}
+            >
+              Create credit note
+            </Button>
+            <p className="mt-2 text-xs text-slate-500">Issue a credit note to correct or reverse this paid invoice.</p>
           </div>
         ) : null}
       </div>

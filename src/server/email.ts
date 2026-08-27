@@ -372,9 +372,11 @@ export async function sendInvoiceEmail(
     CLIENT_NAME: invoice.client?.companyName || invoice.client?.name || "there",
     BUSINESS_NAME: business.name,
   };
-  const subject = fillTemplate(opts.subject?.trim() || `Invoice ${invoice.invoiceNumber}`, vars);
+  const isCreditNote = invoice.type === "CREDIT_NOTE";
+  const docLabel = isCreditNote ? "credit note" : "invoice";
+  const subject = fillTemplate(opts.subject?.trim() || `${docLabel.charAt(0).toUpperCase() + docLabel.slice(1)} ${invoice.invoiceNumber}`, vars);
   const message = fillTemplate(
-    opts.message?.trim() || `Dear {CLIENT_NAME},\n\nPlease find attached our invoice {INVOICE_NUMBER}.\n\nKind regards,\n{BUSINESS_NAME}`,
+    opts.message?.trim() || `Dear {CLIENT_NAME},\n\nPlease find attached our ${docLabel} {INVOICE_NUMBER}.\n\nKind regards,\n{BUSINESS_NAME}`,
     vars,
   );
 

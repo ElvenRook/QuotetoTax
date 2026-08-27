@@ -12,6 +12,7 @@ import { clientApi, errorMessage } from "@/lib/client-api";
 import type { QuoteDto } from "@/server/quotations";
 import type { InvoiceDto, PaymentsDashboardDto } from "@/server/invoices";
 import { InvoicingDueCard, type InvoicingDueItem } from "@/components/dashboard/InvoicingDueCard";
+import { UpcomingRecurringCard, type UpcomingRecurringItem } from "@/components/dashboard/UpcomingRecurringCard";
 import { PaymentsCard } from "@/components/dashboard/PaymentsCard";
 
 interface DashboardStats {
@@ -36,10 +37,15 @@ interface DashboardStats {
     payments: PaymentsDashboardDto;
   };
   invoicingDue: InvoicingDueItem[];
+  recurringReminders?: {
+    dueNow: UpcomingRecurringItem[];
+    upcomingReminders: UpcomingRecurringItem[];
+  };
 }
 
 export function Dashboard() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [recurring, setRecurring] = useState<{ dueNow: UpcomingRecurringItem[]; upcomingReminders: UpcomingRecurringItem[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -50,6 +56,12 @@ export function Dashboard() {
       })
       .catch((e) => {
         setError(errorMessage(e, "Failed to load dashboard"));
+      });
+    // Fetch recurring invoice reminders
+    clientApi<{ dueNow: UpcomingRecurringItem[]; upcomingReminders: UpcomingRecurringItem[] }>("/api/recurring-invoices/sweep")
+      .then((data) => setRecurring(data))
+      .catch(() => {
+        // Non-critical — don't block the dashboard
       });
   }, []);
 
@@ -135,6 +147,15 @@ export function Dashboard() {
       {stats.receivables?.payments ? <PaymentsCard payments={stats.receivables.payments} className="mt-6" /> : null}
 
       <InvoicingDueCard items={stats.invoicingDue} className="mt-6" onInvoiced={() => void load()} />
+
+      {recurring ? (
+        <UpcomingRecurringCard
+          dueNow={recurring.dueNow}
+          upcoming={recurring.upcomingReminders}
+          className="mt-6"
+          onAction={() => void load()}
+        />
+      ) : null}
 
       {stats.receivables ? <ReceivablesCard receivables={stats.receivables} className="mt-6" /> : null}
 

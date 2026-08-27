@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { QuotationPdf } from "@/components/pdf/QuotationPdf";
 import { InvoicePdf } from "@/components/pdf/InvoicePdf";
+import { CreditNotePdf } from "@/components/pdf/CreditNotePdf";
 import type { QuoteDto } from "@/server/quotations";
 import type { InvoiceDto } from "@/server/invoices";
 
@@ -199,6 +200,9 @@ describe("InvoicePdf", () => {
       businessId: "biz-1",
       clientId: "c-1",
       sourceQuotationId: null,
+      type: "INVOICE",
+      creditNoteOfId: null,
+      creditNoteReason: null,
       invoiceNumber: "INV-00001-2026",
       status: "SENT",
       title: "Kitchen rewire",
@@ -303,5 +307,173 @@ client: {
     expect(withLogo.subarray(0, 5).toString("latin1")).toBe("%PDF-");
     expect(withLogo.subarray(withLogo.length - 20).toString("latin1")).toContain("%%EOF");
     expect(withLogo.length).toBeGreaterThan(noLogo.length);
+  });
+});
+
+describe("CreditNotePdf", () => {
+  function makeCreditNote(): InvoiceDto {
+    return {
+      id: "cn-1",
+      businessId: "biz-1",
+      clientId: "c-1",
+      sourceQuotationId: null,
+      type: "CREDIT_NOTE",
+      creditNoteOfId: "inv-1",
+      creditNoteReason: "Overcharge on materials",
+      invoiceNumber: "CN-00001-2026",
+      status: "ISSUED",
+      title: "Credit note for INV-00001-2026",
+      description: "Partial refund for overcharged consumer unit.",
+      currency: "GBP",
+      clientIsBusiness: true,
+      isVatRegistered: true,
+      vatNumber: "GB 123 4567 89",
+      billToName: null,
+      billToCompanyName: null,
+      billToAddressLine1: null,
+      billToAddressLine2: null,
+      billToCity: null,
+      billToCounty: null,
+      billToPostcode: null,
+      billToPhone: null,
+      billToEmail: null,
+      vatRateBp: 2000,
+      isCisReverseCharge: false,
+      cisVatWouldHaveBeenPence: null,
+      statutoryInterestBaseRateBp: 0,
+      paymentTerms: "",
+      paymentDueDays: 0,
+      issuedAt: "2026-08-20",
+      dueAt: null,
+      sentAt: "2026-08-20T10:00:00.000Z",
+      paidAt: null,
+      voidedAt: null,
+      voidReason: null,
+      netSubtotalPence: -180000,
+      vatAmountPence: -36000,
+      grandTotalPence: -216000,
+      isComputed: true,
+      aiWarningsJson: null,
+      revision: 1,
+      createdAt: "2026-08-20T10:00:00.000Z",
+      updatedAt: "2026-08-20T10:00:00.000Z",
+      paidPence: 0,
+      outstandingPence: 0,
+      client: {
+        id: "c-1",
+        name: "Jane Doe",
+        companyName: "Doe Properties Ltd",
+        email: "jane@example.com",
+        phone: "020 7946 0958",
+        addressLine1: null,
+        addressLine2: null,
+        city: null,
+        county: null,
+        postcode: null,
+      },
+      sourceQuotation: null,
+      lineItems: [
+        {
+          id: "cn-li-1",
+          description: "Consumer unit — overcharge correction",
+          quantity: 1,
+          unit: "no.",
+          unitCostPence: -180000,
+          labourHours: null,
+          labourRatePencePerHour: null,
+          vatRateBp: 2000,
+          sortOrder: 0,
+          isManual: true,
+          isAiSuggested: false,
+          isConfirmed: true,
+          subtotalPence: -180000,
+        },
+      ],
+      payments: [],
+    };
+  }
+
+  it("renders a valid PDF buffer with credit note totals", async () => {
+    const buf = await renderToBuffer(
+      <CreditNotePdf
+        creditNote={makeCreditNote()}
+        business={{
+          name: "ACME Electrical Ltd",
+          contactName: "Jane Smith",
+          addressLine1: "1 Industry Way",
+          city: "Leeds",
+          postcode: "LS1 1AA",
+          phone: "0113 000 0000",
+          email: "hello@acme.test",
+          vatNumber: "GB 123 4567 89",
+        }}
+        client={{
+          name: "Jane Doe",
+          companyName: "Doe Properties Ltd",
+          addressLine1: "12 High Street",
+          city: "Leeds",
+          postcode: "LS1 2AA",
+        }}
+        originalInvoiceNumber="INV-00001-2026"
+        originalIssuedAt="2026-08-10"
+      />,
+    );
+
+    const bytes = Buffer.from(buf);
+    expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    expect(bytes.length).toBeGreaterThan(500);
+    expect(bytes.subarray(bytes.length - 20).toString("latin1")).toContain("%%EOF");
+  });
+
+  it("renders without original invoice reference when omitted", async () => {
+    const buf = await renderToBuffer(
+      <CreditNotePdf
+        creditNote={makeCreditNote()}
+        business={{ name: "ACME Electrical Ltd" }}
+        client={null}
+      />,
+    );
+    const bytes = Buffer.from(buf);
+    expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  });
+
+  it("renders with CIS reverse charge clause", async () => {
+    const cn = makeCreditNote();
+    cn.isCisReverseCharge = true;
+    cn.vatAmountPence = 0;
+    cn.grandTotalPence = -180000;
+    cn.lineItems = [
+      {
+        ...cn.lineItems[0],
+        vatRateBp: 0,
+        subtotalPence: -180000,
+      },
+    ];
+
+    const buf = await renderToBuffer(
+      <CreditNotePdf
+        creditNote={cn}
+        business={{ name: "ACME Electrical Ltd" }}
+        client={null}
+      />,
+    );
+    const bytes = Buffer.from(buf);
+    expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  });
+
+  it("renders reason box when creditNoteReason is provided", async () => {
+    const cn = makeCreditNote();
+    cn.creditNoteReason = "Customer returned damaged goods";
+
+    const buf = await renderToBuffer(
+      <CreditNotePdf
+        creditNote={cn}
+        business={{ name: "ACME Electrical Ltd" }}
+        client={null}
+      />,
+    );
+    const bytes = Buffer.from(buf);
+    expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    expect(bytes.length).toBeGreaterThan(500);
   });
 });

@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { LayoutDashboard, FileText, ReceiptText, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp } from "lucide-react";
+import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { signOut } from "@/lib/auth-client";
 
@@ -11,6 +11,8 @@ const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/quotations", label: "Quotations", icon: FileText },
   { href: "/invoices", label: "Invoices", icon: ReceiptText },
+  { href: "/credit-notes", label: "Credit Notes", icon: CreditCard },
+  { href: "/recurring-invoices", label: "Recurring", icon: RefreshCw },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/clients", label: "Clients", icon: Users },
   { href: "/help", label: "Help", icon: CircleHelp },
@@ -139,6 +141,7 @@ export function AppShell({
           <BottomLink href="/dashboard" label="Home" icon={LayoutDashboard} active={active("/dashboard")} />
           <BottomLink href="/quotations" label="Quotes" icon={FileText} active={active("/quotations")} />
           <BottomLink href="/invoices" label="Invoices" icon={ReceiptText} active={active("/invoices")} />
+          <BottomLink href="/credit-notes" label="Credit" icon={CreditCard} active={active("/credit-notes")} />
           <Link
             href="/quotations/new"
             aria-label="New quotation"

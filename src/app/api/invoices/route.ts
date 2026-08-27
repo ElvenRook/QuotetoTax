@@ -8,7 +8,7 @@ import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 import type { InvoiceStatus } from "@prisma/client";
 
-const VALID_STATUSES: InvoiceStatus[] = ["DRAFT", "SENT", "PARTIAL", "PAID", "OVERDUE", "VOID"];
+const VALID_STATUSES: InvoiceStatus[] = ["DRAFT", "SENT", "PARTIAL", "PAID", "OVERDUE", "VOID", "ISSUED"];
 
 // POST /api/invoices — create a manual invoice, or invoice an ACCEPTED quotation
 export async function POST(req: NextRequest) {
