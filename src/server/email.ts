@@ -8,6 +8,7 @@ import { CircuitBreaker, CircuitOpenError } from "@/lib/circuit-breaker";
 import { getQuoteForOwner, tenantId } from "@/server/quotations";
 import { getInvoiceForOwner, tenantId as invoiceTenantId } from "@/server/invoices";
 import { renderQuotePdf, renderInvoicePdf } from "@/server/pdf";
+import { readAttachmentFile } from "@/server/storage";
 import { formatPenceAsGBP } from "@/lib/money";
 
 // ----------------------------------------------------------------------------
@@ -279,7 +280,7 @@ export async function sendQuoteEmail(
   };
   const subject = fillTemplate(opts.subject?.trim() || business.settings?.defaultEmailSubject || "Your quotation {QUOTE_NUMBER}", vars);
   const message = fillTemplate(
-    opts.message?.trim() || business.settings?.defaultEmailMessage || "Dear {CLIENT_NAME}, please find attached our quotation.",
+    opts.message?.trim() || business.settings?.defaultEmailMessage || "Dear {CLIENT_NAME},\n\nPlease find attached our quotation {QUOTE_NUMBER} for your consideration.\n\nIf you have any questions, please do not hesitate to contact us.\n\nKind regards,\n{BUSINESS_NAME}\n\nSite photos are attached separately where available.",
     vars,
   );
 
@@ -297,12 +298,28 @@ export async function sendQuoteEmail(
 
   try {
     const pdf = await renderQuotePdf(ownerId, quotationId);
+
+    const photos = await db.attachment.findMany({
+      where: { quotationId: quote.id, kind: "QUOTATION_PHOTO" },
+      select: { storagePath: true, filename: true },
+      orderBy: { sortOrder: "asc" },
+    });
+    const photoAttachments: EmailAttachment[] = [];
+    for (const photo of photos) {
+      if (!photo.storagePath) continue;
+      const content = await readAttachmentFile(photo.storagePath);
+      photoAttachments.push({ filename: photo.filename, content });
+    }
+
     const sent = await emailBreaker.call(
       () => retry(() => send.send({
         to,
         subject,
         text: message,
-        attachments: [{ filename: `${quote.quoteNumber}.pdf`, content: pdf }],
+        attachments: [
+          { filename: `${quote.quoteNumber}.pdf`, content: pdf },
+          ...photoAttachments,
+        ],
       }), {
         attempts: 3,
         baseDelayMs: 300,

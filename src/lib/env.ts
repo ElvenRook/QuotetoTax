@@ -3,8 +3,10 @@
  * Server-only concerns never reach client components (they use NEXT_PUBLIC_*,
  * of which there are deliberately none here).
  */
+import path from "node:path";
+
 const required: Array<[string, string]> = [["BETTER_AUTH_SECRET", "AUTH"]];
-const optional = ["DATABASE_URL", "APP_URL"];
+const optional = ["DATABASE_URL", "APP_URL", "STORAGE_DIR"];
 
 const text = (name: string) => process.env[name]?.trim() ?? "";
 
@@ -30,6 +32,7 @@ export const env = {
   databaseUrl: text("DATABASE_URL") || "file:./dev.db",
   authSecret: text("BETTER_AUTH_SECRET"),
   appUrl: parseAppUrl(text("APP_URL") || fallbackAppUrl),
+  storageDir: text("STORAGE_DIR") || path.join(process.cwd(), "data", "attachments"),
 
   // AI — optional
   aiApiKey: text("OPENAI_API_KEY"),

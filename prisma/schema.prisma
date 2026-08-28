@@ -96,6 +96,7 @@ enum TemplateKind {
 enum AttachmentKind {
   QUOTATION_PDF
   LOGO
+  QUOTATION_PHOTO
 }
 
 enum RecurringFrequency {
@@ -302,7 +303,7 @@ model BusinessSettings {
   // Business hours displayed on quotations (e.g. "Mon–Fri 9am–5pm")
   businessHours            String?
   defaultEmailSubject      String  @default("Your quotation {QUOTE_NUMBER}")
-  defaultEmailMessage      String  @default("Dear {CLIENT_NAME},\n\nPlease find attached our quotation {QUOTE_NUMBER} for your consideration.\n\nIf you have any questions, please do not hesitate to contact us.\n\nKind regards,\n{BUSINESS_NAME}")
+  defaultEmailMessage      String  @default("Dear {CLIENT_NAME},\n\nPlease find attached our quotation {QUOTE_NUMBER} for your consideration.\n\nIf you have any questions, please do not hesitate to contact us.\n\nKind regards,\n{BUSINESS_NAME}\n\nSite photos are attached separately where available.")
 
   // Recurring invoices
   recurringInvoiceRemindDays Int   @default(3)
@@ -763,7 +764,9 @@ model Attachment {
   filename     String
   contentType  String
   sizeBytes    Int
-  data         Bytes
+  data         Bytes?
+  storagePath  String?
+  sortOrder    Int            @default(0)
   createdAt    DateTime       @default(now())
   sha256       String?
 

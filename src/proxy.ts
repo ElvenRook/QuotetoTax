@@ -58,12 +58,14 @@ export function proxy(request: NextRequest) {
   const isAuthed = Boolean(sessionCookie);
 
   // Signed-in users may use reset-password (it performs a password change
-// against the live session) — everything else under /auth redirects.
-  const authAllowedWhenAuthed = "/auth/reset-password";
+  // against the live session) and sign-in/sign-up (a stale cookie can make
+  // isAuthed true while the session is actually gone — the page-level
+  // getSession() validates against the DB and handles the real redirect).
+  const authAllowedWhenAuthed = ["/auth/reset-password", "/auth/signin", "/auth/signup"];
   if (
     isAuthed &&
     authPrefixes.some((p) => pathname === p || pathname.startsWith(p + "/")) &&
-    pathname !== authAllowedWhenAuthed
+    !authAllowedWhenAuthed.includes(pathname)
   ) {
     const res = NextResponse.redirect(new URL("/dashboard", request.url));
     res.headers.set("x-request-id", requestId);

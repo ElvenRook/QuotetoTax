@@ -14,6 +14,9 @@ vi.mock("@/server/db", () => ({
       update: vi.fn(),
       findFirst: vi.fn(),
     },
+    attachment: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
   },
 }));
 

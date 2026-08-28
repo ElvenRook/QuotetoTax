@@ -12,6 +12,7 @@ import { LineItemsEditor } from "./LineItemsEditor";
 import { CostingPanel } from "./CostingPanel";
 import { AiPanel } from "./AiPanel";
 import { EmailSendPanel } from "./EmailSendPanel";
+import { AttachmentsPanel } from "./AttachmentsPanel";
 import { AiReviewBanner } from "@/components/ui/AiReviewBanner";
 import { StatusBadge } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
@@ -45,6 +46,25 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
   const [finalised, setFinalised] = useState(false);
   const [finalisedRevision, setFinalisedRevision] = useState<number | null>(null);
   const [detailsError, setDetailsError] = useState<string | null>(null);
+
+  // Attachments — loaded separately from the autosave flow
+  interface AttachmentItem { id: string; filename: string; contentType: string; sizeBytes: number; createdAt: string }
+  const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
+  const quoteId = quote?.id;
+
+  const loadAttachments = useCallback(async () => {
+    if (!quoteId) return;
+    try {
+      const data = await clientApi<{ attachments: AttachmentItem[] }>(`/api/quotations/${quoteId}/attachments`);
+      setAttachments(data.attachments);
+    } catch {
+      // Silently ignore — attachments are non-critical
+    }
+  }, [quoteId]);
+
+  useEffect(() => {
+    void loadAttachments();
+  }, [loadAttachments]);
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quoteRef = useRef(quote);
@@ -379,6 +399,17 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
                 <SpecFieldsEditor quote={quote} onPatch={patch} />
               </div>
             </div>
+            {quote.id ? (
+              <div>
+                <SectionLabel>Site photos</SectionLabel>
+                <p className="mt-1 text-sm text-slate-500">
+                  Attach photos from the site visit (e.g. existing conditions, floor plans, access points).
+                </p>
+                <div className="mt-2">
+                  <AttachmentsPanel quoteId={quote.id} attachments={attachments} onChange={() => void loadAttachments()} />
+                </div>
+              </div>
+            ) : null}
           </section>
         )}
 
