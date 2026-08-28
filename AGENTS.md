@@ -43,9 +43,16 @@
 
 ## Critical Conventions
 
+**Non-negotiable safety rules:**
+- **Never wipe the database without creating a backup first.** Always run `npm run db:backup` before any destructive database operation (reset, purge, migration rollback, etc.). No exceptions.
+- **Never delete or wipe user sign-in credentials.** Users rely on their email/password (or OAuth) to access their data. Destroying credentials locks users out and causes data loss. This applies to any script, migration, seed, or manual operation.
+
 **Money handling** (enforced in Prisma schema, calc engine & validators):
 All monetary values = **integer pence** (`BigInt` in DB, plain `number` as `Money` in TS — see `src/lib/money.ts`). Percentages = **basis points** (1% = 100bp, stored as `Int`).
 **Never use floats for money.** Convert at the API↔DB boundary with `Number(BigInt)` / `BigInt(n)` (see `src/server/quotations.ts`, `src/server/invoices.ts`)
+
+**Validators (`src/lib/validators.ts`):**
+`optional*` schemas (e.g. `optionalText`, `optionalPhone`) convert `null`/`""` → `undefined`, which Prisma's `pick()` silently ignores on updates — clearing a field in the UI won't persist. Use `nullable*` variants instead (`nullableText`, `nullableEmail`, `nullablePhone`): they convert `null`/`""` → `null`, which persists the clear. `undefined` still means "leave untouched". `clearableString` does the same for non-nullable columns (clearing persists as `""`).
 
 **Money & percent inputs** (`src/components/ui/inputs.tsx`):
 Use `MoneyInput` (`valuePence`/`onChange(pence)`) and `PercentInput` (`valueBp`/`onChange(bp)`) for all money/percent fields — they are **buffered**: they hold loose text while typing and parse on blur (`parsePence`, `parsePercentToBp`)
@@ -84,6 +91,7 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
 - **Optional:**
   - `DATABASE_URL` (SQLite default, PostgreSQL ready)
   - `APP_URL` (canonical public URL)
+  - `STORAGE_DIR` (attachment uploads, defaults to `./data/attachments`)
   - `OPENAI_API_KEY` / `OPENAI_BASE_URL` / `AI_MODEL` (any OpenAI-compatible API — Groq works; app works fully without keys)
   - `EMAIL_PROVIDER` (`smtp` default | `resend`) + `EMAIL_HOST/PORT/USER/PASS/FROM` or `RESEND_API_KEY` + `EMAIL_FROM` (needed for password reset — see `docs/email.md`)
   - `WEBHOOK_SECRET` (email-status webhook)
