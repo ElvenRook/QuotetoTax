@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   DndContext,
@@ -55,22 +55,31 @@ export function QuotationBoard({ filterStatus }: { filterStatus?: QuoteStatus | 
     useSensor(KeyboardSensor),
   );
 
+  const cancelledRef = useRef(false);
+
   const load = useCallback(async () => {
     try {
       const params = new URLSearchParams({ limit: "100", sort: "updated" });
       const body = await clientApi<BoardResult>(`/api/quotations?${params.toString()}`);
+      if (cancelledRef.current) return;
       setData({
         total: body?.total ?? 0,
         items: (body?.items ?? []).filter((i) => i.status !== "ARCHIVED"),
       });
       setError(null);
     } catch (e) {
+      if (cancelledRef.current) return;
       setError(errorMessage(e, "Failed to load quotations"));
     }
   }, []);
 
   useEffect(() => {
-    void load();
+    cancelledRef.current = false;
+    async function run() {
+      await load();
+    }
+    void run();
+    return () => { cancelledRef.current = true; };
   }, [load]);
 
   // Keep the board fresh when the tab becomes active again (matches ClientList).

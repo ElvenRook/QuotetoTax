@@ -87,6 +87,10 @@ export interface ShareViewDto {
   outstandingPence: number | null;
   business: { name: string; phone: string | null; email: string | null };
   lineItems: Array<{ description: string; quantity: number; unit: string; totalPence: number | null }>;
+  bankAccountName: string | null;
+  bankSortCode: string | null;
+  bankAccountNumber: string | null;
+  bankName: string | null;
 }
 
 /** Read-only view of a shared document for the public /s/[token] page. */
@@ -107,7 +111,7 @@ export async function getShare(token: string): Promise<ShareViewDto> {
         netSubtotalPence: true,
         vatAmountPence: true,
         grandTotalPence: true,
-        business: { select: { name: true, phone: true, email: true } },
+        business: { select: { name: true, phone: true, email: true, settings: { select: { bankAccountName: true, bankSortCode: true, bankAccountNumber: true, bankName: true } } } },
         lineItems: {
           orderBy: { sortOrder: "asc" },
           select: { description: true, quantity: true, unit: true, totalPence: true },
@@ -115,6 +119,7 @@ export async function getShare(token: string): Promise<ShareViewDto> {
       },
     });
     if (!quote) throw new ApiError("Document not found", 404);
+    const settings = quote.business.settings;
     return {
       documentType: "QUOTATION",
       number: quote.quoteNumber,
@@ -129,13 +134,17 @@ export async function getShare(token: string): Promise<ShareViewDto> {
       vatAmountPence: toNum(quote.vatAmountPence),
       grandTotalPence: toNum(quote.grandTotalPence),
       outstandingPence: null,
-      business: quote.business,
+      business: { name: quote.business.name, phone: quote.business.phone, email: quote.business.email },
       lineItems: quote.lineItems.map((l) => ({
         description: l.description,
         quantity: l.quantity,
         unit: l.unit,
         totalPence: toNum(l.totalPence),
       })),
+      bankAccountName: settings?.bankAccountName ?? null,
+      bankSortCode: settings?.bankSortCode ?? null,
+      bankAccountNumber: settings?.bankAccountNumber ?? null,
+      bankName: settings?.bankName ?? null,
     };
   }
 
@@ -153,7 +162,7 @@ export async function getShare(token: string): Promise<ShareViewDto> {
       vatAmountPence: true,
       grandTotalPence: true,
       payments: { select: { amountPence: true } },
-      business: { select: { name: true, phone: true, email: true } },
+      business: { select: { name: true, phone: true, email: true, settings: { select: { bankAccountName: true, bankSortCode: true, bankAccountNumber: true, bankName: true } } } },
       lineItems: {
         orderBy: { sortOrder: "asc" },
         select: { description: true, quantity: true, unit: true, subtotalPence: true },
@@ -164,6 +173,7 @@ export async function getShare(token: string): Promise<ShareViewDto> {
 
   const paid = invoice.payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
   const grand = toNum(invoice.grandTotalPence) ?? 0;
+  const settings = invoice.business.settings;
   return {
     documentType: "INVOICE",
     number: invoice.invoiceNumber,
@@ -178,12 +188,16 @@ export async function getShare(token: string): Promise<ShareViewDto> {
     vatAmountPence: toNum(invoice.vatAmountPence),
     grandTotalPence: grand,
     outstandingPence: Math.max(0, grand - paid),
-    business: invoice.business,
+    business: { name: invoice.business.name, phone: invoice.business.phone, email: invoice.business.email },
     lineItems: invoice.lineItems.map((l) => ({
       description: l.description,
       quantity: l.quantity,
       unit: l.unit,
       totalPence: toNum(l.subtotalPence),
     })),
+    bankAccountName: settings?.bankAccountName ?? null,
+    bankSortCode: settings?.bankSortCode ?? null,
+    bankAccountNumber: settings?.bankAccountNumber ?? null,
+    bankName: settings?.bankName ?? null,
   };
 }

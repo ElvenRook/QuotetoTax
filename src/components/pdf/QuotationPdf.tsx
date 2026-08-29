@@ -41,7 +41,10 @@ export interface PdfProps {
   client?: PdfClientInfo | null;
   paymentTerms?: string;
   termsAndConditions?: string;
-  bankDetailsJson?: string;
+  bankAccountName?: string;
+  bankSortCode?: string;
+  bankAccountNumber?: string;
+  bankName?: string;
   issuedAt?: Date | null;
 }
 
@@ -112,8 +115,7 @@ const styles = StyleSheet.create({
   breakInside: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: "#e2e8f0", paddingVertical: 4 },
 });
 
-export function QuotationPdf({ quote, business, client, paymentTerms, termsAndConditions, bankDetailsJson, issuedAt }: PdfProps) {
-  const bank = safeJson<Array<{ label?: string; value?: string }>>(bankDetailsJson);
+export function QuotationPdf({ quote, business, client, paymentTerms, termsAndConditions, bankAccountName, bankSortCode, bankAccountNumber, bankName, issuedAt }: PdfProps) {
   const vat = formatBpAsPercent(quote.vatRateBp);
 
   const netPricePence = (quote.netSubtotalPence ?? 0) + (quote.estimatedProfitPence ?? 0);
@@ -287,10 +289,10 @@ export function QuotationPdf({ quote, business, client, paymentTerms, termsAndCo
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Terms</Text>
           <Text style={styles.terms}>{paymentTerms || quote.paymentTerms}</Text>
-          <Text style={styles.terms}>{termsAndConditions}</Text>
-          {bank && bank.length > 0 ? (
+          {termsAndConditions ? <Text style={styles.terms}>{termsAndConditions}</Text> : null}
+          {bankAccountName || bankSortCode || bankAccountNumber ? (
             <Text style={styles.terms}>
-              {bank.map((b) => (b.label ? `${b.label}: ${b.value}` : b.value)).join("\n")}
+              {[bankAccountName, bankSortCode ? `Sort code: ${bankSortCode}` : null, bankAccountNumber ? `Account: ${bankAccountNumber}` : null, bankName].filter(Boolean).join("\n")}
             </Text>
           ) : null}
         </View>

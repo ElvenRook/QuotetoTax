@@ -27,10 +27,6 @@ export function EmailStatusCard({ businessEmail }: { businessEmail: string }) {
       .catch(() => setStatus({ configured: false, provider: "", host: "", from: "" }));
   }, []);
 
-  useEffect(() => {
-    if (businessEmail && !to) setTo(businessEmail);
-  }, [businessEmail, to]);
-
   async function testEmail() {
     setTesting(true);
     setError(null);

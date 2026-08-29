@@ -18,7 +18,9 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:backfill-bill-to": "tsx scripts/backfill-bill-to.ts",
     "db:purge-retired": "tsx scripts/purge-retired-invoices.ts",
-    "db:backup": "pwsh -File scripts/backup-db.ps1"
+    "db:backup": "pwsh -File scripts/backup-db.ps1",
+    "db:restore": "pwsh -File scripts/restore-db.ps1",
+    "db:check-drift": "tsx scripts/check-migration-drift.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

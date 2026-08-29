@@ -45,7 +45,10 @@ interface BusinessData {
     defaultDiscountValueBp: number;
     defaultLabourRatePence: string | null;
     defaultTermsAndConditions: string;
-    bankDetailsJson: string | null;
+    bankAccountName: string | null;
+    bankSortCode: string | null;
+    bankAccountNumber: string | null;
+    bankName: string | null;
     quoteNumberFormat: string;
     businessHours: string | null;
     defaultEmailSubject: string;
@@ -105,7 +108,10 @@ export function Settings() {
           defaultDiscountValueBp: d.settings.defaultDiscountValueBp,
           defaultLabourRatePence: d.settings.defaultLabourRatePence,
           defaultTermsAndConditions: d.settings.defaultTermsAndConditions,
-          bankDetailsJson: d.settings.bankDetailsJson,
+          bankAccountName: d.settings.bankAccountName ?? "",
+          bankSortCode: d.settings.bankSortCode ?? "",
+          bankAccountNumber: d.settings.bankAccountNumber ?? "",
+          bankName: d.settings.bankName ?? "",
           quoteNumberFormat: d.settings.quoteNumberFormat,
           businessHours: d.settings.businessHours ?? "",
           defaultEmailSubject: d.settings.defaultEmailSubject,
@@ -204,7 +210,10 @@ export function Settings() {
         ? Number(settings.defaultLabourRatePence)
         : null,
       defaultTermsAndConditions: settings.defaultTermsAndConditions,
-      bankDetailsJson: settings.bankDetailsJson,
+      bankAccountName: settings.bankAccountName || null,
+      bankSortCode: settings.bankSortCode || null,
+      bankAccountNumber: settings.bankAccountNumber || null,
+      bankName: settings.bankName || null,
       quoteNumberFormat: settings.quoteNumberFormat,
       businessHours: settings.businessHours || null,
       defaultEmailSubject: settings.defaultEmailSubject,
@@ -442,7 +451,21 @@ export function Settings() {
             ) : null}
 
             {section === "bank" ? (
-              <BankDetailsEditor value={String(settings.bankDetailsJson ?? "")} onChange={(v) => setS("bankDetailsJson", v)} />
+              <div className="space-y-4">
+                <Field label="Account name" htmlFor="bankAccountName" hint="Name on the bank account">
+                  <Input id="bankAccountName" value={String(settings.bankAccountName ?? "")} onChange={(e) => setS("bankAccountName", e.target.value)} />
+                </Field>
+                <Field label="Sort code" htmlFor="bankSortCode" hint="e.g. 12-34-56">
+                  <Input id="bankSortCode" value={String(settings.bankSortCode ?? "")} onChange={(e) => setS("bankSortCode", e.target.value)} />
+                </Field>
+                <Field label="Account number" htmlFor="bankAccountNumber" hint="e.g. 12345678">
+                  <Input id="bankAccountNumber" value={String(settings.bankAccountNumber ?? "")} onChange={(e) => setS("bankAccountNumber", e.target.value)} />
+                </Field>
+                <Field label="Bank name" htmlFor="bankName" hint="e.g. Barclays Business Banking">
+                  <Input id="bankName" value={String(settings.bankName ?? "")} onChange={(e) => setS("bankName", e.target.value)} />
+                </Field>
+                <p className="text-xs text-gray-500">These details are shown on your quotation and invoice PDFs so clients know how to pay by BACS.</p>
+              </div>
             ) : null}
 
             {section === "privacy" ? <PrivacySection aiPrivacyMode={Boolean(settings.aiPrivacyMode)} onChangeAiPrivacyMode={(v) => setS("aiPrivacyMode", v)} /> : null}
@@ -479,74 +502,6 @@ export function Settings() {
             </div>
           </form>
         </Card>
-      </div>
-    </div>
-  );
-}
-
-function BankDetailsEditor({ value, onChange }: { value: string; onChange: (json: string) => void }) {
-  const [rows, setRows] = useState<Array<{ label: string; value: string }>>(() => {
-    try {
-      const parsed = JSON.parse(value);
-      return Array.isArray(parsed) ? parsed.map((r) => ({ label: r.label ?? "", value: r.value ?? "" })) : [{ label: "", value: "" }];
-    } catch {
-      return [{ label: "", value: "" }];
-    }
-  });
-
-  function update(idx: number, key: "label" | "value", v: string) {
-    const next = rows.map((r, i) => (i === idx ? { ...r, [key]: v } : r));
-    setRows(next);
-    onChange(JSON.stringify(next.filter((r) => r.label || r.value)));
-  }
-
-  function addRow() {
-    const next = [...rows, { label: "", value: "" }];
-    setRows(next);
-    onChange(JSON.stringify(next.filter((r) => r.label || r.value)));
-  }
-
-  function removeRow(idx: number) {
-    const next = rows.filter((_, i) => i !== idx);
-    setRows(next.length ? next : [{ label: "", value: "" }]);
-    onChange(JSON.stringify(next.filter((r) => r.label || r.value)));
-  }
-
-  return (
-    <div>
-      <h3 className="text-sm font-semibold text-slate-800">Bank details</h3>
-      <p className="mt-1 text-sm text-slate-500">
-        Shown on your quotation PDF. E.g. sort code, account number, reference.
-      </p>
-      <div className="mt-4 space-y-3">
-        {rows.map((row, i) => (
-          <div key={i} className="flex flex-col gap-2 sm:flex-row">
-            <Input
-              aria-label="Bank detail label"
-              placeholder="Label (e.g. Sort code)"
-              value={row.label}
-              onChange={(e) => update(i, "label", e.target.value)}
-              className="sm:w-56"
-            />
-            <Input
-              aria-label="Bank detail value"
-              placeholder="Value (e.g. 12-34-56)"
-              value={row.value}
-              onChange={(e) => update(i, "value", e.target.value)}
-            />
-            <button
-              type="button"
-              onClick={() => removeRow(i)}
-              className="flex h-11 shrink-0 items-center self-start rounded-lg px-3 text-sm text-red-600 hover:bg-red-50 sm:self-auto"
-              aria-label="Remove bank detail"
-            >
-              Remove
-            </button>
-          </div>
-        ))}
-        <button type="button" onClick={addRow} className="text-sm font-medium text-primary-700 hover:text-primary-800">
-          + Add bank detail
-        </button>
       </div>
     </div>
   );

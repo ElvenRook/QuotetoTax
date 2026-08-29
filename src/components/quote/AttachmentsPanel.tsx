@@ -140,6 +140,7 @@ export function AttachmentsPanel({ quoteId, attachments: initial = [], onChange 
           {initial.map((att) => (
             <div key={att.id} className="group relative aspect-square overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
               {urls[att.id] ? (
+                // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={urls[att.id]}
                   alt={att.filename}

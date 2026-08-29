@@ -147,7 +147,10 @@ describe("QuotationPdf", () => {
         }}
         paymentTerms="Payment due within 14 days."
         termsAndConditions="Standard T&C."
-        bankDetailsJson={JSON.stringify([{ label: "Sort code", value: "12-34-56" }, { label: "Account", value: "12345678" }])}
+        bankSortCode="12-34-56"
+        bankAccountNumber="12345678"
+        bankAccountName="Acme Roofing Ltd"
+        bankName="Barclays"
       />,
     );
 

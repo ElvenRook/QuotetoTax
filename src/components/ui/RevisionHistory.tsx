@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { History, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Spinner, QUOTE_STATUS_LABELS, INVOICE_STATUS_LABELS } from "@/components/ui/display";
@@ -52,22 +52,32 @@ export function RevisionHistory({ endpoint, label = "History" }: { endpoint: str
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const cancelledRef = useRef(false);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await clientApi<{ revisions: Revision[] }>(endpoint);
+      if (cancelledRef.current) return;
       setRevisions(data.revisions ?? []);
     } catch (e) {
+      if (cancelledRef.current) return;
       setError(errorMessage(e, "Could not load revision history"));
     } finally {
+      if (cancelledRef.current) return;
       setLoading(false);
     }
   }, [endpoint]);
 
   useEffect(() => {
     if (!open) return;
-    void load();
+    cancelledRef.current = false;
+    async function run() {
+      await load();
+    }
+    void run();
+    return () => { cancelledRef.current = true; };
   }, [open, load]);
 
   useEffect(() => {

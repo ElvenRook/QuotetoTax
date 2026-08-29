@@ -144,6 +144,40 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
             </p>
           )}
 
+          {(share.bankAccountName || share.bankSortCode || share.bankAccountNumber) && (
+            <div className="mt-6 border-t border-gray-100 pt-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">How to pay</h3>
+              <p className="mt-1 text-xs text-gray-500">Bank transfer (BACS)</p>
+              <dl className="mt-2 space-y-1 text-sm">
+                {share.bankAccountName && (
+                  <div className="flex justify-between">
+                    <dt className="text-gray-500">Account name</dt>
+                    <dd className="font-medium text-gray-900">{share.bankAccountName}</dd>
+                  </div>
+                )}
+                {share.bankSortCode && (
+                  <div className="flex justify-between">
+                    <dt className="text-gray-500">Sort code</dt>
+                    <dd className="font-medium text-gray-900">{share.bankSortCode}</dd>
+                  </div>
+                )}
+                {share.bankAccountNumber && (
+                  <div className="flex justify-between">
+                    <dt className="text-gray-500">Account number</dt>
+                    <dd className="font-medium text-gray-900">{share.bankAccountNumber}</dd>
+                  </div>
+                )}
+                {share.bankName && (
+                  <div className="flex justify-between">
+                    <dt className="text-gray-500">Bank</dt>
+                    <dd className="font-medium text-gray-900">{share.bankName}</dd>
+                  </div>
+                )}
+              </dl>
+              <p className="mt-2 text-xs text-gray-400">Please use <span className="font-medium text-gray-600">{share.number}</span> as the payment reference.</p>
+            </div>
+          )}
+
           <div className="mt-6 flex justify-center">
             <Link
               href={`/api/share/${token}/pdf`}

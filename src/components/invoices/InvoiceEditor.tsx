@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, Send, Save, Ban, Trash2, Plus, Download, PencilLine } from "lucide-react";
 import { Card, Spinner, InvoiceStatusBadge, INVOICE_STATUS_LABELS } from "@/components/ui/display";
@@ -119,18 +119,27 @@ export function InvoiceEditor({ invoiceId }: { invoiceId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [revising, setRevising] = useState(false);
 
+  const cancelledRef = useRef(false);
+
   const load = useCallback(async () => {
     try {
       const data = await clientApi<{ invoice: InvoiceDto }>(`/api/invoices/${invoiceId}`);
+      if (cancelledRef.current) return;
       setInvoice(data.invoice ?? null);
       setError(null);
     } catch (e) {
+      if (cancelledRef.current) return;
       setError(errorMessage(e, "Failed to load invoice"));
     }
   }, [invoiceId]);
 
   useEffect(() => {
-    void load();
+    cancelledRef.current = false;
+    async function run() {
+      await load();
+    }
+    void run();
+    return () => { cancelledRef.current = true; };
   }, [load]);
 
   if (error) {

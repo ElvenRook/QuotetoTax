@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Plus, RefreshCw } from "lucide-react";
 import { Card, EmptyState, PageHeader, Spinner } from "@/components/ui/display";
@@ -39,15 +39,33 @@ export function RecurringInvoiceListPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const cancelledRef = useRef(false);
+
   const load = useCallback(() => {
     setLoading(true);
     clientApi<{ items: RecurringInvoiceSummary[] }>("/api/recurring-invoices")
-      .then((data) => setItems(data.items))
-      .catch((e) => setError(errorMessage(e, "Failed to load recurring invoices")))
-      .finally(() => setLoading(false));
+      .then((data) => {
+        if (cancelledRef.current) return;
+        setItems(data.items);
+      })
+      .catch((e) => {
+        if (cancelledRef.current) return;
+        setError(errorMessage(e, "Failed to load recurring invoices"));
+      })
+      .finally(() => {
+        if (cancelledRef.current) return;
+        setLoading(false);
+      });
   }, []);
 
-  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    cancelledRef.current = false;
+    async function run() {
+      await load();
+    }
+    void run();
+    return () => { cancelledRef.current = true; };
+  }, [load]);
 
   return (
     <div>

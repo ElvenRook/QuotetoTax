@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import { businessSettingsUpdateSchema } from "@/lib/validators";
+
+describe("businessSettingsUpdateSchema", () => {
+  it("accepts creditNoteNumberFormat", () => {
+    const result = businessSettingsUpdateSchema.safeParse({
+      creditNoteNumberFormat: "CN-{SEQ:5}-{YYYY}",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.creditNoteNumberFormat).toBe("CN-{SEQ:5}-{YYYY}");
+    }
+  });
+
+  it("accepts recurringInvoiceRemindDays", () => {
+    const result = businessSettingsUpdateSchema.safeParse({
+      recurringInvoiceRemindDays: 5,
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.recurringInvoiceRemindDays).toBe(5);
+    }
+  });
+
+  it("accepts recurringInvoiceRemindDays as 0 (no reminder)", () => {
+    const result = businessSettingsUpdateSchema.safeParse({
+      recurringInvoiceRemindDays: 0,
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.recurringInvoiceRemindDays).toBe(0);
+    }
+  });
+
+  it("rejects recurringInvoiceRemindDays over 365", () => {
+    const result = businessSettingsUpdateSchema.safeParse({
+      recurringInvoiceRemindDays: 366,
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("clears creditNoteNumberFormat with empty string", () => {
+    const result = businessSettingsUpdateSchema.safeParse({
+      creditNoteNumberFormat: "",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.creditNoteNumberFormat).toBe("");
+    }
+  });
+
+  it("accepts all bank detail fields together", () => {
+    const result = businessSettingsUpdateSchema.safeParse({
+      bankAccountName: "Acme Roofing Ltd",
+      bankSortCode: "12-34-56",
+      bankAccountNumber: "12345678",
+      bankName: "Barclays",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.bankAccountName).toBe("Acme Roofing Ltd");
+      expect(result.data.bankSortCode).toBe("12-34-56");
+      expect(result.data.bankAccountNumber).toBe("12345678");
+      expect(result.data.bankName).toBe("Barclays");
+    }
+  });
+
+  it("clears bank fields with null", () => {
+    const result = businessSettingsUpdateSchema.safeParse({
+      bankAccountName: null,
+      bankSortCode: null,
+      bankAccountNumber: null,
+      bankName: null,
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.bankAccountName).toBeNull();
+      expect(result.data.bankSortCode).toBeNull();
+      expect(result.data.bankAccountNumber).toBeNull();
+      expect(result.data.bankName).toBeNull();
+    }
+  });
+
+  it("accepts invoiceNumberFormat and creditNoteNumberFormat together", () => {
+    const result = businessSettingsUpdateSchema.safeParse({
+      invoiceNumberFormat: "INV-{SEQ:5}-{YYYY}",
+      creditNoteNumberFormat: "CN-{SEQ:5}-{YYYY}",
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("accepts a complete settings update", () => {
+    const result = businessSettingsUpdateSchema.safeParse({
+      currency: "GBP",
+      vatRateBp: 2000,
+      invoiceNumberFormat: "INV-{SEQ:5}-{YYYY}",
+      creditNoteNumberFormat: "CN-{SEQ:5}-{YYYY}",
+      recurringInvoiceRemindDays: 3,
+      bankAccountName: "Acme Roofing Ltd",
+      bankSortCode: "12-34-56",
+      bankAccountNumber: "12345678",
+      bankName: "Barclays",
+      aiPrivacyMode: false,
+    });
+    expect(result.success).toBe(true);
+  });
+});

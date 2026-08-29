@@ -18,29 +18,40 @@ export function LogoUploader() {
   const [message, setMessage] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const cancelledRef = useRef(false);
+
   const refresh = useCallback(async (bust = "") => {
     setLoading(true);
     setError(null);
     try {
       const res = await fetch(`/api/business/logo${bust}`);
+      if (cancelledRef.current) return;
       if (res.status === 404) {
         setUrl(null);
         return;
       }
       if (!res.ok) throw new Error("Could not load logo");
       const blob = await res.blob();
+      if (cancelledRef.current) return;
       setUrl(URL.createObjectURL(blob));
     } catch (e) {
+      if (cancelledRef.current) return;
       setUrl(null);
       setError(e instanceof Error ? e.message : "Could not load logo");
     } finally {
+      if (cancelledRef.current) return;
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void refresh();
+    cancelledRef.current = false;
+    async function run() {
+      await refresh();
+    }
+    void run();
     return () => {
+      cancelledRef.current = true;
       setUrl((u) => {
         if (u) URL.revokeObjectURL(u);
         return u;

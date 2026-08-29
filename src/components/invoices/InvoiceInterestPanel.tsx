@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Gavel } from "lucide-react";
 import { Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
@@ -22,18 +22,27 @@ export function InvoiceInterestPanel({ invoice }: { invoice: InvoiceDto }) {
   const [data, setData] = useState<InterestState | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const cancelledRef = useRef(false);
+
   const load = useCallback(async () => {
     setError(null);
     try {
       const data = await clientApi<InterestState>(`/api/invoices/${invoice.id}/interest`);
+      if (cancelledRef.current) return;
       setData(data ?? null);
     } catch (e) {
+      if (cancelledRef.current) return;
       setError(errorMessage(e, "Could not compute interest"));
     }
   }, [invoice.id]);
 
   useEffect(() => {
-    void load();
+    cancelledRef.current = false;
+    async function run() {
+      await load();
+    }
+    void run();
+    return () => { cancelledRef.current = true; };
   }, [load]);
 
   return (

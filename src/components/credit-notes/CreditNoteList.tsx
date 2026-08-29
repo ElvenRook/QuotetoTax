@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Plus, Search, ArrowUpDown, FileText, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, Search, FileText, ChevronLeft, ChevronRight } from "lucide-react";
 import { Card, EmptyState, InvoiceStatusBadge, INVOICE_STATUS_LABELS } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/inputs";
@@ -41,6 +41,8 @@ export function CreditNoteList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const cancelledRef = useRef(false);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -52,16 +54,24 @@ export function CreditNoteList() {
       params.set("limit", String(PAGE_SIZE));
       params.set("sort", sort);
       const result = await clientApi<ListResult>(`/api/credit-notes?${params}`);
+      if (cancelledRef.current) return;
       setData(result);
     } catch (e) {
+      if (cancelledRef.current) return;
       setError(errorMessage(e, "Failed to load credit notes"));
     } finally {
+      if (cancelledRef.current) return;
       setLoading(false);
     }
   }, [q, status, sort, page]);
 
   useEffect(() => {
-    void load();
+    cancelledRef.current = false;
+    async function run() {
+      await load();
+    }
+    void run();
+    return () => { cancelledRef.current = true; };
   }, [load]);
 
   const totalPages = data ? Math.ceil(data.total / PAGE_SIZE) : 0;

@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Send, Save, Ban, Trash2, Plus, Download, PencilLine } from "lucide-react";
+import { Send, Save, Trash2, Plus, Download } from "lucide-react";
 import { Card, Spinner, InvoiceStatusBadge } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
@@ -10,6 +10,7 @@ import { Input, Textarea, MoneyInput } from "@/components/ui/inputs";
 import { formatPenceAsGBP } from "@/lib/money";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import type { InvoiceDto } from "@/server/invoices";
+import type { InvoiceStatus } from "@prisma/client";
 
 interface DraftLine {
   id?: string;
@@ -48,11 +49,14 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
   const [originalIssuedAt, setOriginalIssuedAt] = useState<string | null>(null);
   const [status, setStatus] = useState<string>("DRAFT");
 
+  const cancelledRef = useRef(false);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await clientApi<{ creditNote: InvoiceDto }>(`/api/credit-notes/${creditNoteId}`);
+      if (cancelledRef.current) return;
       const cn = data.creditNote;
       setTitle(cn.title);
       setDescription(cn.description);
@@ -78,6 +82,7 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
       if (cn.creditNoteOfId) {
         try {
           const origData = await clientApi<{ invoice: InvoiceDto }>(`/api/invoices/${cn.creditNoteOfId}`);
+          if (cancelledRef.current) return;
           setOriginalInvoiceNumber(origData.invoice.invoiceNumber);
           setOriginalIssuedAt(origData.invoice.issuedAt);
         } catch {
@@ -85,18 +90,24 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
         }
       }
     } catch (e) {
+      if (cancelledRef.current) return;
       setError(errorMessage(e, "Failed to load credit note"));
     } finally {
+      if (cancelledRef.current) return;
       setLoading(false);
     }
   }, [creditNoteId]);
 
   useEffect(() => {
-    void load();
+    cancelledRef.current = false;
+    async function run() {
+      await load();
+    }
+    void run();
+    return () => { cancelledRef.current = true; };
   }, [load]);
 
   const isDraft = status === "DRAFT";
-  const isIssued = status === "ISSUED";
 
   function updateLine(index: number, patch: Partial<DraftLine>) {
     setLineItems((prev) => prev.map((li, i) => (i === index ? { ...li, ...patch } : li)));
@@ -180,7 +191,7 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
         <div>
           <h1 className="text-xl font-bold text-slate-900">{title || "Credit Note"}</h1>
           <div className="mt-1 flex items-center gap-2 text-sm text-slate-500">
-            <InvoiceStatusBadge status={status as any} />
+            <InvoiceStatusBadge status={status as InvoiceStatus} />
             {originalInvoiceNumber ? (
               <span>Ref: Invoice {originalInvoiceNumber}</span>
             ) : null}

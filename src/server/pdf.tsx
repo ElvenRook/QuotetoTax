@@ -42,7 +42,10 @@ export async function renderQuotePdf(ownerId: string, quotationId: string): Prom
           vatNumber: true,
           paymentTerms: true,
           defaultTermsAndConditions: true,
-          bankDetailsJson: true,
+          bankAccountName: true,
+          bankSortCode: true,
+          bankAccountNumber: true,
+          bankName: true,
           businessHours: true,
         },
       },
@@ -96,7 +99,10 @@ export async function renderQuotePdf(ownerId: string, quotationId: string): Prom
       client={clientInfo}
       paymentTerms={quote.paymentTerms || business.settings?.paymentTerms || undefined}
       termsAndConditions={business.settings?.defaultTermsAndConditions ?? undefined}
-      bankDetailsJson={business.settings?.bankDetailsJson ?? undefined}
+      bankAccountName={business.settings?.bankAccountName ?? undefined}
+      bankSortCode={business.settings?.bankSortCode ?? undefined}
+      bankAccountNumber={business.settings?.bankAccountNumber ?? undefined}
+      bankName={business.settings?.bankName ?? undefined}
       issuedAt={quote.issuedAt ? new Date(quote.issuedAt) : null}
     />,
   );
@@ -130,7 +136,15 @@ export async function renderInvoicePdf(ownerId: string, invoiceId: string): Prom
       vatNumber: true,
       logoData: true,
       logoMimeType: true,
-      settings: { select: { vatNumber: true, bankDetailsJson: true } },
+      settings: {
+        select: {
+          vatNumber: true,
+          bankAccountName: true,
+          bankSortCode: true,
+          bankAccountNumber: true,
+          bankName: true,
+        },
+      },
     },
   });
   if (!business) throw new ApiError("No business profile found", 404);
@@ -179,7 +193,10 @@ export async function renderInvoicePdf(ownerId: string, invoiceId: string): Prom
       invoice={invoice}
       business={businessInfo}
       client={clientInfo}
-      bankDetailsJson={business.settings?.bankDetailsJson ?? undefined}
+      bankAccountName={business.settings?.bankAccountName ?? undefined}
+      bankSortCode={business.settings?.bankSortCode ?? undefined}
+      bankAccountNumber={business.settings?.bankAccountNumber ?? undefined}
+      bankName={business.settings?.bankName ?? undefined}
     />,
   );
 
@@ -212,7 +229,15 @@ export async function renderCreditNotePdf(ownerId: string, creditNoteId: string)
       vatNumber: true,
       logoData: true,
       logoMimeType: true,
-      settings: { select: { vatNumber: true, bankDetailsJson: true } },
+      settings: {
+        select: {
+          vatNumber: true,
+          bankAccountName: true,
+          bankSortCode: true,
+          bankAccountNumber: true,
+          bankName: true,
+        },
+      },
     },
   });
   if (!business) throw new ApiError("No business profile found", 404);

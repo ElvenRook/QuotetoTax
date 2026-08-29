@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   CalendarDays,
@@ -95,23 +95,33 @@ export function Calendar() {
 
   const grid = useMemo(() => getMonthGrid(view.getFullYear(), view.getMonth()), [view]);
 
+  const cancelledRef = useRef(false);
+
   const load = useCallback(async () => {
     const first = grid[0].date;
     const last = grid[grid.length - 1].date;
     try {
       const data = await clientApi<{ items: CalendarItem[] }>(`/api/calendar?from=${first}&to=${last}`);
+      if (cancelledRef.current) return;
       setItems(data.items ?? []);
       setError(null);
     } catch (e) {
+      if (cancelledRef.current) return;
       setError(errorMessage(e, "Failed to load calendar"));
     } finally {
+      if (cancelledRef.current) return;
       setLoading(false);
     }
   }, [grid]);
 
   useEffect(() => {
-    setLoading(true);
-    load();
+    cancelledRef.current = false;
+    async function run() {
+      setLoading(true);
+      await load();
+    }
+    void run();
+    return () => { cancelledRef.current = true; };
   }, [load]);
 
   useEffect(() => {

@@ -52,10 +52,13 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
   const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
   const quoteId = quote?.id;
 
+  const loadAttachmentsRef = useRef(false);
+
   const loadAttachments = useCallback(async () => {
     if (!quoteId) return;
     try {
       const data = await clientApi<{ attachments: AttachmentItem[] }>(`/api/quotations/${quoteId}/attachments`);
+      if (loadAttachmentsRef.current) return;
       setAttachments(data.attachments);
     } catch {
       // Silently ignore — attachments are non-critical
@@ -63,7 +66,12 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
   }, [quoteId]);
 
   useEffect(() => {
-    void loadAttachments();
+    loadAttachmentsRef.current = false;
+    async function run() {
+      await loadAttachments();
+    }
+    void run();
+    return () => { loadAttachmentsRef.current = true; };
   }, [loadAttachments]);
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);

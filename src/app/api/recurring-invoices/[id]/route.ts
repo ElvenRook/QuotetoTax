@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { getRecurringInvoice, updateRecurringInvoice } from "@/server/recurring-invoices";
-import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
+import { getClientIp, handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

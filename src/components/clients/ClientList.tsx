@@ -47,7 +47,10 @@ export function ClientList() {
 
   useEffect(() => {
     mounted.current = true;
-    void load("");
+    async function run() {
+      await load("");
+    }
+    void run();
     return () => {
       mounted.current = false;
     };
