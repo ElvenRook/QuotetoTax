@@ -167,6 +167,7 @@ function PaymentRow({
           {formatDateTime(payment.receivedAt)}
           {payment.reference ? ` · ${payment.reference}` : ""}
         </p>
+        {payment.paymentRef ? <p className="mt-0.5 text-xs font-medium text-slate-600">{payment.paymentRef}</p> : null}
         {error ? <p className="text-xs text-red-600">{error}</p> : null}
       </div>
       {readOnly ? null : (

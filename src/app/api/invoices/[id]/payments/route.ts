@@ -24,11 +24,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const invoice = await recordInvoicePayment(session.user.id, id, parsed.data);
+    const lastPayment = invoice.payments[invoice.payments.length - 1];
     await writeAudit({
       action: "invoice.payment.recorded",
       userId: session.user.id,
       invoiceId: invoice.id,
-      metadata: { invoiceNumber: invoice.invoiceNumber, amountPence: parsed.data.amountPence, status: invoice.status },
+      metadata: {
+        invoiceNumber: invoice.invoiceNumber,
+        amountPence: parsed.data.amountPence,
+        status: invoice.status,
+        paymentRef: lastPayment?.paymentRef ?? null,
+      },
       ip: getClientIp(req),
     });
     return jsonOk({ invoice });

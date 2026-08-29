@@ -225,6 +225,7 @@ model Business {
   quoteSeq       Int      @default(0)
   invoiceSeq     Int      @default(0)
   creditNoteSeq  Int      @default(0)
+  paymentSeq     Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   deletedAt      DateTime?
@@ -298,7 +299,10 @@ model BusinessSettings {
   defaultDiscountValueBp   Int     @default(0)
   defaultLabourRatePence   BigInt?
   defaultTermsAndConditions String  @default("Standard terms and conditions apply.")
-  bankDetailsJson          String?
+  bankAccountName          String?
+  bankSortCode             String?
+  bankAccountNumber        String?
+  bankName                 String?
   quoteNumberFormat        String  @default("QT-{SEQ:5}-{YYYY}")
   // Business hours displayed on quotations (e.g. "Mon–Fri 9am–5pm")
   businessHours            String?
@@ -623,6 +627,7 @@ model InvoicePayment {
   invoiceId    String
   invoice      Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   amountPence  BigInt
+  paymentRef   String?
   method       String?
   reference    String?
   notes        String?
@@ -633,6 +638,7 @@ model InvoicePayment {
 
   @@index([invoiceId, receivedAt])
   @@index([recordedById])
+  @@index([paymentRef])
 }
 
 model InvoiceRevision {

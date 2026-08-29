@@ -1,7 +1,7 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { getBusinessWithSettings } from "@/server/businesses";
-import { renderQuoteNumber } from "@/lib/calc/numbering";
+import { renderQuoteNumber, renderPaymentRef } from "@/lib/calc/numbering";
 import { mulBp, mulHoursPrice, mulQtyPrice, sum } from "@/lib/money";
 import { retainUntilFor as retentionDate } from "@/lib/retention";
 import type { Prisma, InvoiceStatus } from "@prisma/client";
@@ -44,6 +44,7 @@ export interface InvoiceLineItemDto {
 export interface InvoicePaymentDto {
   id: string;
   amountPence: number;
+  paymentRef: string | null;
   method: string | null;
   reference: string | null;
   notes: string | null;
@@ -232,6 +233,7 @@ function serializePayment(p: Prisma.InvoicePaymentGetPayload<Record<string, neve
   return {
     id: p.id,
     amountPence: Number(p.amountPence),
+    paymentRef: p.paymentRef,
     method: p.method,
     reference: p.reference,
     notes: p.notes,
@@ -1169,10 +1171,18 @@ export async function recordInvoicePayment(
     const receivedAt = raw.includes("T") ? new Date(raw) : raw ? new Date(`${raw}T00:00:00`) : new Date();
     if (Number.isNaN(receivedAt.getTime())) throw new ApiError("Invalid payment date", 400);
 
+    // Generate unique payment reference: PAY-{SEQ:5}-{YYYY}
+    const business = await tx.business.findFirst({ where: { id: businessId }, select: { paymentSeq: true } });
+    if (!business) throw new ApiError("Business not found", 404);
+    const nextSeq = business.paymentSeq + 1;
+    const paymentRef = renderPaymentRef(nextSeq, receivedAt);
+    await tx.business.update({ where: { id: businessId }, data: { paymentSeq: nextSeq } });
+
     await tx.invoicePayment.create({
       data: {
         invoiceId,
         amountPence: BigInt(input.amountPence),
+        paymentRef,
         method: input.method?.trim() || null,
         reference: input.reference?.trim() || null,
         notes: input.notes?.trim() || null,

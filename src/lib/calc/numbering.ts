@@ -22,3 +22,13 @@ export function renderQuoteNumber(format: string, seq: number, date: Date = new 
     .replace(/\{MM\}/g, mm)
     .replace(/\{M\}/g, m);
 }
+
+/**
+ * Payment reference numbering.
+ *
+ * Format: PAY-{SEQ:5}-{YYYY}  ->  PAY-00001-2026
+ * Unique per-business sequential reference for HMRC audit trail.
+ */
+export function renderPaymentRef(seq: number, date: Date = new Date()): string {
+  return renderQuoteNumber("PAY-{SEQ:5}-{YYYY}", seq, date);
+}

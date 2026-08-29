@@ -8,7 +8,10 @@ export interface InvoicePdfProps {
   invoice: InvoiceDto;
   business: PdfBusinessInfo;
   client?: PdfClientInfo | null;
-  bankDetailsJson?: string;
+  bankAccountName?: string;
+  bankSortCode?: string;
+  bankAccountNumber?: string;
+  bankName?: string;
 }
 
 const styles = StyleSheet.create({
@@ -59,13 +62,22 @@ const styles = StyleSheet.create({
   note: { fontSize: 8.5, color: "#475569", lineHeight: 1.5, marginTop: 4 },
   clause: { fontSize: 8.5, color: "#1e293b", lineHeight: 1.5, marginTop: 6 },
   clauseTitle: { fontSize: 9.5, fontWeight: "bold", color: "#334155", marginTop: 8 },
+  paymentsTable: { marginTop: 4 },
+  paymentsHead: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: "#cbd5e1", paddingBottom: 4, marginBottom: 3 },
+  paymentsHeadCell: { fontSize: 8, color: "#64748b", textTransform: "uppercase", letterSpacing: 0.4 },
+  paymentsRow: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: "#e2e8f0", paddingVertical: 3 },
+  paymentsCell: { fontSize: 8.5, color: "#1e293b" },
+  paymentsCellDim: { fontSize: 8, color: "#64748b" },
+  payColDate: { flex: 1.2 },
+  payColAmount: { flex: 1, textAlign: "right" },
+  payColMethod: { flex: 1 },
+  payColRef: { flex: 1.5 },
   footer: { position: "absolute", bottom: 24, left: 36, right: 36, flexDirection: "row", justifyContent: "space-between", borderTopWidth: 0.5, borderTopColor: "#e2e8f0", paddingTop: 6 },
   footerText: { fontSize: 7.5, color: "#94a3b8" },
 });
 
-export function InvoicePdf({ invoice, business, client, bankDetailsJson }: InvoicePdfProps) {
+export function InvoicePdf({ invoice, business, client, bankAccountName, bankSortCode, bankAccountNumber, bankName }: InvoicePdfProps) {
   const vat = formatBpAsPercent(invoice.vatRateBp);
-  const bank = safeJson<Array<{ label?: string; value?: string }>>(bankDetailsJson);
   const isBusiness = invoice.clientIsBusiness;
 
   return (
@@ -206,12 +218,34 @@ export function InvoicePdf({ invoice, business, client, bankDetailsJson }: Invoi
           </View>
         ) : null}
 
-        {bank && bank.length > 0 ? (
+        {bankAccountName || bankSortCode || bankAccountNumber ? (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Bank details</Text>
             <Text style={styles.note}>
-              {bank.map((b) => (b.label ? `${b.label}: ${b.value}` : b.value)).join("\n")}
+              {[bankAccountName, bankSortCode ? `Sort code: ${bankSortCode}` : null, bankAccountNumber ? `Account: ${bankAccountNumber}` : null, bankName].filter(Boolean).join("\n")}
             </Text>
+          </View>
+        ) : null}
+
+        {invoice.payments.length > 0 ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Payments received</Text>
+            <View style={styles.paymentsTable}>
+              <View style={styles.paymentsHead}>
+                <Text style={[styles.paymentsHeadCell, styles.payColDate]}>Date</Text>
+                <Text style={[styles.paymentsHeadCell, styles.payColAmount]}>Amount</Text>
+                <Text style={[styles.paymentsHeadCell, styles.payColMethod]}>Method</Text>
+                <Text style={[styles.paymentsHeadCell, styles.payColRef]}>Payment ref</Text>
+              </View>
+              {invoice.payments.map((p) => (
+                <View key={p.id} style={styles.paymentsRow}>
+                  <Text style={[styles.paymentsCell, styles.payColDate]}>{formatDate(p.receivedAt)}</Text>
+                  <Text style={[styles.paymentsCell, styles.payColAmount]}>{formatPenceAsGBP(p.amountPence)}</Text>
+                  <Text style={[styles.paymentsCellDim, styles.payColMethod]}>{p.method?.replaceAll("_", " ").toLowerCase() || "—"}</Text>
+                  <Text style={[styles.paymentsCellDim, styles.payColRef]}>{p.paymentRef || "—"}</Text>
+                </View>
+              ))}
+            </View>
           </View>
         ) : null}
 
@@ -238,13 +272,4 @@ export function InvoicePdf({ invoice, business, client, bankDetailsJson }: Invoi
       </Page>
     </Document>
   );
-}
-
-function safeJson<T>(json: string | null | undefined): T | null {
-  if (!json) return null;
-  try {
-    return JSON.parse(json) as T;
-  } catch {
-    return null;
-  }
 }

@@ -5,6 +5,7 @@
 | Task | Command |
 | Dev server | `npm run dev` |
 | Build | `npm run build` |
+| Start (production) | `npm run start` |
 | Lint | `npm run lint` |
 | Typecheck | `npm run typecheck` |
 | Test (once) | `npm run test` |
@@ -16,16 +17,19 @@
 | DB push | `npm run db:push` |
 | DB seed | `npm run db:seed` |
 | DB backup | `npm run db:backup` |
+| DB restore | `npm run db:restore` |
+| DB check drift | `npm run db:check-drift` |
 | DB backfill bill-to | `npm run db:backfill-bill-to` |
 | DB retention purge (dry-run first) | `npm run db:purge-retired` |
 
-**Recommended order:** `lint → typecheck → test → build`
+**Recommended order:** `lint → typecheck → test → audit → build`
 
 ---
 
 ## Architecture Notes
 
 - **Framework:** Next.js 16 (App Router, Turbopack), React 19, TypeScript strict
+- **Node.js:** 20+ required (CI uses 24)
 - **Route protection + CSP live in `src/proxy.ts`** — Next 16 renamed middleware → proxy; there is **no** `src/middleware.ts`
 - **Auth:** Better Auth + Prisma adapter, cookie prefix `qm`, 30-day sessions, 2FA plugin, rate limit 100 req/min; min password 12 chars; password reset silently can't send unless `EMAIL_*` is configured
 - **Database:** Prisma + SQLite (dev), PostgreSQL ready via `DATABASE_URL`
@@ -107,6 +111,8 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
 2. **Quote numbering:** `Business.quoteSeq` + `BusinessSettings.quoteNumberFormat` (default `QT-{SEQ:5}-{YYYY}`); invoices use `invoiceSeq` + `invoiceNumberFormat` (default `INV-{SEQ:5}-{YYYY}`)
 3. **Prisma client singleton** in `src/server/db.ts` — reuse across hot reloads
 4. **Better Auth tables** must keep exact names/shapes for Prisma adapter (see schema comments)
+5. **`db:migrate` vs `db:push`** — `db:migrate` creates a versioned migration and applies it (use this for committed changes); `db:push` pushes the schema directly without a migration (dev-only convenience, never use in CI)
+6. **`overrides`** in `package.json` pins `deepmerge-ts` to avoid duplicate TypeScript dependency issues; **`allowScripts`** enables `prisma`/`esbuild`/`@sentry/cli` postinstall scripts
 
 ---
 
@@ -117,8 +123,9 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
 - Calculation tests in `tests/unit/calc.test.ts` use hand-computed reference values
 - Run single test file: `npx vitest run tests/unit/calc.test.ts`
 - **Tenant isolation:** `tests/integration/isolation.test.ts` proves one tenant can never read/write another's rows. It runs against a throwaway SQLite DB in the OS temp dir — it overrides `DATABASE_URL` (and sets `WEBHOOK_SECRET`) at the top of the file **before** any app module import, so the suite's imports must stay dynamic. `prisma db push` in `beforeAll`, DB deleted in `afterAll`; never point it at the dev DB. Any new DAO that takes an ID from a request must follow the `findFirst({ id, businessId }) → 404` convention — the suite is the regression guard
-- Current suite: 426 tests across 48 files (all pass, verified Aug 2026) — `npm run test` runs both; the isolation suite spins up its own throwaway SQLite DB and is the slow part
-- **E2E (Playwright, cross-browser):** `npm run test:e2e` = seed `prisma/e2e.db` + run 17 tests × 6 browser projects (chromium/firefox/webkit/pixel-7/galaxy-s8/iphone-15) on port 3100. E2E dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it coexists with the :3000 dev server. See `docs/playbook/cross-browser.md`. **Critical test rules:** every navigation must use `gotoStable()` and every fill `fillStable()` from `tests/e2e/helpers.ts` (hydration races on slow engines otherwise); never raw `page.goto`/`fill`. New tests must follow the per-test `x-forwarded-for` isolation and the 44px tap-target check on mobile projects. Never point the suite at the dev DB
+- Current suite: 435 tests across 49 files (all pass, verified Aug 2026) — `npm run test` runs both; the isolation suite spins up its own throwaway SQLite DB and is the slow part
+- **E2E (Playwright, cross-browser):** `npm run test:e2e` = seed `prisma/e2e.db` + run tests across 6 browser projects (chromium/firefox/webkit/pixel-7/galaxy-s8/iphone-15) on port 3100. E2E dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it coexists with the :3000 dev server. See `docs/playbook/cross-browser.md`. **Critical test rules:** every navigation must use `gotoStable()` and every fill `fillStable()` from `tests/e2e/helpers.ts` (hydration races on slow engines otherwise); never raw `page.goto`/`fill`. New tests must follow the per-test `x-forwarded-for` isolation and the 44px tap-target check on mobile projects. Never point the suite at the dev DB. **Implement E2E testing after each phase** — fix each error before moving on.
+- **Backups:** `npm run db:backup` snapshots `prisma/dev.db` → `backups/` (keeps 3 most recent per `scripts/backup-db.ps1`); CI runs `npm run lint · typecheck · test · audit` before E2E
 
 ---
 
@@ -168,16 +175,32 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
 
 ## Adding Features
 
-1. **Database changes:** Edit `prisma/schema.prisma` → `npm run db:migrate`
+1. **Database changes:** Edit `prisma/schema.prisma` → `npm run db:migrate` → `npx prisma generate` (CI runs both; the client must be regenerated after schema changes)
 2. **Server logic:** Add to `src/server/` (route handlers in `src/app/api/`)
 3. **Components:** Use `@/components/ui/` primitives (`Button`, `Field`, `inputs`, `display`)
 4. **Calculations:** Extend `src/lib/calc/` — keep integer math, add tests
 5. **Env vars:** Update `.env.example` and `src/lib/env.ts`
 6. **Mobile:** verify at 375/390/768px (no horizontal overflow, 44px targets, safe areas intact)
 7. **Route protection / CSP:** edit `src/proxy.ts` + `src/lib/csp.ts` — don't add static headers to `next.config.ts`
+8. **Utility scripts:** `scripts/` — `seed-mock-data.ts`, `backfill-bill-to.ts`, `purge-retired-invoices.ts`, `test-bacs-workflow.ts`
+   - BACS share-to-payment test: `npx tsx scripts/test-bacs-workflow.ts` (requires running dev server)
 
 ---
 
 ## OpenCode Skills
 
 The `.opencode/skills/` directory contains specialized skill files for common patterns (accessible-components, api-routes-and-validation, auth-screens, etc.). Load a skill via the skill tool when a task matches its description — they provide workflow guidance and references to use in the current session.
+
+## Next.js 16 Breaking Changes
+
+This version has breaking changes — APIs, conventions, and file structure may differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
