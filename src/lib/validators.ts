@@ -134,6 +134,7 @@ export const businessSettingsUpdateSchema = z.object({
   statutoryInterestBaseRateBp: z.number().int().min(0).max(20_000).optional(),
   recurringInvoiceRemindDays: z.number().int().min(0).max(365).optional(),
   aiPrivacyMode: z.boolean().optional(),
+  accountingMethod: z.enum(["cash", "accruals"]).optional(),
 });
 
 export const businessUpdateSchema = z.object({

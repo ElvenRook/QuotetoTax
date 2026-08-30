@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ReceiptText, ShieldEllipsis, Sparkles, RefreshCw } from "lucide-react";
+import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ReceiptText, ShieldEllipsis, Sparkles, RefreshCw, CalendarDays } from "lucide-react";
 import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea, Select, PercentInput, MoneyInput } from "@/components/ui/inputs";
@@ -11,10 +11,11 @@ import { Field } from "@/components/ui/Field";
 import { LogoUploader } from "@/components/settings/LogoUploader";
 import { PrivacySection } from "@/components/settings/PrivacySection";
 import { EmailStatusCard } from "@/components/settings/EmailStatusCard";
+import { TaxQuartersSection } from "@/components/settings/TaxQuartersSection";
 import { cn } from "@/lib/cn";
 import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
 
-type Section = "profile" | "defaults" | "terms" | "bank" | "privacy";
+type Section = "profile" | "defaults" | "terms" | "bank" | "privacy" | "tax";
 
 interface BusinessData {
   business: {
@@ -61,6 +62,7 @@ interface BusinessData {
     statutoryInterestBaseRateBp: number;
     aiPrivacyMode: boolean;
     recurringInvoiceRemindDays: number;
+    accountingMethod: string;
   };
 }
 
@@ -124,6 +126,7 @@ export function Settings() {
           statutoryInterestBaseRateBp: d.settings.statutoryInterestBaseRateBp,
           aiPrivacyMode: d.settings.aiPrivacyMode,
           recurringInvoiceRemindDays: d.settings.recurringInvoiceRemindDays,
+          accountingMethod: d.settings.accountingMethod ?? "cash",
         });
       })
       .catch((e) => {
@@ -227,6 +230,7 @@ export function Settings() {
       statutoryInterestBaseRateBp: numOr(settings.statutoryInterestBaseRateBp, 500),
       aiPrivacyMode: Boolean(settings.aiPrivacyMode),
       recurringInvoiceRemindDays: numOr(settings.recurringInvoiceRemindDays, 3),
+      accountingMethod: settings.accountingMethod || "cash",
     };
 
     try {
@@ -260,6 +264,7 @@ export function Settings() {
             ["defaults", "Quotation & invoice defaults", SlidersHorizontal],
             ["terms", "Terms & email", FileText],
             ["bank", "Bank details", Landmark],
+            ["tax", "Tax quarters", CalendarDays],
             ["privacy", "Data & privacy", ShieldEllipsis],
           ] as Array<[Section, string, typeof Building2]>).map(([key, label, Icon]) => (
             <button
@@ -469,6 +474,13 @@ export function Settings() {
             ) : null}
 
             {section === "privacy" ? <PrivacySection aiPrivacyMode={Boolean(settings.aiPrivacyMode)} onChangeAiPrivacyMode={(v) => setS("aiPrivacyMode", v)} /> : null}
+
+            {section === "tax" ? (
+              <TaxQuartersSection
+                accountingMethod={String(settings.accountingMethod ?? "cash")}
+                onChangeAccountingMethod={(v) => setS("accountingMethod", v)}
+              />
+            ) : null}
 
             {error ? (
               <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

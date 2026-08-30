@@ -26,6 +26,7 @@ export function PaymentsPanel({
   const [amountPence, setAmountPence] = useState<number | null>(null);
   const [method, setMethod] = useState<string>("BANK_TRANSFER");
   const [reference, setReference] = useState("");
+  const [notes, setNotes] = useState("");
   const [receivedAt, setReceivedAt] = useState(new Date().toISOString().slice(0, 16));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,12 +45,14 @@ export function PaymentsPanel({
           amountPence,
           method: method as (typeof PAYMENT_METHODS)[number],
           reference: reference || undefined,
+          notes: notes || undefined,
           receivedAt: receivedAt || undefined,
         }),
       });
       onUpdated(data.invoice ?? invoice);
       setAmountPence(null);
       setReference("");
+      setNotes("");
     } catch (e) {
       setError(errorMessage(e, "Could not record payment"));
     } finally {
@@ -96,6 +99,9 @@ export function PaymentsPanel({
             </Field>
             <Field label="Reference (optional)">
               <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. BACS ref" />
+            </Field>
+            <Field label="Notes (optional)">
+              <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. client query" />
             </Field>
           </div>
           <div className="mt-3 flex flex-wrap items-end gap-3">
@@ -156,17 +162,23 @@ function PaymentRow({
     }
   }
 
+  const clientLabel = invoice.client
+    ? invoice.client.companyName
+      ? `${invoice.client.name} — ${invoice.client.companyName}`
+      : invoice.client.name
+    : null;
+
   return (
     <li className="flex items-center justify-between gap-3 py-2.5">
       <div className="min-w-0">
+        {clientLabel ? <p className="text-xs font-medium text-slate-600 truncate">{clientLabel}</p> : null}
         <p className="text-sm font-medium text-slate-800">
           {formatPenceAsGBP(Number(payment.amountPence))}
           {payment.method ? <span className="ml-2 text-xs font-normal text-slate-500">via {payment.method.replaceAll("_", " ").toLowerCase()}</span> : null}
         </p>
-        <p className="truncate text-xs text-slate-500">
-          {formatDateTime(payment.receivedAt)}
-          {payment.reference ? ` · ${payment.reference}` : ""}
-        </p>
+        <p className="truncate text-xs text-slate-500">{formatDateTime(payment.receivedAt)}</p>
+        {payment.reference ? <p className="mt-0.5 text-xs text-slate-500">Ref: {payment.reference}</p> : null}
+        {payment.notes ? <p className="mt-0.5 text-xs text-slate-500">Note: {payment.notes}</p> : null}
         {payment.paymentRef ? <p className="mt-0.5 text-xs font-medium text-slate-600">{payment.paymentRef}</p> : null}
         {error ? <p className="text-xs text-red-600">{error}</p> : null}
       </div>

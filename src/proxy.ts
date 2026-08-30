@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { buildCsp } from "./lib/csp";
 
-const protectedPrefixes = ["/dashboard", "/quotations", "/invoices", "/clients", "/calendar", "/settings", "/onboarding"];
+const protectedPrefixes = ["/dashboard", "/quotations", "/invoices", "/clients", "/calendar", "/settings", "/onboarding", "/expenses"];
 const authPrefixes = ["/auth"];
 
 // Edge runtime has Web Crypto but not node:crypto. A fresh base64 nonce per

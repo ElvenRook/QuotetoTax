@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp } from "lucide-react";
+import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp, Wallet } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { signOut } from "@/lib/auth-client";
 
@@ -14,6 +14,7 @@ const NAV = [
   { href: "/credit-notes", label: "Credit Notes", icon: CreditCard },
   { href: "/recurring-invoices", label: "Recurring", icon: RefreshCw },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/expenses", label: "Expenses", icon: Wallet },
   { href: "/clients", label: "Clients", icon: Users },
   { href: "/help", label: "Help", icon: CircleHelp },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -150,6 +151,7 @@ export function AppShell({
             <Plus className="size-6" aria-hidden />
           </Link>
           <BottomLink href="/calendar" label="Calendar" icon={CalendarDays} active={active("/calendar")} />
+          <BottomLink href="/expenses" label="Expenses" icon={Wallet} active={active("/expenses")} />
           <BottomLink href="/clients" label="Clients" icon={Users} active={active("/clients")} />
           <BottomLink href="/settings" label="Settings" icon={Settings} active={active("/settings")} />
         </div>

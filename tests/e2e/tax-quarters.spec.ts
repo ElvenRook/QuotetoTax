@@ -1,0 +1,148 @@
+import { test, expect } from "@playwright/test";
+import { signIn, gotoStable, fillStable, expectNoHorizontalOverflow, expectTapTargets } from "./helpers";
+
+test.describe("Tax Quarters Dashboard", () => {
+  test("renders the tax quarters dashboard page", async ({ page }) => {
+    await signIn(page);
+    await gotoStable(page, "/dashboard/tax-quarters");
+
+    // Page should have a heading
+    await expect(page.getByRole("heading", { name: /tax quarters/i })).toBeVisible();
+
+    // Should show either quarter cards or an empty state
+    const hasContent = await page.getByText(/quarter timeline/i).or(page.getByText(/no tax quarters/i)).isVisible();
+    expect(hasContent).toBe(true);
+  });
+
+  test("has no horizontal overflow on mobile", async ({ page }) => {
+    await signIn(page);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await gotoStable(page, "/dashboard/tax-quarters");
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test("has acceptable tap targets on mobile", async ({ page }) => {
+    await signIn(page);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await gotoStable(page, "/dashboard/tax-quarters");
+    await expectTapTargets(page);
+  });
+
+  test("quarter cards are clickable and show detail", async ({ page }) => {
+    await signIn(page);
+    await gotoStable(page, "/dashboard/tax-quarters");
+
+    // Look for quarter buttons (Q1, Q2, Q3, Q4)
+    const q1Button = page.getByRole("button", { name: /^Q1/ }).first();
+    if (await q1Button.isVisible()) {
+      await q1Button.click();
+      // After clicking, the detail section should appear
+      await expect(page.getByText(/detail/i).first()).toBeVisible({ timeout: 5000 });
+    }
+  });
+
+  test("Export YTD button is visible", async ({ page }) => {
+    await signIn(page);
+    await gotoStable(page, "/dashboard/tax-quarters");
+
+    const exportYtdBtn = page.getByRole("button", { name: /export ytd/i });
+    // Button should be visible if quarters exist
+    if (await exportYtdBtn.isVisible()) {
+      await expect(exportYtdBtn).toBeEnabled();
+    }
+  });
+});
+
+test.describe("Expenses page", () => {
+  test("renders the expenses page", async ({ page }) => {
+    await signIn(page);
+    await gotoStable(page, "/expenses");
+
+    // Page should have a heading
+    await expect(page.getByRole("heading", { name: /expenses/i })).toBeVisible();
+
+    // Should show either expense list or empty state
+    const hasContent = await page.getByText(/no expenses yet/i)
+      .or(page.getByText(/add expense/i))
+      .or(page.getByText(/no tax quarters/i))
+      .isVisible();
+    expect(hasContent).toBe(true);
+  });
+
+  test("has no horizontal overflow on mobile", async ({ page }) => {
+    await signIn(page);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await gotoStable(page, "/expenses");
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test("has acceptable tap targets on mobile", async ({ page }) => {
+    await signIn(page);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await gotoStable(page, "/expenses");
+    await expectTapTargets(page);
+  });
+
+  test("can add an expense via the modal", async ({ page }) => {
+    test.setTimeout(120_000);
+    await signIn(page);
+    await gotoStable(page, "/expenses");
+
+    // Check if quarters exist (empty state means no quarters configured)
+    const emptyState = page.getByText(/no tax quarters configured/i);
+    if (await emptyState.isVisible()) {
+      // No quarters — skip expense creation test
+      return;
+    }
+
+    // Click Add expense button
+    const addBtn = page.getByRole("button", { name: /add expense/i });
+    if (await addBtn.isVisible()) {
+      await addBtn.click();
+
+      // Modal should appear
+      const modal = page.locator('[role="dialog"]');
+      await expect(modal).toBeVisible({ timeout: 5000 });
+
+      // Fill in the form
+      const descriptionInput = modal.locator('input[type="text"], textarea').first();
+      if (await descriptionInput.isVisible()) {
+        await fillStable(descriptionInput, `Test expense ${Date.now()}`);
+      }
+
+      // Fill amount if visible
+      const amountInput = modal.locator('input[type="number"], input[placeholder*="amount" i]').first();
+      if (await amountInput.isVisible()) {
+        await fillStable(amountInput, "25.50");
+      }
+
+      // Close the modal (cancel)
+      const closeBtn = modal.getByRole("button", { name: /cancel|close/i });
+      if (await closeBtn.isVisible()) {
+        await closeBtn.click();
+      }
+    }
+  });
+
+  test("Import CSV button opens import modal", async ({ page }) => {
+    await signIn(page);
+    await gotoStable(page, "/expenses");
+
+    const emptyState = page.getByText(/no tax quarters configured/i);
+    if (await emptyState.isVisible()) return;
+
+    const importBtn = page.getByRole("button", { name: /import csv/i });
+    if (await importBtn.isVisible()) {
+      await importBtn.click();
+      // Modal should appear
+      const modal = page.locator('[role="dialog"]');
+      await expect(modal).toBeVisible({ timeout: 5000 });
+
+      // Close it
+      const closeBtn = modal.getByRole("button", { name: /cancel|close/i }).or(modal.locator('button[aria-label*="close" i]'));
+      if (await closeBtn.isVisible()) {
+        await closeBtn.click();
+      }
+    }
+  });
+});

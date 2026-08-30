@@ -113,6 +113,13 @@ enum RecurringInvoiceStatus {
   CANCELLED
 }
 
+enum TaxQuarterStatus {
+  OPEN
+  CURRENT
+  CLOSED
+  SUBMITTED
+}
+
 // ---------------------------------------------------------------------------
 // Better Auth tables (must keep these names/shapes for the Prisma adapter)
 // ---------------------------------------------------------------------------
@@ -243,6 +250,9 @@ model Business {
   auditEvents   AuditEvent[]
   clientCustomFields ClientCustomField[]
   recurringInvoices RecurringInvoice[]
+  taxQuarters       TaxQuarter[]
+  businessExpenses  BusinessExpense[]
+  lineItemCategoryMappings LineItemCategoryMapping[]
 
   @@unique([ownerId])
 }
@@ -284,6 +294,9 @@ model BusinessSettings {
   // GDPR: when enabled, no data ever leaves this machine — AI features run in
   // the keyless offline starter mode even if an external provider is configured.
   aiPrivacyMode             Boolean @default(false)
+
+  // HMRC MTD: cash basis (default) or accruals
+  accountingMethod          String  @default("cash")
 
   // Payment & validity
   paymentTerms             String  @default("Payment due within 14 days of the quotation issue date.")
@@ -870,4 +883,71 @@ model AuditEvent {
   @@index([businessId, createdAt])
   @@index([quotationId])
   @@index([invoiceId])
+}
+
+// ---------------------------------------------------------------------------
+// HMRC MTD Bridging — Tax quarters, expenses, and category mapping
+// ---------------------------------------------------------------------------
+
+model HmrcExpenseCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  code      String   @unique
+  isDefault Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  expenses                 BusinessExpense[]
+  lineItemCategoryMappings LineItemCategoryMapping[]
+}
+
+model TaxQuarter {
+  id         String           @id @default(cuid())
+  businessId String
+  business   Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  taxYear    Int              // e.g. 2026 for tax year 2025/26
+  quarter    Int              // 1-4
+  startDate  DateTime
+  endDate    DateTime
+  deadline   DateTime
+  status     TaxQuarterStatus @default(OPEN)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  expenses BusinessExpense[]
+
+  @@unique([businessId, taxYear, quarter])
+  @@index([businessId, taxYear])
+}
+
+model BusinessExpense {
+  id             String   @id @default(cuid())
+  businessId     String
+  business       Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  taxQuarterId   String
+  taxQuarter     TaxQuarter @relation(fields: [taxQuarterId], references: [id], onDelete: Cascade)
+  hmrcCategoryId String
+  hmrcCategory   HmrcExpenseCategory @relation(fields: [hmrcCategoryId], references: [id], onDelete: Restrict)
+  date           DateTime
+  description    String
+  amountPence    BigInt
+  receiptPath    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([businessId, taxQuarterId])
+  @@index([businessId, date])
+}
+
+model LineItemCategoryMapping {
+  id                 String   @id @default(cuid())
+  businessId         String
+  business           Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  lineItemCategoryId String   // matches the LineItemCategory enum value (e.g. "LABOUR")
+  hmrcCategoryId     String
+  hmrcCategory       HmrcExpenseCategory @relation(fields: [hmrcCategoryId], references: [id], onDelete: Restrict)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([businessId, lineItemCategoryId])
+  @@index([businessId])
 }

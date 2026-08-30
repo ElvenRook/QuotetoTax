@@ -140,6 +140,7 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch) {
     "statutoryInterestBaseRateBp",
     "recurringInvoiceRemindDays",
     "aiPrivacyMode",
+    "accountingMethod",
   ]);
   const cleaned = sanitizeNumbers(allowed, [
     "vatRateBp",

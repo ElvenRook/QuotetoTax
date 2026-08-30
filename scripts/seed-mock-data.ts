@@ -1,5 +1,15 @@
 import { PrismaClient } from "@prisma/client";
 
+// Inline quarter definitions to avoid importing from src (this is a script).
+function quarterDefinitions(taxYear: number) {
+  return [
+    { quarter: 1, startDate: new Date(taxYear - 1, 3, 6), endDate: new Date(taxYear - 1, 6, 5), deadline: new Date(taxYear - 1, 6, 31) },
+    { quarter: 2, startDate: new Date(taxYear - 1, 6, 6), endDate: new Date(taxYear - 1, 9, 5), deadline: new Date(taxYear - 1, 9, 31) },
+    { quarter: 3, startDate: new Date(taxYear - 1, 9, 6), endDate: new Date(taxYear, 0, 5), deadline: new Date(taxYear, 0, 31) },
+    { quarter: 4, startDate: new Date(taxYear, 0, 6), endDate: new Date(taxYear, 3, 5), deadline: new Date(taxYear, 3, 30) },
+  ];
+}
+
 /**
  * Populate the dev database with realistic mock data.
  *
@@ -1091,6 +1101,696 @@ async function main() {
     }
   }
   console.log("  ✓ Templates");
+
+  // =========================================================================
+  // HMRC MTD Mock Data — Tax quarters, category mappings, linked invoices,
+  // expenses and credit notes for end-to-end sandbox testing.
+  // Tax year 2026: 6 Apr 2025 – 5 Apr 2026
+  // =========================================================================
+
+  // --- Helper: fixed dates within tax year quarters ---
+  function qDate(quarter: number, monthOffset: number, day: number): Date {
+    // Q1: Apr 2025, Q2: Jul 2025, Q3: Oct 2025, Q4: Jan 2026
+    const baseMonth = [3, 6, 9, 0]; // JS months: Apr=3, Jul=6, Oct=9, Jan=0
+    const baseYear = quarter <= 3 ? 2025 : 2026;
+    return new Date(baseYear, baseMonth[quarter - 1] + monthOffset, day);
+  }
+
+  // --- Category Mappings (LABOUR → HMRC categories) ---
+  const HMRC_CATEGORIES = await db.hmrcExpenseCategory.findMany();
+  const catByCode = new Map(HMRC_CATEGORIES.map((c) => [c.code, c]));
+
+  const CATEGORY_MAPPINGS: Array<{ lineItemCategoryId: string; hmrcCategoryCode: string }> = [
+    { lineItemCategoryId: "LABOUR", hmrcCategoryCode: "staff" },
+    { lineItemCategoryId: "MATERIAL", hmrcCategoryCode: "materials" },
+    { lineItemCategoryId: "EQUIPMENT", hmrcCategoryCode: "other" },
+    { lineItemCategoryId: "DISPOSAL", hmrcCategoryCode: "other" },
+    { lineItemCategoryId: "SUBCONTRACTOR", hmrcCategoryCode: "legal" },
+    { lineItemCategoryId: "TRAVEL", hmrcCategoryCode: "travel" },
+    { lineItemCategoryId: "OTHER", hmrcCategoryCode: "other" },
+  ];
+
+  for (const m of CATEGORY_MAPPINGS) {
+    const hmrcCat = catByCode.get(m.hmrcCategoryCode);
+    if (!hmrcCat) continue;
+    await db.lineItemCategoryMapping.upsert({
+      where: { businessId_lineItemCategoryId: { businessId, lineItemCategoryId: m.lineItemCategoryId } },
+      create: { businessId, lineItemCategoryId: m.lineItemCategoryId, hmrcCategoryId: hmrcCat.id },
+      update: { hmrcCategoryId: hmrcCat.id },
+    });
+  }
+  console.log(`  ✓ ${CATEGORY_MAPPINGS.length} category mappings`);
+
+  // --- Tax Quarters for tax year 2026 ---
+  const TAX_YEAR = 2026;
+  const quarters = quarterDefinitions(TAX_YEAR);
+  const taxQuarterRecords: Array<{ id: string; quarter: number }> = [];
+
+  for (const q of quarters) {
+    const existing = await db.taxQuarter.findUnique({
+      where: { businessId_taxYear_quarter: { businessId, taxYear: TAX_YEAR, quarter: q.quarter } },
+    });
+    if (existing) {
+      taxQuarterRecords.push({ id: existing.id, quarter: q.quarter });
+      continue;
+    }
+    // Set statuses: Q1/Q2 = CLOSED, Q3 = CURRENT, Q4 = OPEN
+    const status = q.quarter <= 2 ? "CLOSED" : q.quarter === 3 ? "CURRENT" : "OPEN";
+    const rec = await db.taxQuarter.create({
+      data: {
+        businessId,
+        taxYear: TAX_YEAR,
+        quarter: q.quarter,
+        startDate: q.startDate,
+        endDate: q.endDate,
+        deadline: q.deadline,
+        status,
+      },
+    });
+    taxQuarterRecords.push({ id: rec.id, quarter: q.quarter });
+  }
+  console.log(`  ✓ ${taxQuarterRecords.length} tax quarters (TY ${TAX_YEAR})`);
+
+  // --- HMRC Quotations (10) with categorized line items ---
+  // Each quotation has line items with category + totalPence for income distribution.
+  // Quotation totals are exact sums of line item subtotals.
+  type HmrcLineItem = { category: string; description: string; quantity: number; unit: string; unitCostPence?: bigint; labourHours?: number; labourRatePencePerHour?: bigint; subtotalPence: bigint; totalPence: bigint };
+  type HmrcQuote = { clientIdx: number; title: string; description: string; tradeType: string; issuedAt: Date; items: HmrcLineItem[] };
+
+  const HMRC_QUOTATIONS: HmrcQuote[] = [
+    // Q1 quotes (issued Apr-Jun 2025)
+    {
+      clientIdx: 0, title: "Flat Roof EPDM — 45 Oakwood Drive", description: "Full strip and re-cover of flat roof with EPDM membrane.", tradeType: "Roofing",
+      issuedAt: qDate(1, 0, 15),
+      items: [
+        { category: "MATERIAL", description: "EPDM Rubber Membrane — 30m²", quantity: 30, unit: "m²", unitCostPence: 2800n, subtotalPence: 84000n, totalPence: 84000n },
+        { category: "MATERIAL", description: "Timber firring strips", quantity: 20, unit: "m", unitCostPence: 350n, subtotalPence: 7000n, totalPence: 7000n },
+        { category: "LABOUR", description: "Roof strip-out", quantity: 8, unit: "hrs", labourHours: 8, labourRatePencePerHour: 4500n, subtotalPence: 36000n, totalPence: 36000n },
+        { category: "LABOUR", description: "EPDM installation", quantity: 10, unit: "hrs", labourHours: 10, labourRatePencePerHour: 5000n, subtotalPence: 50000n, totalPence: 50000n },
+        { category: "DISPOSAL", description: "Skip hire", quantity: 1, unit: "lot", unitCostPence: 28000n, subtotalPence: 28000n, totalPence: 28000n },
+      ],
+    },
+    {
+      clientIdx: 2, title: "Warehouse Roof Panels — Phase 1", description: "Replace damaged roof panels on warehouse unit.", tradeType: "Roofing",
+      issuedAt: qDate(1, 1, 10),
+      items: [
+        { category: "MATERIAL", description: "Profiled steel roof sheets — 40m²", quantity: 40, unit: "m²", unitCostPence: 3500n, subtotalPence: 140000n, totalPence: 140000n },
+        { category: "MATERIAL", description: "Fixings, clips & flashings", quantity: 1, unit: "lot", unitCostPence: 15000n, subtotalPence: 15000n, totalPence: 15000n },
+        { category: "LABOUR", description: "Panel removal & replacement", quantity: 12, unit: "hrs", labourHours: 12, labourRatePencePerHour: 5500n, subtotalPence: 66000n, totalPence: 66000n },
+        { category: "EQUIPMENT", description: "Cherry picker hire — 2 days", quantity: 2, unit: "days", unitCostPence: 35000n, subtotalPence: 70000n, totalPence: 70000n },
+      ],
+    },
+    {
+      clientIdx: 4, title: "Fire Door Inspection & Remedials", description: "Quarterly fire safety inspection plus door remedials.", tradeType: "Fire Safety",
+      issuedAt: qDate(1, 2, 5),
+      items: [
+        { category: "LABOUR", description: "Fire door inspection (12 doors)", quantity: 4, unit: "hrs", labourHours: 4, labourRatePencePerHour: 5000n, subtotalPence: 20000n, totalPence: 20000n },
+        { category: "LABOUR", description: "Door closer adjustment", quantity: 3, unit: "hrs", labourHours: 3, labourRatePencePerHour: 5000n, subtotalPence: 15000n, totalPence: 15000n },
+        { category: "MATERIAL", description: "Fire door seals (intumescent)", quantity: 12, unit: "ea", unitCostPence: 850n, subtotalPence: 10200n, totalPence: 10200n },
+        { category: "MATERIAL", description: "Door closers (replacement)", quantity: 3, unit: "ea", unitCostPence: 6500n, subtotalPence: 19500n, totalPence: 19500n },
+      ],
+    },
+    // Q2 quotes (issued Jul-Sep 2025)
+    {
+      clientIdx: 1, title: "Office Re-Wire — 12 Princess Street", description: "Partial re-wire of office space including new consumer unit.", tradeType: "Electrical",
+      issuedAt: qDate(2, 0, 14),
+      items: [
+        { category: "MATERIAL", description: "New consumer unit (12-way)", quantity: 1, unit: "ea", unitCostPence: 18500n, subtotalPence: 18500n, totalPence: 18500n },
+        { category: "LABOUR", description: "Ring main installation — 2 circuits", quantity: 16, unit: "hrs", labourHours: 16, labourRatePencePerHour: 5500n, subtotalPence: 88000n, totalPence: 88000n },
+        { category: "LABOUR", description: "LED lighting circuit", quantity: 8, unit: "hrs", labourHours: 8, labourRatePencePerHour: 5000n, subtotalPence: 40000n, totalPence: 40000n },
+        { category: "LABOUR", description: "Testing & certification (EICR)", quantity: 4, unit: "hrs", labourHours: 4, labourRatePencePerHour: 5500n, subtotalPence: 22000n, totalPence: 22000n },
+      ],
+    },
+    {
+      clientIdx: 5, title: "Plot 14-15 Roofing Package", description: "Roofing package for two 3-bed semi-detached houses.", tradeType: "Roofing",
+      issuedAt: qDate(2, 1, 1),
+      items: [
+        { category: "MATERIAL", description: "Roof trusses (pre-fab)", quantity: 24, unit: "ea", unitCostPence: 18500n, subtotalPence: 444000n, totalPence: 444000n },
+        { category: "MATERIAL", description: "Breathable membrane", quantity: 200, unit: "m²", unitCostPence: 350n, subtotalPence: 70000n, totalPence: 70000n },
+        { category: "LABOUR", description: "Truss installation", quantity: 24, unit: "hrs", labourHours: 24, labourRatePencePerHour: 5000n, subtotalPence: 120000n, totalPence: 120000n },
+        { category: "LABOUR", description: "Tile laying", quantity: 32, unit: "hrs", labourHours: 32, labourRatePencePerHour: 5000n, subtotalPence: 160000n, totalPence: 160000n },
+        { category: "EQUIPMENT", description: "Scaffolding hire — 4 weeks", quantity: 4, unit: "wks", unitCostPence: 95000n, subtotalPence: 380000n, totalPence: 380000n },
+      ],
+    },
+    {
+      clientIdx: 3, title: "Bathroom Renovation — 7 Rose Lane", description: "Full bathroom rip-out and refit.", tradeType: "Plumbing",
+      issuedAt: qDate(2, 2, 10),
+      items: [
+        { category: "MATERIAL", description: "Bathroom suite (bath, WC, basin)", quantity: 1, unit: "lot", unitCostPence: 280000n, subtotalPence: 280000n, totalPence: 280000n },
+        { category: "MATERIAL", description: "Ceramic tiles — 15m²", quantity: 15, unit: "m²", unitCostPence: 4500n, subtotalPence: 67500n, totalPence: 67500n },
+        { category: "LABOUR", description: "Rip-out & disposal", quantity: 6, unit: "hrs", labourHours: 6, labourRatePencePerHour: 4000n, subtotalPence: 24000n, totalPence: 24000n },
+        { category: "LABOUR", description: "Tiling", quantity: 10, unit: "hrs", labourHours: 10, labourRatePencePerHour: 4500n, subtotalPence: 45000n, totalPence: 45000n },
+        { category: "LABOUR", description: "Suite install & plumbing", quantity: 8, unit: "hrs", labourHours: 8, labourRatePencePerHour: 5500n, subtotalPence: 44000n, totalPence: 44000n },
+        { category: "DISPOSAL", description: "Skip hire", quantity: 1, unit: "lot", unitCostPence: 25000n, subtotalPence: 25000n, totalPence: 25000n },
+      ],
+    },
+    // Q3 quotes (issued Oct-Dec 2025)
+    {
+      clientIdx: 6, title: "Commercial Roof — 15 King Street", description: "Complete roof replacement on commercial unit.", tradeType: "Roofing",
+      issuedAt: qDate(3, 0, 8),
+      items: [
+        { category: "MATERIAL", description: "Composite insulated panels — 500m²", quantity: 500, unit: "m²", unitCostPence: 12000n, subtotalPence: 6000000n, totalPence: 6000000n },
+        { category: "MATERIAL", description: "Steel purlins & flashings", quantity: 1, unit: "lot", unitCostPence: 1800000n, subtotalPence: 1800000n, totalPence: 1800000n },
+        { category: "LABOUR", description: "Old roof strip-out", quantity: 40, unit: "hrs", labourHours: 40, labourRatePencePerHour: 5500n, subtotalPence: 220000n, totalPence: 220000n },
+        { category: "LABOUR", description: "Steel erection", quantity: 48, unit: "hrs", labourHours: 48, labourRatePencePerHour: 6000n, subtotalPence: 288000n, totalPence: 288000n },
+        { category: "EQUIPMENT", description: "Mobile crane hire — 3 days", quantity: 3, unit: "days", unitCostPence: 450000n, subtotalPence: 1350000n, totalPence: 1350000n },
+      ],
+    },
+    {
+      clientIdx: 7, title: "Hotel Lobby Floor Tiling", description: "Replace carpet tiles in lobby with porcelain.", tradeType: "Flooring",
+      issuedAt: qDate(3, 1, 12),
+      items: [
+        { category: "MATERIAL", description: "Porcelain floor tiles — 120m²", quantity: 120, unit: "m²", unitCostPence: 5500n, subtotalPence: 660000n, totalPence: 660000n },
+        { category: "MATERIAL", description: "Self-levelling compound", quantity: 120, unit: "m²", unitCostPence: 650n, subtotalPence: 78000n, totalPence: 78000n },
+        { category: "LABOUR", description: "Carpet removal & floor prep", quantity: 10, unit: "hrs", labourHours: 10, labourRatePencePerHour: 4000n, subtotalPence: 40000n, totalPence: 40000n },
+        { category: "LABOUR", description: "Porcelain tile laying", quantity: 16, unit: "hrs", labourHours: 16, labourRatePencePerHour: 5500n, subtotalPence: 88000n, totalPence: 88000n },
+        { category: "DISPOSAL", description: "Old carpet disposal", quantity: 1, unit: "lot", unitCostPence: 18000n, subtotalPence: 18000n, totalPence: 18000n },
+      ],
+    },
+    {
+      clientIdx: 0, title: "Guttering & Downpipe Replacement", description: "Replace cast iron gutters with UPVC.", tradeType: "Roofing",
+      issuedAt: qDate(3, 2, 3),
+      items: [
+        { category: "MATERIAL", description: "UPVC guttering — 12m", quantity: 12, unit: "m", unitCostPence: 1200n, subtotalPence: 14400n, totalPence: 14400n },
+        { category: "MATERIAL", description: "Downpipes — 2× 3m", quantity: 6, unit: "m", unitCostPence: 950n, subtotalPence: 5700n, totalPence: 5700n },
+        { category: "LABOUR", description: "Strip old & fix new", quantity: 6, unit: "hrs", labourHours: 6, labourRatePencePerHour: 4500n, subtotalPence: 27000n, totalPence: 27000n },
+      ],
+    },
+    // Q4 quote (issued Jan 2026)
+    {
+      clientIdx: 4, title: "Q4 Fire Alarm Service", description: "Scheduled quarterly fire alarm service.", tradeType: "Fire Safety",
+      issuedAt: qDate(4, 0, 15),
+      items: [
+        { category: "LABOUR", description: "Fire alarm panel test", quantity: 2, unit: "hrs", labourHours: 2, labourRatePencePerHour: 5500n, subtotalPence: 11000n, totalPence: 11000n },
+        { category: "LABOUR", description: "Call point test (18 units)", quantity: 2, unit: "hrs", labourHours: 2, labourRatePencePerHour: 5000n, subtotalPence: 10000n, totalPence: 10000n },
+        { category: "MATERIAL", description: "Replacement batteries", quantity: 1, unit: "lot", unitCostPence: 3500n, subtotalPence: 3500n, totalPence: 3500n },
+      ],
+    },
+    // Extra Q1 quote for volume
+    {
+      clientIdx: 3, title: "Kitchen Re-Plumb & Boiler Move", description: "Move boiler from kitchen to utility room.", tradeType: "Plumbing",
+      issuedAt: qDate(1, 2, 20),
+      items: [
+        { category: "MATERIAL", description: "Copper pipe & fittings", quantity: 1, unit: "lot", unitCostPence: 8500n, subtotalPence: 8500n, totalPence: 8500n },
+        { category: "LABOUR", description: "Gas pipework extension", quantity: 4, unit: "hrs", labourHours: 4, labourRatePencePerHour: 6000n, subtotalPence: 24000n, totalPence: 24000n },
+        { category: "LABOUR", description: "Water & waste relocation", quantity: 4, unit: "hrs", labourHours: 4, labourRatePencePerHour: 5500n, subtotalPence: 22000n, totalPence: 22000n },
+        { category: "SUBCONTRACTOR", description: "Gas safe engineer sign-off", quantity: 1, unit: "lot", unitCostPence: 12000n, subtotalPence: 12000n, totalPence: 12000n },
+      ],
+    },
+  ];
+
+  // Track created HMRC quotation IDs and their totals for invoice linking
+  const hmrcQuoteRecords: Array<{ id: string; grandTotalPence: bigint; issuedAt: Date; clientIdx: number }> = [];
+
+  for (const q of HMRC_QUOTATIONS) {
+    quoteCounter++;
+    const clientId = clientRecords[q.clientIdx]?.id;
+    const quoteNumber = `QT-${String(quoteCounter).padStart(5, "0")}-2026`;
+
+    const existing = await db.quotation.findFirst({
+      where: { businessId, quoteNumber },
+    });
+    if (existing) {
+      const total = existing.grandTotalPence ?? 0n;
+      hmrcQuoteRecords.push({ id: existing.id, grandTotalPence: total, issuedAt: q.issuedAt, clientIdx: q.clientIdx });
+      continue;
+    }
+
+    const grandTotal = q.items.reduce((s, i) => s + i.totalPence, 0n);
+    const netTotal = grandTotal * 100n / 120n; // approximate net (20% VAT)
+    const vatTotal = grandTotal - netTotal;
+
+    const quote = await db.quotation.create({
+      data: {
+        businessId,
+        clientId,
+        quoteNumber,
+        title: q.title,
+        description: q.description,
+        tradeType: q.tradeType,
+        status: "ACCEPTED",
+        issuedAt: q.issuedAt,
+        validUntil: new Date(q.issuedAt.getTime() + 30 * 86400000),
+        currency: "GBP",
+        vatRateBp: 2000,
+        labourMarkupBp: 0,
+        materialMarkupBp: 0,
+        isComputed: true,
+        labourSubtotalPence: q.items.filter((i) => i.category === "LABOUR").reduce((s, i) => s + i.totalPence, 0n),
+        materialSubtotalPence: q.items.filter((i) => i.category === "MATERIAL").reduce((s, i) => s + i.totalPence, 0n),
+        equipmentSubtotalPence: q.items.filter((i) => i.category === "EQUIPMENT").reduce((s, i) => s + i.totalPence, 0n),
+        disposalSubtotalPence: q.items.filter((i) => i.category === "DISPOSAL").reduce((s, i) => s + i.totalPence, 0n),
+        travelSubtotalPence: 0n,
+        otherSubtotalPence: 0n,
+        markupTotalPence: 0n,
+        overheadPence: 0n,
+        contingencyPence: 0n,
+        discountPence: 0n,
+        netSubtotalPence: netTotal,
+        vatAmountPence: vatTotal,
+        grandTotalPence: grandTotal,
+        createdById: userId,
+      },
+    });
+
+    for (let i = 0; i < q.items.length; i++) {
+      const item = q.items[i];
+      await db.quotationLineItem.create({
+        data: {
+          quotationId: quote.id,
+          category: item.category as never,
+          description: item.description,
+          quantity: item.quantity,
+          unit: item.unit,
+          unitCostPence: item.unitCostPence ?? null,
+          labourHours: item.labourHours ?? null,
+          labourRatePencePerHour: item.labourRatePencePerHour ?? null,
+          sortOrder: i,
+          isConfirmed: true,
+          subtotalPence: item.subtotalPence,
+          totalPence: item.totalPence,
+        },
+      });
+    }
+
+    hmrcQuoteRecords.push({ id: quote.id, grandTotalPence: grandTotal, issuedAt: q.issuedAt, clientIdx: q.clientIdx });
+  }
+
+  // Update quote sequence
+  await db.business.update({
+    where: { id: businessId },
+    data: { quoteSeq: quoteCounter },
+  });
+  console.log(`  ✓ ${HMRC_QUOTATIONS.length} HMRC quotations (seq: ${quoteCounter})`);
+
+  // --- HMRC Invoices (10) linked to quotations via sourceQuotationId ---
+  // Cash/accruals mismatch: Q11 & Q12 issued Q1 paid Q2; Q14 issued Q2 paid Q3
+  type HmrcInvoice = {
+    quoteIdx: number; // index into hmrcQuoteRecords
+    invoiceNumber: string;
+    issuedAt: Date;
+    paidAt: Date;
+    status: string;
+    title: string;
+    description: string;
+  };
+
+  const HMRC_INVOICES: HmrcInvoice[] = [
+    // Q1 invoices (3 paid in Q1, 2 paid in Q2 — accruals mismatch)
+    { quoteIdx: 0, invoiceNumber: "INV-10001-2026", issuedAt: qDate(1, 0, 20), paidAt: qDate(1, 1, 10), status: "PAID", title: "Flat Roof EPDM — 45 Oakwood Drive", description: "Completed EPDM flat roof replacement." },
+    { quoteIdx: 1, invoiceNumber: "INV-10002-2026", issuedAt: qDate(1, 1, 15), paidAt: qDate(1, 2, 5), status: "PAID", title: "Warehouse Roof Panels — Phase 1", description: "Completed warehouse roof panel replacement." },
+    { quoteIdx: 2, invoiceNumber: "INV-10003-2026", issuedAt: qDate(1, 2, 10), paidAt: qDate(1, 2, 25), status: "PAID", title: "Fire Door Inspection & Remedials", description: "Q1 fire safety inspection completed." },
+    // Issued Q1, paid Q2 (cash/accruals mismatch)
+    { quoteIdx: 9, invoiceNumber: "INV-10004-2026", issuedAt: qDate(1, 2, 22), paidAt: qDate(2, 0, 15), status: "PAID", title: "Kitchen Re-Plumb & Boiler Move", description: "Boiler relocation completed." },
+    { quoteIdx: 0, invoiceNumber: "INV-10005-2026", issuedAt: qDate(1, 0, 25), paidAt: qDate(2, 1, 5), status: "PAID", title: "Guttering & Downpipe — Phase 2", description: "Additional guttering work." },
+    // Q2 invoices (3 in Q2, 1 paid in Q3)
+    { quoteIdx: 3, invoiceNumber: "INV-10006-2026", issuedAt: qDate(2, 0, 20), paidAt: qDate(2, 1, 15), status: "PAID", title: "Office Re-Wire — 12 Princess Street", description: "Electrical re-wire completed." },
+    { quoteIdx: 4, invoiceNumber: "INV-10007-2026", issuedAt: qDate(2, 1, 10), paidAt: qDate(2, 2, 5), status: "PAID", title: "Plot 14-15 Roofing Package", description: "Roofing package progress claim." },
+    { quoteIdx: 5, invoiceNumber: "INV-10008-2026", issuedAt: qDate(2, 2, 15), paidAt: qDate(3, 0, 10), status: "PAID", title: "Bathroom Renovation — 7 Rose Lane", description: "Bathroom refit completed." },
+    // Q3 invoices (2 in Q3)
+    { quoteIdx: 6, invoiceNumber: "INV-10009-2026", issuedAt: qDate(3, 0, 20), paidAt: qDate(3, 1, 15), status: "PAID", title: "Commercial Roof — 15 King Street", description: "Commercial roof replacement completed." },
+    { quoteIdx: 7, invoiceNumber: "INV-10010-2026", issuedAt: qDate(3, 1, 10), paidAt: qDate(3, 2, 5), status: "PAID", title: "Hotel Lobby Floor Tiling", description: "Lobby tiling completed." },
+  ];
+
+  const hmrcInvRecords: Array<{ id: string; grandTotalPence: bigint; paidAt: Date; issuedAt: Date }> = [];
+
+  for (const inv of HMRC_INVOICES) {
+    const existing = await db.invoice.findFirst({
+      where: { businessId, invoiceNumber: inv.invoiceNumber },
+    });
+    if (existing) {
+      hmrcInvRecords.push({ id: existing.id, grandTotalPence: existing.grandTotalPence ?? 0n, paidAt: existing.paidAt ?? inv.paidAt, issuedAt: existing.issuedAt ?? inv.issuedAt });
+      continue;
+    }
+
+    const quote = hmrcQuoteRecords[inv.quoteIdx];
+    if (!quote) continue;
+    const clientId = clientRecords[quote.clientIdx]?.id;
+    const grandTotal = quote.grandTotalPence;
+    const netTotal = grandTotal * 100n / 120n;
+    const vatTotal = grandTotal - netTotal;
+
+    const invoice = await db.invoice.create({
+      data: {
+        businessId,
+        clientId,
+        sourceQuotationId: quote.id,
+        invoiceNumber: inv.invoiceNumber,
+        type: "INVOICE",
+        status: inv.status as never,
+        title: inv.title,
+        description: inv.description,
+        currency: "GBP",
+        isVatRegistered: true,
+        vatNumber: "GB 123 4567 89",
+        vatRateBp: 2000,
+        issuedAt: inv.issuedAt,
+        dueAt: new Date(inv.issuedAt.getTime() + 30 * 86400000),
+        sentAt: new Date(inv.issuedAt.getTime() + 1 * 86400000),
+        paidAt: inv.paidAt,
+        isComputed: true,
+        netSubtotalPence: netTotal,
+        vatAmountPence: vatTotal,
+        grandTotalPence: grandTotal,
+        createdById: userId,
+      },
+    });
+
+    // Create invoice line items mirroring the quotation line items
+    const qItems = await db.quotationLineItem.findMany({
+      where: { quotationId: quote.id },
+      orderBy: { sortOrder: "asc" },
+    });
+    for (let i = 0; i < qItems.length; i++) {
+      const li = qItems[i];
+      await db.invoiceLineItem.create({
+        data: {
+          invoiceId: invoice.id,
+          description: li.description,
+          quantity: li.quantity,
+          unit: li.unit,
+          unitCostPence: li.unitCostPence,
+          labourHours: li.labourHours,
+          labourRatePencePerHour: li.labourRatePencePerHour,
+          vatRateBp: 2000,
+          sortOrder: i,
+          isConfirmed: true,
+          subtotalPence: li.subtotalPence,
+          totalPence: li.totalPence,
+        },
+      });
+    }
+
+    // Record payment for PAID invoices
+    if (inv.status === "PAID") {
+      await db.invoicePayment.create({
+        data: {
+          invoiceId: invoice.id,
+          amountPence: grandTotal,
+          method: "BACS",
+          reference: inv.invoiceNumber,
+          receivedAt: inv.paidAt,
+          recordedById: userId,
+        },
+      });
+    }
+
+    hmrcInvRecords.push({ id: invoice.id, grandTotalPence: grandTotal, paidAt: inv.paidAt, issuedAt: inv.issuedAt });
+  }
+
+  // Update invoice sequence
+  await db.business.update({
+    where: { id: businessId },
+    data: { invoiceSeq: invCounter },
+  });
+  console.log(`  ✓ ${HMRC_INVOICES.length} HMRC invoices (seq: ${invCounter})`);
+
+  // --- Credit Notes (2) ---
+  const CREDIT_NOTES = [
+    { invIdx: 0, creditNoteNumber: "CN-00001-2026", issuedAt: qDate(2, 0, 25), paidAt: qDate(2, 1, 5), amountPence: 25000n, reason: "Partial credit — material cost adjustment" },
+    { invIdx: 6, creditNoteNumber: "CN-00002-2026", issuedAt: qDate(3, 0, 15), paidAt: qDate(3, 1, 10), amountPence: 15000n, reason: "Credit — reduced scope on tiling" },
+  ];
+
+  for (const cn of CREDIT_NOTES) {
+    const existing = await db.invoice.findFirst({
+      where: { businessId, invoiceNumber: cn.creditNoteNumber },
+    });
+    if (existing) continue;
+
+    const originalInv = hmrcInvRecords[cn.invIdx];
+    if (!originalInv) continue;
+
+    await db.invoice.create({
+      data: {
+        businessId,
+        sourceQuotationId: hmrcQuoteRecords[HMRC_INVOICES[cn.invIdx].quoteIdx]?.id,
+        creditNoteOfId: originalInv.id,
+        invoiceNumber: cn.creditNoteNumber,
+        type: "CREDIT_NOTE",
+        status: "SENT",
+        title: `Credit Note — ${cn.reason}`,
+        description: cn.reason,
+        currency: "GBP",
+        isVatRegistered: true,
+        vatNumber: "GB 123 4567 89",
+        vatRateBp: 2000,
+        issuedAt: cn.issuedAt,
+        sentAt: new Date(cn.issuedAt.getTime() + 1 * 86400000),
+        paidAt: cn.paidAt,
+        isComputed: true,
+        netSubtotalPence: cn.amountPence * 100n / 120n,
+        vatAmountPence: cn.amountPence - cn.amountPence * 100n / 120n,
+        grandTotalPence: cn.amountPence,
+        creditNoteReason: cn.reason,
+        createdById: userId,
+      },
+    });
+  }
+  console.log(`  ✓ ${CREDIT_NOTES.length} credit notes`);
+
+  // --- Production Edge Cases ---
+  // These exercise code paths that real businesses hit but happy-path tests miss.
+
+  // 1. Invoice WITHOUT sourceQuotationId — falls to "uncategorised income"
+  const edgeUnlinkedInv1Number = "INV-10011-2026";
+  const edgeUnlinkedInv1Exists = await db.invoice.findFirst({ where: { businessId, invoiceNumber: edgeUnlinkedInv1Number } });
+  if (!edgeUnlinkedInv1Exists) {
+    const edgeClientId1 = clientRecords[1]?.id;
+    const edgeInv1 = await db.invoice.create({
+      data: {
+        businessId,
+        clientId: edgeClientId1,
+        // NO sourceQuotationId — uncategorised
+        invoiceNumber: edgeUnlinkedInv1Number,
+        type: "INVOICE",
+        status: "PAID",
+        title: "Additional wiring — unlinked",
+        description: "Extra socket installation, not from original quote.",
+        currency: "GBP",
+        isVatRegistered: true,
+        vatNumber: "GB 123 4567 89",
+        vatRateBp: 2000,
+        issuedAt: qDate(2, 0, 28),
+        dueAt: new Date(qDate(2, 0, 28).getTime() + 30 * 86400000),
+        sentAt: new Date(qDate(2, 0, 28).getTime() + 1 * 86400000),
+        paidAt: qDate(2, 1, 20),
+        isComputed: true,
+        netSubtotalPence: 8333n,
+        vatAmountPence: 1667n,
+        grandTotalPence: 10000n,
+        createdById: userId,
+      },
+    });
+    await db.invoicePayment.create({
+      data: { invoiceId: edgeInv1.id, amountPence: 10000n, method: "BACS", reference: edgeUnlinkedInv1Number, receivedAt: qDate(2, 1, 20), recordedById: userId },
+    });
+  }
+
+  // 2. PARTIAL invoice — counts toward income (status not excluded)
+  const edgePartialInvNumber = "INV-10012-2026";
+  const edgePartialInvExists = await db.invoice.findFirst({ where: { businessId, invoiceNumber: edgePartialInvNumber } });
+  if (!edgePartialInvExists) {
+    const edgeQuote2 = hmrcQuoteRecords[7]; // Q3 quote (Hotel Lobby)
+    const edgeClientId2 = clientRecords[7]?.id;
+    const edgeInv2 = await db.invoice.create({
+      data: {
+        businessId,
+        clientId: edgeClientId2,
+        sourceQuotationId: edgeQuote2?.id,
+        invoiceNumber: edgePartialInvNumber,
+        type: "INVOICE",
+        status: "PARTIAL",
+        title: "Hotel Lobby — partial payment",
+        description: "Client paid 60% upfront, balance pending.",
+        currency: "GBP",
+        isVatRegistered: true,
+        vatNumber: "GB 123 4567 89",
+        vatRateBp: 2000,
+        issuedAt: qDate(3, 0, 25),
+        dueAt: new Date(qDate(3, 0, 25).getTime() + 30 * 86400000),
+        sentAt: new Date(qDate(3, 0, 25).getTime() + 1 * 86400000),
+        paidAt: qDate(3, 1, 15),
+        isComputed: true,
+        netSubtotalPence: 58333n,
+        vatAmountPence: 11667n,
+        grandTotalPence: 70000n,
+        createdById: userId,
+      },
+    });
+    // Partial payment — only 60%
+    await db.invoicePayment.create({
+      data: { invoiceId: edgeInv2.id, amountPence: 42000n, method: "BACS", reference: `${edgePartialInvNumber} part`, receivedAt: qDate(3, 1, 15), recordedById: userId },
+    });
+  }
+
+  // 3. OVERDUE invoice — counts in accruals (issuedAt), NOT in cash (no paidAt)
+  const edgeOverdueInvNumber = "INV-10013-2026";
+  const edgeOverdueInvExists = await db.invoice.findFirst({ where: { businessId, invoiceNumber: edgeOverdueInvNumber } });
+  if (!edgeOverdueInvExists) {
+    const edgeQuote3 = hmrcQuoteRecords[8]; // Q3 quote (Guttering)
+    const edgeClientId3 = clientRecords[0]?.id;
+    await db.invoice.create({
+      data: {
+        businessId,
+        clientId: edgeClientId3,
+        sourceQuotationId: edgeQuote3?.id,
+        invoiceNumber: edgeOverdueInvNumber,
+        type: "INVOICE",
+        status: "OVERDUE",
+        title: "Guttering — overdue",
+        description: "Client has not paid. Invoice overdue.",
+        currency: "GBP",
+        isVatRegistered: true,
+        vatNumber: "GB 123 4567 89",
+        vatRateBp: 2000,
+        issuedAt: qDate(3, 1, 5),
+        dueAt: new Date(qDate(3, 1, 5).getTime() + 30 * 86400000),
+        sentAt: new Date(qDate(3, 1, 5).getTime() + 1 * 86400000),
+        // NO paidAt — unpaid
+        isComputed: true,
+        netSubtotalPence: 20833n,
+        vatAmountPence: 4167n,
+        grandTotalPence: 25000n,
+        createdById: userId,
+      },
+    });
+  }
+
+  // 4. Credit note WITHOUT source quotation — still reduces income
+  const edgeCnUnlinkedNumber = "CN-00003-2026";
+  const edgeCnUnlinkedExists = await db.invoice.findFirst({ where: { businessId, invoiceNumber: edgeCnUnlinkedNumber } });
+  if (!edgeCnUnlinkedExists) {
+    await db.invoice.create({
+      data: {
+        businessId,
+        // NO sourceQuotationId
+        invoiceNumber: edgeCnUnlinkedNumber,
+        type: "CREDIT_NOTE",
+        status: "SENT",
+        title: "Credit note — unlinked",
+        description: "Goodwill credit, no original quote.",
+        currency: "GBP",
+        isVatRegistered: true,
+        vatNumber: "GB 123 4567 89",
+        vatRateBp: 2000,
+        issuedAt: qDate(2, 2, 10),
+        sentAt: new Date(qDate(2, 2, 10).getTime() + 1 * 86400000),
+        paidAt: qDate(2, 2, 15),
+        isComputed: true,
+        netSubtotalPence: 4167n,
+        vatAmountPence: 833n,
+        grandTotalPence: 5000n,
+        creditNoteReason: "Goodwill gesture — no linked quotation",
+        createdById: userId,
+      },
+    });
+  }
+
+  // 5. VOID credit note — should be EXCLUDED from totals
+  const edgeCnVoidNumber = "CN-00004-2026";
+  const edgeCnVoidExists = await db.invoice.findFirst({ where: { businessId, invoiceNumber: edgeCnVoidNumber } });
+  if (!edgeCnVoidExists) {
+    const originalInv = hmrcInvRecords[8]; // Q3 commercial roof invoice
+    await db.invoice.create({
+      data: {
+        businessId,
+        sourceQuotationId: hmrcQuoteRecords[6]?.id,
+        creditNoteOfId: originalInv?.id,
+        invoiceNumber: edgeCnVoidNumber,
+        type: "CREDIT_NOTE",
+        status: "VOID",
+        title: "Credit note — voided",
+        description: "Raised in error, immediately voided.",
+        currency: "GBP",
+        isVatRegistered: true,
+        vatNumber: "GB 123 4567 89",
+        vatRateBp: 2000,
+        issuedAt: qDate(3, 1, 20),
+        sentAt: new Date(qDate(3, 1, 20).getTime() + 1 * 86400000),
+        voidedAt: qDate(3, 1, 21),
+        voidReason: "Raised in error",
+        isComputed: true,
+        netSubtotalPence: 8333n,
+        vatAmountPence: 1667n,
+        grandTotalPence: 10000n,
+        creditNoteReason: "Raised in error, voided",
+        createdById: userId,
+      },
+    });
+  }
+
+  console.log("  ✓ 5 production edge cases (unlinked inv, partial, overdue, unlinked CN, void CN)");
+
+  // --- Business Expenses (12 across quarters) ---
+  const catIdByName = new Map(HMRC_CATEGORIES.map((c) => [c.name, c.id]));
+
+  type SeedExpense = { quarter: number; description: string; categoryName: string; amountPence: bigint; dateOffset: { month: number; day: number } };
+  const SEED_EXPENSES: SeedExpense[] = [
+    // Q1 (Apr-Jul 2025)
+    { quarter: 1, description: "Office rent — April", categoryName: "Office costs", amountPence: 30000n, dateOffset: { month: 0, day: 1 } },
+    { quarter: 1, description: "Office rent — May", categoryName: "Office costs", amountPence: 30000n, dateOffset: { month: 1, day: 1 } },
+    { quarter: 1, description: "Office rent — June", categoryName: "Office costs", amountPence: 30000n, dateOffset: { month: 2, day: 1 } },
+    { quarter: 1, description: "Diesel fuel — van", categoryName: "Travel costs", amountPence: 45000n, dateOffset: { month: 1, day: 15 } },
+    { quarter: 1, description: "Safety boots (2 pairs)", categoryName: "Clothing and uniforms", amountPence: 17000n, dateOffset: { month: 0, day: 20 } },
+    { quarter: 1, description: "Scaffold clips & fixings", categoryName: "Raw materials", amountPence: 12000n, dateOffset: { month: 2, day: 10 } },
+    // Q2 (Jul-Oct 2025)
+    { quarter: 2, description: "Scaffold hire — 4 weeks", categoryName: "Other business costs", amountPence: 35000n, dateOffset: { month: 0, day: 5 } },
+    { quarter: 2, description: "Accountancy fees — Q2", categoryName: "Legal and professional fees", amountPence: 25000n, dateOffset: { month: 1, day: 1 } },
+    { quarter: 2, description: "Power tool purchase", categoryName: "Other business costs", amountPence: 18000n, dateOffset: { month: 2, day: 10 } },
+    // Q3 (Oct 2025-Jan 2026)
+    { quarter: 3, description: "Mobile phone — Oct", categoryName: "Telephone, mobile and internet", amountPence: 6000n, dateOffset: { month: 0, day: 1 } },
+    { quarter: 3, description: "Mobile phone — Nov", categoryName: "Telephone, mobile and internet", amountPence: 6000n, dateOffset: { month: 1, day: 1 } },
+    { quarter: 3, description: "Mobile phone — Dec", categoryName: "Telephone, mobile and internet", amountPence: 6000n, dateOffset: { month: 2, day: 1 } },
+    { quarter: 3, description: "Trade magazine subscription", categoryName: "Advertising, printing and stationery", amountPence: 2400n, dateOffset: { month: 0, day: 15 } },
+    { quarter: 3, description: "Software licence — annual", categoryName: "Computer software", amountPence: 12000n, dateOffset: { month: 1, day: 1 } },
+    { quarter: 3, description: "Van fuel — November", categoryName: "Travel costs", amountPence: 32000n, dateOffset: { month: 1, day: 20 } },
+    // Q4 (Jan-Apr 2026)
+    { quarter: 4, description: "PPE replenishment", categoryName: "Clothing and uniforms", amountPence: 9500n, dateOffset: { month: 0, day: 10 } },
+  ];
+
+  let expenseCount = 0;
+  for (const exp of SEED_EXPENSES) {
+    const tq = taxQuarterRecords.find((r) => r.quarter === exp.quarter);
+    const hmrcCatId = catIdByName.get(exp.categoryName);
+    if (!tq || !hmrcCatId) continue;
+
+    const expenseDate = qDate(exp.quarter, exp.dateOffset.month, exp.dateOffset.day);
+
+    // Skip if expense already exists (idempotent)
+    const dup = await db.businessExpense.findFirst({
+      where: { businessId, taxQuarterId: tq.id, description: exp.description },
+    });
+    if (dup) continue;
+
+    await db.businessExpense.create({
+      data: {
+        businessId,
+        taxQuarterId: tq.id,
+        hmrcCategoryId: hmrcCatId,
+        date: expenseDate,
+        description: exp.description,
+        amountPence: exp.amountPence,
+      },
+    });
+    expenseCount++;
+  }
+  console.log(`  ✓ ${expenseCount} business expenses`);
+
+  // --- HMRC Summary ---
+  const hmrcCounts = await Promise.all([
+    db.lineItemCategoryMapping.count({ where: { businessId } }),
+    db.taxQuarter.count({ where: { businessId, taxYear: TAX_YEAR } }),
+    db.invoice.count({ where: { businessId, sourceQuotationId: { not: null } } }),
+    db.invoice.count({ where: { businessId, type: "CREDIT_NOTE" } }),
+    db.businessExpense.count({ where: { businessId } }),
+  ]);
+
+  console.log("\n=== HMRC mock data summary ===");
+  console.log(`  Category mappings: ${hmrcCounts[0]}`);
+  console.log(`  Tax quarters:      ${hmrcCounts[1]}`);
+  console.log(`  Linked invoices:   ${hmrcCounts[2]}`);
+  console.log(`  Credit notes:      ${hmrcCounts[3]}`);
+  console.log(`  Business expenses: ${hmrcCounts[4]}`);
 
   // --- Summary ---
   const counts = await Promise.all([

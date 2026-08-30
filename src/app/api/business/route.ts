@@ -135,6 +135,7 @@ function splitPatch(body: Record<string, unknown>) {
     "statutoryInterestBaseRateBp",
     "recurringInvoiceRemindDays",
     "aiPrivacyMode",
+    "accountingMethod",
   ];
   const profile: Record<string, unknown> = {};
   const settings: Record<string, unknown> = {};

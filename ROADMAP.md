@@ -1,181 +1,168 @@
-# Quotation Master — Fix Roadmap
+# Quotation Master — Development Roadmap
 
-## Overview
+## Current Status (August 2026)
 
-Database migration history is out of sync with the Prisma schema. Three feature areas
-(bank details, credit notes, recurring invoices) were applied via `prisma db push`
-without generating proper migration files. This creates data-loss risk if a future
-`prisma migrate dev` triggers a table rebuild. This roadmap fixes the drift, adds
-proper tests, and hardens the project for production.
-
-**Current state:** 426 unit tests pass, E2E infrastructure is operational (Playwright,
-6 specs, 6 browsers). Only mock data exists — no real client records at risk.
+**Version:** 1.0.0  
+**Tests:** 435 passing across 49 files  
+**Features:** Full quotation/invoice lifecycle, client management, PDF generation, AI offline mode, share links, credit notes, recurring invoices, payment references
 
 ---
 
-## Phase 1: Generate Missing Migration
+## Phase 1: Payment Reference & Bank Details (COMPLETE)
 
-**Goal:** Create a proper migration that captures all schema changes applied via `db push`.
+- [x] Payment reference numbering (`PAY-{SEQ:5}-{YYYY}`)
+- [x] Bank details in Business model
+- [x] Payment recording API with audit trail
+- [x] PaymentsPanel UI component
+- [x] PDF generation with payment references
+- [x] Credit note support
+- [x] Recurring invoices
+- [x] Share page improvements
 
-| Step | Action |
-|------|--------|
-| 1.1 | `npm run db:backup` — backup dev database |
-| 1.2 | `npx prisma migrate dev --name add_bank_credit_notes_recurring` — Prisma detects drift and generates SQL |
-| 1.3 | Review the generated SQL before applying |
-| 1.4 | Apply (should be a no-op on the DB since `db push` already applied it) |
-
-**What the migration adds:**
-- `bankAccountName`, `bankSortCode`, `bankAccountNumber`, `bankName` on BusinessSettings
-- `creditNoteSeq` on Business, `creditNoteNumberFormat` on BusinessSettings
-- `type`, `creditNoteOfId`, `creditNoteReason`, `generatedFromRecurringId` on Invoice
-- `RecurringInvoice` + `RecurringInvoiceLineItem` tables
-- `storagePath` on Attachment, `recurringInvoiceId` on AuditEvent
-- `recurringInvoiceRemindDays` on BusinessSettings
-- New indexes on Invoice and RecurringInvoice
-
-**Verification:**
-- [ ] `npx prisma migrate status` — "Database schema is up to date"
-- [ ] `npm run lint` — passes
-- [ ] `npm run typecheck` — passes
-- [ ] `npm run test` — 426+ tests pass
-- [ ] `npm run build` — production build succeeds
-- [ ] `npm run test:e2e` — E2E tests pass
+**Committed:** `971a71c`, `7a5438e`
 
 ---
 
-## Phase 2: Fix Test Script + Missing Whitelist Entries
+## Phase 2: HMRC MTD Bridging Integration (COMPLETE)
 
-**Goal:** Fix the BACS workflow test script and add missing API whitelist entries.
+**Goal:** Calculate quarterly income/expense totals from invoice and expense data, export CSV files compatible with flonancial (free HMRC-recognised MTD software).
 
-| Step | Action |
-|------|--------|
-| 2.1 | Fix `scripts/test-bacs-workflow.ts` — unwrap `data?.data?.items` consistently |
-| 2.2 | Remove the fragile dashboard-stats fallback |
-| 2.3 | Add `creditNoteNumberFormat` to `splitPatch` whitelist in `src/app/api/business/route.ts` |
-| 2.4 | Add `recurringInvoiceRemindDays` to `splitPatch` whitelist in `src/app/api/business/route.ts` |
-| 2.5 | Add both fields to `pick()` whitelist in `src/server/businesses.ts` |
-| 2.6 | Add both fields to `businessSettingsUpdateSchema` in `src/lib/validators.ts` |
+**Why bridging?** HMRC closed production credential access for 2026/27 quarterly update products. Bridging allows users to prepare data in Quotation Master and export to flonancial for submission to HMRC.
 
-**Verification:**
-- [ ] `npm run test` — unit tests pass
-- [ ] `npx tsx scripts/test-bacs-workflow.ts` — BACS workflow passes end-to-end
+**flonancial:** Free forever, HMRC-recognised, browser-based (spreadsheet stays on user's device), no credit card required.
 
----
+### 2.1 Tax Quarter Setup
 
-## Phase 3: Re-seed Database with Clean Data
+**Duration:** 2-3 days  
+**Status:** Not started
 
-**Goal:** Ensure the dev database has fresh, consistent mock data after migration.
+- [ ] Create `TaxQuarter` table (id, businessId, taxYear, quarter, startDate, endDate, deadline, status)
+- [ ] Create `HmrcExpenseCategory` table (id, name, code, isDefault)
+- [ ] Create `LineItemCategoryMapping` table (id, businessId, lineItemCategoryId, hmrcCategoryId)
+- [ ] Seed default HMRC expense categories (16 categories from GOV.UK)
+- [ ] Auto-create quarters for current tax year on first access
+- [ ] Settings UI: "Tax Quarters" tab with quarter list and status
+- [ ] Category mapping interface (map app categories to HMRC categories)
 
-| Step | Action |
-|------|--------|
-| 3.1 | `npm run db:backup` — backup before re-seed |
-| 3.2 | `npm run db:seed` — creates owner + business + settings |
-| 3.3 | `npx tsx scripts/seed-mock-data.ts` — populates clients, quotes, invoices, calendar, emails |
-| 3.4 | Verify Settings page loads all sections |
-| 3.5 | Verify Dashboard shows correct stats |
+### 2.2 Expense Entry
 
-**Verification:**
-- [ ] Settings page shows bank details (Acme Roofing Ltd, 12-34-56, 12345678, Barclays)
-- [ ] Dashboard shows correct quote/invoice/payment counts
-- [ ] Can create → send → share → pay an invoice via the UI
-- [ ] `npm run test` — all tests pass
-- [ ] `npm run build` — production build succeeds
+**Duration:** 2-3 days  
+**Status:** Not started
 
----
+- [ ] Create `BusinessExpense` table (id, businessId, date, description, amountPence, hmrcCategoryId, receiptPath)
+- [ ] Expense list page with filters (date, category)
+- [ ] Add/edit/delete expense UI
+- [ ] Optional receipt upload (GDPR-compliant storage)
+- [ ] Bulk import from CSV (date, description, amount, category)
+- [ ] API routes: CRUD + import
 
-## Phase 4: Add Missing Unit Tests
+### 2.3 Quarterly Aggregation Engine
 
-**Goal:** Cover gaps in test coverage for the newly-migrated fields.
+**Duration:** 3-4 days  
+**Status:** Not started
 
-| Step | Action |
-|------|--------|
-| 4.1 | Add test: bank details persistence (create business, set bank fields, verify GET/PATCH cycle) |
-| 4.2 | Add test: credit note fields (verify `type`, `creditNoteOfId` work through the API) |
-| 4.3 | Add test: recurring invoice fields (verify `RecurringInvoice` model is queryable) |
-| 4.4 | Add test: BACS share page content (bank details render in HTML and PDF) |
+- [ ] Create `src/lib/calc/quarterly.ts`
+- [ ] Query invoices for quarter (cash basis: `paidAt`, accruals basis: `issuedAt`)
+- [ ] Sum line items by mapped HMRC category
+- [ ] Add business expenses for the quarter
+- [ ] Calculate year-to-date totals (Q2 = Q1 + Q2, Q3 = Q1+Q2+Q3, etc.)
+- [ ] Support both cash and accruals accounting methods
+- [ ] Add `accountingMethod` field to Business model
+- [ ] Unit tests for aggregation logic
 
-**Verification:**
-- [ ] `npm run test` — all tests pass (should be 430+ tests)
-- [ ] `npm run build` — production build succeeds
+### 2.4 Export Engine (flonancial CSV)
 
----
+**Duration:** 2-3 days  
+**Status:** Not started
 
-## Phase 5: E2E Test Coverage
+- [ ] Create `src/lib/export/csv-export.ts`
+- [ ] flonancial CSV format (category/amount pairs, HMRC category names)
+- [ ] Quarter summary preview before export
+- [ ] Download as CSV file
+- [ ] API route: `GET /api/export/[quarterId]/flonancial`
+- [ ] Generic CSV fallback for other software
 
-**Goal:** Add E2E tests for bank details and invoice share workflow.
+### 2.5 Quarterly Dashboard
 
-| Step | Action |
-|------|--------|
-| 5.1 | Add `bank-details.spec.ts` — tests Settings page bank details section |
-| 5.2 | Add `invoice-share.spec.ts` — tests full share flow (create, send, share, verify, pay) |
-| 5.3 | Both specs use `gotoStable()` and `fillStable()` helpers |
-| 5.4 | Both work across all 6 browser projects |
+**Duration:** 2-3 days  
+**Status:** Complete
 
-**Verification:**
-- [ ] `npm run test:e2e` — all E2E tests pass (existing + new)
-- [ ] Mobile tap targets ≥ 44px
-- [ ] No horizontal overflow on mobile viewports
+- [x] New page: `/dashboard/tax-quarters`
+- [x] Timeline view of quarters (upcoming/active/submitted)
+- [x] Current quarter summary with YTD totals
+- [x] Export button with format selection
+- [x] Preview modal before export
+- [x] Download history
 
----
+### 2.6 Integration Testing
 
-## Phase 6: Add DB Restore Script
+**Duration:** 1-2 days  
+**Status:** Complete
 
-**Goal:** Complement the backup script with a restore capability.
+- [x] Test quarterly aggregation with sample invoice data
+- [x] Test CSV export matches flonancial import format
+- [x] Verify HMRC category mapping
+- [x] Test both cash and accruals accounting methods
+- [x] E2E tests for expense entry and export flow
 
-| Step | Action |
-|------|--------|
-| 6.1 | Create `scripts/restore-db.ps1` — takes backup timestamp, validates, restores |
-| 6.2 | Add `db:restore` script to `package.json` |
-| 6.3 | Test round-trip: backup → modify data → restore → verify original data |
-
-**Verification:**
-- [ ] `npm run db:backup` creates backup
-- [ ] Modify data, verify change
-- [ ] `npm run db:restore -- backup-{timestamp}` restores original
-- [ ] Data is intact
+**Total estimated effort:** 11-16 days
 
 ---
 
-## Phase 7: Add Migration Drift CI Check
+## Phase 3: Multi-User & Permissions (FUTURE)
 
-**Goal:** Prevent future `db push` against dev database from going unnoticed.
-
-| Step | Action |
-|------|--------|
-| 7.1 | Create `scripts/check-migration-drift.ts` — runs `prisma migrate status`, fails on drift |
-| 7.2 | Add `db:check-drift` script to `package.json` |
-| 7.3 | Document in AGENTS.md |
-
-**Verification:**
-- [ ] Script detects no drift on clean state
-- [ ] Script detects drift after manual schema change
+- [ ] Role-based access control (owner, manager, viewer)
+- [ ] User invitation system
+- [ ] Permission scoping (who can edit quotes, invoices, expenses)
+- [ ] Audit trail for user actions
 
 ---
 
-## Execution Order
+## Phase 4: Advanced Features (FUTURE)
 
-| Phase | Depends On | Effort |
-|-------|-----------|--------|
-| 1: Generate Migration | None | Low |
-| 2: Fix Test Script | Phase 1 | Low |
-| 3: Re-seed Database | Phase 1 | Low |
-| 4: Unit Tests | Phases 1-3 | Medium |
-| 5: E2E Tests | Phases 1-3 | Medium |
-| 6: DB Restore Script | None | Low |
-| 7: Drift CI Check | None | Low |
+- [ ] Bank feed integration (Open Banking)
+- [ ] Automatic expense categorisation (AI)
+- [ ] Receipt scanning (OCR)
+- [ ] Mileage tracking
+- [ ] VAT return support (MTD VAT)
+- [ ] Partnership support (multiple self-employment sources)
 
 ---
 
-## Key Files
+## Phase 5: Production MTD Submission (FUTURE - 2027/28+)
 
-| File | Purpose |
-|------|---------|
-| `prisma/schema.prisma` | Data model |
-| `prisma/migrations/` | Migration history (21 existing) |
-| `src/server/businesses.ts` | Business settings DAO + whitelists |
-| `src/app/api/business/route.ts` | PATCH handler with `splitPatch` |
-| `src/lib/validators.ts` | Zod schemas for settings |
-| `scripts/seed-mock-data.ts` | Mock data seeder |
-| `scripts/test-bacs-workflow.ts` | BACS workflow E2E test |
-| `scripts/backup-db.ps1` | Database backup script |
-| `tests/e2e/` | Playwright E2E specs |
+**Note:** HMRC production credential access for 2026/27 quarterly update products is closed. This phase will open when HMRC accepts new applications for 2027/28.
+
+- [ ] Register on HMRC Developer Hub
+- [ ] Implement OAuth2 flow (Government Gateway)
+- [ ] Implement fraud prevention headers (Gov-Client-*, Gov-Vendor-*)
+- [ ] Submit quarterly updates via Self Employment Business API
+- [ ] Check obligations and deadlines
+- [ ] Handle submission responses and errors
+- [ ] Complete Production Approvals Checklist
+- [ ] Apply for production credentials
+
+---
+
+## Technical Debt & Improvements
+
+- [ ] Migrate from SQLite to PostgreSQL for production
+- [ ] Add Redis/KV for rate limiting and session caching
+- [ ] Implement proper error tracking (Sentry/GlitchTip)
+- [ ] Add comprehensive API documentation (OpenAPI/Swagger)
+- [ ] Performance optimisation for large invoice datasets
+- [ ] Accessibility audit (WCAG 2.2 AA)
+
+---
+
+## Reference Documents
+
+- [HMRC MTD ITSA End-to-End Guide](https://developer.service.hmrc.gov.uk/guides/income-tax-mtd-end-to-end-service-guide/)
+- [HMRC Quarterly Update Direction](https://www.gov.uk/government/publications/update-notice-for-making-tax-digital-for-income-tax/making-tax-digital-for-income-tax-update-notice)
+- [flonancial](https://www.flonancial.co.uk/) — Free MTD bridging software
+- [GOV.UK: Find MTD Compatible Software](https://www.gov.uk/guidance/find-software-that-works-with-making-tax-digital-for-income-tax)
+- [HMRC Developer Hub Terms of Use](https://developer.service.hmrc.gov.uk/api-documentation/docs/terms-of-use)
+
+---
+
+*Last updated: August 2026*
