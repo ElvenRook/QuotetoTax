@@ -135,6 +135,7 @@ export const businessSettingsUpdateSchema = z.object({
   recurringInvoiceRemindDays: z.number().int().min(0).max(365).optional(),
   aiPrivacyMode: z.boolean().optional(),
   accountingMethod: z.enum(["cash", "accruals"]).optional(),
+  reminderConfigJson: nullableText(1000),
 });
 
 export const businessUpdateSchema = z.object({
@@ -314,6 +315,7 @@ export const invoiceCreateSchema = z.object({
   title: z.string().trim().max(200).optional(),
   description: z.string().max(10_000).optional(),
   isCisReverseCharge: z.boolean().optional(),
+  cisDeductionRate: z.number().int().min(0).max(100_000).optional(),
   clientIsBusiness: z.boolean().optional(),
   paymentDueDays: z.number().int().min(1).max(3650).optional(),
   lineItems: invoiceLineItemsSchema.optional(),
@@ -324,6 +326,7 @@ export const invoicePatchSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   description: z.string().max(10_000).optional(),
   isCisReverseCharge: z.boolean().optional(),
+  cisDeductionRate: z.number().int().min(0).max(100_000).optional(),
   clientIsBusiness: z.boolean().optional(),
   vatRateBp: z.number().int().min(0).max(100_000).optional(),
   paymentDueDays: z.number().int().min(1).max(3650).optional(),

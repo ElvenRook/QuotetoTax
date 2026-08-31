@@ -1,0 +1,53 @@
+import { NextRequest } from "next/server";
+import { requireApiUser } from "@/server/session";
+import { importCsv, listImports } from "@/server/bank-import";
+import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
+import { rateLimit } from "@/server/rate-limit";
+import { writeAudit } from "@/server/audit";
+
+// POST /api/bank-imports — upload a CSV bank statement
+export async function POST(req: NextRequest) {
+  try {
+    const session = await requireApiUser();
+
+    const bucketKey = `bank-imports:${session.user.id}`;
+    if (!rateLimit(bucketKey, { limit: 10, windowMs: 60_000 })) {
+      return jsonError("Too many requests. Please try again shortly.", 429);
+    }
+
+    const form = await req.formData();
+    const file = form.get("file");
+    if (!file || typeof file === "string") {
+      return jsonError("No CSV file provided", 400);
+    }
+
+    if (!file.name.endsWith(".csv") && file.type !== "text/csv") {
+      return jsonError("File must be a CSV", 400);
+    }
+
+    const csvText = await file.text();
+    const result = await importCsv(session.user.id, file.name, csvText);
+
+    await writeAudit({
+      action: "bank_import.upload",
+      userId: session.user.id,
+      metadata: { importId: result.id, filename: file.name, transactionCount: result.transactionCount },
+      ip: getClientIp(req),
+    });
+
+    return jsonOk(result, 201);
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+// GET /api/bank-imports — list past imports
+export async function GET() {
+  try {
+    const session = await requireApiUser();
+    const imports = await listImports(session.user.id);
+    return jsonOk({ imports });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}

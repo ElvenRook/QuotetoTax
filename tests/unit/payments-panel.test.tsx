@@ -37,6 +37,7 @@ function serverInvoice(overrides: Record<string, unknown> = {}): InvoiceDto {
     billToEmail: null,
     vatRateBp: 2000,
     isCisReverseCharge: false,
+    cisDeductionRate: 2000,
     cisVatWouldHaveBeenPence: null,
     statutoryInterestBaseRateBp: 0,
     paymentTerms: "",

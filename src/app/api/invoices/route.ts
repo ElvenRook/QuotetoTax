@@ -26,6 +26,7 @@ export async function POST(req: NextRequest) {
       title: parsed.data.title,
       description: parsed.data.description,
       isCisReverseCharge: parsed.data.isCisReverseCharge,
+      cisDeductionRate: parsed.data.cisDeductionRate,
       clientIsBusiness: parsed.data.clientIsBusiness,
       paymentDueDays: parsed.data.paymentDueDays,
       lineItems: parsed.data.lineItems?.map((li) => ({

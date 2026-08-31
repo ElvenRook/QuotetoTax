@@ -18,6 +18,7 @@ export interface RecurringInvoiceDto {
   description: string;
   currency: string;
   isCisReverseCharge: boolean;
+  cisDeductionRate: number;
   frequency: RecurringFrequency;
   interval: number;
   dayOfMonth: number | null;
@@ -107,6 +108,7 @@ function serializeRecurringInvoice(row: RecurringRow): RecurringInvoiceDto {
     description: row.description,
     currency: row.currency,
     isCisReverseCharge: row.isCisReverseCharge,
+    cisDeductionRate: row.cisDeductionRate,
     frequency: row.frequency,
     interval: row.interval,
     dayOfMonth: row.dayOfMonth,
@@ -202,6 +204,7 @@ export async function createRecurringInvoice(
     title: string;
     description?: string;
     isCisReverseCharge?: boolean;
+    cisDeductionRate?: number;
     frequency: RecurringFrequency;
     interval?: number;
     dayOfMonth?: number | null;
@@ -236,6 +239,7 @@ export async function createRecurringInvoice(
         description: input.description ?? "",
         currency: settings.currency,
         isCisReverseCharge: input.isCisReverseCharge ?? false,
+        cisDeductionRate: input.cisDeductionRate ?? settings.vatRateBp,
         frequency: input.frequency,
         interval,
         dayOfMonth,
@@ -276,6 +280,7 @@ export async function updateRecurringInvoice(
     description?: string;
     clientId?: string | null;
     isCisReverseCharge?: boolean;
+    cisDeductionRate?: number;
     frequency?: RecurringFrequency;
     interval?: number;
     dayOfMonth?: number | null;
@@ -299,6 +304,7 @@ export async function updateRecurringInvoice(
       data.client = patch.clientId ? { connect: { id: patch.clientId } } : { disconnect: true };
     }
     if (patch.isCisReverseCharge !== undefined) data.isCisReverseCharge = patch.isCisReverseCharge;
+    if (patch.cisDeductionRate !== undefined) data.cisDeductionRate = patch.cisDeductionRate;
     if (patch.frequency !== undefined) data.frequency = patch.frequency;
     if (patch.interval !== undefined) data.interval = Math.max(patch.interval, 1);
     if (patch.dayOfMonth !== undefined) {
@@ -569,6 +575,7 @@ export async function generateInvoiceFromRecurring(
         ...(billTo ?? {}),
         vatRateBp: settings.vatRateBp,
         isCisReverseCharge: recurring.isCisReverseCharge,
+        cisDeductionRate: recurring.cisDeductionRate,
         statutoryInterestBaseRateBp: settings.statutoryInterestBaseRateBp,
         paymentTerms: settings.defaultInvoicePaymentTerms,
         paymentDueDays,

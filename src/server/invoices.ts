@@ -4,6 +4,7 @@ import { getBusinessWithSettings } from "@/server/businesses";
 import { renderQuoteNumber, renderPaymentRef } from "@/lib/calc/numbering";
 import { mulBp, mulHoursPrice, mulQtyPrice, sum } from "@/lib/money";
 import { retainUntilFor as retentionDate } from "@/lib/retention";
+import { scheduleRemindersForInvoice, cancelRemindersForInvoice } from "@/server/reminders";
 import type { Prisma, InvoiceStatus } from "@prisma/client";
 
 /**
@@ -81,6 +82,7 @@ export interface InvoiceDto {
   billToEmail: string | null;
   vatRateBp: number;
   isCisReverseCharge: boolean;
+  cisDeductionRate: number;
   cisVatWouldHaveBeenPence: number | null;
   statutoryInterestBaseRateBp: number;
   paymentTerms: string;
@@ -184,6 +186,7 @@ export function serializeInvoice(inv: InvoiceRow): InvoiceDto {
     billToEmail: inv.billToEmail,
     vatRateBp: inv.vatRateBp,
     isCisReverseCharge: inv.isCisReverseCharge,
+    cisDeductionRate: inv.cisDeductionRate,
     cisVatWouldHaveBeenPence: toNum(inv.cisVatWouldHaveBeenPence),
     statutoryInterestBaseRateBp: inv.statutoryInterestBaseRateBp,
     paymentTerms: inv.paymentTerms,
@@ -538,7 +541,7 @@ async function nextCreditNoteNumber(tx: Prisma.TransactionClient, businessId: st
 export async function createInvoiceFromQuotation(
   ownerId: string,
   quotationId: string,
-  opts: { isCisReverseCharge?: boolean; clientIsBusiness?: boolean; paymentDueDays?: number; title?: string } = {},
+  opts: { isCisReverseCharge?: boolean; cisDeductionRate?: number; clientIsBusiness?: boolean; paymentDueDays?: number; title?: string } = {},
 ) {
   const { businessId, vatNumber, settings } = await resolveBusiness(ownerId);
   return db.$transaction(async (tx) => {
@@ -613,6 +616,7 @@ export async function createInvoiceFromQuotation(
         ...(billTo ?? {}),
         vatRateBp: quote.vatRateBp,
         isCisReverseCharge: opts.isCisReverseCharge ?? false,
+        cisDeductionRate: opts.cisDeductionRate ?? settings.vatRateBp,
         statutoryInterestBaseRateBp: settings.statutoryInterestBaseRateBp,
         paymentTerms: settings.defaultInvoicePaymentTerms,
         paymentDueDays,
@@ -636,6 +640,7 @@ export async function createManualInvoice(
     description?: string;
     lineItems?: InvoiceLineItemInput[];
     isCisReverseCharge?: boolean;
+    cisDeductionRate?: number;
     clientIsBusiness?: boolean;
     paymentDueDays?: number;
   } = {},
@@ -668,6 +673,7 @@ export async function createManualInvoice(
         ...(billTo ?? {}),
         vatRateBp,
         isCisReverseCharge: input.isCisReverseCharge ?? false,
+        cisDeductionRate: input.cisDeductionRate ?? settings.vatRateBp,
         statutoryInterestBaseRateBp: settings.statutoryInterestBaseRateBp,
         paymentTerms: settings.defaultInvoicePaymentTerms,
         paymentDueDays,
@@ -754,6 +760,7 @@ export async function createCreditNote(ownerId: string, input: CreditNoteInput) 
         billToEmail: original.billToEmail,
         vatRateBp: original.vatRateBp,
         isCisReverseCharge: original.isCisReverseCharge,
+        cisDeductionRate: original.cisDeductionRate,
         cisVatWouldHaveBeenPence: original.cisVatWouldHaveBeenPence,
         statutoryInterestBaseRateBp: original.statutoryInterestBaseRateBp,
         paymentTerms: "",
@@ -850,7 +857,7 @@ export interface InvoiceListOptions {
 export async function sweepOverdue(businessId: string) {
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
-  await db.invoice.updateMany({
+  const result = await db.invoice.updateMany({
     where: {
       businessId,
       type: "INVOICE",
@@ -859,6 +866,22 @@ export async function sweepOverdue(businessId: string) {
     },
     data: { status: "OVERDUE" },
   });
+
+  // Auto-schedule reminders for newly overdue invoices
+  if (result.count > 0) {
+    const overdueInvoices = await db.invoice.findMany({
+      where: {
+        businessId,
+        type: "INVOICE",
+        status: "OVERDUE",
+        dueAt: { not: null },
+      },
+      select: { id: true },
+    });
+    for (const inv of overdueInvoices) {
+      await scheduleRemindersForInvoice(businessId, inv.id);
+    }
+  }
 }
 
 export async function listInvoices(ownerId: string, opts: InvoiceListOptions = {}) {
@@ -907,6 +930,7 @@ export interface InvoicePatch {
   title?: string;
   description?: string;
   isCisReverseCharge?: boolean;
+  cisDeductionRate?: number;
   clientIsBusiness?: boolean;
   vatRateBp?: number;
   paymentDueDays?: number;
@@ -1006,6 +1030,7 @@ export async function updateInvoice(
     if (patch.title !== undefined) data.title = patch.title;
     if (patch.description !== undefined) data.description = patch.description;
     if (patch.isCisReverseCharge !== undefined) data.isCisReverseCharge = patch.isCisReverseCharge;
+    if (patch.cisDeductionRate !== undefined) data.cisDeductionRate = patch.cisDeductionRate;
     if (patch.clientIsBusiness !== undefined) data.clientIsBusiness = patch.clientIsBusiness;
     if (patch.vatRateBp !== undefined) data.vatRateBp = patch.vatRateBp;
     if (patch.paymentDueDays !== undefined) data.paymentDueDays = Math.max(patch.paymentDueDays, 1);
@@ -1157,7 +1182,7 @@ export async function recordInvoicePayment(
   input: { amountPence: number; method?: string | null; reference?: string | null; notes?: string | null; receivedAt?: string },
 ) {
   const businessId = await tenantId(ownerId);
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId }, include: { payments: true } });
     if (!inv) throw new ApiError("Invoice not found", 404);
     if (inv.type === "CREDIT_NOTE") throw new ApiError("Payments cannot be recorded against a credit note.", 409);
@@ -1205,8 +1230,15 @@ export async function recordInvoicePayment(
       },
       include: INVOICE_INCLUDE,
     });
-    return serializeInvoice(updated);
+    return { invoice: serializeInvoice(updated), fullyPaid };
   });
+
+  // Cancel payment reminders outside the transaction to avoid timeout
+  if (result.fullyPaid) {
+    await cancelRemindersForInvoice(invoiceId);
+  }
+
+  return result.invoice;
 }
 
 export async function deleteInvoicePayment(ownerId: string, invoiceId: string, paymentId: string) {

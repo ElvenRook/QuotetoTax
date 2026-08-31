@@ -11,6 +11,7 @@ import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { clientApi, errorMessage } from "@/lib/client-api";
+import { ReminderBadge } from "./ReminderPanel";
 import type { InvoiceDto } from "@/server/invoices";
 import type { InvoiceStatus } from "@prisma/client";
 
@@ -191,6 +192,9 @@ export function InvoiceList() {
                   <span className="text-sm font-semibold text-slate-900">{formatPenceAsGBP(inv.grandTotalPence)}</span>
                   {inv.status !== "DRAFT" && inv.status !== "VOID" && inv.outstandingPence > 0 ? (
                     <span className="text-xs font-medium text-red-600">{formatPenceAsGBP(inv.outstandingPence)} outstanding</span>
+                  ) : null}
+                  {(inv.status === "OVERDUE" || inv.status === "SENT" || inv.status === "PARTIAL") ? (
+                    <ReminderBadge invoiceId={inv.id} />
                   ) : null}
                   <InvoiceStatusBadge status={inv.status} />
                   <Link

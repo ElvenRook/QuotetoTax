@@ -1,0 +1,624 @@
+import { db } from "@/server/db";
+import { ApiError } from "@/server/errors";
+import { getBusinessIdForOwner } from "@/server/businesses";
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export interface JobCostEntryDto {
+  id: string;
+  jobId: string;
+  type: string;
+  description: string;
+  amountPence: number;
+  date: string;
+  category: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface JobCostingDto {
+  id: string;
+  businessId: string;
+  quotationId: string;
+  invoiceId: string | null;
+  title: string;
+  status: string;
+  startedAt: string;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  quotationNumber: string;
+  clientName: string | null;
+  totalCostsPence: number;
+  invoiceTotalPence: number | null;
+  profitPence: number | null;
+  profitMarginBp: number | null;
+  costEntries: JobCostEntryDto[];
+}
+
+export interface JobSummary {
+  totalJobs: number;
+  totalRevenuePence: number;
+  totalCostsPence: number;
+  avgMarginBp: number;
+  byStatus: Record<string, number>;
+}
+
+// ---------------------------------------------------------------------------
+// Cost entry types
+// ---------------------------------------------------------------------------
+
+const VALID_COST_TYPES = new Set([
+  "LABOUR", "MATERIAL", "EQUIPMENT", "SUBCONTRACTOR", "TRAVEL", "DISPOSAL", "OTHER",
+]);
+
+// ---------------------------------------------------------------------------
+// Serializer
+// ---------------------------------------------------------------------------
+
+function serializeCostEntry(e: {
+  id: string;
+  jobId: string;
+  type: string;
+  description: string;
+  amountPence: bigint;
+  date: Date;
+  category: string | null;
+  notes: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}): JobCostEntryDto {
+  return {
+    id: e.id,
+    jobId: e.jobId,
+    type: e.type,
+    description: e.description,
+    amountPence: Number(e.amountPence),
+    date: e.date.toISOString(),
+    category: e.category,
+    notes: e.notes,
+    createdAt: e.createdAt.toISOString(),
+    updatedAt: e.updatedAt.toISOString(),
+  };
+}
+
+function serializeJob(j: {
+  id: string;
+  businessId: string;
+  quotationId: string;
+  invoiceId: string | null;
+  title: string;
+  status: string;
+  startedAt: Date;
+  completedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  quotation: { quoteNumber: string; client: { name: string } | null };
+  costEntries: Array<{
+    id: string;
+    jobId: string;
+    type: string;
+    description: string;
+    amountPence: bigint;
+    date: Date;
+    category: string | null;
+    notes: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+  }>;
+  invoice: { grandTotalPence: bigint | null } | null;
+}): JobCostingDto {
+  const totalCostsPence = j.costEntries.reduce((s, e) => s + Number(e.amountPence), 0);
+  const invoiceTotalPence = j.invoice ? Number(j.invoice.grandTotalPence ?? 0) : null;
+  const profitPence = invoiceTotalPence !== null ? invoiceTotalPence - totalCostsPence : null;
+  const profitMarginBp =
+    profitPence !== null && invoiceTotalPence! > 0
+      ? Math.round((profitPence / invoiceTotalPence!) * 10_000)
+      : null;
+
+  return {
+    id: j.id,
+    businessId: j.businessId,
+    quotationId: j.quotationId,
+    invoiceId: j.invoiceId,
+    title: j.title,
+    status: j.status,
+    startedAt: j.startedAt.toISOString(),
+    completedAt: j.completedAt?.toISOString() ?? null,
+    createdAt: j.createdAt.toISOString(),
+    updatedAt: j.updatedAt.toISOString(),
+    quotationNumber: j.quotation.quoteNumber,
+    clientName: j.quotation.client?.name ?? null,
+    totalCostsPence,
+    invoiceTotalPence,
+    profitPence,
+    profitMarginBp,
+    costEntries: j.costEntries.map(serializeCostEntry),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// DAO — tenant-scoped by businessId (resolved from ownerId)
+// ---------------------------------------------------------------------------
+
+const JOB_INCLUDE = {
+  quotation: {
+    select: { quoteNumber: true, client: { select: { name: true } } },
+  },
+  costEntries: true,
+  invoice: { select: { grandTotalPence: true } },
+};
+
+export async function createJobCosting(
+  ownerId: string,
+  quotationId: string,
+): Promise<JobCostingDto> {
+  const businessId = await getBusinessIdForOwner(ownerId);
+  if (!businessId) throw new ApiError("Business not found", 404);
+
+  const quote = await db.quotation.findFirst({
+    where: { id: quotationId, businessId },
+    select: { id: true, title: true, status: true, quoteNumber: true },
+  });
+  if (!quote) throw new ApiError("Quotation not found", 404);
+  if (quote.status !== "ACCEPTED") {
+    throw new ApiError("Can only create jobs from accepted quotations", 409);
+  }
+
+  // Check if job already exists for this quote
+  const existing = await db.jobCosting.findFirst({ where: { quotationId } });
+  if (existing) throw new ApiError("Job already exists for this quotation", 409);
+
+  const job = await db.jobCosting.create({
+    data: {
+      businessId,
+      quotationId,
+      title: quote.title,
+      status: "PLANNING",
+      startedAt: new Date(),
+    },
+    include: JOB_INCLUDE,
+  });
+
+  return serializeJob(job);
+}
+
+export async function addCostEntry(
+  ownerId: string,
+  jobId: string,
+  data: {
+    type: string;
+    description: string;
+    amountPence: number;
+    date?: Date;
+    category?: string;
+    notes?: string;
+  },
+): Promise<JobCostEntryDto> {
+  const businessId = await getBusinessIdForOwner(ownerId);
+  if (!businessId) throw new ApiError("Business not found", 404);
+
+  const job = await db.jobCosting.findFirst({
+    where: { id: jobId, businessId },
+  });
+  if (!job) throw new ApiError("Job not found", 404);
+
+  if (!VALID_COST_TYPES.has(data.type)) {
+    throw new ApiError("Invalid cost type", 400);
+  }
+  if (data.amountPence <= 0) {
+    throw new ApiError("Amount must be positive", 400);
+  }
+
+  const entry = await db.jobCostEntry.create({
+    data: {
+      jobId,
+      type: data.type,
+      description: data.description.trim(),
+      amountPence: BigInt(Math.round(data.amountPence)),
+      date: data.date ?? new Date(),
+      category: data.category?.trim() ?? null,
+      notes: data.notes?.trim() ?? null,
+    },
+  });
+
+  return serializeCostEntry(entry);
+}
+
+export async function removeCostEntry(ownerId: string, entryId: string) {
+  const businessId = await getBusinessIdForOwner(ownerId);
+  if (!businessId) throw new ApiError("Business not found", 404);
+
+  const entry = await db.jobCostEntry.findFirst({
+    where: { id: entryId },
+    include: { job: { select: { businessId: true } } },
+  });
+  if (!entry) throw new ApiError("Cost entry not found", 404);
+  if (entry.job.businessId !== businessId) throw new ApiError("Not found", 404);
+
+  await db.jobCostEntry.delete({ where: { id: entryId } });
+}
+
+export async function getJobForOwner(
+  ownerId: string,
+  jobId: string,
+): Promise<JobCostingDto> {
+  const businessId = await getBusinessIdForOwner(ownerId);
+  if (!businessId) throw new ApiError("Business not found", 404);
+
+  const job = await db.jobCosting.findFirst({
+    where: { id: jobId, businessId },
+    include: JOB_INCLUDE,
+  });
+  if (!job) throw new ApiError("Job not found", 404);
+
+  return serializeJob(job);
+}
+
+export async function listJobs(
+  ownerId: string,
+  filters?: { status?: string },
+): Promise<JobCostingDto[]> {
+  const businessId = await getBusinessIdForOwner(ownerId);
+  if (!businessId) throw new ApiError("Business not found", 404);
+
+  const where: Record<string, unknown> = { businessId };
+  if (filters?.status) {
+    where.status = filters.status;
+  }
+
+  const jobs = await db.jobCosting.findMany({
+    where,
+    include: JOB_INCLUDE,
+    orderBy: { createdAt: "desc" },
+  });
+
+  return jobs.map(serializeJob);
+}
+
+export async function getJobSummary(ownerId: string): Promise<JobSummary> {
+  const businessId = await getBusinessIdForOwner(ownerId);
+  if (!businessId) throw new ApiError("Business not found", 404);
+
+  const jobs = await db.jobCosting.findMany({
+    where: { businessId },
+    include: {
+      costEntries: { select: { amountPence: true } },
+      invoice: { select: { grandTotalPence: true } },
+    },
+  });
+
+  let totalRevenuePence = 0;
+  let totalCostsPence = 0;
+  let totalMarginBp = 0;
+  let marginCount = 0;
+  const byStatus: Record<string, number> = {};
+
+  for (const job of jobs) {
+    byStatus[job.status] = (byStatus[job.status] ?? 0) + 1;
+
+    const costs = job.costEntries.reduce((s, e) => s + Number(e.amountPence), 0);
+    totalCostsPence += costs;
+
+    const revenue = Number(job.invoice?.grandTotalPence ?? 0);
+    totalRevenuePence += revenue;
+
+    if (revenue > 0) {
+      const margin = ((revenue - costs) / revenue) * 10_000;
+      totalMarginBp += Math.round(margin);
+      marginCount++;
+    }
+  }
+
+  return {
+    totalJobs: jobs.length,
+    totalRevenuePence,
+    totalCostsPence,
+    avgMarginBp: marginCount > 0 ? Math.round(totalMarginBp / marginCount) : 0,
+    byStatus,
+  };
+}
+
+export async function updateJobStatus(
+  ownerId: string,
+  jobId: string,
+  status: string,
+): Promise<JobCostingDto> {
+  const businessId = await getBusinessIdForOwner(ownerId);
+  if (!businessId) throw new ApiError("Business not found", 404);
+
+  const job = await db.jobCosting.findFirst({
+    where: { id: jobId, businessId },
+  });
+  if (!job) throw new ApiError("Job not found", 404);
+
+  const validStatuses = ["PLANNING", "IN_PROGRESS", "COMPLETED", "INVOICED"];
+  if (!validStatuses.includes(status)) {
+    throw new ApiError("Invalid status", 400);
+  }
+
+  const updateData: Record<string, unknown> = { status };
+  if (status === "COMPLETED" && !job.completedAt) {
+    updateData.completedAt = new Date();
+  }
+
+  const updated = await db.jobCosting.update({
+    where: { id: jobId },
+    data: updateData,
+    include: JOB_INCLUDE,
+  });
+
+  return serializeJob(updated);
+}
+
+// ---------------------------------------------------------------------------
+// Quote-to-Job Workflow
+// ---------------------------------------------------------------------------
+
+/**
+ * Accept a quotation and create a job, copying line items as initial cost entries.
+ * Idempotent — returns existing job if one already exists for this quote.
+ */
+export async function acceptQuoteToJob(
+  ownerId: string,
+  quotationId: string,
+): Promise<JobCostingDto> {
+  const businessId = await getBusinessIdForOwner(ownerId);
+  if (!businessId) throw new ApiError("Business not found", 404);
+
+  // Check if job already exists
+  const existing = await db.jobCosting.findFirst({ where: { quotationId } });
+  if (existing) {
+    return getJobForOwner(ownerId, existing.id);
+  }
+
+  const quote = await db.quotation.findFirst({
+    where: { id: quotationId, businessId },
+    include: { lineItems: { where: { isConfirmed: true }, orderBy: { sortOrder: "asc" } } },
+  });
+  if (!quote) throw new ApiError("Quotation not found", 404);
+  if (quote.status !== "ACCEPTED") {
+    throw new ApiError("Can only create jobs from accepted quotations", 409);
+  }
+
+  return db.$transaction(async (tx) => {
+    // Create the job
+    const job = await tx.jobCosting.create({
+      data: {
+        businessId,
+        quotationId,
+        title: quote.title,
+        status: "PLANNING",
+        startedAt: new Date(),
+      },
+    });
+
+    // Copy confirmed line items as initial cost entries
+    for (const li of quote.lineItems) {
+      const totalPence = Number(li.totalPence ?? 0);
+      if (totalPence <= 0) continue;
+
+      // Map line item category to cost entry type
+      const costType = mapCategoryToCostType(li.category);
+
+      await tx.jobCostEntry.create({
+        data: {
+          jobId: job.id,
+          type: costType,
+          description: li.description,
+          amountPence: BigInt(totalPence),
+          date: new Date(),
+          category: li.category,
+        },
+      });
+    }
+
+    const fullJob = await tx.jobCosting.findFirst({
+      where: { id: job.id },
+      include: JOB_INCLUDE,
+    });
+    return serializeJob(fullJob!);
+  });
+}
+
+function mapCategoryToCostType(category: string): string {
+  const map: Record<string, string> = {
+    LABOUR: "LABOUR",
+    MATERIAL: "MATERIAL",
+    EQUIPMENT: "EQUIPMENT",
+    SUBCONTRACTOR: "SUBCONTRACTOR",
+    TRAVEL: "TRAVEL",
+    DISPOSAL: "DISPOSAL",
+    OTHER: "OTHER",
+  };
+  return map[category] ?? "OTHER";
+}
+
+/**
+ * Convert a job to an invoice. Creates an invoice from the job's costs + a profit margin.
+ */
+export async function convertJobToInvoice(
+  ownerId: string,
+  jobId: string,
+  opts: { profitMarginBp?: number; paymentDueDays?: number } = {},
+): Promise<{ jobId: string; invoiceId: string; invoiceNumber: string }> {
+  const businessId = await getBusinessIdForOwner(ownerId);
+  if (!businessId) throw new ApiError("Business not found", 404);
+
+  const job = await db.jobCosting.findFirst({
+    where: { id: jobId, businessId },
+    include: {
+      costEntries: true,
+      quotation: {
+        include: { client: true, lineItems: { orderBy: { sortOrder: "asc" } } },
+      },
+    },
+  });
+  if (!job) throw new ApiError("Job not found", 404);
+  if (job.invoiceId) throw new ApiError("Job already has an invoice", 409);
+  if (job.status === "INVOICED") throw new ApiError("Job is already invoiced", 409);
+
+  // Calculate total costs
+  const totalCostsPence = job.costEntries.reduce((s, e) => s + Number(e.amountPence), 0);
+  if (totalCostsPence <= 0) throw new ApiError("Job has no cost entries to invoice", 400);
+
+  // Apply profit margin
+  const profitMarginBp = opts.profitMarginBp ?? 0;
+  const profitPence = Math.round((totalCostsPence * profitMarginBp) / 10_000);
+  const netPence = totalCostsPence + profitPence;
+
+  // Get business settings
+  const settings = await db.businessSettings.findFirst({
+    where: { businessId },
+  });
+  if (!settings) throw new ApiError("Business settings not found", 404);
+
+  return db.$transaction(async (tx) => {
+    // Generate invoice number
+    const now = new Date();
+    const seq = await tx.business.upsert({
+      where: { id: businessId },
+      create: { ownerId: "", name: "", slug: "" }, // won't happen
+      update: { invoiceSeq: { increment: 1 } },
+    });
+    const seqNum = seq.invoiceSeq;
+    const year = now.getFullYear();
+    const invoiceNumber = settings.invoiceNumberFormat
+      .replace("{SEQ:5}", String(seqNum).padStart(5, "0"))
+      .replace("{SEQ}", String(seqNum))
+      .replace("{YYYY}", String(year));
+
+    // Create invoice line items from cost entries grouped by type
+    const costsByType = new Map<string, number>();
+    for (const entry of job.costEntries) {
+      const current = costsByType.get(entry.type) ?? 0;
+      costsByType.set(entry.type, current + Number(entry.amountPence));
+    }
+
+    const invoiceLineItems: Array<{
+      description: string;
+      quantity: number;
+      unit: string;
+      unitCostPence: number;
+      vatRateBp: number;
+      isManual: boolean;
+      isAiSuggested: boolean;
+      isConfirmed: boolean;
+    }> = [];
+
+    for (const [type, amount] of costsByType) {
+      invoiceLineItems.push({
+        description: `${type} costs`,
+        quantity: 1,
+        unit: "",
+        unitCostPence: amount,
+        vatRateBp: settings.vatRateBp,
+        isManual: true,
+        isAiSuggested: false,
+        isConfirmed: true,
+      });
+    }
+
+    // Add profit line if margin > 0
+    if (profitPence > 0) {
+      invoiceLineItems.push({
+        description: `Profit margin (${(profitMarginBp / 100).toFixed(1)}%)`,
+        quantity: 1,
+        unit: "",
+        unitCostPence: profitPence,
+        vatRateBp: settings.vatRateBp,
+        isManual: true,
+        isAiSuggested: false,
+        isConfirmed: true,
+      });
+    }
+
+    // Calculate VAT
+    const vatAmountPence = Math.round((netPence * settings.vatRateBp) / 10_000);
+    const grandTotalPence = netPence + vatAmountPence;
+
+    const paymentDueDays = Math.max(opts.paymentDueDays ?? settings.defaultInvoicePaymentDays, 1);
+    const dueAt = new Date(now);
+    dueAt.setDate(dueAt.getDate() + paymentDueDays);
+
+    const billTo = job.quotation.client ? {
+      billToName: job.quotation.client.name,
+      billToCompanyName: job.quotation.client.companyName,
+      billToAddressLine1: job.quotation.client.addressLine1,
+      billToAddressLine2: job.quotation.client.addressLine2,
+      billToCity: job.quotation.client.city,
+      billToCounty: job.quotation.client.county,
+      billToPostcode: job.quotation.client.postcode,
+      billToPhone: job.quotation.client.phone,
+      billToEmail: job.quotation.client.email,
+    } : {};
+
+    const invoice = await tx.invoice.create({
+      data: {
+        businessId,
+        clientId: job.quotation.clientId,
+        sourceQuotationId: job.quotationId,
+        invoiceNumber,
+        title: `${job.title} — invoice`,
+        description: `Invoice for job: ${job.title}`,
+        currency: job.quotation.currency || "GBP",
+        clientIsBusiness: Boolean(job.quotation.client?.companyName),
+        isVatRegistered: settings.isVatRegistered,
+        vatNumber: settings.isVatRegistered ? settings.vatNumber : null,
+        ...billTo,
+        vatRateBp: settings.vatRateBp,
+        statutoryInterestBaseRateBp: settings.statutoryInterestBaseRateBp,
+        paymentTerms: settings.defaultInvoicePaymentTerms,
+        paymentDueDays,
+        status: "DRAFT",
+        issuedAt: now,
+        dueAt,
+        netSubtotalPence: BigInt(netPence),
+        vatAmountPence: BigInt(vatAmountPence),
+        grandTotalPence: BigInt(grandTotalPence),
+        isComputed: true,
+        createdById: ownerId,
+      },
+    });
+
+    // Create invoice line items
+    for (let i = 0; i < invoiceLineItems.length; i++) {
+      const li = invoiceLineItems[i];
+      await tx.invoiceLineItem.create({
+        data: {
+          invoiceId: invoice.id,
+          description: li.description,
+          quantity: li.quantity,
+          unit: li.unit,
+          unitCostPence: BigInt(li.unitCostPence),
+          vatRateBp: li.vatRateBp,
+          sortOrder: i,
+          isManual: li.isManual,
+          isAiSuggested: li.isAiSuggested,
+          isConfirmed: li.isConfirmed,
+          subtotalPence: BigInt(li.unitCostPence),
+          totalPence: BigInt(li.unitCostPence),
+        },
+      });
+    }
+
+    // Link job to invoice and update status
+    await tx.jobCosting.update({
+      where: { id: jobId },
+      data: {
+        invoiceId: invoice.id,
+        status: "INVOICED",
+        completedAt: job.completedAt ?? now,
+      },
+    });
+
+    return {
+      jobId,
+      invoiceId: invoice.id,
+      invoiceNumber: invoice.invoiceNumber,
+    };
+  });
+}

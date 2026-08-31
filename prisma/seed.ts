@@ -35,6 +35,7 @@ const HMRC_CATEGORIES = [
   { name: "Goods for resale", code: "goods" },
   { name: "Raw materials", code: "materials" },
   { name: "Other business costs", code: "other" },
+  { name: "Mileage (AMAP)", code: "mileage" },
 ] as const;
 
 async function seedHmrcCategories() {

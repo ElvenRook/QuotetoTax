@@ -12,6 +12,9 @@ Competitor analysis of UK trade accounting software (FreeAgent, QuickBooks UK, X
 | Bank Feeds | CSV import | 80% of benefit, 20% of effort |
 | VAT | Computation only | Accountant handles submission |
 | Multi-Currency | Not included | UK-only app, not relevant |
+| Bank match → payment | Auto-create InvoicePayment | Matches FreeAgent/Xero/QuickBooks — core reconciliation workflow |
+| Dashboard unmatched card | Show only when count > 0 | Reduces clutter; matches competitor pattern (MileageYtdCard) |
+| AI auto-match | Deferred | Rule-based matching first (amount + date + reference); AI later as enhancement |
 
 ---
 
@@ -270,28 +273,47 @@ Competitor analysis of UK trade accounting software (FreeAgent, QuickBooks UK, X
 - `ReceiptMatcher` — match extracted data to expenses
 - Integration with `ExpensesPage` — attach receipt to expense
 
-#### 6.2 CSV Bank Import (2–3 days)
+#### 6.2 CSV Bank Import (3–4 days)
+
+**Research decisions (FreeAgent/Xero/QuickBooks):**
+- Matching a bank transaction to an invoice **auto-creates an InvoicePayment** and marks invoice as paid — this is the core reconciliation loop in all three competitors
+- Dashboard card **only shows when unmatched > 0** (returns null when 0) — reduces clutter
+- **Rule-based matching only** (amount + date + optional reference); AI auto-match deferred to future phase
 
 **Database changes:**
-- Add `BankImport` table (id, businessId, filename, importedAt, status: PENDING/PROCESSED/FAILED, transactionCount)
-- Add `BankTransaction` table (id, importId, date, description, amountPence, category, matchedInvoiceId?, matchedExpenseId?, status: UNMATCHED/MATCHED/IGNORED)
+- Add `BankImport` table (id, businessId, filename, originalFilename, importedAt, transactionCount, matchedCount, createdAt)
+- Add `BankTransaction` table (id, bankImportId, businessId, date, description, amountPence, reference, status: UNMATCHED/MATCHED/IGNORED, matchedExpenseId?, matchedInvoiceId?, matchedAt?, createdAt)
+- Add `bankTransactions` relation to `Invoice` and `BusinessExpense`
 
 **Server logic (`src/server/bank-import.ts`):**
-- `uploadBankCsv(businessId, file)` — parse CSV, create transactions
-- `matchTransaction(transactionId, invoiceId/expenseId)` — manual match
-- `autoMatchTransactions(importId)` — AI-powered matching
-- `getUnmatchedTransactions(importId)` — list for manual matching
+- `importCsv(businessId, file)` — parse CSV, create BankImport + BankTransaction records
+- `listImports(businessId)` — list past imports
+- `listTransactions(businessId, filters)` — list with status filters
+- `matchTransactionToExpense(transactionId, expenseId)` — link to expense
+- `matchTransactionToInvoice(transactionId, invoiceId)` — link to invoice + auto-create InvoicePayment + update invoice status
+- `unmatchTransaction(transactionId)` — remove match, delete InvoicePayment if invoice match
+- `getUnmatchedCount(businessId)` — for dashboard card
+
+**CSV parser (`src/lib/csv-bank.ts`):**
+- Flexible UK bank header detection (Date, Description, Amount, Debit, Credit, Reference, Transaction Date, Value Date, etc.)
+- Handles single-amount (positive/negative) and dual-column (Debit/Credit) formats
+- Date parsing: DD/MM/YYYY, YYYY-MM-DD, DD Mon YYYY
+- Amount parsing: handles £, commas, parentheses for negatives
 
 **API routes:**
-- `POST /api/bank-imports` — upload CSV
+- `POST /api/bank-imports` — upload CSV (multipart)
 - `GET /api/bank-imports` — list imports
+- `GET /api/bank-imports/[id]` — get import details + transactions
 - `GET /api/bank-transactions` — list transactions
-- `POST /api/bank-transactions/[id]/match` — match to invoice/expense
+- `POST /api/bank-transactions/[id]/match` — match to invoice or expense
+- `POST /api/bank-transactions/[id]/unmatch` — remove match
 
 **UI components:**
-- `BankImportPage` — upload CSV, view imports
-- `TransactionMatcher` — match transactions to invoices/expenses
-- Dashboard: "Unmatched Transactions" card
+- `BankImportPage` — upload wizard (file → preview → import), transaction list with status badges, match modal
+- Match modal: click transaction → shows potential matches (expenses by amount, invoices by amount)
+- Bulk match: select multiple → match all by amount
+- Mobile: single-column table, slide-up match modal, 44px touch targets
+- Dashboard: `UnmatchedTransactionsCard` — returns null when count = 0, shows count + "Review" button when > 0
 
 #### 6.3 Self Assessment Support (3–4 days)
 

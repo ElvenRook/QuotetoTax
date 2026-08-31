@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Send, CheckCircle2, XCircle, Archive, Clock, Copy } from "lucide-react";
+import { Send, CheckCircle2, XCircle, Archive, Clock, Copy, Briefcase } from "lucide-react";
 import type { QuoteDto } from "@/server/quotations";
 import type { QuoteStatus } from "@prisma/client";
 import { StatusBadge } from "@/components/ui/display";
@@ -36,6 +36,7 @@ export function QuoteStatusActions({ quote }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [duplicating, setDuplicating] = useState(false);
+  const [creatingJob, setCreatingJob] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const actions = ACTION_BY_STATUS[quote.status] ?? [];
@@ -79,6 +80,20 @@ export function QuoteStatusActions({ quote }: Props) {
     }
   }
 
+  async function createJob() {
+    if (!window.confirm("Create a job from this accepted quotation? Line items will be copied as initial costs.")) return;
+    setCreatingJob(true);
+    setError(null);
+    try {
+      const data = await clientApi<{ job: { id: string } }>(`/api/quotations/${quote.id}/accept-to-job`, { method: "POST" });
+      router.push(`/jobs/${data.job.id}`);
+    } catch (e) {
+      setError(errorMessage(e, "Could not create job"));
+    } finally {
+      setCreatingJob(false);
+    }
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <StatusBadge status={quote.status} />
@@ -100,6 +115,18 @@ export function QuoteStatusActions({ quote }: Props) {
           </Button>
         );
       })}
+      {quote.status === "ACCEPTED" ? (
+        <Button
+          variant="primary"
+          size="md"
+          loading={creatingJob}
+          loadingLabel="Creating job…"
+          onClick={() => void createJob()}
+          icon={<Briefcase className="size-4" aria-hidden />}
+        >
+          Accept to job
+        </Button>
+      ) : null}
       {quote.aiWarningsJson ? (
         <p role="status" className="w-full rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700" data-testid="ai-pending-note">
           AI-drafted content needs your review before this quotation can be sent.

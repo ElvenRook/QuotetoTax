@@ -13,6 +13,8 @@ import { RevisionHistory } from "@/components/ui/RevisionHistory";
 import { PaymentsPanel } from "./PaymentsPanel";
 import { InvoiceEmailPanel, ChaserButton } from "./InvoiceEmailPanel";
 import { InvoiceInterestPanel } from "./InvoiceInterestPanel";
+import { ReminderHistory } from "./ReminderPanel";
+import { CisDeductionForm } from "./CisDeductionForm";
 import { mulQtyPrice, mulBp, formatPenceAsGBP, formatBpAsPercent } from "@/lib/money";
 import { toISODate } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -721,6 +723,16 @@ function SentView({
   onRevise?: () => void;
 }) {
   const router = useRouter();
+  const [cisDeductions, setCisDeductions] = useState<Array<{ id: string; invoiceId: string; amountPence: number; rate: number; deductionDate: string; notes: string | null; recordedAt: string }>>([]);
+
+  // Load existing CIS deductions for this invoice
+  useEffect(() => {
+    void clientApi<{ deductions: Array<{ id: string; invoiceId: string; amountPence: number; rate: number; deductionDate: string; notes: string | null; recordedAt: string }> }>(`/api/cis/deductions`)
+      .then((res) => {
+        setCisDeductions(res.deductions.filter((d) => d.invoiceId === invoice.id));
+      })
+      .catch(() => {});
+  }, [invoice.id]);
   return (
     <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
       <div className="space-y-6">
@@ -814,6 +826,16 @@ function SentView({
           <InvoiceInterestPanel invoice={invoice} />
         ) : null}
 
+        <CisDeductionForm
+          invoice={invoice}
+          existingDeductions={cisDeductions}
+          onRecorded={() => {
+            void clientApi<{ deductions: Array<{ id: string; invoiceId: string; amountPence: number; rate: number; deductionDate: string; notes: string | null; recordedAt: string }> }>(`/api/cis/deductions`)
+              .then((res) => setCisDeductions(res.deductions.filter((d) => d.invoiceId === invoice.id)))
+              .catch(() => {});
+          }}
+        />
+
         <Button type="button" variant="secondary" onClick={() => window.open(`/api/invoices/${invoice.id}/pdf`, "_blank")} icon={<Download className="size-4" aria-hidden />} fullWidth>
           Download PDF
         </Button>
@@ -824,6 +846,10 @@ function SentView({
 
         {invoice.status === "SENT" || invoice.status === "PARTIAL" || invoice.status === "OVERDUE" ? (
           <ChaserButton invoice={invoice} />
+        ) : null}
+
+        {invoice.status === "OVERDUE" || invoice.status === "SENT" || invoice.status === "PARTIAL" ? (
+          <ReminderHistory invoiceId={invoice.id} />
         ) : null}
 
         {canRevise.includes(invoice.status) ? (

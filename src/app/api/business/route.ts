@@ -136,6 +136,7 @@ function splitPatch(body: Record<string, unknown>) {
     "recurringInvoiceRemindDays",
     "aiPrivacyMode",
     "accountingMethod",
+    "reminderConfigJson",
   ];
   const profile: Record<string, unknown> = {};
   const settings: Record<string, unknown> = {};

@@ -13,7 +13,13 @@ import type { QuoteDto } from "@/server/quotations";
 import type { InvoiceDto, PaymentsDashboardDto } from "@/server/invoices";
 import { InvoicingDueCard, type InvoicingDueItem } from "@/components/dashboard/InvoicingDueCard";
 import { UpcomingRecurringCard, type UpcomingRecurringItem } from "@/components/dashboard/UpcomingRecurringCard";
+import { UpcomingRemindersCard } from "@/components/dashboard/UpcomingRemindersCard";
 import { PaymentsCard } from "@/components/dashboard/PaymentsCard";
+import { MileageYtdCard } from "@/components/dashboard/MileageYtdCard";
+import { JobProfitabilityCard } from "@/components/dashboard/JobProfitabilityCard";
+import { VatLiabilityCard } from "@/components/dashboard/VatLiabilityCard";
+import { UnmatchedTransactionsCard } from "@/components/dashboard/UnmatchedTransactionsCard";
+import { TaxYearSummaryCard } from "@/components/dashboard/TaxYearSummaryCard";
 
 interface DashboardStats {
   counts: {
@@ -156,6 +162,18 @@ export function Dashboard() {
           onAction={() => void load()}
         />
       ) : null}
+
+      <UpcomingRemindersCard className="mt-6" />
+
+      <MileageYtdCard className="mt-6" />
+
+      <JobProfitabilityCard className="mt-6" />
+
+      <VatLiabilityCard className="mt-6" />
+
+      <TaxYearSummaryCard className="mt-6" />
+
+      <UnmatchedTransactionsCard className="mt-6" />
 
       {stats.receivables ? <ReceivablesCard receivables={stats.receivables} className="mt-6" /> : null}
 

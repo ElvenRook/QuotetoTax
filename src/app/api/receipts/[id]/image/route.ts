@@ -1,0 +1,29 @@
+import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/server/session";
+import { handleApiError } from "@/server/api-utils";
+import { getReceipt } from "@/server/receipts";
+import { readAttachmentFile } from "@/server/storage";
+
+/** GET /api/receipts/[id]/image — serve the receipt image file */
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const session = await requireApiUser();
+    const { id } = await params;
+
+    const receipt = await getReceipt(session.user.id, id);
+    if (!receipt) return new NextResponse("Not found", { status: 404 });
+
+    const buffer = await readAttachmentFile(receipt.imagePath);
+
+    return new NextResponse(new Uint8Array(buffer), {
+      headers: {
+        "Content-Type": receipt.mimeType,
+        "Cache-Control": "private, max-age=86400",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": `inline; filename="${encodeURIComponent(receipt.originalFilename)}"`,
+      },
+    });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}

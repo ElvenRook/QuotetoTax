@@ -141,6 +141,7 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch) {
     "recurringInvoiceRemindDays",
     "aiPrivacyMode",
     "accountingMethod",
+    "reminderConfigJson",
   ]);
   const cleaned = sanitizeNumbers(allowed, [
     "vatRateBp",

@@ -99,6 +99,13 @@ enum AttachmentKind {
   QUOTATION_PHOTO
 }
 
+enum ReminderStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
 enum RecurringFrequency {
   WEEKLY
   MONTHLY
@@ -118,6 +125,13 @@ enum TaxQuarterStatus {
   CURRENT
   CLOSED
   SUBMITTED
+}
+
+enum JobStatus {
+  PLANNING
+  IN_PROGRESS
+  COMPLETED
+  INVOICED
 }
 
 // ---------------------------------------------------------------------------
@@ -253,6 +267,14 @@ model Business {
   taxQuarters       TaxQuarter[]
   businessExpenses  BusinessExpense[]
   lineItemCategoryMappings LineItemCategoryMapping[]
+  reminderSchedules ReminderSchedule[]
+  mileageLogs       MileageLog[]
+  jobCostings       JobCosting[]
+  cisDeductions     CisDeduction[]
+  vatComputations   VatComputation[]
+  receipts          Receipt[]
+  bankImports       BankImport[]
+  bankTransactions  BankTransaction[]
 
   @@unique([ownerId])
 }
@@ -324,6 +346,13 @@ model BusinessSettings {
 
   // Recurring invoices
   recurringInvoiceRemindDays Int   @default(3)
+
+  // Automated payment reminder config (JSON: { intervalDays: number[], maxReminders: number })
+  reminderConfigJson         String?
+
+  // Mileage rate config (JSON: { tiers: [{ upToKm: number, ratePence: number }], defaultRatePence: number })
+  // HMRC approved rates: 45p first 10k miles, 25p thereafter (2025/26).
+  mileageRateConfig          String?
 
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
@@ -470,6 +499,7 @@ model Quotation {
   auditEvents   AuditEvent[]
   invoices      Invoice[]
   shareLinks    ShareLink[]
+  jobCosting    JobCosting?
 
   @@unique([businessId, quoteNumber])
   @@index([businessId, status])
@@ -560,6 +590,7 @@ model Invoice {
   billToEmail           String?
   vatRateBp      Int           @default(2000)
   isCisReverseCharge Boolean    @default(false)
+  cisDeductionRate Int          @default(2000)
   cisVatWouldHaveBeenPence BigInt?
   statutoryInterestBaseRateBp Int @default(500)
   paymentTerms   String        @default("Payment due within 30 days of the invoice date.")
@@ -602,6 +633,11 @@ model Invoice {
   aiGenerations AiGeneration[]
   auditEvents   AuditEvent[]
   shareLinks    ShareLink[]
+  reminderSchedules ReminderSchedule[]
+  cisDeductions     CisDeduction[]
+  vatTransactions   VatTransaction[]
+  jobCosting    JobCosting?
+  bankTransactions BankTransaction[]
 
   @@unique([businessId, invoiceNumber])
   @@index([businessId, status])
@@ -805,6 +841,7 @@ model RecurringInvoice {
   description     String   @default("")
   currency        String   @default("GBP")
   isCisReverseCharge Boolean @default(false)
+  cisDeductionRate Int      @default(2000)
 
   // Schedule
   frequency       RecurringFrequency
@@ -934,6 +971,9 @@ model BusinessExpense {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
+  receipts       Receipt[]
+  bankTransactions BankTransaction[]
+
   @@index([businessId, taxQuarterId])
   @@index([businessId, date])
 }
@@ -950,4 +990,224 @@ model LineItemCategoryMapping {
 
   @@unique([businessId, lineItemCategoryId])
   @@index([businessId])
+}
+
+// ---------------------------------------------------------------------------
+// Automated Payment Reminders
+// ---------------------------------------------------------------------------
+
+model ReminderSchedule {
+  id             String         @id @default(cuid())
+  businessId     String
+  business       Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  invoiceId      String
+  invoice        Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  status         ReminderStatus @default(ACTIVE)
+  intervalDays   Int            // days between reminders (e.g. 7)
+  maxReminders   Int            @default(3)
+  sentCount      Int            @default(0)
+  nextSendAt     DateTime       // when the next chaser should fire
+  lastSentAt     DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([businessId, status, nextSendAt])
+  @@index([invoiceId])
+}
+
+// ---------------------------------------------------------------------------
+// Mileage Tracking (HMRC approved mileage allowance)
+// ---------------------------------------------------------------------------
+
+model MileageLog {
+  id              String   @id @default(cuid())
+  businessId      String
+  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  date            DateTime // date of the journey
+  fromAddress     String
+  toAddress       String
+  purpose         String   // e.g. "Client visit", "Material run"
+  distanceMiles   Float    // distance in miles
+  ratePerMilePence Int     // rate applied (pence per mile) — snapshot at creation
+  amountPence     BigInt   // distanceMiles * ratePerMilePence (auto-calculated)
+  vehicleType     String   @default("car") // car | motorcycle | bicycle
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([businessId, date])
+  @@index([businessId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Job Costing — track profitability per job
+// ---------------------------------------------------------------------------
+
+model JobCosting {
+  id             String    @id @default(cuid())
+  businessId     String
+  business       Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  quotationId    String    @unique
+  quotation      Quotation @relation(fields: [quotationId], references: [id], onDelete: Restrict)
+  invoiceId      String?   @unique
+  invoice        Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  title          String
+  status         JobStatus @default(PLANNING)
+  startedAt      DateTime  @default(now())
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  costEntries    JobCostEntry[]
+
+  @@index([businessId, status])
+  @@index([businessId, createdAt])
+}
+
+model JobCostEntry {
+  id          String   @id @default(cuid())
+  jobId       String
+  job         JobCosting @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  type        String   // LABOUR | MATERIAL | EQUIPMENT | SUBCONTRACTOR | TRAVEL | DISPOSAL | OTHER
+  description String
+  amountPence BigInt
+  date        DateTime @default(now())
+  category    String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([jobId, date])
+}
+
+// ---------------------------------------------------------------------------
+// CIS Deduction Tracking (simplified — subcontractor-side)
+// ---------------------------------------------------------------------------
+
+model CisDeduction {
+  id            String   @id @default(cuid())
+  invoiceId     String
+  invoice       Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  businessId    String
+  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  amountPence   BigInt
+  rate          Int      // basis points (20% = 2000)
+  deductionDate DateTime
+  notes         String?
+  recordedAt    DateTime @default(now())
+
+  @@index([businessId])
+  @@index([invoiceId])
+  @@index([businessId, recordedAt])
+}
+
+// ---------------------------------------------------------------------------
+// VAT Computation & Transactions
+// ---------------------------------------------------------------------------
+
+model VatComputation {
+  id                    String   @id @default(cuid())
+  businessId            String
+  business              Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  periodStart           DateTime
+  periodEnd             DateTime
+  totalSalesPence       BigInt   @default(0)
+  totalPurchasesPence   BigInt   @default(0)
+  vatDuePence           BigInt   @default(0)
+  vatReclaimedPence     BigInt   @default(0)
+  netVatDuePence        BigInt   @default(0)
+  salesBreakdownJson    String   @default("[]")
+  purchasesBreakdownJson String  @default("[]")
+  computedAt            DateTime @default(now())
+
+  transactions VatTransaction[]
+
+  @@index([businessId])
+  @@index([businessId, periodStart, periodEnd])
+}
+
+model VatTransaction {
+  id              String         @id @default(cuid())
+  computationId   String
+  computation     VatComputation @relation(fields: [computationId], references: [id], onDelete: Cascade)
+  invoiceId       String
+  invoice         Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  type            String         // SALES | PURCHASES
+  amountPence     BigInt
+  vatAmountPence  BigInt
+  vatRateBp       Int
+  date            DateTime
+
+  @@index([computationId])
+  @@index([invoiceId])
+}
+
+// ---------------------------------------------------------------------------
+// Receipt Capture & OCR
+// ---------------------------------------------------------------------------
+
+model Receipt {
+  id               String        @id @default(cuid())
+  businessId       String
+  business         Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  expenseId        String?
+  expense          BusinessExpense? @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  imagePath        String        // relative path in STORAGE_DIR
+  originalFilename String
+  mimeType         String
+  sizeBytes        Int
+  ocrStatus        String        @default("PENDING") // PENDING | PROCESSING | COMPLETE | FAILED
+  ocrResultJson    String?       // extracted text/data from OCR
+  ocrError         String?       // error message if OCR failed
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([businessId])
+  @@index([businessId, ocrStatus])
+  @@index([expenseId])
+  @@index([businessId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Bank Import & Reconciliation — CSV bank statement import + matching
+// ---------------------------------------------------------------------------
+
+model BankImport {
+  id               String   @id @default(cuid())
+  businessId       String
+  business         Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  filename         String   // stored filename on disk
+  originalFilename String   // user-uploaded filename
+  transactionCount Int      @default(0)
+  matchedCount     Int      @default(0)
+  createdAt        DateTime @default(now())
+
+  transactions BankTransaction[]
+
+  @@index([businessId, createdAt])
+}
+
+model BankTransaction {
+  id               String   @id @default(cuid())
+  bankImportId     String
+  bankImport       BankImport @relation(fields: [bankImportId], references: [id], onDelete: Cascade)
+  businessId       String
+  business         Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  date             DateTime
+  description      String
+  amountPence      BigInt   // positive = credit (money in), negative = debit (money out)
+  reference        String?
+  status           String   @default("UNMATCHED") // UNMATCHED | MATCHED | IGNORED
+  matchedExpenseId String?
+  matchedExpense   BusinessExpense? @relation(fields: [matchedExpenseId], references: [id], onDelete: SetNull)
+  matchedInvoiceId String?
+  matchedInvoice   Invoice? @relation(fields: [matchedInvoiceId], references: [id], onDelete: SetNull)
+  matchedAt        DateTime?
+  createdAt        DateTime @default(now())
+
+  @@index([businessId, status])
+  @@index([businessId, date])
+  @@index([bankImportId])
+  @@index([matchedExpenseId])
+  @@index([matchedInvoiceId])
 }
