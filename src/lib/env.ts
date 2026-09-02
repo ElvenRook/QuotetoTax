@@ -34,10 +34,11 @@ export const env = {
   appUrl: parseAppUrl(text("APP_URL") || fallbackAppUrl),
   storageDir: text("STORAGE_DIR") || path.join(process.cwd(), "data", "attachments"),
 
-  // AI — optional
+  // AI — optional (single-provider legacy or multi-provider AI_PROVIDERS)
   aiApiKey: text("OPENAI_API_KEY"),
   aiBaseUrl: text("OPENAI_BASE_URL") || "https://api.openai.com/v1",
   aiModel: text("AI_MODEL") || "gpt-4o-mini",
+  aiProviders: text("AI_PROVIDERS"), // JSON array for multi-provider fallback
 
   // Email — SMTP (any provider) or Resend HTTP API, optional
   emailProvider: text("EMAIL_PROVIDER") || "smtp", // "smtp" | "resend"
@@ -82,7 +83,22 @@ export function assertEnvOk(checkMissing = true) {
 }
 
 export function isAiConfigured(): boolean {
-  return Boolean(env.aiApiKey) && Boolean(env.aiBaseUrl);
+  // Check legacy single-provider
+  if (Boolean(env.aiApiKey) && Boolean(env.aiBaseUrl)) return true;
+  // Check multi-provider AI_PROVIDERS config
+  if (env.aiProviders) {
+    try {
+      const parsed = JSON.parse(env.aiProviders) as unknown;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.some(
+          (p) => p && typeof p === "object" && p.baseUrl && p.apiKey && p.model,
+        );
+      }
+    } catch {
+      // Malformed JSON — not configured
+    }
+  }
+  return false;
 }
 
 export function isEmailConfigured(): boolean {

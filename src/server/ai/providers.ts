@@ -1,0 +1,136 @@
+/**
+ * AI Provider Registry with automatic fallback.
+ *
+ * Supports a chain of OpenAI-compatible providers. When the primary provider
+ * fails (rate-limited, down, deprecated model), the next provider in the chain
+ * is tried automatically. Falls back to the offline deterministic generator
+ * as the last resort.
+ *
+ * Configuration via AI_PROVIDERS env var (JSON array), or falls back to the
+ * legacy OPENAI_API_KEY / OPENAI_BASE_URL / AI_MODEL single-provider setup.
+ */
+import { env } from "@/lib/env";
+
+export interface AiProviderConfig {
+  /** Human-readable name for logging. */
+  name: string;
+  /** OpenAI-compatible base URL (e.g. "https://api.groq.com/openai/v1"). */
+  baseUrl: string;
+  /** API key for this provider. */
+  apiKey: string;
+  /** Model name to use (e.g. "llama-3.1-8b-instant"). */
+  model: string;
+  /** Lower = tried first. */
+  priority: number;
+}
+
+/** In-memory health tracking per provider. */
+interface ProviderHealth {
+  /** Consecutive transient failures. */
+  failures: number;
+  /** Timestamp (ms) when the provider was last marked unhealthy. Marked after `failureThreshold` consecutive failures. */
+  markedDownAt: number | null;
+}
+
+const FAILURE_THRESHOLD = 3;
+const RECOVERY_MS = 60_000; // try again after 60s
+
+const health = new Map<string, ProviderHealth>();
+
+function getHealth(name: string): ProviderHealth {
+  let h = health.get(name);
+  if (!h) {
+    h = { failures: 0, markedDownAt: null };
+    health.set(name, h);
+  }
+  return h;
+}
+
+export function recordProviderFailure(name: string): void {
+  const h = getHealth(name);
+  h.failures++;
+  if (h.failures >= FAILURE_THRESHOLD) {
+    h.markedDownAt = Date.now();
+  }
+}
+
+export function recordProviderSuccess(name: string): void {
+  health.set(name, { failures: 0, markedDownAt: null });
+}
+
+function isProviderHealthy(name: string): boolean {
+  const h = getHealth(name);
+  if (h.markedDownAt === null) return true;
+  if (Date.now() - h.markedDownAt > RECOVERY_MS) {
+    // Recovery window elapsed — allow a probe request.
+    h.markedDownAt = null;
+    h.failures = 0;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Build the provider chain from env vars.
+ *
+ * Priority order:
+ * 1. AI_PROVIDERS JSON array (if set)
+ * 2. Legacy single-provider OPENAI_API_KEY / OPENAI_BASE_URL / AI_MODEL
+ * 3. Empty array (offline-only mode)
+ */
+export function getProviderChain(): AiProviderConfig[] {
+  const raw = process.env.AI_PROVIDERS?.trim();
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return (parsed as Array<Partial<AiProviderConfig>>)
+          .filter((p) => p.baseUrl && p.apiKey && p.model)
+          .map((p, i) => ({
+            name: p.name ?? `provider-${i + 1}`,
+            baseUrl: p.baseUrl!.replace(/\/$/, ""),
+            apiKey: p.apiKey!,
+            model: p.model!,
+            priority: p.priority ?? i + 1,
+          }))
+          .sort((a, b) => a.priority - b.priority);
+      }
+    } catch {
+      // Malformed JSON — fall through to legacy.
+    }
+  }
+
+  // Legacy single-provider fallback.
+  if (env.aiApiKey) {
+    return [
+      {
+        name: "default",
+        baseUrl: env.aiBaseUrl.replace(/\/$/, ""),
+        apiKey: env.aiApiKey,
+        model: env.aiModel,
+        priority: 1,
+      },
+    ];
+  }
+
+  return [];
+}
+
+/** Check if any provider is configured (or legacy single-provider). */
+export function hasConfiguredProviders(): boolean {
+  return getProviderChain().length > 0;
+}
+
+/** Get the first healthy provider, or null if all are down. */
+export function getNextHealthyProvider(): AiProviderConfig | null {
+  const chain = getProviderChain();
+  for (const p of chain) {
+    if (isProviderHealthy(p.name)) return p;
+  }
+  return null;
+}
+
+/** Reset all provider health state (exported for tests). */
+export function resetProviderHealth(): void {
+  health.clear();
+}

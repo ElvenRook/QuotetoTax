@@ -10,7 +10,10 @@ vi.mock("@/lib/env", () => ({
   isAiConfigured: () => true,
 }));
 
-import { chatCompletion, aiBreaker } from "@/server/ai/provider";
+// providers.ts reads process.env.AI_PROVIDERS directly for the chain
+const originalProviders = process.env.AI_PROVIDERS;
+
+import { chatCompletion, resetProviderState } from "@/server/ai/provider";
 
 function mockFetch(status: number, body: string): void {
   vi.stubGlobal(
@@ -22,8 +25,19 @@ function mockFetch(status: number, body: string): void {
 }
 
 describe("chatCompletion — provider error handling", () => {
-  beforeEach(() => aiBreaker.reset());
-  afterEach(() => vi.unstubAllGlobals());
+  beforeEach(() => {
+    resetProviderState();
+    // Set AI_PROVIDERS to empty so the legacy path (from env mock) is used
+    process.env.AI_PROVIDERS = "";
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    if (originalProviders === undefined) {
+      delete process.env.AI_PROVIDERS;
+    } else {
+      process.env.AI_PROVIDERS = originalProviders;
+    }
+  });
 
   it("surfaces an actionable message when the provider reports model_not_found", async () => {
     mockFetch(
@@ -44,14 +58,14 @@ describe("chatCompletion — provider error handling", () => {
       /AI model "some\/retired-model" was not found/,
     );
     await expect(chatCompletion({ messages: [{ role: "user", content: "hi" }] })).rejects.toThrow(
-      /Update AI_MODEL in your \.env file/,
+      /Update AI_PROVIDERS or AI_MODEL in your \.env file/,
     );
   });
 
   it("falls back to the generic error (with redaction) for other failures", async () => {
     mockFetch(500, "upstream exploded");
     await expect(chatCompletion({ messages: [{ role: "user", content: "hi" }] })).rejects.toThrow(
-      /AI service returned 500/,
+      /AI providers returned errors.*upstream exploded/,
     );
   });
 

@@ -7,6 +7,7 @@ import { env, isAiConfigured } from "@/lib/env";
 import { parseSpecFields } from "@/lib/spec";
 import { formatPenceAsGBP } from "@/lib/money";
 import type { AiGenerationType } from "@prisma/client";
+import { hasConfiguredProviders, getProviderChain } from "@/server/ai/providers";
 
 /**
  * AI service — prompt building, JSON extraction, Zod validation, audit trail.
@@ -328,9 +329,15 @@ function describeSchema(schema: z.ZodTypeAny): string {
 }
 
 export function aiConfiguredFlag(): boolean {
-  return isAiConfigured();
+  return hasConfiguredProviders();
 }
 
 export function aiModelName(): string {
+  // Try multi-provider chain first
+  const chain = getProviderChain();
+  if (chain.length > 0) {
+    return chain[0].model;
+  }
+  // Legacy single-provider fallback
   return env.aiModel;
 }
