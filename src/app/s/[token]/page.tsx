@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getShare } from "@/server/shares";
 import { formatPenceAsGBP } from "@/lib/money";
+import { ShareAcceptancePanel } from "@/components/share/ShareAcceptancePanel";
+import { BankDetailsCard } from "@/components/share/BankDetailsCard";
 
 export const metadata: Metadata = { title: "Shared document", robots: { index: false, follow: false } };
 
@@ -144,10 +146,64 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
             </p>
           )}
 
-          {(share.bankAccountName || share.bankSortCode || share.bankAccountNumber) && (
+          {/* Payment schedule / deposit */}
+          {(() => {
+            if (!isQuote || share.grandTotalPence == null || share.grandTotalPence === 0) return null;
+            const total = share.grandTotalPence;
+            const effectiveDepositBp = share.depositPercentBp ?? share.settings.defaultDepositPercentBp;
+            const hasDeposit = effectiveDepositBp != null && effectiveDepositBp > 0;
+            let milestones: Array<{ label: string; percentBp: number }> = [];
+            if (share.paymentScheduleJson) {
+              try { milestones = JSON.parse(share.paymentScheduleJson); } catch { /* ignore */ }
+            }
+            if (!hasDeposit && milestones.length === 0) return null;
+            return (
+              <div className="mt-6 border-t border-gray-100 pt-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Payment schedule</h3>
+                {hasDeposit ? (
+                  <p className="mt-2 text-sm text-gray-700">
+                    Deposit required: {((effectiveDepositBp / 10000) * 100).toFixed(0)}% ({formatPenceAsGBP(Math.round(total * effectiveDepositBp / 10000))})
+                  </p>
+                ) : null}
+                {milestones.length > 0 ? (
+                  <ul className="mt-1 space-y-1 text-sm text-gray-600">
+                    {milestones.map((m, i) => (
+                      <li key={i}>{m.label}: {((m.percentBp / 10000) * 100).toFixed(0)}% ({formatPenceAsGBP(Math.round(total * m.percentBp / 10000))})</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            );
+          })()}
+
+          <ShareAcceptancePanel
+            token={token}
+            documentType={share.documentType}
+            status={share.status}
+            customerAcceptedAt={share.customerAcceptedAt}
+            customerDeclinedAt={share.customerDeclinedAt}
+            customerDeclineReason={share.customerDeclineReason}
+            acceptedByName={share.acceptedByName}
+            termsAndConditions={share.termsAndConditions}
+            showCancellationNotice={share.showCancellationNotice}
+            businessName={share.business.name}
+            businessEmail={share.businessEmail}
+            businessAddress={share.businessAddress}
+          />
+
+          {!isQuote && (share.bankAccountName || share.bankSortCode || share.bankAccountNumber) && (
+            <BankDetailsCard
+              bankAccountName={share.bankAccountName}
+              bankSortCode={share.bankSortCode}
+              bankAccountNumber={share.bankAccountNumber}
+              bankName={share.bankName}
+              reference={share.number}
+            />
+          )}
+
+          {isQuote && (share.bankAccountName || share.bankSortCode || share.bankAccountNumber) && (
             <div className="mt-6 border-t border-gray-100 pt-4">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">How to pay</h3>
-              <p className="mt-1 text-xs text-gray-500">Bank transfer (BACS)</p>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Bank details</h3>
               <dl className="mt-2 space-y-1 text-sm">
                 {share.bankAccountName && (
                   <div className="flex justify-between">
@@ -174,7 +230,6 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
                   </div>
                 )}
               </dl>
-              <p className="mt-2 text-xs text-gray-400">Please use <span className="font-medium text-gray-600">{share.number}</span> as the payment reference.</p>
             </div>
           )}
 

@@ -230,9 +230,9 @@ export async function sweepReminders(businessId: string) {
 // Queries
 // ---------------------------------------------------------------------------
 
-export async function getReminderStatus(invoiceId: string): Promise<ReminderDto[]> {
+export async function getReminderStatus(invoiceId: string, businessId: string): Promise<ReminderDto[]> {
   const schedules = await db.reminderSchedule.findMany({
-    where: { invoiceId },
+    where: { invoiceId, businessId },
     orderBy: { createdAt: "asc" },
   });
   return schedules.map(serializeReminder);

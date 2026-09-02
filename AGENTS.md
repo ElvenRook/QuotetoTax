@@ -64,7 +64,7 @@ Use `MoneyInput` (`valuePence`/`onChange(pence)`) and `PercentInput` (`valueBp`/
 Never wire a controlled `value`/`onChange` string straight to a money field (creates a 0.00 feedback loop)
 
 **Auth & proxy (`src/proxy.ts`, Edge runtime):**
-Protected prefixes: `/dashboard`, `/quotations`, `/invoices`, `/clients`, `/calendar`, `/settings`, `/onboarding`. `/auth` routes redirect to `/dashboard` when signed in — **except** `/auth/reset-password`. API routes (`/api/*`) are never redirected, only get `x-request-id` + CSP headers
+Protected prefixes: `/dashboard`, `/quotations`, `/invoices`, `/clients`, `/calendar`, `/settings`, `/onboarding`, `/expenses`, `/mileage`, `/jobs`, `/cis`, `/vat`, `/bank-imports`, `/receipts`, `/self-assessment`. `/auth` routes redirect to `/dashboard` when signed in — **except** `/auth/reset-password`, `/auth/signin`, `/auth/signup`. API routes (`/api/*`) are never redirected, only get `x-request-id` + CSP headers
 Proxy reads `qm` session cookie via `better-auth/cookies`
 
 **CSP & nonce:**
@@ -74,7 +74,7 @@ Dev keeps `unsafe-inline`/`unsafe-eval` in script-src for Turbopack HMR; prod dr
 
 **Bot protection & hardening:**
 **Turnstile** (optional): set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` to enable. Server verifies tokens in the auth POST route (`src/server/turnstile.ts`) for `/sign-in/email`, `/sign-up/email`, `/forget-password/email`; unconfigured = no challenge (current behaviour). The widget (`TurnstileWidget`) hides itself when the site key is unset and reports tokens via `onTokenChange` — forms gate submit on the token and re-key the widget after a failure
-**Behavioural guard** (`src/server/security-guard.ts`): per-address escalation ladder observe → throttle (429 + `Retry-After`) → temp ban (5/30/120/1440 min). Wired into the auth route (`auth.guard_blocked`) and the AI route (`ai.guard_blocked`, `ai-spike` signal). New high-volume public routes should call `guardCheck`/`guardNote` too; it is in-memory (single-instance), so keep the Redis/KV seam in mind
+**Behavioural guard** (`src/server/security-guard.ts`): per-address escalation ladder observe → throttle (429 + `Retry-After`) → temp ban (5/30/120/1440 min, doubling per strike). Wired into the auth route (`auth.guard_blocked`) and the AI route (`ai.guard_blocked`, `ai-spike` signal). New high-volume public routes should call `guardCheck`/`guardNote` too; it is in-memory (single-instance), so keep the Redis/KV seam in mind
 **Proxy hardening** (`src/proxy.ts`): stateless rejections only (oversized URL/body, scanner-bait paths) — the Edge runtime cannot import Node server modules, so escalation must stay in route handlers
 **DDoS response:** `docs/playbook/ddos.md` (before/during/after, Cloudflare vs bare-host); alerting playbook in `docs/playbook/alerting.md`; `SECURITY.md` tracks layer status
 
@@ -123,8 +123,8 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
 - Calculation tests in `tests/unit/calc.test.ts` use hand-computed reference values
 - Run single test file: `npx vitest run tests/unit/calc.test.ts`
 - **Tenant isolation:** `tests/integration/isolation.test.ts` proves one tenant can never read/write another's rows. It runs against a throwaway SQLite DB in the OS temp dir — it overrides `DATABASE_URL` (and sets `WEBHOOK_SECRET`) at the top of the file **before** any app module import, so the suite's imports must stay dynamic. `prisma db push` in `beforeAll`, DB deleted in `afterAll`; never point it at the dev DB. Any new DAO that takes an ID from a request must follow the `findFirst({ id, businessId }) → 404` convention — the suite is the regression guard
-- Current suite: 435 tests across 49 files (all pass, verified Aug 2026) — `npm run test` runs both; the isolation suite spins up its own throwaway SQLite DB and is the slow part
-- **E2E (Playwright, cross-browser):** `npm run test:e2e` = seed `prisma/e2e.db` + run tests across 6 browser projects (chromium/firefox/webkit/pixel-7/galaxy-s8/iphone-15) on port 3100. E2E dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it coexists with the :3000 dev server. See `docs/playbook/cross-browser.md`. **Critical test rules:** every navigation must use `gotoStable()` and every fill `fillStable()` from `tests/e2e/helpers.ts` (hydration races on slow engines otherwise); never raw `page.goto`/`fill`. New tests must follow the per-test `x-forwarded-for` isolation and the 44px tap-target check on mobile projects. Never point the suite at the dev DB. **Implement E2E testing after each phase** — fix each error before moving on.
+- Current suite: 590 tests across 56 files (all pass, verified Sep 2026) — `npm run test` runs both; the isolation suite spins up its own throwaway SQLite DB and is the slow part
+- **E2E (Playwright, cross-browser):** `npm run test:e2e` = seed `prisma/e2e.db` + run 192 tests across 9 spec files and 6 browser projects (chromium/firefox/webkit/pixel-7/galaxy-s8/iphone-15) on port 3100. E2E dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it coexists with the :3000 dev server. See `docs/playbook/cross-browser.md`. **Critical test rules:** every navigation must use `gotoStable()` and every fill `fillStable()` from `tests/e2e/helpers.ts` (hydration races on slow engines otherwise); never raw `page.goto`/`fill`. New tests must follow the per-test `x-forwarded-for` isolation and the 44px tap-target check on mobile projects. Never point the suite at the dev DB. **Implement E2E testing after each phase** — fix each error before moving on.
 - **Backups:** `npm run db:backup` snapshots `prisma/dev.db` → `backups/` (keeps 3 most recent per `scripts/backup-db.ps1`); CI runs `npm run lint · typecheck · test · audit` before E2E
 
 ---
@@ -170,6 +170,7 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
 | `src/components/ui/RevisionHistory.tsx` | Revision-history modal for quotations + invoices (reads `dataJson` snapshots) |
 | `src/components/quote/useEmailDefaults.ts` | Business email defaults for send panels — `fillEmailTemplate`, never clobbers user edits |
 | `src/components/layout/AppShell.tsx` | Responsive shell (sidebar, mobile top bar, bottom nav) |
+| `tests/e2e/helpers.ts` | E2E shared utilities: `gotoStable`, `fillStable`, `signIn`, `expectTapTargets`, `expectNoHorizontalOverflow`, `stamp` |
 
 ---
 
@@ -186,10 +187,6 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
    - BACS share-to-payment test: `npx tsx scripts/test-bacs-workflow.ts` (requires running dev server)
 
 ---
-
-## OpenCode Skills
-
-The `.opencode/skills/` directory contains specialized skill files for common patterns (accessible-components, api-routes-and-validation, auth-screens, etc.). Load a skill via the skill tool when a task matches its description — they provide workflow guidance and references to use in the current session.
 
 ## Next.js 16 Breaking Changes
 

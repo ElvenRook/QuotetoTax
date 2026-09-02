@@ -155,12 +155,19 @@ describe("setQuoteStatus — lifecycle rules", () => {
   });
 
   it("records acceptedAt when accepted", async () => {
-    mockTx.quotation.findFirst.mockResolvedValue(baseQuote);
+    // Must go through SENT first: DRAFT -> SENT -> ACCEPTED
+    const sentQuote = { ...baseQuote, status: "SENT", sentAt: new Date(), issuedAt: new Date() };
+    mockTx.quotation.findFirst.mockResolvedValueOnce(baseQuote);
     mockTx.quotationLineItem.count.mockResolvedValue(0);
-    mockTx.quotation.update.mockResolvedValue({ ...baseQuote, status: "ACCEPTED", acceptedAt: new Date(), issuedAt: new Date() });
+    mockTx.quotation.update.mockResolvedValueOnce(sentQuote);
+    await setQuoteStatus("u-1", "q-1", "SENT");
+
+    const acceptedQuote = { ...sentQuote, status: "ACCEPTED", acceptedAt: new Date() };
+    mockTx.quotation.findFirst.mockResolvedValueOnce(sentQuote);
+    mockTx.quotation.update.mockResolvedValueOnce(acceptedQuote);
     const quote = await setQuoteStatus("u-1", "q-1", "ACCEPTED");
     expect(quote.status).toBe("ACCEPTED");
-    const [args] = mockTx.quotation.update.mock.calls[0];
+    const [args] = mockTx.quotation.update.mock.calls[1];
     expect(args.data.acceptedAt).toBeInstanceOf(Date);
   });
 

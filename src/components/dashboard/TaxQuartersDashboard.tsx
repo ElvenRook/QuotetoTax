@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   CalendarDays,
@@ -113,46 +113,42 @@ export function TaxQuartersDashboard() {
       return stored ? (JSON.parse(stored) as DownloadRecord[]) : [];
     } catch { return []; }
   });
-  const mountedRef = useRef(true);
 
   // Load initial data
-  const loadData = useCallback(async () => {
-    try {
-      const [quartersRes, ytdRes] = await Promise.all([
-        clientApi<{ quarters: TaxQuarterData[]; currentYear: number; currentQuarter: number }>("/api/tax-quarters"),
-        clientApi<YearToDateSummary>("/api/export/preview"),
-      ]);
-      if (!mountedRef.current) return;
-      setQuarters(quartersRes.quarters);
-      setYtd(ytdRes);
-
-      // Auto-select the CURRENT quarter, or Q1 of the latest year
-      const current = quartersRes.quarters.find((q) => q.status === "CURRENT");
-      if (current) {
-        setSelectedQuarterNum(current.quarter);
-      } else if (quartersRes.quarters.length > 0) {
-        setSelectedQuarterNum(quartersRes.quarters[0].quarter);
-      }
-      setError(null);
-    } catch (e) {
-      if (mountedRef.current) setError(errorMessage(e, "Failed to load tax quarter data"));
-    } finally {
-      if (mountedRef.current) setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    mountedRef.current = true;
+    let cancelled = false;
+    async function loadData() {
+      try {
+        const [quartersRes, ytdRes] = await Promise.all([
+          clientApi<{ quarters: TaxQuarterData[]; currentYear: number; currentQuarter: number }>("/api/tax-quarters"),
+          clientApi<YearToDateSummary>("/api/export/preview"),
+        ]);
+        if (cancelled) return;
+        setQuarters(quartersRes.quarters);
+        setYtd(ytdRes);
+
+        // Auto-select the CURRENT quarter, or Q1 of the latest year
+        const current = quartersRes.quarters.find((q) => q.status === "CURRENT");
+        if (current) {
+          setSelectedQuarterNum(current.quarter);
+        } else if (quartersRes.quarters.length > 0) {
+          setSelectedQuarterNum(quartersRes.quarters[0].quarter);
+        }
+        setError(null);
+      } catch (e) {
+        if (!cancelled) setError(errorMessage(e, "Failed to load tax quarter data"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
     void loadData();
     const onPageshow = () => void loadData();
     window.addEventListener("pageshow", onPageshow);
     return () => {
-      mountedRef.current = false;
+      cancelled = true;
       window.removeEventListener("pageshow", onPageshow);
     };
-  }, [loadData]);
-
-  // Derived: selected quarter detail (no effect needed)
+  }, []);
   const selectedQuarter = (selectedQuarterNum !== null && ytd)
     ? ytd.quarters.find((q) => q.quarter === selectedQuarterNum) ?? null
     : null;

@@ -91,8 +91,12 @@ test("maps unknown columns to new custom fields and stores their values", async 
 
   // The field exists and the values landed on the client's edit page.
   await fillStable(page.getByLabel("Search clients"), name);
-  await page.getByRole("heading", { name }).click();
-  await page.getByRole("link", { name: "Edit" }).first().click();
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+  const row = page.locator("li", { hasText: name }).first();
+  await row.getByRole("link", { name: "Edit" }).click();
+  await expect(page).toHaveURL(/\/clients\/[^/]+$/);
+  await expect(page.locator("#c-name")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Extra details")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByLabel(`${fieldName}(optional)`)).toHaveValue("facebook.com/acme");
   await expect(page.getByLabel(/Website/)).toHaveValue("https://acme.example.com");
 });
@@ -139,9 +143,13 @@ test("imports line-per-field scraper text via paste mode", async ({ page }) => {
 
   // N/A dropped, labels stripped, values stored on the client's edit page.
   await fillStable(page.getByLabel("Search clients"), nameA);
-  await page.getByRole("heading", { name: nameA }).click();
-  await page.getByRole("link", { name: "Edit" }).first().click();
-  await expect(page.getByLabel(/Mobile/)).toHaveValue("07846 750359");
+  await expect(page.getByRole("heading", { name: nameA })).toBeVisible();
+  const row = page.locator("li", { hasText: nameA }).first();
+  await row.getByRole("link", { name: "Edit" }).click();
+  await expect(page).toHaveURL(/\/clients\/[^/]+$/);
+  await expect(page.locator("#c-name")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("#c-mobile")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("#c-mobile")).toHaveValue("07846 750359");
   await expect(page.getByLabel(/Website/)).toHaveValue("http://www.crawleyplumbers.co.uk/");
   await expect(page.getByLabel("Facebook(optional)")).toHaveValue("https://www.facebook.com/SafeGasHeatingPlumbing");
 });

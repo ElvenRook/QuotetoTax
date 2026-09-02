@@ -493,3 +493,162 @@ export function secretsEqual(a: string, b: string): boolean {
   if (bufA.length !== bufB.length) return false;
   return timingSafeEqual(bufA, bufB);
 }
+
+// ---------------------------------------------------------------------------
+// Quote acceptance / decline notification emails (sent to business owner)
+// ---------------------------------------------------------------------------
+
+/** Send a notification to the business owner when a customer accepts their quote. */
+export async function sendQuoteAcceptedNotification(
+  businessId: string,
+  quoteNumber: string,
+  acceptedByName: string,
+) {
+  const send = transport();
+  if (!send) return; // silently skip if email not configured
+
+  const business = await db.business.findFirst({
+    where: { id: businessId },
+    select: { name: true, email: true },
+  });
+  if (!business?.email) return;
+
+  const to = business.email;
+  const subject = `Quotation ${quoteNumber} has been accepted by ${acceptedByName}`;
+  const message = `Hi ${business.name},\n\nYour quotation ${quoteNumber} has been accepted by ${acceptedByName}.\n\nYou can now proceed with the work or convert this quotation to an invoice.\n\nKind regards,\nQuotation Master`;
+
+  try {
+    const record = await db.emailRecord.create({
+      data: {
+        businessId,
+        to,
+        subject,
+        body: message,
+        provider: send.name,
+        status: "PENDING",
+      },
+    });
+    const sent = await emailBreaker.call(
+      () => retry(() => send.send({ to, subject, text: message }), {
+        attempts: 3,
+        baseDelayMs: 300,
+        maxDelayMs: 2000,
+        isRetryable: emailRetryable,
+      }),
+      emailRetryable,
+    );
+    await db.emailRecord.update({
+      where: { id: record.id },
+      data: { status: "SENT", sentAt: new Date(), providerMessageId: sent.providerMessageId },
+    });
+  } catch (e) {
+    console.error("[email] failed to send quote accepted notification:", e instanceof Error ? e.message : e);
+  }
+}
+
+/** Send a notification to the business owner when a customer declines their quote. */
+export async function sendQuoteDeclinedNotification(
+  businessId: string,
+  quoteNumber: string,
+  reason: string | null,
+) {
+  const send = transport();
+  if (!send) return;
+
+  const business = await db.business.findFirst({
+    where: { id: businessId },
+    select: { name: true, email: true },
+  });
+  if (!business?.email) return;
+
+  const to = business.email;
+  const reasonLine = reason ? `\n\nReason provided: ${reason}` : "";
+  const subject = `Quotation ${quoteNumber} has been declined`;
+  const message = `Hi ${business.name},\n\nYour quotation ${quoteNumber} has been declined.${reasonLine}\n\nKind regards,\nQuotation Master`;
+
+  try {
+    const record = await db.emailRecord.create({
+      data: {
+        businessId,
+        to,
+        subject,
+        body: message,
+        provider: send.name,
+        status: "PENDING",
+      },
+    });
+    const sent = await emailBreaker.call(
+      () => retry(() => send.send({ to, subject, text: message }), {
+        attempts: 3,
+        baseDelayMs: 300,
+        maxDelayMs: 2000,
+        isRetryable: emailRetryable,
+      }),
+      emailRetryable,
+    );
+    await db.emailRecord.update({
+      where: { id: record.id },
+      data: { status: "SENT", sentAt: new Date(), providerMessageId: sent.providerMessageId },
+    });
+  } catch (e) {
+    console.error("[email] failed to send quote declined notification:", e instanceof Error ? e.message : e);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Signed quotation email (sent to business owner with signed PDF attached)
+// ---------------------------------------------------------------------------
+
+/** Send a notification to the business owner with the signed PDF attached. */
+export async function sendSignedQuoteEmail(
+  businessId: string,
+  quoteNumber: string,
+  signedByName: string,
+  signedPdfBuffer: Buffer,
+) {
+  const send = transport();
+  if (!send) return;
+
+  const business = await db.business.findFirst({
+    where: { id: businessId },
+    select: { name: true, email: true },
+  });
+  if (!business?.email) return;
+
+  const to = business.email;
+  const subject = `Quotation ${quoteNumber} has been signed and accepted by ${signedByName}`;
+  const message = `Hi ${business.name},\n\nYour quotation ${quoteNumber} has been digitally signed and accepted by ${signedByName}.\n\nThe signed PDF is attached to this email for your records.\n\nYou can now proceed with the work or convert this quotation to an invoice.\n\nKind regards,\nQuotation Master`;
+
+  try {
+    const record = await db.emailRecord.create({
+      data: {
+        businessId,
+        to,
+        subject,
+        body: message,
+        provider: send.name,
+        status: "PENDING",
+      },
+    });
+    const sent = await emailBreaker.call(
+      () =>
+        retry(
+          () =>
+            send.send({
+              to,
+              subject,
+              text: message,
+              attachments: [{ filename: `${quoteNumber}_signed.pdf`, content: signedPdfBuffer }],
+            }),
+          { attempts: 3, baseDelayMs: 300, maxDelayMs: 2000, isRetryable: emailRetryable },
+        ),
+      emailRetryable,
+    );
+    await db.emailRecord.update({
+      where: { id: record.id },
+      data: { status: "SENT", sentAt: new Date(), providerMessageId: sent.providerMessageId },
+    });
+  } catch (e) {
+    console.error("[email] failed to send signed quote email:", e instanceof Error ? e.message : e);
+  }
+}

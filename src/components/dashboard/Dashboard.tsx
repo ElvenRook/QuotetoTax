@@ -20,6 +20,7 @@ import { JobProfitabilityCard } from "@/components/dashboard/JobProfitabilityCar
 import { VatLiabilityCard } from "@/components/dashboard/VatLiabilityCard";
 import { UnmatchedTransactionsCard } from "@/components/dashboard/UnmatchedTransactionsCard";
 import { TaxYearSummaryCard } from "@/components/dashboard/TaxYearSummaryCard";
+import { TodayRouteCard } from "@/components/dashboard/TodayRouteCard";
 
 interface DashboardStats {
   counts: {
@@ -149,6 +150,8 @@ export function Dashboard() {
           caption={paidCaption(stats.receivables?.payments.pctChange ?? null)}
         />
       </div>
+
+      <TodayRouteCard className="mt-6" />
 
       {stats.receivables?.payments ? <PaymentsCard payments={stats.receivables.payments} className="mt-6" /> : null}
 

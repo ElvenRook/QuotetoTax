@@ -4,13 +4,15 @@ import { getReminderStatus, manuallyTriggerChaser } from "@/server/reminders";
 import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
 import { rateLimit } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
+import { tenantId } from "@/server/invoices";
 
 // GET /api/invoices/[id]/reminders — list reminder history
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await requireApiUser();
+    const session = await requireApiUser();
     const { id } = await params;
-    const reminders = await getReminderStatus(id);
+    const businessId = await tenantId(session.user.id);
+    const reminders = await getReminderStatus(id, businessId);
     return jsonOk({ reminders });
   } catch (e) {
     return handleApiError(e);

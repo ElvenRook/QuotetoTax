@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Download, Landmark } from "lucide-react";
 import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
@@ -44,36 +44,34 @@ export function CisSummaryPage() {
   const [summary, setSummary] = useState<CisSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const mountedRef = useRef(true);
   const [selectedYear, setSelectedYear] = useState(currentTaxYear());
 
-  const loadData = useCallback(async () => {
-    try {
-      const [deductionsRes, summaryRes] = await Promise.all([
-        clientApi<{ deductions: CisDeduction[] }>(`/api/cis/deductions?year=${selectedYear}`),
-        clientApi<{ summary: CisSummary }>(`/api/cis/summary?year=${selectedYear}`),
-      ]);
-      if (!mountedRef.current) return;
-      setDeductions(deductionsRes.deductions);
-      setSummary(summaryRes.summary);
-      setError(null);
-    } catch (e) {
-      if (mountedRef.current) setError(errorMessage(e, "Failed to load CIS data"));
-    } finally {
-      if (mountedRef.current) setLoading(false);
-    }
-  }, [selectedYear]);
-
   useEffect(() => {
-    mountedRef.current = true;
+    let cancelled = false;
+    async function loadData() {
+      try {
+        const [deductionsRes, summaryRes] = await Promise.all([
+          clientApi<{ deductions: CisDeduction[] }>(`/api/cis/deductions?year=${selectedYear}`),
+          clientApi<{ summary: CisSummary }>(`/api/cis/summary?year=${selectedYear}`),
+        ]);
+        if (cancelled) return;
+        setDeductions(deductionsRes.deductions);
+        setSummary(summaryRes.summary);
+        setError(null);
+      } catch (e) {
+        if (!cancelled) setError(errorMessage(e, "Failed to load CIS data"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
     void loadData();
     const onPageshow = () => void loadData();
     window.addEventListener("pageshow", onPageshow);
     return () => {
-      mountedRef.current = false;
+      cancelled = true;
       window.removeEventListener("pageshow", onPageshow);
     };
-  }, [loadData]);
+  }, [selectedYear]);
 
   function handleExport() {
     window.open(`/api/cis/export?year=${selectedYear}`, "_blank");

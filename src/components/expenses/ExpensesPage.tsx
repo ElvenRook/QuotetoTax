@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Pencil, Trash2, Upload, Search } from "lucide-react";
 import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
@@ -51,7 +51,6 @@ export function ExpensesPage() {
   const [expenses, setExpenses] = useState<Expense[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const mountedRef = useRef(true);
 
   // Filters
   const [filterCategory, setFilterCategory] = useState("");
@@ -63,59 +62,59 @@ export function ExpensesPage() {
   const [showImportModal, setShowImportModal] = useState(false);
 
   // Load quarters + categories on mount
-  const loadData = useCallback(async () => {
-    try {
-      const [quartersRes, catsRes] = await Promise.all([
-        clientApi<{ quarters: TaxQuarter[]; currentYear: number; currentQuarter: number }>("/api/tax-quarters"),
-        clientApi<HmrcCategory[]>("/api/hmrc-categories"),
-      ]);
-      if (!mountedRef.current) return;
-      setQuarters(quartersRes.quarters);
-      setHmrcCategories(catsRes);
-      // Auto-select the CURRENT quarter, or the most recent
-      const current = quartersRes.quarters.find((q) => q.status === "CURRENT");
-      if (current) {
-        setSelectedQuarterId(current.id);
-      } else if (quartersRes.quarters.length > 0) {
-        setSelectedQuarterId(quartersRes.quarters[0].id);
-      }
-      setError(null);
-    } catch (e) {
-      if (mountedRef.current) setError(errorMessage(e, "Failed to load data"));
-    } finally {
-      if (mountedRef.current) setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    mountedRef.current = true;
+    let cancelled = false;
+    async function loadData() {
+      try {
+        const [quartersRes, catsRes] = await Promise.all([
+          clientApi<{ quarters: TaxQuarter[]; currentYear: number; currentQuarter: number }>("/api/tax-quarters"),
+          clientApi<HmrcCategory[]>("/api/hmrc-categories"),
+        ]);
+        if (cancelled) return;
+        setQuarters(quartersRes.quarters);
+        setHmrcCategories(catsRes);
+        // Auto-select the CURRENT quarter, or the most recent
+        const current = quartersRes.quarters.find((q) => q.status === "CURRENT");
+        if (current) {
+          setSelectedQuarterId(current.id);
+        } else if (quartersRes.quarters.length > 0) {
+          setSelectedQuarterId(quartersRes.quarters[0].id);
+        }
+        setError(null);
+      } catch (e) {
+        if (!cancelled) setError(errorMessage(e, "Failed to load data"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
     void loadData();
     const onPageshow = () => void loadData();
     window.addEventListener("pageshow", onPageshow);
     return () => {
-      mountedRef.current = false;
+      cancelled = true;
       window.removeEventListener("pageshow", onPageshow);
     };
-  }, [loadData]);
+  }, []);
 
   // Load expenses when quarter changes
   useEffect(() => {
-    if (!selectedQuarterId) {
-      setExpenses([]);
-      return;
-    }
     let cancelled = false;
-    setExpenses(null);
-    clientApi<Expense[]>(`/api/tax-quarters/${selectedQuarterId}/expenses`)
-      .then((data) => {
-        if (!cancelled) {
-          setExpenses(data);
-          setError(null);
-        }
-      })
-      .catch((e) => {
+    async function loadExpenses() {
+      if (!selectedQuarterId) {
+        setExpenses([]);
+        return;
+      }
+      setExpenses(null);
+      try {
+        const data = await clientApi<Expense[]>(`/api/tax-quarters/${selectedQuarterId}/expenses`);
+        if (cancelled) return;
+        setExpenses(data);
+        setError(null);
+      } catch (e) {
         if (!cancelled) setError(errorMessage(e, "Failed to load expenses"));
-      });
+      }
+    }
+    void loadExpenses();
     return () => {
       cancelled = true;
     };

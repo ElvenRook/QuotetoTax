@@ -9,7 +9,7 @@ test.describe("Invoice share workflow", () => {
     await gotoStable(page, "/invoices");
 
     // Create a new invoice
-    const newBtn = page.getByRole("link", { name: /new invoice/i }).or(page.getByRole("button", { name: /new invoice/i }));
+    const newBtn = page.getByRole("link", { name: /new invoice/i }).or(page.getByRole("button", { name: /new invoice/i })).first();
     if (await newBtn.isVisible()) {
       await newBtn.click();
       await page.waitForLoadState("networkidle");
@@ -19,7 +19,7 @@ test.describe("Invoice share workflow", () => {
     }
 
     // Fill in invoice details
-    const titleField = page.locator('input[name="title"], #inv-title, input[placeholder*="title" i]').first();
+    const titleField = page.getByLabel("Title").first();
     if (await titleField.isVisible()) {
       await fillStable(titleField, `E2E Share Test ${stamp()}`);
     }

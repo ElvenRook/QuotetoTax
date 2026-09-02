@@ -15,6 +15,14 @@ Competitor analysis of UK trade accounting software (FreeAgent, QuickBooks UK, X
 | Bank match → payment | Auto-create InvoicePayment | Matches FreeAgent/Xero/QuickBooks — core reconciliation workflow |
 | Dashboard unmatched card | Show only when count > 0 | Reduces clutter; matches competitor pattern (MileageYtdCard) |
 | AI auto-match | Deferred | Rule-based matching first (amount + date + reference); AI later as enhancement |
+| Customer Portal | Minimal: extend share links | No login needed; fastest path to customer-facing features; builds on existing `/s/[token]` |
+| E-signature | Typed name + audit trail | UK Electronic Communications Act 2000 compliant; no third-party signing service cost |
+| Online payments | Bank transfer only (for now) | Stripe deferred; shows bank details on share page; Stripe can slot in later |
+| Route Optimisation | Google Maps deep links | Free; zero API cost; Google handles optimisation; works on mobile |
+| Google Calendar | OAuth2 per-user sync | Same credentials as Google sign-in; Account model already stores tokens |
+| Google Sheets | Export to Sheets via API | Same OAuth scope as Calendar; eliminates manual CSV download |
+| Asset Management | Full: tools, vehicles, plant | User requirement; depreciation feeds into Self Assessment capital allowances |
+| Depreciation | Straight-line method | Simple, HMRC-acceptable, easy to compute and audit |
 
 ---
 
@@ -338,17 +346,372 @@ Competitor analysis of UK trade accounting software (FreeAgent, QuickBooks UK, X
 
 ---
 
+### Phase 8: Quote Acceptance + E-Signature + Customer Portal (Weeks 17–19)
+
+**Goal:** Let customers accept/decline quotes from the existing share links; show bank details for payment. No login required.
+
+**Dependencies:** Existing share link system at `/s/[token]` (`src/server/shares.ts`, `src/app/s/[token]/page.tsx`).
+
+#### 8.1 Quote Acceptance Workflow (5–6 days)
+
+**Database changes:**
+```prisma
+// Extend ShareLink model
+model ShareLink {
+  // ... existing fields ...
+  // NEW fields:
+  acceptedAt      DateTime?
+  declinedAt      DateTime?
+  declineReason   String?
+  acceptedByName  String?     // customer typed name as "signature"
+  acceptedByIp    String?
+  acceptedByUA    String?
+}
+
+// Extend Quotation model — add acceptance tracking
+model Quotation {
+  // ... existing fields ...
+  // NEW fields:
+  customerAcceptedAt    DateTime?
+  customerDeclinedAt    DateTime?
+  customerDeclineReason String?
+  acceptanceToken       String?     @unique  // permanent link for acceptance (separate from 30-day share)
+}
+```
+
+**Server logic (`src/server/shares.ts` — extend):**
+- `acceptQuote(token, { name, ipAddress, userAgent })` — validates token, records acceptance with audit trail (IP, browser, timestamp), updates `ShareLink` + `Quotation` status to ACCEPTED
+- `declineQuote(token, { name, reason, ipAddress, userAgent })` — records decline with reason
+- `getShareLink()` — extend to return `acceptedAt`, `declinedAt`, `declineReason`, `acceptedByName`
+
+**API routes:**
+- `POST /api/share/[token]/accept` — body: `{ name: string }` (required — acts as typed e-signature)
+- `POST /api/share/[token]/decline` — body: `{ name?: string, reason?: string }`
+
+**UI changes (`src/app/s/[token]/page.tsx`):**
+- For QUOTATION type shares: show "Accept Quote" and "Decline" buttons at bottom
+- Accept modal: text input for name ("Type your name to accept"), Accept/Cancel buttons
+- On accept: call API, show confirmation with acceptance details (name, date, IP logged)
+- On decline: optional reason text area, submit
+- Show acceptance status badge: "Accepted by {name} on {date}" or "Declined on {date}"
+- Accepted quotes show "This quote has been accepted" confirmation
+
+**Email notifications:**
+- On accept: send email to business owner ("Quote {QT-XXXXX} accepted by {client name}")
+- On decline: send email with decline reason
+
+#### 8.2 E-Signature on Share Links (2–3 days)
+
+**This is part of 8.1** — the typed name acts as the e-signature. The audit trail (IP address, user agent, timestamp, typed name) provides legal evidence under the UK Electronic Communications Act 2000.
+
+**No additional database changes needed** — the fields in 8.1 capture everything.
+
+**UI enhancement:**
+- Accept modal shows: "By typing your name below, you accept this quotation and its terms."
+- After acceptance: show a "signed" card with name, date/time, IP address, and browser info
+- PDF export of accepted quote includes the acceptance footer: "Accepted by {name} on {date} at {time} (IP: {ip})"
+
+#### 8.3 Invoice Share Page — Bank Transfer Details (3–4 days)
+
+**Extend the existing share link page** for INVOICE type shares to prominently show payment details.
+
+**Server logic (`src/server/shares.ts` — extend):**
+- `getShareLink()` already returns `outstandingPence` for invoices — use this to show payment section
+
+**UI changes (`src/app/s/[token]/page.tsx`):**
+- For INVOICE type shares with `outstandingPence > 0`:
+  - "Amount Due" section with prominent display
+  - Bank transfer details card: sort code, account number, account name, bank name, payment reference
+  - "Please pay by bank transfer using the details above" instruction text
+  - Copy-to-clipboard buttons for sort code and account number
+- Payment status: "Paid in full" / "Partially paid ({amount} of {total})" / "Outstanding: {amount}"
+- If Stripe is added later, this section becomes the fallback when Stripe is not configured
+
+---
+
+### Phase 10: Google Calendar + Route Links + Sheets Export (Weeks 20–21)
+
+**Goal:** Sync job events to Google Calendar, generate Google Maps route links from today's jobs, export data to Google Sheets.
+
+**Dependencies:** Google OAuth already configured (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`). `Account` model stores `accessToken`/`refreshToken`.
+
+#### 10.1 Google Calendar Sync (4–5 days)
+
+**Database changes:**
+```prisma
+model CalendarEvent {
+  // ... existing fields ...
+  googleEventId    String?     // Google Calendar event ID for sync
+  syncedAt         DateTime?   // last sync timestamp
+}
+
+model Quotation {
+  // ... existing fields ...
+  googleEventId    String?     // Google Calendar event ID for the job
+}
+```
+
+**Environment variables:**
+```ts
+googleCalendarEnabled: flag("NEXT_PUBLIC_GOOGLE_CALENDAR_ENABLED"),
+```
+
+**OAuth scope update:**
+- Add `https://www.googleapis.com/auth/calendar.events` to Google OAuth consent screen
+- Existing users need to re-authorize (one-time)
+
+**Server logic (`src/server/google-calendar.ts` — new module):**
+- `getOAuthClient(userId)` — builds OAuth2 client from stored tokens in `Account` model
+- `syncEventToGoogle(userId, event)` — creates/updates Google Calendar event from `CalendarEvent`
+- `syncJobToGoogle(userId, quotation)` — creates Google Calendar event from quotation dates
+- `removeEventFromGoogle(userId, googleEventId)` — deletes Google Calendar event
+- `handleOAuthCallback(userId, code)` — exchanges auth code for tokens, stores in `Account`
+
+**Integration points:**
+- On `POST /api/calendar` (create event): also create Google Calendar event if sync enabled
+- On `PATCH /api/calendar/[id]`: also update Google event
+- On `DELETE /api/calendar/[id]`: also delete Google event
+- On quotation date change: update corresponding Google event
+- On `acceptQuoteToJob()`: auto-create Google Calendar event for job dates
+
+**UI:**
+- Settings page: "Google Calendar" toggle + "Connect Google Calendar" button
+- Calendar view: show sync status indicator (green = synced, grey = local only)
+- Job cards: "Add to Google Calendar" button
+
+#### 10.2 Google Maps Route Links (2–3 days)
+
+**Server logic (`src/server/routes.ts` — new module):**
+- `generateRouteUrl(addresses: string[])` — builds Google Maps directions URL
+  - Format: `https://www.google.com/maps/dir/?api=1&destination={last}&waypoints={others}&travelmode=driving`
+  - URL-encode all addresses
+- `getTodaysJobs(ownerId)` — queries quotations with `startDate = today` that are DRAFT/SENT/ACCEPTED, returns site addresses
+- `getJobAddresses(ownerId, date)` — returns formatted addresses for a given date
+
+**API routes:**
+- `GET /api/routes/today` — returns Google Maps URL for today's jobs
+- `GET /api/routes?date=yyyy-mm-dd` — returns URL for specific date
+
+**UI:**
+- Dashboard: "Today's Route" card (when jobs > 1 today)
+  - Shows list of stops
+  - "Open in Google Maps" button
+- Calendar day view: "Plan Route" button when multiple jobs on same day
+
+**Cost:** Free — no API key needed for Google Maps deep links.
+
+#### 10.3 Google Sheets Export (2–3 days)
+
+**Server logic (`src/server/google-sheets.ts` — new module):**
+- `exportToSheets(userId, data, title)` — creates a Google Sheets spreadsheet and writes data
+  - Uses existing `exportFlonancialQuarter()` / `exportFlonancialYearToDate()` data structures
+  - Creates spreadsheet via `sheets.spreadsheets.create()`
+  - Writes data via `sheets.spreadsheets.values.update()`
+  - Returns spreadsheet URL
+
+**API routes:**
+- `POST /api/export/sheets` — body: `{ type: "quarter"|"ytd", taxYear?: string }` — exports to Google Sheets, returns URL
+
+**UI:**
+- Export modal: add "Export to Google Sheets" button alongside existing CSV download
+- Dashboard export preview: add Sheets icon button
+- Settings: "Google Sheets" toggle in integrations section
+
+**Depends on:** Google OAuth with `drive.file` or `spreadsheets` scope.
+
+---
+
+### Phase 11: Full Asset Management (Weeks 22–27)
+
+**Goal:** Track owned equipment, tools, vehicles, and plant hire — serial numbers, service dates, depreciation, assignment to jobs.
+
+#### 11.1 Asset Registry (5–6 days)
+
+**Database changes:**
+```prisma
+model Asset {
+  id              String   @id @default(cuid())
+  businessId      String
+  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  name            String                           // "Makita Drill DHP484Z"
+  category        AssetCategory                    // TOOL | VEHICLE | PLANT | SAFETY | OTHER
+  description     String?
+  serialNumber    String?
+  purchaseDate    DateTime?
+  purchasePricePence BigInt?
+  currentValuePence  BigInt?                       // manual override or computed
+  warrantyExpiry  DateTime?
+  nextServiceDate DateTime?
+  status          AssetStatus @default(AVAILABLE)  // AVAILABLE | IN_USE | MAINTENANCE | RETIRED
+
+  // Location/assignment
+  assignedToJobId String?                          // link to JobCosting
+  location        String?                          // "Van 1", "Workshop"
+  notes           String?
+
+  // Media
+  photoPath       String?                          // stored in STORAGE_DIR
+
+  // Maintenance log
+  maintenanceLogs AssetMaintenanceLog[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([businessId, category])
+  @@index([businessId, status])
+}
+
+model AssetMaintenanceLog {
+  id          String   @id @default(cuid())
+  assetId     String
+  asset       Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  type        String   // SERVICE | REPAIR | INSPECTION | CALIBRATION
+  description String
+  costPence   BigInt?
+  performedAt DateTime
+  performedBy String?  // internal or external provider
+  nextDueDate DateTime?
+  notes       String?
+
+  createdAt   DateTime @default(now())
+
+  @@index([assetId, performedAt])
+}
+
+enum AssetCategory {
+  TOOL
+  VEHICLE
+  PLANT
+  SAFETY
+  OTHER
+}
+
+enum AssetStatus {
+  AVAILABLE
+  IN_USE
+  MAINTENANCE
+  RETIRED
+}
+```
+
+**Server logic (`src/server/assets.ts` — new module):**
+- Standard CRUD: `createAsset()`, `updateAsset()`, `deleteAsset()`, `getAsset()`, `listAssets()`
+- Filtering: by category, status, next service date
+- Summary: `getAssetSummary()` — total value, count by status, upcoming service dates
+- Depreciation: `computeDepreciation(assetId)` — straight-line over useful life (configurable per category)
+- Assign to job: `assignAssetToJob(assetId, jobId)` — sets status to IN_USE
+- Release from job: `releaseAssetFromJob(assetId)` — sets status to AVAILABLE
+- Maintenance: `addMaintenanceLog()`, `listMaintenanceLogs()`, `getUpcomingMaintenance()`
+
+**API routes:**
+- `GET /api/assets` — list with filters
+- `POST /api/assets` — create
+- `GET /api/assets/[id]` — get detail + maintenance history
+- `PATCH /api/assets/[id]` — update
+- `DELETE /api/assets/[id]` — soft delete (set status RETIRED)
+- `POST /api/assets/[id]/assign` — assign to job
+- `POST /api/assets/[id]/release` — release from job
+- `POST /api/assets/[id]/maintenance` — add maintenance log
+- `GET /api/assets/summary` — dashboard summary
+- `GET /api/assets/upcoming-service` — assets needing service soon
+
+#### 11.2 Asset UI (4–5 days)
+
+**Pages:**
+- `/assets` — asset list with filters (category, status), search, summary cards
+- `/assets/new` — create form
+- `/assets/[id]` — detail view with maintenance timeline, edit, assign/release buttons
+
+**Components:**
+- `AssetListPage` — table with columns: Name, Category, Status, Value, Assigned To, Next Service
+- `AssetForm` — name, category, serial, dates, purchase price, location, photo upload
+- `AssetDetail` — summary card + maintenance timeline + assignment history
+- `AssetSummaryCard` — dashboard widget showing total value, count by status, upcoming maintenance
+- `MaintenanceForm` — type, description, cost, date, next due
+- `MaintenanceTimeline` — chronological list of maintenance events
+- `AssetAssignButton` — assign/release from job
+- `AssetPhotoUpload` — camera capture or file upload
+
+**Dashboard card:**
+- `AssetSummaryCard` — total assets, total value, "X need service this month"
+- Only shown when assets > 0
+
+#### 11.3 Asset ↔ Job Integration (3–4 days)
+
+**Database changes:**
+```prisma
+model JobCosting {
+  // ... existing fields ...
+  assetAssignments AssetAssignment[]  // assets assigned to this job
+}
+
+model AssetAssignment {
+  id          String   @id @default(cuid())
+  assetId     String
+  asset       Asset      @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  jobId       String
+  job         JobCosting @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  assignedAt  DateTime @default(now())
+  releasedAt  DateTime?
+  notes       String?
+
+  @@unique([assetId, jobId])  // one assignment per asset per job
+}
+```
+
+**Integration points:**
+- Job detail page: "Assigned Assets" section showing tools/vehicles used
+- Asset detail: "Job History" showing where the asset has been used
+- When creating invoice from job: optionally include asset usage as line items (e.g., "Plant hire: Makita Drill — 3 days")
+- Maintenance scheduling: when asset is released from job, prompt for maintenance log
+
+#### 11.4 Depreciation Calculator (2–3 days)
+
+**Server logic:**
+- `computeDepreciation(assetId)` — straight-line method:
+  - Annual depreciation = (purchase price - residual value) / useful life (years)
+  - Useful life defaults: Tools = 3 years, Vehicles = 5 years, Plant = 5 years, Safety = 2 years
+  - Current value = purchase price - (annual depreciation × years owned)
+- `getAssetValueSummary(businessId)` — total current value, total depreciation, book value
+- Export: CSV with asset values for accountant
+
+**API routes:**
+- `GET /api/assets/[id]/depreciation` — depreciation breakdown
+- `GET /api/assets/value-summary` — portfolio value summary
+- `GET /api/assets/value-export` — CSV export for accountant
+
+**Integration with Self Assessment:**
+- Asset depreciation feeds into capital allowances computation in `src/server/self-assessment.ts`
+- Add `CAPITAL_ALLOWANCES` to HMRC expense category mapping
+
+---
+
 ## Timeline Summary
 
 ```
-Weeks 1–3:   Phase 3 — Automated Reminders + Mileage
-Weeks 4–6:   Phase 7 — Multi-User & Permissions
-Weeks 7–10:  Phase 4 — Job Costing + Quote-to-Job
-Weeks 11–13: Phase 5 — Simplified CIS + VAT Computation
-Weeks 14–16: Phase 6 — Receipt Capture + CSV Import + Self Assessment
+Weeks 1–3:   Phase 3  — Automated Reminders + Mileage
+Weeks 4–6:   Phase 7  — Multi-User & Permissions
+Weeks 7–10:  Phase 4  — Job Costing + Quote-to-Job
+Weeks 11–13: Phase 5  — Simplified CIS + VAT Computation
+Weeks 14–16: Phase 6  — Receipt Capture + CSV Import + Self Assessment
+Weeks 17–19: Phase 8  — Quote Acceptance + E-Signature + Customer Portal
+Weeks 20–21: Phase 10 — Google Calendar + Route Links + Sheets Export
+Weeks 22–27: Phase 11 — Full Asset Management
 ```
 
-**Total: ~16 weeks (4 months)**
+**Total: ~27 weeks (6.5 months)**
+
+### Dependencies Between Phases
+
+```
+Phase 3 (Reminders) ──→ Phase 8 (Portal)     [reminders + customer acceptance work together]
+Phase 4 (Job Costing) ─→ Phase 11 (Assets)    [assign assets to jobs]
+Phase 6 (Bank Import) ─→ Phase 10 (Calendar)  [route links from scheduled jobs]
+```
 
 ---
 
@@ -361,6 +724,8 @@ Weeks 14–16: Phase 6 — Receipt Capture + CSV Import + Self Assessment
 | VAT Submission (HMRC API) | Accountant handles submission |
 | Multi-Currency | UK-only app, not relevant |
 | Production MTD Submission | Blocked until HMRC opens 2027/28 credentials |
+| Stripe / Online Card Payments | Deferred — bank transfer is primary method; Stripe can slot into Phase 8 share page later |
+| Route Optimisation API (VRP solver) | Google Maps deep links cover sole trader needs; full VRP is overkill for < 5 stops/day |
 
 ---
 

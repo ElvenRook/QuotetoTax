@@ -32,7 +32,7 @@ const STEPS = [
   { key: "review", label: "Review" },
 ] as const;
 
-export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; initialClientId?: string }) {
+export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30, priceFluctuationThresholdBp: _priceFluctuationThresholdBp = 500 }: { initial?: QuoteDto; initialClientId?: string; priceFixPeriodDays?: number; priceFluctuationThresholdBp?: number }) {
   const router = useRouter();
   const [quote, setQuote] = useState<QuoteDto | null>(initial ?? null);
   const [creating, setCreating] = useState(!initial);
@@ -42,6 +42,7 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
   const [step, setStep] = useState<number>(0);
   const [saveState, setSaveState] = useState<SaveState>(initial ? "idle" : "dirty");
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [scopeCreepWarning, setScopeCreepWarning] = useState<string | null>(null);
   const [finalising, setFinalising] = useState(false);
   const [finalised, setFinalised] = useState(false);
   const [finalisedRevision, setFinalisedRevision] = useState<number | null>(null);
@@ -51,6 +52,25 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
   interface AttachmentItem { id: string; filename: string; contentType: string; sizeBytes: number; createdAt: string }
   const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
   const quoteId = quote?.id;
+
+  // Material price fix period warning — computed from the quote's issuedAt date
+  const priceFixWarning = useMemo(() => {
+    const q = quote;
+    if (!q?.issuedAt || q.status === "DRAFT" || q.status === "REJECTED") return null;
+    const issued = new Date(q.issuedAt);
+    const deadline = new Date(issued);
+    deadline.setDate(deadline.getDate() + priceFixPeriodDays);
+    const now = new Date();
+    if (now <= deadline) {
+      const daysLeft = Math.ceil((deadline.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+      if (daysLeft <= 7) {
+        return `Material prices fixed for ${daysLeft} more day${daysLeft === 1 ? "" : "s"}. After ${deadline.toLocaleDateString("en-GB")}, costs may need revision.`;
+      }
+      return null;
+    }
+    const daysPast = Math.ceil((now.getTime() - deadline.getTime()) / (1000 * 60 * 60 * 24));
+    return `Material prices are no longer fixed (expired ${daysPast} day${daysPast === 1 ? "" : "s"} ago). Supplier costs should be rechecked before sending.`;
+  }, [quote, priceFixPeriodDays]);
 
   const loadAttachmentsRef = useRef(false);
 
@@ -87,7 +107,7 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
     setSaveState((s) => (s === "idle" || s === "dirty" ? "saving" : s));
     setSaveError(null);
     try {
-      const data = await clientApi<{ quote: QuoteDto }>(`/api/quotations/${q.id}`, {
+      const data = await clientApi<{ quote: QuoteDto; scopeCreepWarning?: string }>(`/api/quotations/${q.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fields: fieldsFromQuote(q), lineItems: q.lineItems }),
@@ -98,7 +118,10 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
         if (token !== saveToken.current) return cur;
         return cur ? mergeServerTotals(cur, data.quote) : cur;
       });
-      if (token === saveToken.current) setSaveState("saved");
+      if (token === saveToken.current) {
+        setSaveState("saved");
+        setScopeCreepWarning(data.scopeCreepWarning ?? null);
+      }
       return true;
     } catch (e) {
       setSaveError(errorMessage(e, "Could not save changes"));
@@ -331,6 +354,18 @@ export function QuoteEditor({ initial, initialClientId }: { initial?: QuoteDto; 
         <p className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           <AlertTriangle className="size-4 shrink-0" aria-hidden /> {saveError}
         </p>
+      ) : null}
+      {scopeCreepWarning ? (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
+          <AlertTriangle className="size-4 shrink-0 mt-0.5" aria-hidden />
+          <p>{scopeCreepWarning}</p>
+        </div>
+      ) : null}
+      {priceFixWarning ? (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
+          <AlertTriangle className="size-4 shrink-0 mt-0.5" aria-hidden />
+          <p>{priceFixWarning}</p>
+        </div>
       ) : null}
       {finalised ? (
         <p className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">

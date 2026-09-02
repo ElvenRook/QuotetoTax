@@ -153,7 +153,7 @@ export function AppShell({
           <Link
             href="/quotations/new"
             aria-label="New quotation"
-            className="-mt-4 flex size-14 items-center justify-center rounded-full bg-primary-700 text-white shadow-lg"
+            className="-mt-4 flex size-14 shrink-0 items-center justify-center rounded-full bg-primary-700 text-white shadow-lg"
           >
             <Plus className="size-6" aria-hidden />
           </Link>

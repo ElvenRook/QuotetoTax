@@ -119,6 +119,14 @@ interface BusinessData {
     defaultDiscountValueBp: number;
     defaultLabourRatePence: string | null;
     defaultTermsAndConditions: string;
+    includeCancellationNotice: boolean;
+    defaultVariationClause: string;
+    defaultDayRatePence: string | null;
+    defaultCalloutRatePence: string | null;
+    priceFluctuationThresholdBp: number;
+    priceFixPeriodDays: number;
+    defaultDepositPercentBp: number | null;
+    requireDeposit: boolean;
     bankAccountName: string | null;
     bankSortCode: string | null;
     bankAccountNumber: string | null;
@@ -137,6 +145,7 @@ interface BusinessData {
     recurringInvoiceRemindDays: number;
     accountingMethod: string;
     reminderConfigJson: string | null;
+    mileageRateConfig: string | null;
   };
 }
 
@@ -184,6 +193,14 @@ export function Settings() {
           defaultDiscountValueBp: d.settings.defaultDiscountValueBp,
           defaultLabourRatePence: d.settings.defaultLabourRatePence,
           defaultTermsAndConditions: d.settings.defaultTermsAndConditions,
+          includeCancellationNotice: d.settings.includeCancellationNotice,
+          defaultVariationClause: d.settings.defaultVariationClause,
+          defaultDayRatePence: d.settings.defaultDayRatePence ?? null,
+          defaultCalloutRatePence: d.settings.defaultCalloutRatePence ?? null,
+          priceFluctuationThresholdBp: d.settings.priceFluctuationThresholdBp,
+          priceFixPeriodDays: d.settings.priceFixPeriodDays,
+          defaultDepositPercentBp: d.settings.defaultDepositPercentBp ?? null,
+          requireDeposit: d.settings.requireDeposit,
           bankAccountName: d.settings.bankAccountName ?? "",
           bankSortCode: d.settings.bankSortCode ?? "",
           bankAccountNumber: d.settings.bankAccountNumber ?? "",
@@ -202,6 +219,7 @@ export function Settings() {
           recurringInvoiceRemindDays: d.settings.recurringInvoiceRemindDays,
           accountingMethod: d.settings.accountingMethod ?? "cash",
           reminderConfigJson: d.settings.reminderConfigJson ?? null,
+          mileageRateConfig: d.settings.mileageRateConfig ?? null,
         });
       })
       .catch((e) => {
@@ -288,6 +306,14 @@ export function Settings() {
         ? Number(settings.defaultLabourRatePence)
         : null,
       defaultTermsAndConditions: settings.defaultTermsAndConditions,
+      includeCancellationNotice: Boolean(settings.includeCancellationNotice),
+      defaultVariationClause: settings.defaultVariationClause,
+      defaultDayRatePence: settings.defaultDayRatePence ? Number(settings.defaultDayRatePence) : null,
+      defaultCalloutRatePence: settings.defaultCalloutRatePence ? Number(settings.defaultCalloutRatePence) : null,
+      priceFluctuationThresholdBp: numOr(settings.priceFluctuationThresholdBp, 500),
+      priceFixPeriodDays: numOr(settings.priceFixPeriodDays, 30),
+      defaultDepositPercentBp: settings.defaultDepositPercentBp != null ? numOr(settings.defaultDepositPercentBp, 0) : null,
+      requireDeposit: Boolean(settings.requireDeposit),
       bankAccountName: settings.bankAccountName || null,
       bankSortCode: settings.bankSortCode || null,
       bankAccountNumber: settings.bankAccountNumber || null,
@@ -471,6 +497,20 @@ export function Settings() {
                     onChange={(pence) => setS("defaultLabourRatePence", pence === null ? "" : String(pence))}
                   />
                 </Field>
+                <Field label="Day rate (variation work)" htmlFor="dr" optional hint="Standard day rate for variation work, shown on quotes.">
+                  <MoneyInput
+                    id="dr"
+                    valuePence={settings.defaultDayRatePence ? Number(settings.defaultDayRatePence) : null}
+                    onChange={(pence) => setS("defaultDayRatePence", pence === null ? "" : String(pence))}
+                  />
+                </Field>
+                <Field label="Callout rate" htmlFor="cr" optional hint="Standard callout/attendance fee for variation work.">
+                  <MoneyInput
+                    id="cr"
+                    valuePence={settings.defaultCalloutRatePence ? Number(settings.defaultCalloutRatePence) : null}
+                    onChange={(pence) => setS("defaultCalloutRatePence", pence === null ? "" : String(pence))}
+                  />
+                </Field>
                 <Field label="Quote number format" htmlFor="qf" className="sm:col-span-2" hint="Placeholders: {SEQ:5} zero-padded sequence, {YYYY}, {YY}, {MM}. Must stay sequential and unique (HMRC requirement) — do not include client names or personal data.">
                   <Input id="qf" value={String(settings.quoteNumberFormat ?? "QT-{SEQ:5}-{YYYY}")} onChange={(e) => setS("quoteNumberFormat", e.target.value)} />
                 </Field>
@@ -522,6 +562,40 @@ export function Settings() {
                 <EmailStatusCard businessEmail={data?.business?.email ?? ""} />
                 <Field label="Standard terms and conditions" htmlFor="tc" hint="Printed at the foot of every quotation PDF.">
                   <Textarea id="tc" rows={5} value={String(settings.defaultTermsAndConditions ?? "")} onChange={(e) => setS("defaultTermsAndConditions", e.target.value)} />
+                </Field>
+                <Field label="Cancellation notice" htmlFor="cn" hint="Consumer Contracts Regulations 2013: shows the cancellation notice and Model Cancellation Form on quotation share pages and signed PDFs.">
+                  <label className="flex items-start gap-2 text-sm text-slate-700">
+                    <input id="cn" type="checkbox" checked={Boolean(settings.includeCancellationNotice)} onChange={(e) => setS("includeCancellationNotice", e.target.checked)} className="mt-1 size-4" />
+                    <span>Include cancellation notice on residential quotations</span>
+                  </label>
+                </Field>
+                <Field label="Variation clause" htmlFor="vc" hint="Printed on quotation PDFs. Covers scope changes and extra work.">
+                  <Textarea id="vc" rows={4} value={String(settings.defaultVariationClause ?? "")} onChange={(e) => setS("defaultVariationClause", e.target.value)} />
+                </Field>
+                <div className="sm:col-span-2">
+                  <h3 className="flex items-center gap-2 border-b border-slate-100 pb-2 text-sm font-semibold text-slate-800">
+                    <RefreshCw className="size-4 text-primary-600" aria-hidden /> Material price fluctuation
+                  </h3>
+                </div>
+                <Field label="Price fix period (days)" htmlFor="pfp" hint="How long the quoted price is guaranteed.">
+                  <Input id="pfp" inputMode="numeric" value={String(settings.priceFixPeriodDays ?? 30)} onChange={(e) => setS("priceFixPeriodDays", e.target.value)} />
+                </Field>
+                <Field label="Escalation threshold (%)" htmlFor="eth" hint="Supplier price increase percentage before passing to customer.">
+                  <PercentInput id="eth" valueBp={settings.priceFluctuationThresholdBp === "" ? null : numOr(settings.priceFluctuationThresholdBp, 500)} onChange={(bp) => setS("priceFluctuationThresholdBp", bp === null ? "" : String(bp))} />
+                </Field>
+                <div className="sm:col-span-2">
+                  <h3 className="flex items-center gap-2 border-b border-slate-100 pb-2 text-sm font-semibold text-slate-800">
+                    <Landmark className="size-4 text-primary-600" aria-hidden /> Deposit &amp; payment schedule
+                  </h3>
+                </div>
+                <Field label="Default deposit (%)" htmlFor="ddp" hint="Percentage of quote total required upfront. Leave empty for no deposit.">
+                  <PercentInput id="ddp" valueBp={settings.defaultDepositPercentBp === "" || settings.defaultDepositPercentBp == null ? null : numOr(settings.defaultDepositPercentBp, 0)} onChange={(bp) => setS("defaultDepositPercentBp", bp === null ? "" : String(bp))} />
+                </Field>
+                <Field label="Require deposit" htmlFor="rd" hint="Enforce deposit on all new quotations.">
+                  <label className="flex items-start gap-2 text-sm text-slate-700">
+                    <input id="rd" type="checkbox" checked={Boolean(settings.requireDeposit)} onChange={(e) => setS("requireDeposit", e.target.checked)} className="mt-1 size-4" />
+                    <span>Require deposit before work begins</span>
+                  </label>
                 </Field>
                 <Field label="Email subject" htmlFor="es" hint="Placeholders: {QUOTE_NUMBER}, {CLIENT_NAME}, {BUSINESS_NAME}">
                   <Input id="es" value={String(settings.defaultEmailSubject ?? "Your quotation {QUOTE_NUMBER}")} onChange={(e) => setS("defaultEmailSubject", e.target.value)} />

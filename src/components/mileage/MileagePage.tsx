@@ -83,15 +83,31 @@ export function MileagePage() {
   }, [selectedYear]);
 
   useEffect(() => {
-    mountedRef.current = true;
-    void loadData();
+    let cancelled = false;
+    async function init() {
+      try {
+        const [logsRes, summaryRes] = await Promise.all([
+          clientApi<{ logs: MileageLog[] }>(`/api/mileage?year=${selectedYear}`),
+          clientApi<MileageSummary>(`/api/mileage/summary?taxYear=${selectedYear}`),
+        ]);
+        if (cancelled) return;
+        setLogs(logsRes.logs);
+        setSummary(summaryRes);
+        setError(null);
+      } catch (e) {
+        if (!cancelled) setError(errorMessage(e, "Failed to load mileage data"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void init();
     const onPageshow = () => void loadData();
     window.addEventListener("pageshow", onPageshow);
     return () => {
-      mountedRef.current = false;
+      cancelled = true;
       window.removeEventListener("pageshow", onPageshow);
     };
-  }, [loadData]);
+  }, [selectedYear, loadData]);
 
   const filteredLogs = useMemo(() => {
     if (!logs) return [];

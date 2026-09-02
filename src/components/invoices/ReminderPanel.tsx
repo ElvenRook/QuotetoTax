@@ -38,20 +38,23 @@ export function ReminderHistory({ invoiceId }: { invoiceId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = () => {
-    setLoading(true);
-    void clientApi<{ reminders: Reminder[] }>(`/api/invoices/${invoiceId}/reminders`)
-      .then((d) => {
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      try {
+        const d = await clientApi<{ reminders: Reminder[] }>(`/api/invoices/${invoiceId}/reminders`);
+        if (cancelled) return;
         setReminders(d.reminders);
         setError(null);
-      })
-      .catch((e) => setError(errorMessage(e, "Failed to load reminders")))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      } catch (e) {
+        if (!cancelled) setError(errorMessage(e, "Failed to load reminders"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void load();
+    return () => { cancelled = true; };
   }, [invoiceId]);
 
   const handleCancel = async (reminderId: string) => {

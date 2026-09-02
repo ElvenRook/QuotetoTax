@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/display";
@@ -66,27 +66,30 @@ export function ExportPreviewModal({
   const [ytdData, setYtdData] = useState<YearToDateSummary | null>(null);
   const [format, setFormat] = useState<ExportFormat>("flonancial");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      if (mode === "quarter" && quarter) {
-        const data = await clientApi<QuarterSummary>(`/api/export/preview?taxYear=${taxYear}&quarter=${quarter}`);
-        setQuarterData(data);
-      } else {
-        const data = await clientApi<YearToDateSummary>(`/api/export/preview?taxYear=${taxYear}`);
-        setYtdData(data);
-      }
-    } catch (e) {
-      setError(errorMessage(e, "Failed to load preview"));
-    } finally {
-      setLoading(false);
-    }
-  }, [taxYear, quarter, mode]);
-
   useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      setError(null);
+      try {
+        if (mode === "quarter" && quarter) {
+          const data = await clientApi<QuarterSummary>(`/api/export/preview?taxYear=${taxYear}&quarter=${quarter}`);
+          if (cancelled) return;
+          setQuarterData(data);
+        } else {
+          const data = await clientApi<YearToDateSummary>(`/api/export/preview?taxYear=${taxYear}`);
+          if (cancelled) return;
+          setYtdData(data);
+        }
+      } catch (e) {
+        if (!cancelled) setError(errorMessage(e, "Failed to load preview"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
     void load();
-  }, [load]);
+    return () => { cancelled = true; };
+  }, [taxYear, quarter, mode]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

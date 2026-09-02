@@ -76,6 +76,7 @@ function createDefaultSettingsData(
     validityDays: typeof input.validityDays === "number" ? input.validityDays : 30,
     ...(input.paymentTerms ? { paymentTerms: input.paymentTerms } : {}),
     ...(input.quoteNumberFormat ? { quoteNumberFormat: input.quoteNumberFormat } : {}),
+    ...(input.defaultTermsAndConditions ? { defaultTermsAndConditions: input.defaultTermsAndConditions } : {}),
   };
 }
 
@@ -124,6 +125,14 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch) {
     "defaultDiscountValueBp",
     "defaultLabourRatePence",
     "defaultTermsAndConditions",
+    "includeCancellationNotice",
+    "defaultVariationClause",
+    "defaultDayRatePence",
+    "defaultCalloutRatePence",
+    "priceFluctuationThresholdBp",
+    "priceFixPeriodDays",
+    "defaultDepositPercentBp",
+    "requireDeposit",
     "bankAccountName",
     "bankSortCode",
     "bankAccountNumber",
@@ -142,6 +151,7 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch) {
     "aiPrivacyMode",
     "accountingMethod",
     "reminderConfigJson",
+    "mileageRateConfig",
   ]);
   const cleaned = sanitizeNumbers(allowed, [
     "vatRateBp",
@@ -154,6 +164,10 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch) {
     "defaultDiscountValueBp",
     "defaultInvoicePaymentDays",
     "statutoryInterestBaseRateBp",
+    "priceFluctuationThresholdBp",
+    "priceFixPeriodDays",
+    "defaultDepositPercentBp",
+    "recurringInvoiceRemindDays",
   ]);
   return db.businessSettings.update({
     where: { businessId: existing.id },
@@ -230,11 +244,12 @@ function sanitizeStrings(obj: JsonPatch): JsonPatch {
 
 function sanitizeNumbers(obj: JsonPatch, intKeys: string[]): JsonPatch {
   const out: JsonPatch = {};
+  const bigIntKeys = ["defaultLabourRatePence", "defaultDayRatePence", "defaultCalloutRatePence"];
   for (const [k, v] of Object.entries(obj)) {
     if (intKeys.includes(k)) {
       const n = Number(v);
       out[k] = Number.isInteger(n) ? n : undefined;
-    } else if (k === "defaultLabourRatePence") {
+    } else if (bigIntKeys.includes(k)) {
       out[k] = v === null ? null : typeof v === "number" ? BigInt(Math.round(v)) : undefined;
     } else {
       out[k] = typeof v === "string" ? v.trim() : v;

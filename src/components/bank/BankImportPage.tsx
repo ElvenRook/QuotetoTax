@@ -113,12 +113,24 @@ export function BankImportPage() {
   }, []);
 
   useEffect(() => {
-    mountedRef.current = true;
-    void loadImports();
+    let cancelled = false;
+    async function init() {
+      try {
+        const res = await clientApi<{ imports: BankImport[] }>("/api/bank-imports");
+        if (cancelled) return;
+        setImports(res.imports);
+        setError(null);
+      } catch (e) {
+        if (!cancelled) setError(errorMessage(e, "Failed to load bank imports"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void init();
     const onPageshow = () => void loadImports();
     window.addEventListener("pageshow", onPageshow);
     return () => {
-      mountedRef.current = false;
+      cancelled = true;
       window.removeEventListener("pageshow", onPageshow);
     };
   }, [loadImports]);

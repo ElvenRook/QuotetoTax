@@ -46,6 +46,28 @@ export interface PdfProps {
   bankAccountNumber?: string;
   bankName?: string;
   issuedAt?: Date | null;
+  /** When provided, the PDF includes a signed acceptance block with the signature image. */
+  signatureImageUri?: string | null;
+  signatureName?: string | null;
+  signatureDate?: string | null;
+  signatureIp?: string | null;
+  /** UK Consumer Contracts Regulations 2013 */
+  showCancellationNotice?: boolean;
+  earlyStartConsent?: boolean;
+  earlyStartConsentDate?: string | null;
+  earlyStartConsentIp?: string | null;
+  businessEmail?: string | null;
+  /** Variation clause + rates */
+  variationClause?: string;
+  dayRatePence?: number | null;
+  calloutRatePence?: number | null;
+  priceFixPeriodDays?: number;
+  priceFluctuationThresholdBp?: number;
+  /** Deposit & payment schedule */
+  depositPercentBp?: number | null;
+  requireDeposit?: boolean;
+  grandTotalPence?: number | null;
+  paymentScheduleJson?: string | null;
 }
 
 const styles = StyleSheet.create({
@@ -113,9 +135,14 @@ const styles = StyleSheet.create({
   footerText: { fontSize: 7.5, color: "#94a3b8" },
   hr: { borderBottomWidth: 0.5, borderBottomColor: "#e2e8f0", marginVertical: 10 },
   breakInside: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: "#e2e8f0", paddingVertical: 4 },
+  sigBlock: { marginTop: 16, borderWidth: 0.5, borderColor: "#10b981", borderRadius: 4, padding: 12, backgroundColor: "#f0fdf4" },
+  sigLabel: { fontSize: 8, color: "#64748b", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 },
+  sigImage: { width: 180, height: 60, objectFit: "contain" },
+  sigName: { fontSize: 9, color: "#1e293b", marginTop: 6 },
+  sigMeta: { fontSize: 7.5, color: "#64748b", marginTop: 2 },
 });
 
-export function QuotationPdf({ quote, business, client, paymentTerms, termsAndConditions, bankAccountName, bankSortCode, bankAccountNumber, bankName, issuedAt }: PdfProps) {
+export function QuotationPdf({ quote, business, client, paymentTerms, termsAndConditions, bankAccountName, bankSortCode, bankAccountNumber, bankName, issuedAt, signatureImageUri, signatureName, signatureDate, signatureIp, showCancellationNotice, earlyStartConsent, earlyStartConsentDate, earlyStartConsentIp, businessEmail, variationClause, dayRatePence, calloutRatePence, priceFixPeriodDays, priceFluctuationThresholdBp, depositPercentBp, requireDeposit, grandTotalPence, paymentScheduleJson }: PdfProps) {
   const vat = formatBpAsPercent(quote.vatRateBp);
 
   const netPricePence = (quote.netSubtotalPence ?? 0) + (quote.estimatedProfitPence ?? 0);
@@ -297,11 +324,74 @@ export function QuotationPdf({ quote, business, client, paymentTerms, termsAndCo
           ) : null}
         </View>
 
+        {/* Variation clause + rates */}
+        {variationClause ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Variations</Text>
+            <Text style={styles.terms}>{variationClause}</Text>
+            {(dayRatePence != null && dayRatePence > 0) || (calloutRatePence != null && calloutRatePence > 0) ? (
+              <Text style={styles.terms}>
+                {[dayRatePence != null && dayRatePence > 0 ? `Day rate: ${formatPenceAsGBP(dayRatePence)}/day + VAT` : null, calloutRatePence != null && calloutRatePence > 0 ? `Callout fee: ${formatPenceAsGBP(calloutRatePence)} + VAT` : null].filter(Boolean).join(" · ")}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Material price fluctuation */}
+        {priceFixPeriodDays != null && priceFixPeriodDays > 0 ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Material prices</Text>
+            <Text style={styles.terms}>
+              This quote is valid for {priceFixPeriodDays} days from the date of issue. After {priceFixPeriodDays} days, the quotation will be revised based on materials cost changes. Materials prices are confirmed at time of order and any significant supplier price increases (over {priceFluctuationThresholdBp != null ? formatBpAsPercent(priceFluctuationThresholdBp) : "5%"}) will be passed to the customer with evidence.
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Payment schedule */}
+        {(() => {
+          const depositBp = depositPercentBp ?? (requireDeposit ? 2500 : null);
+          const total = grandTotalPence ?? quote.grandTotalPence ?? 0;
+          const hasDeposit = depositBp != null && depositBp > 0 && total > 0;
+          let milestones: Array<{ label: string; percentBp: number }> = [];
+          if (paymentScheduleJson) {
+            try { milestones = JSON.parse(paymentScheduleJson); } catch { /* ignore */ }
+          }
+          if (!hasDeposit && milestones.length === 0) return null;
+          return (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Payment schedule</Text>
+              {hasDeposit ? (
+                <Text style={styles.terms}>
+                  A deposit of {formatBpAsPercent(depositBp)} ({formatPenceAsGBP(Math.round(total * depositBp / 10000))}) is required upon acceptance. The balance of {formatPenceAsGBP(total - Math.round(total * depositBp / 10000))} is due upon completion.
+                </Text>
+              ) : null}
+              {milestones.length > 0 ? (
+                <Text style={styles.terms}>
+                  {milestones.map((m, i) => `${i + 1}. ${m.label}: ${formatBpAsPercent(m.percentBp)} (${formatPenceAsGBP(Math.round(total * m.percentBp / 10000))})`).join("\n")}
+                </Text>
+              ) : null}
+            </View>
+          );
+        })()}
+
         <View style={styles.hr} />
         <Text style={styles.note}>
           This quotation is valid until {formatDate(quote.validUntil)}. Acceptance of this quotation constitutes agreement to
           the terms stated above. Figures are subject to any previously-agreed payment schedule.
         </Text>
+
+        {signatureImageUri ? <SignatureBlock imageUri={signatureImageUri} name={signatureName} date={signatureDate} ip={signatureIp} /> : null}
+
+        {showCancellationNotice && (
+          <CancellationNoticeSection
+            businessName={business.name}
+            businessEmail={businessEmail}
+          />
+        )}
+
+        {earlyStartConsent && (
+          <EarlyStartConsentBlock date={earlyStartConsentDate} ip={earlyStartConsentIp} name={signatureName} />
+        )}
 
         <View style={styles.footer} fixed>
           <Text style={styles.footerText}>{business.name}</Text>
@@ -445,9 +535,108 @@ function RiskAssessmentSection({ value }: { value: string | null }) {
             {h.likelihood || h.severity ? ` (${h.likelihood?.toLowerCase() ?? ""} likelihood / ${h.severity?.toLowerCase() ?? ""} severity)` : ""}
           </Text>
           <Text style={styles.note}>Affects: {h.whoMightBeHarmed || "—"}</Text>
-          <Text style={styles.note}>Controls: {h.controls || "—"}</Text>
+           <Text style={styles.note}>Controls: {h.controls || "—"}</Text>
         </View>
       ))}
+    </View>
+  );
+}
+
+function SignatureBlock({
+  imageUri,
+  name,
+  date,
+  ip,
+}: {
+  imageUri: string;
+  name?: string | null;
+  date?: string | null;
+  ip?: string | null;
+}) {
+  return (
+    <View style={styles.sigBlock}>
+      <Text style={styles.sigLabel}>Signed acceptance</Text>
+      {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt prop */}
+      <Image src={imageUri} style={styles.sigImage} />
+      {name ? <Text style={styles.sigName}>Signed by: {name}</Text> : null}
+      {date ? <Text style={styles.sigMeta}>Date: {date}</Text> : null}
+      {ip ? <Text style={styles.sigMeta}>IP: {ip}</Text> : null}
+    </View>
+  );
+}
+
+function CancellationNoticeSection({
+  businessName,
+  businessEmail,
+}: {
+  businessName: string;
+  businessEmail?: string | null;
+}) {
+  return (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>Your right to cancel</Text>
+      <Text style={styles.terms}>
+        Cancellation notice (Consumer Contracts Regulations 2013)
+      </Text>
+      <Text style={styles.terms}>
+        You have the right to cancel this contract within 14 days without giving any reason. The cancellation period
+        will expire after 14 days from the day on which you enter into this contract.
+      </Text>
+      <Text style={styles.terms}>
+        To exercise the right to cancel, you must inform us of your decision to cancel this contract by a clear
+        statement (e.g. a letter sent by post or email). You may use the model cancellation form below, but it is not
+        obligatory.
+      </Text>
+      <Text style={styles.terms}>
+        To meet the cancellation deadline, it is sufficient for you to send your communication concerning your exercise
+        of the right to cancel before the cancellation period has expired.
+      </Text>
+
+      <View style={{ marginTop: 8, borderWidth: 0.5, borderColor: "#cbd5e1", borderRadius: 4, padding: 10 }}>
+        <Text style={{ fontSize: 9, fontWeight: "bold", color: "#334155", marginBottom: 4 }}>MODEL CANCELLATION FORM</Text>
+        <Text style={[styles.terms, { fontStyle: "italic", marginBottom: 4 }]}>
+          (Complete and return this form only if you wish to withdraw from the contract)
+        </Text>
+        <Text style={styles.terms}>To: {businessName}</Text>
+        {businessEmail ? <Text style={styles.terms}>{businessEmail}</Text> : null}
+        <Text style={styles.terms}>
+          I/We (*) hereby give notice that I/We (*) cancel my/our (*) contract for the supply of the following service:
+        </Text>
+        <Text style={styles.terms}>_________________________________________________________</Text>
+        <Text style={styles.terms}>Ordered on / received on (*): ___________________________</Text>
+        <Text style={styles.terms}>Name of consumer(s): ____________________________________</Text>
+        <Text style={styles.terms}>Address of consumer(s): _________________________________</Text>
+        <Text style={styles.terms}>                        _________________________________</Text>
+        <Text style={styles.terms}>
+          Signature of consumer(s) (only if this form is notified on paper):
+        </Text>
+        <Text style={styles.terms}>_________________________________________________________</Text>
+        <Text style={styles.terms}>Date: ___________________________________________________</Text>
+        <Text style={[styles.terms, { marginTop: 4, fontSize: 7.5, color: "#94a3b8" }]}> (*) Delete as appropriate.</Text>
+      </View>
+    </View>
+  );
+}
+
+function EarlyStartConsentBlock({
+  date,
+  ip,
+  name,
+}: {
+  date?: string | null;
+  ip?: string | null;
+  name?: string | null;
+}) {
+  return (
+    <View style={[styles.sigBlock, { borderColor: "#f59e0b", backgroundColor: "#fffbeb" }]}>
+      <Text style={styles.sigLabel}>Express request to start work early</Text>
+      <Text style={styles.terms}>
+        I request that work begins before the 14-day cancellation period ends. I understand that if I cancel after work
+        has started, I will be charged proportionally for work already completed.
+      </Text>
+      {name ? <Text style={styles.sigName}>Signed by: {name}</Text> : null}
+      {date ? <Text style={styles.sigMeta}>Date: {date}</Text> : null}
+      {ip ? <Text style={styles.sigMeta}>IP: {ip}</Text> : null}
     </View>
   );
 }

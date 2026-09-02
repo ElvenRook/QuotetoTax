@@ -46,6 +46,7 @@ export default function OnboardingPage() {
     vatRatePct: "20",
     paymentTerms: "Payment due within 14 days of the quotation issue date.",
     validityDays: "30",
+    termsAndConditions: "",
   });
   const [clientForm, setClientForm] = useState({ name: "", phone: "", email: "" });
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +88,7 @@ export default function OnboardingPage() {
             vatRateBp: Number.isFinite(vatBp) && vatBp >= 0 ? vatBp : 2000,
             validityDays: Number.isFinite(days) && days > 0 ? days : 30,
             paymentTerms: form.paymentTerms,
+            defaultTermsAndConditions: form.termsAndConditions || undefined,
           }),
         });
         setStep("client");
@@ -291,6 +293,9 @@ export default function OnboardingPage() {
               </Field>
               <Field label="Default payment terms" htmlFor="terms" className="sm:col-span-2">
                 <Textarea id="terms" rows={2} value={form.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
+              </Field>
+              <Field label="Terms & conditions" htmlFor="tac" className="sm:col-span-2" optional hint="Printed at the foot of every quotation PDF. You can change this any time in Settings.">
+                <Textarea id="tac" rows={3} value={form.termsAndConditions} onChange={(e) => set("termsAndConditions", e.target.value)} placeholder="Standard terms and conditions apply." />
               </Field>
             </div>
           ) : null}

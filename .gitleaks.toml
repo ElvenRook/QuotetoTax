@@ -1,0 +1,23 @@
+# Gitleaks configuration for Quotation Master
+# Whitelist known test fixtures and example values
+
+title = "Quotation Master Gitleaks Config"
+
+[allowlist]
+  description = "Global allowlist - exclude build artifacts, dependencies, and test fixtures"
+  paths = [
+    '''node_modules/''',
+    '''.next/''',
+    '''.next-dev/''',
+    '''.next-e2e/''',
+    '''backups/''',
+    '''.*\.db$''',
+    '''.*\.db-journal$''',
+    '''package-lock.json''',
+    '''pnpm-lock.yaml''',
+    '''yarn.lock''',
+    '''.opencode/''',
+    '''tests/''',
+    '''.env\.example''',
+    '''prisma/seed\.ts''',
+  ]

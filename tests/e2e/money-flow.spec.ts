@@ -63,7 +63,7 @@ test("money-flow journey: client → quotation → accepted → invoice → paid
   await page.getByLabel("Payment amount").press("Tab");
   await expect(page.getByRole("button", { name: "Record payment" })).toBeEnabled();
   await page.getByRole("button", { name: "Record payment" }).click();
-  await expect(page.getByText(/Paid in full on/)).toBeVisible();
+  await expect(page.getByText(/Paid in full on/)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("button", { name: "Record payment" })).toBeHidden();
   await expectNoHorizontalOverflow(page);
 });

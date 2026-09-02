@@ -99,10 +99,12 @@ Open [http://localhost:3000](http://localhost:3000).
 ## E2E / cross-browser tests
 
 Playwright drives the app across Chrome, Firefox, Safari, Android Chrome
-(Pixel 7, Galaxy S8) and iOS Safari (iPhone 15) — 54 tests covering auth,
-the app shell, client management and the full quote → accepted → invoice →
-paid-in-full journey. See `docs/playbook/cross-browser.md` for the matrix,
-known engine quirks and how to add tests.
+(Pixel 7, Galaxy S8) and iOS Safari (iPhone 15) — **192 tests** across 9
+spec files covering auth, the app shell, bank details, client CRUD, CSV import,
+phone/WhatsApp flow, invoice sharing, tax quarters, expenses, and the full
+quote → accepted → invoice → paid-in-full journey. See
+`docs/playbook/cross-browser.md` for the matrix, known engine quirks and how
+to add tests.
 
 - Runs on **port 3100** against a throwaway `prisma/e2e.db` (never the dev DB).
 - `npm run test:e2e` re-seeds the e2e database, then runs the suite.

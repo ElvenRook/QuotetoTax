@@ -155,8 +155,12 @@ describe("getShare — read-only DTO", () => {
       netSubtotalPence: 100000n,
       vatAmountPence: 20000n,
       grandTotalPence: 120000n,
-      business: { name: "ACME Builds", phone: "0117 496 0000", email: "a@b.co.uk" },
+      customerAcceptedAt: null,
+      customerDeclinedAt: null,
+      customerDeclineReason: null,
+      business: { name: "ACME Builds", phone: "0117 496 0000", email: "a@b.co.uk", settings: null },
       lineItems: [{ description: "Labour", quantity: 10, unit: "hours", totalPence: 100000n }],
+      shareLinks: [],
     } as never);
 
     const view = await getShare(TOKEN);

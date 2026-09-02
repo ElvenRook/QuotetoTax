@@ -7,11 +7,12 @@ test.describe("Tax Quarters Dashboard", () => {
     await gotoStable(page, "/dashboard/tax-quarters");
 
     // Page should have a heading
-    await expect(page.getByRole("heading", { name: /tax quarters/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tax Quarters", exact: true })).toBeVisible();
 
-    // Should show either quarter cards or an empty state
-    const hasContent = await page.getByText(/quarter timeline/i).or(page.getByText(/no tax quarters/i)).isVisible();
-    expect(hasContent).toBe(true);
+    // Should show either quarter timeline heading or empty state (wait for API)
+    await expect(
+      page.getByText(/quarter timeline/i).or(page.getByText(/no tax quarters configured/i))
+    ).toBeVisible({ timeout: 15_000 });
   });
 
   test("has no horizontal overflow on mobile", async ({ page }) => {

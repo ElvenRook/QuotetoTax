@@ -2,6 +2,7 @@ import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { getBusinessIdForOwner } from "@/server/businesses";
 import { saveAttachmentFile, deleteAttachmentFile } from "@/server/storage";
+import { sniffMimeType } from "@/server/receipts";
 import type { TaxQuarterStatus } from "@prisma/client";
 
 // ---------------------------------------------------------------------------
@@ -347,13 +348,14 @@ export async function uploadReceipt(
   ownerId: string,
   expenseId: string,
   filename: string,
-  contentType: string,
+  _contentType: string,
   buffer: Buffer,
 ) {
   if (buffer.length > MAX_RECEIPT_BYTES) {
     throw new ApiError("Receipt too large (max 10 MB)", 413);
   }
-  if (!ALLOWED_TYPES.has(contentType)) {
+  const detectedType = sniffMimeType(buffer);
+  if (!detectedType || !ALLOWED_TYPES.has(detectedType)) {
     throw new ApiError("Only JPG, PNG, WebP and PDF receipts are accepted", 400);
   }
 

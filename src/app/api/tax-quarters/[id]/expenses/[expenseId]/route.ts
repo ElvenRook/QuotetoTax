@@ -20,13 +20,11 @@ export async function PUT(
       date?: Date;
       description?: string;
       amountPence?: bigint;
-      receiptPath?: string | null;
     } = {};
     if (typeof body.hmrcCategoryId === "string") data.hmrcCategoryId = body.hmrcCategoryId;
     if (typeof body.date === "string") data.date = new Date(body.date);
     if (typeof body.description === "string") data.description = body.description;
     if (typeof body.amountPence === "number") data.amountPence = BigInt(body.amountPence);
-    if ("receiptPath" in body) data.receiptPath = typeof body.receiptPath === "string" ? body.receiptPath : null;
 
     const expense = await updateExpense(session.user.id, expenseId, data);
     return jsonOk(expense);

@@ -51,15 +51,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const patch = toPatch(fields, session.user.id);
-    const quote = await updateQuote(session.user.id, id, patch, lineItems?.data?.map(normalizeLineItem));
+    const result = await updateQuote(session.user.id, id, patch, lineItems?.data?.map(normalizeLineItem));
 
     await writeAudit({
       action: "quotation.update",
       userId: session.user.id,
-      metadata: { quotationId: quote.id, hasLineItems: Boolean(lineItems) },
+      metadata: { quotationId: result.id, hasLineItems: Boolean(lineItems) },
     });
 
-    return jsonOk({ quote });
+    return jsonOk({ quote: result });
   } catch (e) {
     return handleApiError(e);
   }

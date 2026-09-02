@@ -74,12 +74,24 @@ export function VatComputationPage() {
   }, []);
 
   useEffect(() => {
-    mountedRef.current = true;
-    void loadHistory();
+    let cancelled = false;
+    async function init() {
+      try {
+        const res = await clientApi<{ computations: VatComputation[] }>("/api/vat/computations");
+        if (cancelled) return;
+        setHistory(res.computations);
+        setError(null);
+      } catch (e) {
+        if (!cancelled) setError(errorMessage(e, "Failed to load VAT history"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void init();
     const onPageshow = () => void loadHistory();
     window.addEventListener("pageshow", onPageshow);
     return () => {
-      mountedRef.current = false;
+      cancelled = true;
       window.removeEventListener("pageshow", onPageshow);
     };
   }, [loadHistory]);

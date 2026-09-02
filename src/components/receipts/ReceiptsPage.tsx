@@ -78,12 +78,24 @@ export function ReceiptsPage() {
   }, []);
 
   useEffect(() => {
-    mountedRef.current = true;
-    void loadReceipts();
+    let cancelled = false;
+    async function init() {
+      try {
+        const res = await clientApi<{ receipts: Receipt[] }>("/api/receipts");
+        if (cancelled) return;
+        setReceipts(res.receipts);
+        setError(null);
+      } catch (e) {
+        if (!cancelled) setError(errorMessage(e, "Failed to load receipts"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void init();
     const onPageshow = () => void loadReceipts();
     window.addEventListener("pageshow", onPageshow);
     return () => {
-      mountedRef.current = false;
+      cancelled = true;
       window.removeEventListener("pageshow", onPageshow);
     };
   }, [loadReceipts]);

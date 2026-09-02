@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Calculator, Download, ChevronDown, ChevronUp, FileText, Landmark, Car, Banknote, AlertCircle } from "lucide-react";
 import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
@@ -164,38 +164,75 @@ export function SelfAssessmentPage() {
   const [result, setResult] = useState<SelfAssessmentResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const mountedRef = useRef(true);
+
+  // Load persisted adjustments when tax year changes
+  useEffect(() => {
+    let cancelled = false;
+    async function loadAdjustments() {
+      try {
+        const res = await clientApi<{ employmentIncome: number; savingsIncome: number; dividendsIncome: number; propertyIncome: number; pensionContributions: number; marriageAllowance: number; studentLoan: number; giftAid: number; taxAlreadyPaid: number }>(`/api/self-assessment/${taxYear}/adjustments`);
+        if (cancelled) return;
+        setAdjustments({
+          employmentIncome: res.employmentIncome ?? 0,
+          savingsIncome: res.savingsIncome ?? 0,
+          dividendsIncome: res.dividendsIncome ?? 0,
+          propertyIncome: res.propertyIncome ?? 0,
+          pensionContributions: res.pensionContributions ?? 0,
+          marriageAllowance: res.marriageAllowance ?? 0,
+          studentLoan: res.studentLoan ?? 0,
+          giftAid: res.giftAid ?? 0,
+          taxAlreadyPaid: res.taxAlreadyPaid ?? 0,
+        });
+      } catch {
+        // Ignore errors on load - adjustments default to zero
+      }
+    }
+    void loadAdjustments();
+    return () => { cancelled = true; };
+  }, [taxYear]);
 
   const buildUrl = useCallback(() => {
     const params = new URLSearchParams({ method: accountingMethod });
-    // Only include non-zero adjustments
     for (const [k, v] of Object.entries(adjustments)) {
       if (v > 0) params.set(k, String(v));
     }
     return `/api/self-assessment/${taxYear}?${params.toString()}`;
   }, [taxYear, accountingMethod, adjustments]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await clientApi<SelfAssessmentResult>(buildUrl());
-      if (!mountedRef.current) return;
-      setResult(res);
-    } catch (e) {
-      if (mountedRef.current) setError(errorMessage(e, "Failed to load self-assessment"));
-    } finally {
-      if (mountedRef.current) setLoading(false);
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await clientApi<SelfAssessmentResult>(buildUrl());
+        if (cancelled) return;
+        setResult(res);
+      } catch (e) {
+        if (!cancelled) setError(errorMessage(e, "Failed to load self-assessment"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     }
+    void load();
+    return () => { cancelled = true; };
   }, [buildUrl]);
 
+  // Auto-save adjustments to DB when they change (debounced)
   useEffect(() => {
-    mountedRef.current = true;
-    void load();
-    return () => {
-      mountedRef.current = false;
-    };
-  }, [load]);
+    const timer = setTimeout(async () => {
+      try {
+        await clientApi(`/api/self-assessment/${taxYear}/adjustments`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(adjustments),
+        });
+      } catch {
+        // Silently fail - adjustments are still in local state
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [adjustments, taxYear]);
 
   function handleExport() {
     const params = new URLSearchParams({ method: accountingMethod });
@@ -209,7 +246,7 @@ export function SelfAssessmentPage() {
     setAdjustments((prev) => ({ ...prev, [key]: value }));
   }
 
-  const hasAdjustments = Object.values(adjustments).some((v) => v > 0);
+  const _hasAdjustments = Object.values(adjustments).some((v) => v > 0);
 
   return (
     <div className="space-y-6">

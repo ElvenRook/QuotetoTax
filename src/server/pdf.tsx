@@ -42,6 +42,14 @@ export async function renderQuotePdf(ownerId: string, quotationId: string): Prom
           vatNumber: true,
           paymentTerms: true,
           defaultTermsAndConditions: true,
+          includeCancellationNotice: true,
+          defaultVariationClause: true,
+          defaultDayRatePence: true,
+          defaultCalloutRatePence: true,
+          priceFluctuationThresholdBp: true,
+          priceFixPeriodDays: true,
+          defaultDepositPercentBp: true,
+          requireDeposit: true,
           bankAccountName: true,
           bankSortCode: true,
           bankAccountNumber: true,
@@ -104,6 +112,157 @@ export async function renderQuotePdf(ownerId: string, quotationId: string): Prom
       bankAccountNumber={business.settings?.bankAccountNumber ?? undefined}
       bankName={business.settings?.bankName ?? undefined}
       issuedAt={quote.issuedAt ? new Date(quote.issuedAt) : null}
+      showCancellationNotice={business.settings?.includeCancellationNotice ?? true}
+      businessEmail={business.email ?? undefined}
+      variationClause={business.settings?.defaultVariationClause ?? undefined}
+      dayRatePence={business.settings?.defaultDayRatePence != null ? Number(business.settings.defaultDayRatePence) : null}
+      calloutRatePence={business.settings?.defaultCalloutRatePence != null ? Number(business.settings.defaultCalloutRatePence) : null}
+      priceFixPeriodDays={business.settings?.priceFixPeriodDays ?? 30}
+      priceFluctuationThresholdBp={business.settings?.priceFluctuationThresholdBp ?? 500}
+      depositPercentBp={quote.depositPercentBp ?? business.settings?.defaultDepositPercentBp ?? null}
+      requireDeposit={business.settings?.requireDeposit ?? false}
+      grandTotalPence={quote.grandTotalPence != null ? Number(quote.grandTotalPence) : null}
+      paymentScheduleJson={quote.paymentScheduleJson ?? null}
+    />,
+  );
+
+  return Buffer.from(pdf);
+}
+
+/**
+ * Render an A4 PDF for the given owner's quotation with a digital signature embedded.
+ * The signature image (PNG data URL) is rendered in a signed acceptance block at the bottom.
+ */
+export async function renderSignedQuotePdf(
+  ownerId: string,
+  quotationId: string,
+  signatureDataUrl: string,
+  signatureName: string,
+  signatureIp: string | null,
+): Promise<Buffer> {
+  const quote = await getQuoteForOwner(ownerId, quotationId);
+  if (!quote) throw new ApiError("Quotation not found", 404);
+
+  const business = await db.business.findFirst({
+    where: { ownerId, deletedAt: null },
+    select: {
+      id: true,
+      name: true,
+      contactName: true,
+      addressLine1: true,
+      addressLine2: true,
+      city: true,
+      county: true,
+      postcode: true,
+      phone: true,
+      email: true,
+      website: true,
+      registrationNo: true,
+      vatNumber: true,
+      logoData: true,
+      logoMimeType: true,
+      settings: {
+        select: {
+          vatRateBp: true,
+          vatNumber: true,
+          paymentTerms: true,
+          defaultTermsAndConditions: true,
+          includeCancellationNotice: true,
+          bankAccountName: true,
+          bankSortCode: true,
+          bankAccountNumber: true,
+          bankName: true,
+          businessHours: true,
+          defaultVariationClause: true,
+          defaultDayRatePence: true,
+          defaultCalloutRatePence: true,
+          priceFixPeriodDays: true,
+          priceFluctuationThresholdBp: true,
+          defaultDepositPercentBp: true,
+          requireDeposit: true,
+        },
+      },
+    },
+  });
+
+  if (!business) throw new ApiError("No business profile found", 404);
+
+  const logoDataUri = business.logoData
+    ? `data:${business.logoMimeType ?? "image/png"};base64,${Buffer.from(business.logoData).toString("base64")}`
+    : null;
+
+  const businessInfo: PdfBusinessInfo = {
+    name: business.name,
+    contactName: business.contactName,
+    addressLine1: business.addressLine1,
+    addressLine2: business.addressLine2,
+    city: business.city,
+    county: business.county,
+    postcode: business.postcode,
+    phone: business.phone,
+    email: business.email,
+    website: business.website,
+    businessHours: business.settings?.businessHours ?? null,
+    registrationNo: business.registrationNo,
+    vatNumber: business.vatNumber,
+    logoDataUri,
+  };
+
+  const clientInfo: PdfClientInfo | null = quote.clientId
+    ? await db.client.findFirst({
+        where: { id: quote.clientId, businessId: business.id, deletedAt: null },
+        select: {
+          name: true,
+          companyName: true,
+          addressLine1: true,
+          addressLine2: true,
+          city: true,
+          county: true,
+          postcode: true,
+          phone: true,
+          email: true,
+        },
+      })
+    : null;
+
+  const signatureDate = new Date().toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  const pdf = await renderToBuffer(
+    <QuotationPdf
+      quote={quote}
+      business={businessInfo}
+      client={clientInfo}
+      paymentTerms={quote.paymentTerms || business.settings?.paymentTerms || undefined}
+      termsAndConditions={business.settings?.defaultTermsAndConditions ?? undefined}
+      bankAccountName={business.settings?.bankAccountName ?? undefined}
+      bankSortCode={business.settings?.bankSortCode ?? undefined}
+      bankAccountNumber={business.settings?.bankAccountNumber ?? undefined}
+      bankName={business.settings?.bankName ?? undefined}
+      issuedAt={quote.issuedAt ? new Date(quote.issuedAt) : null}
+      signatureImageUri={signatureDataUrl}
+      signatureName={signatureName}
+      signatureDate={signatureDate}
+      signatureIp={signatureIp}
+      showCancellationNotice={business.settings?.includeCancellationNotice ?? true}
+      earlyStartConsent={quote.earlyStartConsent}
+      earlyStartConsentDate={quote.earlyStartConsentAt ?? null}
+      earlyStartConsentIp={quote.earlyStartConsentIp ?? null}
+      businessEmail={business.email ?? undefined}
+      variationClause={business.settings?.defaultVariationClause ?? undefined}
+      dayRatePence={business.settings?.defaultDayRatePence != null ? Number(business.settings.defaultDayRatePence) : null}
+      calloutRatePence={business.settings?.defaultCalloutRatePence != null ? Number(business.settings.defaultCalloutRatePence) : null}
+      priceFixPeriodDays={business.settings?.priceFixPeriodDays ?? 30}
+      priceFluctuationThresholdBp={business.settings?.priceFluctuationThresholdBp ?? 500}
+      depositPercentBp={quote.depositPercentBp ?? business.settings?.defaultDepositPercentBp ?? null}
+      requireDeposit={business.settings?.requireDeposit ?? false}
+      grandTotalPence={quote.grandTotalPence != null ? Number(quote.grandTotalPence) : null}
+      paymentScheduleJson={quote.paymentScheduleJson ?? null}
     />,
   );
 
@@ -143,6 +302,7 @@ export async function renderInvoicePdf(ownerId: string, invoiceId: string): Prom
           bankSortCode: true,
           bankAccountNumber: true,
           bankName: true,
+          defaultTermsAndConditions: true,
         },
       },
     },
@@ -197,6 +357,7 @@ export async function renderInvoicePdf(ownerId: string, invoiceId: string): Prom
       bankSortCode={business.settings?.bankSortCode ?? undefined}
       bankAccountNumber={business.settings?.bankAccountNumber ?? undefined}
       bankName={business.settings?.bankName ?? undefined}
+      termsAndConditions={business.settings?.defaultTermsAndConditions ?? undefined}
     />,
   );
 

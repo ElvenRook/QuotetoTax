@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { CalendarDays, ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/display";
@@ -60,28 +60,30 @@ export function TaxQuartersSection({
   const [newMappingHmrc, setNewMappingHmrc] = useState("");
   const [savingMapping, setSavingMapping] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [quartersRes, hmrcRes, mappingsRes] = await Promise.all([
-        clientApi<{ quarters: TaxQuarterData[]; currentYear: number; currentQuarter: number }>("/api/tax-quarters"),
-        clientApi<HmrcCategory[]>("/api/hmrc-categories"),
-        clientApi<CategoryMapping[]>("/api/category-mappings"),
-      ]);
-      setQuarters(quartersRes.quarters);
-      setHmrcCategories(hmrcRes);
-      setMappings(mappingsRes);
-    } catch (e) {
-      setError(errorMessage(e, "Failed to load tax quarter data"));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      setError(null);
+      try {
+        const [quartersRes, hmrcRes, mappingsRes] = await Promise.all([
+          clientApi<{ quarters: TaxQuarterData[]; currentYear: number; currentQuarter: number }>("/api/tax-quarters"),
+          clientApi<HmrcCategory[]>("/api/hmrc-categories"),
+          clientApi<CategoryMapping[]>("/api/category-mappings"),
+        ]);
+        if (cancelled) return;
+        setQuarters(quartersRes.quarters);
+        setHmrcCategories(hmrcRes);
+        setMappings(mappingsRes);
+      } catch (e) {
+        if (!cancelled) setError(errorMessage(e, "Failed to load tax quarter data"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
     void load();
-  }, [load]);
+    return () => { cancelled = true; };
+  }, []);
 
   async function ensureQuarters() {
     setEnsuring(true);

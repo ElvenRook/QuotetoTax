@@ -50,7 +50,6 @@ export async function POST(
       date: new Date(body.date),
       description: body.description,
       amountPence: amountBig,
-      receiptPath: typeof body.receiptPath === "string" ? body.receiptPath : undefined,
     });
 
     await writeAudit({

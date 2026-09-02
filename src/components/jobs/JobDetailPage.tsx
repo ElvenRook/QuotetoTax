@@ -71,9 +71,10 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
   }, [jobId]);
 
   useEffect(() => {
-    mountedRef.current = true;
-    void load();
-    return () => { mountedRef.current = false; };
+    async function init() {
+      await load();
+    }
+    void init();
   }, [load]);
 
   async function handleStatusChange(status: string) {

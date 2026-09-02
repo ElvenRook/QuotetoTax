@@ -17,9 +17,10 @@
   The e2e dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it can run
   alongside the normal dev server on :3000 (which uses `.next-dev`). In CI the
   production build uses the default distDir (`.next`) and `next start`.
-- **Suite:** 54 tests = auth (3) + app shell (4 routes) + client create/edit +
-  full money journey (quote → accepted → invoice → sent → paid in full), across
-  6 projects. `tests/e2e/helpers.ts` holds the shared utilities.
+- **Suite:** 192 tests across 9 spec files (auth, bank details, client flow,
+  client CSV import, invoice share, money journey, phone/WhatsApp, app shell,
+  tax quarters + expenses) × 6 projects. `tests/e2e/helpers.ts` holds the
+  shared utilities.
 - **Run:** `npm run test:e2e` (re-seeds DB, then runs), `npm run test:e2e:ui`
   for the interactive runner. Browsers: `npx playwright install chromium firefox webkit`.
 - **CI:** `.github/workflows/ci.yml` → `e2e` job (build → seed → test → report
@@ -46,6 +47,22 @@
    elements for mobile projects (WCAG 2.5.5). It skips `sr-only` stubs (<4px),
    inline elements, hidden/off-screen elements and checkbox/radio inside labels.
    Don't carve exceptions for real controls — fix the control.
+6. **Search for clients, don't wait for API.** On slow mobile viewports the
+   client list loads asynchronously after redirect. Instead of
+   `waitForResponse("GET /api/clients")` (which may fire before the redirect
+   resolves), search for the client by name via the search input — this
+   triggers a filtered fetch that reliably returns the specific client. Apply
+   the same pattern after any save-redirect back to a list page.
+7. **Scope link selectors to the parent row.** When a page has multiple
+   identical links (e.g. "Edit" on each client card), use
+   `page.locator("li", { hasText: name }).first().getByRole("link", { name: "Edit" })`
+   to target the correct one. Never use a bare `getByRole("link", { name: "Edit" })`
+   when more than one exists.
+8. **Content visibility needs `toBeVisible`, not `isVisible`.** Playwright's
+   `expect(locator).toBeVisible()` retries until the element appears; the
+   manual `await locator.isVisible()` returns a boolean snapshot and does not
+   retry. Use `toBeVisible({ timeout: … })` for any assertion on
+   asynchronously-rendered content.
 
 ## Known engine quirks (tested, not "bugs")
 

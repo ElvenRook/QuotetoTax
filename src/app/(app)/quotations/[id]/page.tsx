@@ -8,13 +8,17 @@ import { QuoteStatusActions } from "@/components/quote/QuoteStatusActions";
 import { RevisionHistory } from "@/components/ui/RevisionHistory";
 import { requireBusiness } from "@/server/session";
 import { getQuoteForOwner } from "@/server/quotations";
+import { getBusinessWithSettings } from "@/server/businesses";
 
 export const metadata: Metadata = { title: "Edit quotation" };
 
 export default async function EditQuotationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { session } = await requireBusiness();
-  const quote = await getQuoteForOwner(session.user.id, id).catch(() => null);
+  const [quote, business] = await Promise.all([
+    getQuoteForOwner(session.user.id, id).catch(() => null),
+    getBusinessWithSettings(session.user.id),
+  ]);
   if (!quote) notFound();
 
   return (
@@ -33,7 +37,11 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
         </div>
       </div>
       <Card className="mt-6 p-4 sm:p-6">
-        <QuoteEditor initial={quote} />
+        <QuoteEditor
+          initial={quote}
+          priceFixPeriodDays={business?.settings?.priceFixPeriodDays ?? 30}
+          priceFluctuationThresholdBp={business?.settings?.priceFluctuationThresholdBp ?? 500}
+        />
       </Card>
     </div>
   );

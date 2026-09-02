@@ -120,6 +120,11 @@ function sampleQuote(): QuoteDto {
         attributes: [],
       },
     ],
+    earlyStartConsent: false,
+    earlyStartConsentAt: null,
+    earlyStartConsentIp: null,
+    depositPercentBp: null,
+    paymentScheduleJson: null,
   };
 }
 

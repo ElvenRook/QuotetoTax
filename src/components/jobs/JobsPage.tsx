@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Plus, Briefcase } from "lucide-react";
 import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
@@ -34,33 +34,31 @@ export function JobsPage() {
   const [jobs, setJobs] = useState<JobCosting[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const mountedRef = useRef(true);
   const [filterStatus, setFilterStatus] = useState("");
 
-  const loadData = useCallback(async () => {
-    try {
-      const url = filterStatus ? `/api/jobs?status=${filterStatus}` : "/api/jobs";
-      const data = await clientApi<{ jobs: JobCosting[] }>(url);
-      if (!mountedRef.current) return;
-      setJobs(data.jobs);
-      setError(null);
-    } catch (e) {
-      if (mountedRef.current) setError(errorMessage(e, "Failed to load jobs"));
-    } finally {
-      if (mountedRef.current) setLoading(false);
-    }
-  }, [filterStatus]);
-
   useEffect(() => {
-    mountedRef.current = true;
+    let cancelled = false;
+    async function loadData() {
+      try {
+        const url = filterStatus ? `/api/jobs?status=${filterStatus}` : "/api/jobs";
+        const data = await clientApi<{ jobs: JobCosting[] }>(url);
+        if (cancelled) return;
+        setJobs(data.jobs);
+        setError(null);
+      } catch (e) {
+        if (!cancelled) setError(errorMessage(e, "Failed to load jobs"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
     void loadData();
     const onPageshow = () => void loadData();
     window.addEventListener("pageshow", onPageshow);
     return () => {
-      mountedRef.current = false;
+      cancelled = true;
       window.removeEventListener("pageshow", onPageshow);
     };
-  }, [loadData]);
+  }, [filterStatus]);
 
   const stats = useMemo(() => {
     if (!jobs) return null;

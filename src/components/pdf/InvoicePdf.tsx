@@ -12,6 +12,7 @@ export interface InvoicePdfProps {
   bankSortCode?: string;
   bankAccountNumber?: string;
   bankName?: string;
+  termsAndConditions?: string;
 }
 
 const styles = StyleSheet.create({
@@ -76,7 +77,7 @@ const styles = StyleSheet.create({
   footerText: { fontSize: 7.5, color: "#94a3b8" },
 });
 
-export function InvoicePdf({ invoice, business, client, bankAccountName, bankSortCode, bankAccountNumber, bankName }: InvoicePdfProps) {
+export function InvoicePdf({ invoice, business, client, bankAccountName, bankSortCode, bankAccountNumber, bankName, termsAndConditions }: InvoicePdfProps) {
   const vat = formatBpAsPercent(invoice.vatRateBp);
   const isBusiness = invoice.clientIsBusiness;
 
@@ -263,6 +264,13 @@ export function InvoicePdf({ invoice, business, client, bankAccountName, bankSor
             </Text>
           ) : null}
         </View>
+
+        {termsAndConditions ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Terms &amp; conditions</Text>
+            <Text style={styles.clause}>{termsAndConditions}</Text>
+          </View>
+        ) : null}
 
         <View style={styles.footer} fixed>
           <Text style={styles.footerText}>{business.name}</Text>

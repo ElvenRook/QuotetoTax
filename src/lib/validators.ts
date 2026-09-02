@@ -101,6 +101,7 @@ export const businessCreateSchema = z.object({
   vatRateBp: bpInt.optional(),
   validityDays: z.number().int().min(1).max(3650).optional(),
   paymentTerms: optionalText(1600),
+  defaultTermsAndConditions: optionalText(10_000),
 });
 
 export const businessSettingsUpdateSchema = z.object({
@@ -118,6 +119,14 @@ export const businessSettingsUpdateSchema = z.object({
   defaultDiscountValueBp: z.number().int().min(0).optional(),
   defaultLabourRatePence: penceInt.optional().nullable(),
   defaultTermsAndConditions: clearableString(10_000),
+  includeCancellationNotice: z.boolean().optional(),
+  defaultVariationClause: clearableString(5000),
+  defaultDayRatePence: penceInt.optional().nullable(),
+  defaultCalloutRatePence: penceInt.optional().nullable(),
+  priceFluctuationThresholdBp: z.number().int().min(0).max(100_000).optional(),
+  priceFixPeriodDays: z.number().int().min(0).max(365).optional(),
+  defaultDepositPercentBp: z.number().int().min(0).max(100_000).optional().nullable(),
+  requireDeposit: z.boolean().optional(),
   bankAccountName: nullableText(100),
   bankSortCode: nullableText(20),
   bankAccountNumber: nullableText(20),
@@ -136,6 +145,7 @@ export const businessSettingsUpdateSchema = z.object({
   aiPrivacyMode: z.boolean().optional(),
   accountingMethod: z.enum(["cash", "accruals"]).optional(),
   reminderConfigJson: nullableText(1000),
+  mileageRateConfig: nullableText(2000),
 });
 
 export const businessUpdateSchema = z.object({
@@ -264,6 +274,8 @@ export const quotationPatchSchema = z.object({
   assumptionsJson: nullableText(50_000),
   exclusionsJson: nullableText(50_000),
   aiWarningsJson: z.string().max(10_000).nullish(),
+  depositPercentBp: z.number().int().min(0).max(100_000).nullable().optional(),
+  paymentScheduleJson: nullableText(50_000),
 });
 
 export const quotationCandidateSchema = z.object({

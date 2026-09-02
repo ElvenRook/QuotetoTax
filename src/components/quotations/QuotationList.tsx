@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Search, FileText, Pencil, Trash2, LayoutGrid, LayoutList, Check } from "lucide-react";
+import { Plus, Search, FileText, Pencil, Trash2, LayoutGrid, LayoutList, Check, Clock } from "lucide-react";
 import { Card, EmptyState, Spinner, PageHeader, StatusBadge, QUOTE_STATUS_LABELS } from "@/components/ui/display";
 import { Input, Select } from "@/components/ui/inputs";
 import { Button } from "@/components/ui/Button";
@@ -48,6 +48,13 @@ export function QuotationList() {
   const [view, setView] = useState<"list" | "board">(searchParams.get("view") === "board" ? "board" : "list");
   const [data, setData] = useState<ListResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [priceFixDays, setPriceFixDays] = useState(30);
+
+  useEffect(() => {
+    clientApi<{ settings: { priceFixPeriodDays: number } }>("/api/business")
+      .then((d) => setPriceFixDays(d.settings?.priceFixPeriodDays ?? 30))
+      .catch(() => {});
+  }, []);
   const [copied, setCopied] = useState(false);
   const listTabRef = useRef<HTMLButtonElement>(null);
   const boardTabRef = useRef<HTMLButtonElement>(null);
@@ -110,6 +117,18 @@ export function QuotationList() {
   }
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
+
+  function priceFixStatus(quote: QuoteDto): "expired" | "expiring" | "ok" | null {
+    if (!quote.issuedAt || quote.status === "DRAFT" || quote.status === "REJECTED") return null;
+    const issued = new Date(quote.issuedAt);
+    const deadline = new Date(issued);
+    deadline.setDate(deadline.getDate() + priceFixDays);
+    const now = new Date();
+    if (now > deadline) return "expired";
+    const daysLeft = Math.ceil((deadline.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+    if (daysLeft <= 7) return "expiring";
+    return "ok";
+  }
 
   return (
     <div>
@@ -282,6 +301,17 @@ export function QuotationList() {
                   {quote.grandTotalPence !== null ? (
                     <span className="text-sm font-semibold text-slate-900">{formatPenceAsGBP(quote.grandTotalPence)}</span>
                   ) : null}
+                  {(() => {
+                    const fixStatus = priceFixStatus(quote);
+                    if (!fixStatus) return null;
+                    if (fixStatus === "expired") {
+                      return <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700"><Clock className="size-3" aria-hidden /> Prices expired</span>;
+                    }
+                    if (fixStatus === "expiring") {
+                      return <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-600"><Clock className="size-3" aria-hidden /> Prices expiring</span>;
+                    }
+                    return null;
+                  })()}
                   <StatusBadge status={quote.status} />
                   <div className="flex items-center gap-1">
                     <Link

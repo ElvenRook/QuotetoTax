@@ -116,6 +116,12 @@ function splitPatch(body: Record<string, unknown>) {
     "defaultDiscountValueBp",
     "defaultLabourRatePence",
     "defaultTermsAndConditions",
+    "includeCancellationNotice",
+    "defaultVariationClause",
+    "defaultDayRatePence",
+    "defaultCalloutRatePence",
+    "priceFluctuationThresholdBp",
+    "priceFixPeriodDays",
     "bankAccountName",
     "bankSortCode",
     "bankAccountNumber",
@@ -137,6 +143,7 @@ function splitPatch(body: Record<string, unknown>) {
     "aiPrivacyMode",
     "accountingMethod",
     "reminderConfigJson",
+    "mileageRateConfig",
   ];
   const profile: Record<string, unknown> = {};
   const settings: Record<string, unknown> = {};
@@ -161,7 +168,12 @@ function serializeBusiness(b: Awaited<ReturnType<typeof getBusinessWithSettings>
       logoData: undefined,
     },
     settings: settings
-      ? { ...settings, defaultLabourRatePence: settings.defaultLabourRatePence?.toString() ?? null }
+      ? {
+          ...settings,
+          defaultLabourRatePence: settings.defaultLabourRatePence?.toString() ?? null,
+          defaultDayRatePence: settings.defaultDayRatePence?.toString() ?? null,
+          defaultCalloutRatePence: settings.defaultCalloutRatePence?.toString() ?? null,
+        }
       : null,
   };
 }

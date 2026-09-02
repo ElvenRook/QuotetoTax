@@ -119,6 +119,13 @@ export interface QuoteDto {
 
   client: { id: string; name: string; companyName: string | null; email: string | null; phone: string | null } | null;
   lineItems: LineItemDto[];
+  // UK Consumer Contracts Regulations 2013
+  earlyStartConsent: boolean;
+  earlyStartConsentAt: string | null;
+  earlyStartConsentIp: string | null;
+  // Deposit & payment schedule
+  depositPercentBp: number | null;
+  paymentScheduleJson: string | null;
 }
 
 type QuoteRow = Prisma.QuotationGetPayload<{ include: { client: { select: { id: true; name: true; companyName: true; email: true; phone: true } }; lineItems: { orderBy: { sortOrder: "asc" } } } }>;
@@ -193,6 +200,11 @@ export function serializeQuote(q: QuoteRow): QuoteDto {
     updatedAt: q.updatedAt.toISOString(),
     client: q.client,
     lineItems: q.lineItems.map(serializeLineItem),
+    earlyStartConsent: q.earlyStartConsent,
+    earlyStartConsentAt: q.earlyStartConsentAt ? q.earlyStartConsentAt.toISOString() : null,
+    earlyStartConsentIp: q.earlyStartConsentIp ?? null,
+    depositPercentBp: q.depositPercentBp ?? null,
+    paymentScheduleJson: q.paymentScheduleJson ?? null,
   };
 }
 
@@ -343,6 +355,8 @@ export interface QuotePatch {
   exclusionsJson?: string | null;
   // AI flagging — settable to a non-empty JSON string only (never cleared via PATCH).
   aiWarningsJson?: string | null;
+  depositPercentBp?: number | null;
+  paymentScheduleJson?: string | null;
 }
 
 /** QuotePatch keys that feed into the totals calculation. */
@@ -364,9 +378,15 @@ export async function updateQuote(
   lineItems?: QuoteLineItemInput[],
 ) {
   const businessId = await tenantId(ownerId);
+  let scopeCreepWarning: string | null = null;
   return db.$transaction(async (tx) => {
     const quote = await tx.quotation.findFirst({ where: { id: quoteId, businessId } });
     if (!quote) throw new ApiError("Quotation not found", 404);
+
+    // Scope creep warning: changing line items on an accepted quote
+    if (lineItems !== undefined && (quote.status === "ACCEPTED" || quote.status === "SENT")) {
+      scopeCreepWarning = "This quotation has been accepted. Adding or modifying items should be done via a Variation Order to maintain a clear audit trail and comply with consumer contract regulations.";
+    }
 
     const data: Prisma.QuotationUpdateInput = { updatedByUserId: ownerId };
     if (patch.clientId !== undefined) {
@@ -420,6 +440,8 @@ export async function updateQuote(
       data.aiReviewedAt = null;
       data.aiReviewedBy = null;
     }
+    if (patch.depositPercentBp !== undefined) data.depositPercentBp = patch.depositPercentBp;
+    if (patch.paymentScheduleJson !== undefined) data.paymentScheduleJson = patch.paymentScheduleJson;
 
     const updated = await tx.quotation.update({ where: { id: quoteId }, data, include: QUOTE_INCLUDE });
 
@@ -465,7 +487,7 @@ export async function updateQuote(
       finalQuote = await applyTotals(tx, quoteId, withItems);
     }
 
-    return serializeQuote(finalQuote);
+    return { ...serializeQuote(finalQuote), scopeCreepWarning };
   });
 }
 
@@ -711,6 +733,22 @@ export async function setQuoteStatus(ownerId: string, quoteId: string, status: Q
 
     if (quote.status === "ARCHIVED" && status !== "ARCHIVED") {
       throw new ApiError("An archived quotation cannot change status — duplicate it instead.", 409);
+    }
+
+    // Enforce valid status transitions.
+    const validTransitions: Record<QuoteStatus, QuoteStatus[]> = {
+      DRAFT: ["SENT", "ARCHIVED"],
+      SENT: ["ACCEPTED", "REJECTED", "EXPIRED", "ARCHIVED"],
+      ACCEPTED: ["ARCHIVED"],
+      REJECTED: ["ARCHIVED"],
+      EXPIRED: ["ARCHIVED"],
+      ARCHIVED: [],
+    };
+    if (!validTransitions[quote.status]?.includes(status)) {
+      throw new ApiError(
+        `Cannot change quotation from ${quote.status} to ${status}.`,
+        409,
+      );
     }
 
     // AI review gate: never send a quotation with unconfirmed AI-suggested items.
