@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
-import { issueCreditNote } from "@/server/invoices";
+import { issueCreditNote, tenantId } from "@/server/invoices";
 import { getClientIp, handleApiError, jsonOk } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 
@@ -11,9 +11,11 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     const { id } = await params;
     const creditNote = await issueCreditNote(session.user.id, id);
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "credit-note.issue",
       userId: session.user.id,
+      businessId,
       invoiceId: id,
       metadata: { creditNoteNumber: creditNote.invoiceNumber },
       ip: getClientIp(_req),

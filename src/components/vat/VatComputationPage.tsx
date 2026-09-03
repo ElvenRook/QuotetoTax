@@ -117,7 +117,7 @@ export function VatComputationPage() {
   }
 
   function handleExport() {
-    window.open(`/api/vat/export?periodStart=${periodStart}&periodEnd=${periodEnd}`, "_blank");
+    window.open(`/api/vat/export?periodStart=${periodStart}&periodEnd=${periodEnd}`, "_blank", "noopener,noreferrer");
   }
 
   async function handleViewDetail(id: string) {

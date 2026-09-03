@@ -367,7 +367,7 @@ export async function matchTransactionToInvoice(
   });
 
   // Re-fetch the updated transaction
-  const updated = await db.bankTransaction.findFirst({ where: { id: transactionId } });
+  const updated = await db.bankTransaction.findFirst({ where: { id: transactionId, businessId } });
   return serializeTransaction(updated!);
 }
 
@@ -413,7 +413,7 @@ export async function unmatchTransaction(
         await prismaTx.invoicePayment.delete({ where: { id: paymentToDelete.id } });
 
         // Recalculate invoice status
-        const inv = await prismaTx.invoice.findFirst({ where: { id: tx.matchedInvoiceId } });
+        const inv = await prismaTx.invoice.findFirst({ where: { id: tx.matchedInvoiceId, businessId } });
         if (inv) {
           const grand = Number(inv.grandTotalPence ?? 0);
           const payments = await prismaTx.invoicePayment.findMany({ where: { invoiceId: tx.matchedInvoiceId } });
@@ -457,7 +457,7 @@ export async function unmatchTransaction(
     metadata: { transactionId },
   });
 
-  const updated = await db.bankTransaction.findFirst({ where: { id: transactionId } });
+  const updated = await db.bankTransaction.findFirst({ where: { id: transactionId, businessId } });
   return serializeTransaction(updated!);
 }
 

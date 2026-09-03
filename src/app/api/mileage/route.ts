@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { listMileageLogs, createMileageLog } from "@/server/mileage";
+import { tenantId } from "@/server/quotations";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { rateLimit } from "@/server/rate-limit";
@@ -91,9 +92,11 @@ export async function POST(req: NextRequest) {
       notes: parsed.data.notes,
     });
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "mileage.create",
       userId: session.user.id,
+      businessId,
       metadata: { logId: log.id, distanceMiles: log.distanceMiles },
       ip: getClientIp(req),
     });

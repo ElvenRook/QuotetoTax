@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { listJobs, createJobCosting } from "@/server/job-costing";
+import { tenantId } from "@/server/quotations";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { rateLimit } from "@/server/rate-limit";
@@ -46,9 +47,11 @@ export async function POST(req: NextRequest) {
 
     const job = await createJobCosting(session.user.id, parsed.data.quotationId);
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "job.create",
       userId: session.user.id,
+      businessId,
       metadata: { jobId: job.id, quotationId: job.quotationId },
       ip: getClientIp(req),
     });

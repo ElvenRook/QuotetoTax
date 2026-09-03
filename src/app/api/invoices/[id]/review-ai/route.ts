@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
-import { markInvoiceAiReviewed } from "@/server/invoices";
+import { markInvoiceAiReviewed, tenantId } from "@/server/invoices";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { rateLimit } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
@@ -18,9 +18,11 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
 
     const invoice = await markInvoiceAiReviewed(session.user.id, id);
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "invoice.ai.reviewed",
       userId: session.user.id,
+      businessId,
       invoiceId: invoice.id,
       metadata: { invoiceNumber: invoice.invoiceNumber },
     });

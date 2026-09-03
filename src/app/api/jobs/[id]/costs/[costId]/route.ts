@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { removeCostEntry } from "@/server/job-costing";
+import { tenantId } from "@/server/quotations";
 import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { rateLimit } from "@/server/rate-limit";
@@ -21,9 +22,11 @@ export async function DELETE(
 
     await removeCostEntry(session.user.id, costId);
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "job-cost.delete",
       userId: session.user.id,
+      businessId,
       metadata: { costId },
       ip: getClientIp(req),
     });

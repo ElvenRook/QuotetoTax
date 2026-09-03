@@ -169,7 +169,7 @@ export async function createJobCosting(
   }
 
   // Check if job already exists for this quote
-  const existing = await db.jobCosting.findFirst({ where: { quotationId } });
+  const existing = await db.jobCosting.findFirst({ where: { quotationId, businessId } });
   if (existing) throw new ApiError("Job already exists for this quotation", 409);
 
   const job = await db.jobCosting.create({
@@ -232,12 +232,12 @@ export async function removeCostEntry(ownerId: string, entryId: string) {
   const businessId = await getBusinessIdForOwner(ownerId);
   if (!businessId) throw new ApiError("Business not found", 404);
 
+  // Verify the entry belongs to a job owned by this business
   const entry = await db.jobCostEntry.findFirst({
-    where: { id: entryId },
+    where: { id: entryId, job: { businessId } },
     include: { job: { select: { businessId: true } } },
   });
   if (!entry) throw new ApiError("Cost entry not found", 404);
-  if (entry.job.businessId !== businessId) throw new ApiError("Not found", 404);
 
   await db.jobCostEntry.delete({ where: { id: entryId } });
 }
@@ -370,7 +370,7 @@ export async function acceptQuoteToJob(
   if (!businessId) throw new ApiError("Business not found", 404);
 
   // Check if job already exists
-  const existing = await db.jobCosting.findFirst({ where: { quotationId } });
+  const existing = await db.jobCosting.findFirst({ where: { quotationId, businessId } });
   if (existing) {
     return getJobForOwner(ownerId, existing.id);
   }

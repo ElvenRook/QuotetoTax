@@ -695,7 +695,7 @@ function DraftEditor({
                 ) : null}
               </>
             )}
-            <Button type="button" variant="secondary" onClick={() => window.open(`/api/invoices/${invoice.id}/pdf`, "_blank")} icon={<Download className="size-4" aria-hidden />} fullWidth>
+            <Button type="button" variant="secondary" onClick={() => window.open(`/api/invoices/${invoice.id}/pdf`, "_blank", "noopener,noreferrer")} icon={<Download className="size-4" aria-hidden />} fullWidth>
               Download PDF
             </Button>
             <VoidButton invoice={invoice} onDone={onVoided} />
@@ -836,7 +836,7 @@ function SentView({
           }}
         />
 
-        <Button type="button" variant="secondary" onClick={() => window.open(`/api/invoices/${invoice.id}/pdf`, "_blank")} icon={<Download className="size-4" aria-hidden />} fullWidth>
+        <Button type="button" variant="secondary" onClick={() => window.open(`/api/invoices/${invoice.id}/pdf`, "_blank", "noopener,noreferrer")} icon={<Download className="size-4" aria-hidden />} fullWidth>
           Download PDF
         </Button>
 

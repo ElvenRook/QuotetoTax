@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { pauseRecurringInvoice } from "@/server/recurring-invoices";
+import { tenantId } from "@/server/invoices";
 import { getClientIp, handleApiError, jsonOk } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 
@@ -10,9 +11,11 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     const { id } = await params;
     const recurring = await pauseRecurringInvoice(session.user.id, id);
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "recurring-invoice.pause",
       userId: session.user.id,
+      businessId,
       metadata: { recurringInvoiceId: id, title: recurring.title },
       ip: getClientIp(_req),
     });

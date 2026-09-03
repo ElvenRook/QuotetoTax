@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/server/session";
 import { getClientForOwner, updateClient, softDeleteClient, listCustomFields } from "@/server/clients";
+import { tenantId } from "@/server/quotations";
 import { clientUpdateSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -45,9 +46,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return jsonError("Unknown custom field", 400);
     }
     const client = await updateClient(session.user.id, id, parsed.data);
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "client.update",
       userId: session.user.id,
+      businessId,
       metadata: { clientId: client.id },
       ip: getClientIp(req),
     });
@@ -63,9 +66,11 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     const session = await requireApiUser();
     const { id } = await params;
     await softDeleteClient(session.user.id, id);
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "client.delete",
       userId: session.user.id,
+      businessId,
       metadata: { clientId: id },
     });
     return jsonOk({ deleted: true });

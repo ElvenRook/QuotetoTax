@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { listCalendarItems, createCalendarEvent } from "@/server/calendar";
+import { tenantId } from "@/server/quotations";
 import { calendarEventSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -29,9 +30,11 @@ export async function POST(req: NextRequest) {
       return jsonError("Please check the event details", 400, parsed.error.flatten().fieldErrors);
     }
     const event = await createCalendarEvent(session.user.id, parsed.data);
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "calendar.event.create",
       userId: session.user.id,
+      businessId,
       metadata: { eventId: event.id },
       ip: getClientIp(req),
     });

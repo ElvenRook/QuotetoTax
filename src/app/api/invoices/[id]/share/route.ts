@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
+import { tenantId } from "@/server/invoices";
 import { createShareLink } from "@/server/shares";
 import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
 import { rateLimit } from "@/server/rate-limit";
@@ -18,9 +19,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const share = await createShareLink(session.user.id, { invoiceId: id });
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "invoice.share.created",
       userId: session.user.id,
+      businessId,
       metadata: { invoiceId: id, expiresAt: share.expiresAt.toISOString() },
       ip: getClientIp(req),
     });

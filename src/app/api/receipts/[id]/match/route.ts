@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { matchReceiptToExpense } from "@/server/receipts";
+import { tenantId } from "@/server/quotations";
 import { handleApiError, jsonOk, jsonError, readJson, getClientIp } from "@/server/api-utils";
 import { rateLimit } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
@@ -29,9 +30,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const receipt = await matchReceiptToExpense(session.user.id, id, parsed.data.expenseId);
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "receipt.match",
       userId: session.user.id,
+      businessId,
       metadata: { receiptId: receipt.id, expenseId: receipt.expenseId },
       ip: getClientIp(req),
     });

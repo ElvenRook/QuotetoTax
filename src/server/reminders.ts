@@ -70,7 +70,7 @@ export async function getReminderConfig(businessId: string): Promise<ReminderCon
  */
 export async function scheduleRemindersForInvoice(businessId: string, invoiceId: string) {
   const existing = await db.reminderSchedule.findFirst({
-    where: { invoiceId, status: "ACTIVE" },
+    where: { invoiceId, businessId, status: "ACTIVE" },
   });
   if (existing) return existing;
 
@@ -131,7 +131,7 @@ const PRE_DUE_DAYS_BEFORE = 3;
 export async function schedulePreDueReminder(businessId: string, invoiceId: string, dueAt: Date) {
   // Check if a pre-due schedule already exists
   const existing = await db.reminderSchedule.findFirst({
-    where: { invoiceId, status: "ACTIVE", intervalDays: { lt: 0 } },
+    where: { invoiceId, businessId, status: "ACTIVE", intervalDays: { lt: 0 } },
   });
   if (existing) return existing;
 

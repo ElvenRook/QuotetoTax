@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
-import { createCreditNote, listInvoices, type InvoiceListOptions } from "@/server/invoices";
+import { createCreditNote, listInvoices, tenantId, type InvoiceListOptions } from "@/server/invoices";
 import { intParam } from "@/lib/query";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -59,9 +59,11 @@ export async function POST(req: NextRequest) {
       })),
     });
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "credit-note.create",
       userId: session.user.id,
+      businessId,
       invoiceId: creditNote.id,
       metadata: {
         creditNoteNumber: creditNote.invoiceNumber,

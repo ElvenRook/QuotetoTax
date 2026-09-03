@@ -147,7 +147,7 @@ export function MileagePage() {
   }
 
   function handleExport() {
-    window.open(`/api/mileage/export?taxYear=${selectedYear}`, "_blank");
+    window.open(`/api/mileage/export?taxYear=${selectedYear}`, "_blank", "noopener,noreferrer");
   }
 
   // Year options: current year and previous 2

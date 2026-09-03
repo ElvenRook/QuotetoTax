@@ -26,6 +26,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     await writeAudit({
       action: "quotation.revision",
       userId: session.user.id,
+      businessId: quote.businessId,
       metadata: { quotationId: id, revision: quote.revision + 1 },
       ip: getClientIp(req),
     });

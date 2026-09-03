@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { importCsv, listImports } from "@/server/bank-import";
+import { tenantId } from "@/server/quotations";
 import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
 import { rateLimit } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
@@ -28,9 +29,11 @@ export async function POST(req: NextRequest) {
     const csvText = await file.text();
     const result = await importCsv(session.user.id, file.name, csvText);
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "bank_import.upload",
       userId: session.user.id,
+      businessId,
       metadata: { importId: result.id, filename: file.name, transactionCount: result.transactionCount },
       ip: getClientIp(req),
     });

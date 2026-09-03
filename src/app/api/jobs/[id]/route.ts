@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { getJobForOwner, updateJobStatus } from "@/server/job-costing";
+import { tenantId } from "@/server/quotations";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { z } from "zod";
@@ -35,9 +36,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const job = await updateJobStatus(session.user.id, id, parsed.data.status);
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "job.status",
       userId: session.user.id,
+      businessId,
       metadata: { jobId: job.id, status: parsed.data.status },
       ip: getClientIp(req),
     });

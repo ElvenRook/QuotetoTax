@@ -56,6 +56,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     await writeAudit({
       action: "quotation.update",
       userId: session.user.id,
+      businessId: result.businessId,
       metadata: { quotationId: result.id, hasLineItems: Boolean(lineItems) },
     });
 
@@ -72,7 +73,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     const { id } = await params;
     const { setQuoteStatus } = await import("@/server/quotations");
     const quote = await setQuoteStatus(session.user.id, id, "ARCHIVED");
-    await writeAudit({ action: "quotation.archive", userId: session.user.id, metadata: { quotationId: quote.id, quoteNumber: quote.quoteNumber } });
+    await writeAudit({ action: "quotation.archive", userId: session.user.id, businessId: quote.businessId, metadata: { quotationId: quote.id, quoteNumber: quote.quoteNumber } });
     return jsonOk({ quote });
   } catch (e) {
     return handleApiError(e);

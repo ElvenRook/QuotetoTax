@@ -91,6 +91,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     await writeAudit({
       action: "quotation.attachment_upload",
       userId: session.user.id,
+      businessId,
       metadata: { quotationId: id, count: created.length },
       ip: getClientIp(req),
     });
@@ -151,6 +152,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     await writeAudit({
       action: "quotation.attachment_delete",
       userId: session.user.id,
+      businessId,
       metadata: { quotationId: id, attachmentId, filename: attachment.filename },
       ip: getClientIp(req),
     });

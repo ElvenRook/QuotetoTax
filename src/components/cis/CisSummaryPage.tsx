@@ -74,7 +74,7 @@ export function CisSummaryPage() {
   }, [selectedYear]);
 
   function handleExport() {
-    window.open(`/api/cis/export?year=${selectedYear}`, "_blank");
+    window.open(`/api/cis/export?year=${selectedYear}`, "_blank", "noopener,noreferrer");
   }
 
   const yearOptions = useMemo(() => {

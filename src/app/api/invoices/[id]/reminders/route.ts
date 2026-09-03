@@ -31,10 +31,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const result = await manuallyTriggerChaser(session.user.id, id);
-
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "reminder.manual_chaser",
       userId: session.user.id,
+      businessId,
       invoiceId: id,
       metadata: { emailRecordId: result.record.id },
       ip: getClientIp(req),

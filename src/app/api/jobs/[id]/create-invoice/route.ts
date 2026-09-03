@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { convertJobToInvoice } from "@/server/job-costing";
+import { tenantId } from "@/server/quotations";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { rateLimit } from "@/server/rate-limit";
@@ -30,9 +31,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const result = await convertJobToInvoice(session.user.id, id, parsed.data);
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "job.convert-to-invoice",
       userId: session.user.id,
+      businessId,
       metadata: { jobId: id, invoiceId: result.invoiceId, invoiceNumber: result.invoiceNumber },
       ip: getClientIp(req),
     });

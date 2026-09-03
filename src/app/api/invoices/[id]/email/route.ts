@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/server/session";
 import { sendInvoiceEmail } from "@/server/email";
+import { tenantId } from "@/server/invoices";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { rateLimit } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
@@ -38,9 +39,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     };
     const { record } = await sendInvoiceEmail(session.user.id, id, opts);
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "invoice.email.sent",
       userId: session.user.id,
+      businessId,
       invoiceId: id,
       metadata: { emailRecordId: record.id, to: record.to, isChaser: opts.isChaser ?? false },
       ip: getClientIp(req),

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
-import { setInvoiceStatus } from "@/server/invoices";
+import { setInvoiceStatus, tenantId } from "@/server/invoices";
 import { invoiceStatusSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimit } from "@/server/rate-limit";
@@ -26,9 +26,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       voidReason: parsed.data.voidReason,
     });
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: `invoice.status.${invoice.status.toLowerCase()}`,
       userId: session.user.id,
+      businessId,
       invoiceId: invoice.id,
       metadata: { invoiceNumber: invoice.invoiceNumber, status: invoice.status },
       ip: getClientIp(req),

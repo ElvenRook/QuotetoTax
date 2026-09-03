@@ -5,13 +5,9 @@ import { ApiError } from "@/server/errors";
 import { captureServerError } from "@/server/error-reporting";
 import { log } from "@/lib/log";
 
-const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
+export { getClientIp } from "@/server/rate-limit";
 
-export function getClientIp(req: NextRequest): string | null {
-  const fwd = req.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim() || null;
-  return req.headers.get("x-real-ip") ?? null;
-}
+const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
 
 export function jsonOk<T>(data: T, status = 200): NextResponse {
   return NextResponse.json({ ok: true, data }, { status });

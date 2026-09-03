@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
-import { getInvoiceForOwner, updateInvoice } from "@/server/invoices";
+import { getInvoiceForOwner, updateInvoice, tenantId } from "@/server/invoices";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 
@@ -36,9 +36,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       description: typeof body.description === "string" ? body.description : undefined,
     });
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "credit-note.update",
       userId: session.user.id,
+      businessId,
       invoiceId: id,
       metadata: { invoiceNumber: updated.invoiceNumber },
       ip: getClientIp(req),

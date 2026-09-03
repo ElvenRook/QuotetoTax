@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/server/session";
 import { listClients, createClient, listCustomFields } from "@/server/clients";
+import { tenantId } from "@/server/quotations";
 import { clientSchema } from "@/lib/validators";
 import { intParam } from "@/lib/query";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
@@ -51,9 +52,11 @@ export async function POST(req: NextRequest) {
     const customValues =
       parsed.data.customValues && Object.keys(parsed.data.customValues).length > 0 ? parsed.data.customValues : undefined;
     const client = await createClient(session.user.id, { ...parsed.data, customValues });
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "client.create",
       userId: session.user.id,
+      businessId,
       metadata: { clientId: client.id },
       ip: getClientIp(req),
     });

@@ -20,6 +20,7 @@ export async function DELETE(
     await writeAudit({
       action: "reminder.cancelled",
       userId: session.user.id,
+      businessId,
       invoiceId: id,
       metadata: { reminderId: cancelled.id },
       ip: getClientIp(req),

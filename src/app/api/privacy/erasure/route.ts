@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/server/session";
-import { redactClientData } from "@/server/invoices";
+import { redactClientData, tenantId } from "@/server/invoices";
 import { getClientIp, handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
 import { rateLimit } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
@@ -24,9 +24,11 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await redactClientData(session.user.id, parsed.data.clientId);
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "privacy.client.erased",
       userId: session.user.id,
+      businessId,
       metadata: { clientId: parsed.data.clientId },
       ip: getClientIp(req),
     });

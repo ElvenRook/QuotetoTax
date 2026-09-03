@@ -239,7 +239,7 @@ export function SelfAssessmentPage() {
     for (const [k, v] of Object.entries(adjustments)) {
       if (v > 0) params.set(k, String(v));
     }
-    window.open(`/api/self-assessment/${taxYear}/export?${params.toString()}`, "_blank");
+    window.open(`/api/self-assessment/${taxYear}/export?${params.toString()}`, "_blank", "noopener,noreferrer");
   }
 
   function updateAdjustment(key: keyof TaxAdjustments, value: number) {

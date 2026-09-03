@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/server/session";
 import { sendTestEmail } from "@/server/email";
+import { tenantId } from "@/server/quotations";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { rateLimit } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
@@ -26,9 +27,11 @@ export async function POST(req: NextRequest) {
 
     await sendTestEmail(parsed.data.to);
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "settings.test_email.sent",
       userId: session.user.id,
+      businessId,
       metadata: { to: parsed.data.to },
       ip: getClientIp(req),
     });

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
-import { getInvoiceForOwner, updateInvoice } from "@/server/invoices";
+import { getInvoiceForOwner, updateInvoice, tenantId } from "@/server/invoices";
 import { invoicePatchSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimit } from "@/server/rate-limit";
@@ -49,9 +49,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }));
 
     const invoice = await updateInvoice(session.user.id, id, parsed.data, lineItems, { revise: parsed.data.revise ?? false });
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "invoice.update",
       userId: session.user.id,
+      businessId,
       invoiceId: invoice.id,
       metadata: { invoiceNumber: invoice.invoiceNumber, revision: invoice.revision },
       ip: getClientIp(req),

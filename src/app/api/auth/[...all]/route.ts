@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/server/auth";
 import { toNextJsHandler } from "better-auth/next-js";
-import { rateLimit, clientIp } from "@/server/rate-limit";
+import { rateLimit, getClientIp } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 import { verifyTurnstile, turnstileConfigured } from "@/server/turnstile";
 import { guardCheck, guardNote, guardKeyForIp } from "@/server/security-guard";
@@ -11,6 +11,10 @@ const { GET: authGet, POST: authPost } = toNextJsHandler(auth);
 // Per-account sign-in lockout: 5 tries / 15 min per email+IP.
 // In-memory only — sufficient for a single-instance deployment.
 const SIGNIN_LIMIT = { limit: 5, windowMs: 15 * 60 * 1000 };
+
+// Password-reset email flood protection: 3 requests / 15 min per email.
+// Prevents an attacker from spamming reset emails to a known address.
+const RESET_LIMIT = { limit: 3, windowMs: 15 * 60 * 1000 };
 
 // Auth paths that carry a form submission and require the Turnstile challenge.
 const TURNSTILE_PATHS = ["/sign-in/email", "/sign-up/email", "/forget-password/email"];
@@ -25,7 +29,7 @@ export async function POST(req: NextRequest) {
   const isAuthForm = TURNSTILE_PATHS.some((p) => path.endsWith(p));
 
   if (isAuthForm) {
-    const ip = clientIp(req);
+    const ip = getClientIp(req) ?? "unknown";
 
     // Behavioural guard first: banned IPs never reach Better Auth.
     const guard = guardCheck(guardKeyForIp(ip), { route: path });
@@ -50,6 +54,17 @@ export async function POST(req: NextRequest) {
         await writeAudit({ action: "auth.signin_blocked", ip });
         return NextResponse.json(
           { ok: false, error: "Too many sign-in attempts. Please wait 15 minutes and try again." },
+          { status: 429 },
+        );
+      }
+    }
+
+    if (path.endsWith("/forget-password/email")) {
+      const key = `reset:${(email ?? "unknown").toLowerCase()}`;
+      if (rateLimit(key, RESET_LIMIT) === false) {
+        await writeAudit({ action: "auth.reset_blocked", ip, metadata: { email: email ?? "unknown" } });
+        return NextResponse.json(
+          { ok: false, error: "Too many reset requests. Please wait 15 minutes and try again." },
           { status: 429 },
         );
       }

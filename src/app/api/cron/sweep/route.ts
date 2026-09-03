@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import { sweepAllBusinesses } from "@/server/scheduler";
+import { secretsEqual } from "@/server/email";
 import { log } from "@/lib/log";
 
 /**
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest) {
     req.headers.get("x-cron-secret") ??
     req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
 
-  if (!provided || provided !== secret) {
+  if (!provided || !secretsEqual(provided, secret)) {
     return NextResponse.json(
       { error: "Unauthorized" },
       { status: 401, headers },

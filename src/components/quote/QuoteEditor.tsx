@@ -519,7 +519,7 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
               >
                 Finalise quotation
               </Button>
-              <Button variant="secondary" onClick={() => window.open(`/api/quotations/${quote.id}/pdf`, "_blank")} icon={<Download className="size-4" aria-hidden />}>
+              <Button variant="secondary" onClick={() => window.open(`/api/quotations/${quote.id}/pdf`, "_blank", "noopener,noreferrer")} icon={<Download className="size-4" aria-hidden />}>
                 Download PDF
               </Button>
             </div>

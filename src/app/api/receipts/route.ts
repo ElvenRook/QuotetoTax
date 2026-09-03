@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { uploadReceipt, listReceipts } from "@/server/receipts";
+import { tenantId } from "@/server/quotations";
 import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
 import { rateLimit } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
@@ -26,9 +27,11 @@ export async function POST(req: NextRequest) {
 
     const receipt = await uploadReceipt(session.user.id, file.name, file.type, buffer, expenseId);
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "receipt.upload",
       userId: session.user.id,
+      businessId,
       metadata: { receiptId: receipt.id, filename: receipt.originalFilename, sizeBytes: receipt.sizeBytes },
       ip: getClientIp(req),
     });

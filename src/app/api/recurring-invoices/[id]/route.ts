@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { getRecurringInvoice, updateRecurringInvoice } from "@/server/recurring-invoices";
+import { tenantId } from "@/server/invoices";
 import { getClientIp, handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 
@@ -34,9 +35,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       remindDaysBefore: typeof body.remindDaysBefore === "number" ? body.remindDaysBefore : undefined,
     });
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "recurring-invoice.update",
       userId: session.user.id,
+      businessId,
       metadata: { recurringInvoiceId: id, title: recurring.title },
       ip: getClientIp(req),
     });

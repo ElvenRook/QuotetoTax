@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { createRecurringInvoice, listRecurringInvoices } from "@/server/recurring-invoices";
+import { tenantId } from "@/server/invoices";
 import { intParam } from "@/lib/query";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -50,9 +51,11 @@ export async function POST(req: NextRequest) {
 
     const recurring = await createRecurringInvoice(session.user.id, parsed.data);
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "recurring-invoice.create",
       userId: session.user.id,
+      businessId,
       metadata: { recurringInvoiceId: recurring.id, title: recurring.title },
       ip: getClientIp(req),
     });

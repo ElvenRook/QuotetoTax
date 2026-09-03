@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
+import { tenantId } from "@/server/invoices";
 import { recordCisDeduction } from "@/server/cis";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimit } from "@/server/rate-limit";
@@ -46,9 +47,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       parsed.data.notes,
     );
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "cis.deduction.record",
       userId: session.user.id,
+      businessId,
       invoiceId: id,
       metadata: {
         deductionId: deduction.id,

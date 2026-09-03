@@ -162,7 +162,7 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
   }
 
   async function downloadPdf() {
-    window.open(`/api/credit-notes/${creditNoteId}/pdf`, "_blank");
+    window.open(`/api/credit-notes/${creditNoteId}/pdf`, "_blank", "noopener,noreferrer");
   }
 
   if (loading) {

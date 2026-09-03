@@ -40,8 +40,16 @@ export function rateLimitHeaders(bucketKey: string, opts: { limit: number; windo
   );
 }
 
-export function clientIp(req: NextRequest): string {
+/**
+ * Extract the client IP from the request. Uses the rightmost `x-forwarded-for`
+ * entry (added by the nearest trusted proxy) rather than the leftmost (which
+ * is client-controlled and spoofable). Falls back to `x-real-ip`, then `null`.
+ */
+export function getClientIp(req: NextRequest): string | null {
   const fwd = req.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
-  return req.headers.get("x-real-ip") ?? "unknown";
+  if (fwd) {
+    const ips = fwd.split(",").map((s) => s.trim()).filter(Boolean);
+    if (ips.length > 0) return ips[ips.length - 1];
+  }
+  return req.headers.get("x-real-ip") ?? null;
 }

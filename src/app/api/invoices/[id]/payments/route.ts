@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
-import { recordInvoicePayment, deleteInvoicePayment } from "@/server/invoices";
+import { recordInvoicePayment, deleteInvoicePayment, tenantId } from "@/server/invoices";
 import { invoicePaymentSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimit } from "@/server/rate-limit";
@@ -25,9 +25,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const invoice = await recordInvoicePayment(session.user.id, id, parsed.data);
     const lastPayment = invoice.payments[invoice.payments.length - 1];
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "invoice.payment.recorded",
       userId: session.user.id,
+      businessId,
       invoiceId: invoice.id,
       metadata: {
         invoiceNumber: invoice.invoiceNumber,
@@ -59,9 +61,11 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     if (!paymentId) return jsonError("paymentId is required", 400);
 
     const invoice = await deleteInvoicePayment(session.user.id, id, paymentId);
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "invoice.payment.deleted",
       userId: session.user.id,
+      businessId,
       invoiceId: invoice.id,
       metadata: { invoiceNumber: invoice.invoiceNumber, status: invoice.status },
       ip: getClientIp(req),

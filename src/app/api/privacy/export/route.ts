@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/server/session";
-import { exportClientData } from "@/server/invoices";
+import { exportClientData, tenantId } from "@/server/invoices";
 import { getClientIp, handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
 import { rateLimit } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
@@ -22,9 +22,11 @@ export async function POST(req: NextRequest) {
     }
 
     const data = await exportClientData(session.user.id, parsed.data.clientId);
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "privacy.export",
       userId: session.user.id,
+      businessId,
       metadata: { clientId: parsed.data.clientId },
       ip: getClientIp(req),
     });

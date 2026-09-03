@@ -1,4 +1,5 @@
 import { env } from "@/lib/env";
+import { log } from "@/lib/log";
 
 /**
  * Cloudflare Turnstile server-side verification.
@@ -11,8 +12,17 @@ import { env } from "@/lib/env";
 const SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const REQUEST_TIMEOUT_MS = 3_000;
 
+let warnedPartial = false;
+
 export function turnstileConfigured(): boolean {
-  return Boolean(env.turnstileSecretKey);
+  const configured = Boolean(env.turnstileSecretKey);
+  if (configured && !warnedPartial) {
+    warnedPartial = true;
+    log("warn", "turnstile.partial_config", {
+      message: "TURNSTILE_SECRET_KEY is set. Ensure NEXT_PUBLIC_TURNSTILE_SITE_KEY is also configured on the client, or the challenge will not render.",
+    });
+  }
+  return configured;
 }
 
 /**

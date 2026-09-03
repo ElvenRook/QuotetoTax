@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
-import { createInvoiceFromQuotation, createManualInvoice, listInvoices, type InvoiceListOptions } from "@/server/invoices";
+import { createInvoiceFromQuotation, createManualInvoice, listInvoices, tenantId, type InvoiceListOptions } from "@/server/invoices";
 import { invoiceCreateSchema } from "@/lib/validators";
 import { intParam } from "@/lib/query";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
@@ -47,9 +47,11 @@ export async function POST(req: NextRequest) {
       ? await createInvoiceFromQuotation(session.user.id, parsed.data.sourceQuotationId, opts)
       : await createManualInvoice(session.user.id, opts);
 
+    const businessId = await tenantId(session.user.id);
     await writeAudit({
       action: "invoice.create",
       userId: session.user.id,
+      businessId,
       invoiceId: invoice.id,
       metadata: {
         invoiceNumber: invoice.invoiceNumber,
