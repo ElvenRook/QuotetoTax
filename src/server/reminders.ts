@@ -1,6 +1,6 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { sendInvoiceEmail } from "@/server/email";
+import { sendInvoiceEmail, sendPreDueReminder } from "@/server/email";
 import { getInvoiceForOwner, tenantId } from "@/server/invoices";
 import { writeAudit } from "@/server/audit";
 
@@ -120,6 +120,53 @@ export async function cancelRemindersForInvoice(invoiceId: string) {
   });
 }
 
+const PRE_DUE_DAYS_BEFORE = 3;
+
+/**
+ * Schedule a pre-due reminder for an invoice (fires 3 days before due date).
+ * Called when an invoice transitions to SENT.
+ * Idempotent — skips if a pre-due schedule already exists.
+ * Uses a negative intervalDays value (-3) to distinguish from overdue chasers.
+ */
+export async function schedulePreDueReminder(businessId: string, invoiceId: string, dueAt: Date) {
+  // Check if a pre-due schedule already exists
+  const existing = await db.reminderSchedule.findFirst({
+    where: { invoiceId, status: "ACTIVE", intervalDays: { lt: 0 } },
+  });
+  if (existing) return existing;
+
+  // Check PECR opt-out
+  const invoice = await db.invoice.findFirst({
+    where: { id: invoiceId, businessId },
+    select: { clientId: true },
+  });
+  if (invoice?.clientId) {
+    const client = await db.client.findFirst({
+      where: { id: invoice.clientId, businessId },
+      select: { emailChaserOptOut: true },
+    });
+    if (client?.emailChaserOptOut) return null;
+  }
+
+  const nextSendAt = new Date(dueAt);
+  nextSendAt.setDate(nextSendAt.getDate() - PRE_DUE_DAYS_BEFORE);
+
+  // If the send date is already in the past, skip scheduling
+  if (nextSendAt <= new Date()) return null;
+
+  return db.reminderSchedule.create({
+    data: {
+      businessId,
+      invoiceId,
+      status: "ACTIVE",
+      intervalDays: -PRE_DUE_DAYS_BEFORE, // negative = pre-due sentinel
+      maxReminders: 1,
+      sentCount: 0,
+      nextSendAt,
+    },
+  });
+}
+
 /**
  * Cancel a specific reminder schedule.
  */
@@ -142,7 +189,8 @@ export async function cancelReminder(reminderId: string, businessId: string) {
 
 /**
  * Lazy sweep: find overdue invoices without active schedules and create them,
- * then send any due reminders. Called from sweepOverdue or a cron-like trigger.
+ * then send any due reminders (both pre-due and overdue chasers).
+ * Called from sweepOverdue or a cron-like trigger.
  */
 export async function sweepReminders(businessId: string) {
   const now = new Date();
@@ -162,63 +210,95 @@ export async function sweepReminders(businessId: string) {
     await scheduleRemindersForInvoice(businessId, inv.id);
   }
 
-  // 2. Send due reminders
+  // 2. Send due reminders (both pre-due and overdue chasers)
   const dueSchedules = await db.reminderSchedule.findMany({
     where: {
       businessId,
       status: "ACTIVE",
       nextSendAt: { lte: now },
     },
-    include: { invoice: { select: { id: true, invoiceNumber: true, clientId: true, dueAt: true } } },
+    include: {
+      invoice: {
+        select: {
+          id: true,
+          invoiceNumber: true,
+          clientId: true,
+          dueAt: true,
+          grandTotalPence: true,
+          status: true,
+          client: { select: { name: true, companyName: true, email: true } },
+        },
+      },
+    },
   });
 
   for (const schedule of dueSchedules) {
+    const isPreDue = schedule.intervalDays < 0;
+
     try {
-      // Find the owner of this business to call sendInvoiceEmail
-      const business = await db.business.findFirst({
-        where: { id: businessId },
-        select: { ownerId: true },
-      });
-      if (!business) continue;
+      if (isPreDue) {
+        // Pre-due reminder: send to client directly
+        await sendPreDueReminder(businessId, {
+          invoiceNumber: schedule.invoice.invoiceNumber,
+          grandTotalPence: Number(schedule.invoice.grandTotalPence),
+          dueAt: schedule.invoice.dueAt,
+          client: schedule.invoice.client,
+        });
 
-      await sendInvoiceEmail(business.ownerId, schedule.invoiceId, { isChaser: true });
-
-      const config = await getReminderConfig(businessId);
-      const newSentCount = schedule.sentCount + 1;
-      const nextIntervalIndex = newSentCount;
-
-      if (newSentCount >= schedule.maxReminders || nextIntervalIndex >= config.intervalDays.length) {
-        // All reminders sent
+        // Pre-due reminders are always single-shot
         await db.reminderSchedule.update({
           where: { id: schedule.id },
           data: {
             status: "COMPLETED",
-            sentCount: newSentCount,
+            sentCount: 1,
             lastSentAt: now,
           },
         });
       } else {
-        // Schedule next reminder
-        const nextInterval = config.intervalDays[nextIntervalIndex];
-        const nextSendAt = new Date(schedule.invoice.dueAt!);
-        nextSendAt.setDate(nextSendAt.getDate() + nextInterval);
-
-        await db.reminderSchedule.update({
-          where: { id: schedule.id },
-          data: {
-            sentCount: newSentCount,
-            lastSentAt: now,
-            intervalDays: nextInterval,
-            nextSendAt,
-          },
+        // Overdue chaser: send via the owner's email
+        const business = await db.business.findFirst({
+          where: { id: businessId },
+          select: { ownerId: true },
         });
+        if (!business) continue;
+
+        await sendInvoiceEmail(business.ownerId, schedule.invoiceId, { isChaser: true });
+
+        const config = await getReminderConfig(businessId);
+        const newSentCount = schedule.sentCount + 1;
+        const nextIntervalIndex = newSentCount;
+
+        if (newSentCount >= schedule.maxReminders || nextIntervalIndex >= config.intervalDays.length) {
+          await db.reminderSchedule.update({
+            where: { id: schedule.id },
+            data: {
+              status: "COMPLETED",
+              sentCount: newSentCount,
+              lastSentAt: now,
+            },
+          });
+        } else {
+          const nextInterval = config.intervalDays[nextIntervalIndex];
+          const nextSendAt = new Date(schedule.invoice.dueAt!);
+          nextSendAt.setDate(nextSendAt.getDate() + nextInterval);
+
+          await db.reminderSchedule.update({
+            where: { id: schedule.id },
+            data: {
+              sentCount: newSentCount,
+              lastSentAt: now,
+              intervalDays: nextInterval,
+              nextSendAt,
+            },
+          });
+        }
       }
 
       await writeAudit({
         action: "reminder.sent",
         businessId,
         invoiceId: schedule.invoiceId,
-        metadata: { reminderId: schedule.id, sentCount: newSentCount },
+        metadata: { reminderId: schedule.id, isPreDue, sentCount: schedule.sentCount + 1 },
       });
     } catch {
       // If sending fails, leave schedule as-is — will retry on next sweep

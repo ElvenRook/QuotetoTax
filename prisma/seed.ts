@@ -17,25 +17,33 @@ const SEED_PASSWORD = "Passw0rd!x";
 const SEED_BUSINESS_NAME = "Acme Roofing Ltd";
 const SEED_BUSINESS_SLUG = "acme-roofing-ltd";
 
-// 16 HMRC Self Assessment expense categories (GOV.UK)
+// 21 HMRC Self Assessment expense categories (GOV.UK SA103F)
+// Cross-referenced with HMRC Helpsheet 222 and SA103F notes 2025-26.
+// "Entertainment" (client entertainment) is NOT allowable — removed.
+// "Tax" (Income Tax) is NOT an allowable expense — removed.
+// Added: CIS, repairs, bank charges, insurance, bad debts, depreciation.
 const HMRC_CATEGORIES = [
   { name: "Office costs", code: "office" },
   { name: "Travel costs", code: "travel" },
-  { name: "Interest and bank financial services charges", code: "interest" },
-  { name: "Business premises costs", code: "premises" },
-  { name: "Advertising, printing and stationery", code: "advertising" },
-  { name: "Entertainment", code: "entertainment" },
-  { name: "Subscriptions", code: "subscriptions" },
+  { name: "Interest on bank and other loans", code: "interest" },
+  { name: "Business premises costs (rent, rates, power)", code: "premises" },
+  { name: "Advertising and marketing", code: "advertising" },
+  { name: "Trade and professional subscriptions", code: "subscriptions" },
   { name: "Telephone, mobile and internet", code: "telephone" },
-  { name: "Computer software", code: "software" },
-  { name: "Clothing and uniforms", code: "clothing" },
-  { name: "Staff costs", code: "staff" },
-  { name: "Tax", code: "tax" },
-  { name: "Legal and professional fees", code: "legal" },
-  { name: "Goods for resale", code: "goods" },
-  { name: "Raw materials", code: "materials" },
-  { name: "Other business costs", code: "other" },
-  { name: "Mileage (AMAP)", code: "mileage" },
+  { name: "Computer software (under 2 years)", code: "software" },
+  { name: "Clothing and uniforms (safety gear only)", code: "clothing" },
+  { name: "Staff costs (wages, NIC, pensions)", code: "staff" },
+  { name: "Legal and professional fees (accountant, solicitor)", code: "legal" },
+  { name: "Goods bought for resale", code: "goods" },
+  { name: "Raw materials and direct costs", code: "materials" },
+  { name: "CIS subcontractor payments", code: "cis" },
+  { name: "Repairs and maintenance (property and equipment)", code: "repairs" },
+  { name: "Bank, credit card and financial charges", code: "bankcharges" },
+  { name: "Insurance (business-specific policies)", code: "insurance" },
+  { name: "Irrecoverable debts written off", code: "baddebts" },
+  { name: "Depreciation and loss on sale of assets", code: "depreciation" },
+  { name: "Other business expenses", code: "other" },
+  { name: "Mileage (simplified expenses / AMAP)", code: "mileage" },
 ] as const;
 
 async function seedHmrcCategories() {
@@ -43,7 +51,7 @@ async function seedHmrcCategories() {
     await db.hmrcExpenseCategory.upsert({
       where: { code: cat.code },
       create: { name: cat.name, code: cat.code },
-      update: {},
+      update: { name: cat.name },
     });
   }
   console.log(`Seeded ${HMRC_CATEGORIES.length} HMRC expense categories.`);

@@ -4,7 +4,8 @@ import { getBusinessWithSettings } from "@/server/businesses";
 import { renderQuoteNumber, renderPaymentRef } from "@/lib/calc/numbering";
 import { mulBp, mulHoursPrice, mulQtyPrice, sum } from "@/lib/money";
 import { retainUntilFor as retentionDate } from "@/lib/retention";
-import { scheduleRemindersForInvoice, cancelRemindersForInvoice } from "@/server/reminders";
+import { scheduleRemindersForInvoice, cancelRemindersForInvoice, schedulePreDueReminder } from "@/server/reminders";
+import { sendPaymentReceipt } from "@/server/email";
 import type { Prisma, InvoiceStatus } from "@prisma/client";
 
 /**
@@ -1115,12 +1116,13 @@ export async function setInvoiceStatus(ownerId: string, invoiceId: string, statu
       const now = new Date();
       const issued = opts.issuedAt ? new Date(`${opts.issuedAt}T00:00:00`) : now;
       if (Number.isNaN(issued.getTime())) throw new ApiError("Invalid issue date", 400);
+      const dueAt = addDays(issued, inv.paymentDueDays || 30);
       const updated = await tx.invoice.update({
         where: { id: invoiceId },
         data: {
           status: "SENT",
           issuedAt: issued,
-          dueAt: addDays(issued, inv.paymentDueDays || 30),
+          dueAt,
           sentAt: now,
           updatedByUserId: ownerId,
           // The tax point is now known — retention runs 6 years from it.
@@ -1128,6 +1130,10 @@ export async function setInvoiceStatus(ownerId: string, invoiceId: string, statu
         },
         include: INVOICE_INCLUDE,
       });
+
+      // Schedule pre-due reminder (3 days before dueDate) outside the transaction
+      schedulePreDueReminder(businessId, invoiceId, dueAt).catch(() => {});
+
       return serializeInvoice(updated);
     }
 
@@ -1236,6 +1242,24 @@ export async function recordInvoicePayment(
   // Cancel payment reminders outside the transaction to avoid timeout
   if (result.fullyPaid) {
     await cancelRemindersForInvoice(invoiceId);
+  }
+
+  // Fire-and-forget payment receipt email to client
+  if (result.invoice.client?.email) {
+    sendPaymentReceipt(
+      businessId,
+      {
+        invoiceNumber: result.invoice.invoiceNumber,
+        grandTotalPence: result.invoice.grandTotalPence,
+        client: result.invoice.client,
+      },
+      {
+        amountPence: input.amountPence,
+        paymentRef: result.invoice.payments.at(-1)?.paymentRef ?? "",
+        method: input.method,
+        reference: input.reference,
+      },
+    ).catch(() => {});
   }
 
   return result.invoice;

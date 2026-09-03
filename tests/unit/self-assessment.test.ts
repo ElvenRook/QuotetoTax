@@ -183,7 +183,7 @@ describe("exportSelfAssessmentCsv", () => {
     cis: { totalDeductionsPence: 0, count: 0 },
     sa103Boxes: [
       { boxNumber: "9", description: "Turnover", amountPence: 500_000 },
-      { boxNumber: "32", description: "Net profit or loss", amountPence: 435_000 },
+      { boxNumber: "36", description: "Net profit or loss", amountPence: 435_000 },
     ],
     estimatedTax: {
       tradingProfitPence: 435_000,
@@ -226,7 +226,7 @@ describe("exportSelfAssessmentCsv", () => {
   it("includes SA103 box values", () => {
     const csv = exportSelfAssessmentCsv(mockResult);
     expect(csv).toContain("9,Turnover,5000.00");
-    expect(csv).toContain("32,Net profit or loss,4350.00");
+    expect(csv).toContain("36,Net profit or loss,4350.00");
   });
 
   it("includes expense breakdown", () => {
@@ -285,7 +285,7 @@ describe("exportSelfAssessmentCsv", () => {
       expenseCategories: [],
       sa103Boxes: [
         { boxNumber: "9", description: "Turnover", amountPence: 0 },
-        { boxNumber: "32", description: "Net profit or loss", amountPence: 0 },
+        { boxNumber: "36", description: "Net profit or loss", amountPence: 0 },
       ],
       estimatedTax: {
         ...mockResult.estimatedTax,

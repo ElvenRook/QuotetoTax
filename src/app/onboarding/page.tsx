@@ -6,6 +6,7 @@ import { ChevronDown, FileText, Send, Sparkles, UserPlus, ArrowRight } from "luc
 import { Card } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/inputs";
+import { MarkdownEditor } from "@/components/ui/MarkdownEditor";
 import { Field } from "@/components/ui/Field";
 import { cn } from "@/lib/cn";
 import { clientApi, errorMessage } from "@/lib/client-api";
@@ -294,8 +295,14 @@ export default function OnboardingPage() {
               <Field label="Default payment terms" htmlFor="terms" className="sm:col-span-2">
                 <Textarea id="terms" rows={2} value={form.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
               </Field>
-              <Field label="Terms & conditions" htmlFor="tac" className="sm:col-span-2" optional hint="Printed at the foot of every quotation PDF. You can change this any time in Settings.">
-                <Textarea id="tac" rows={3} value={form.termsAndConditions} onChange={(e) => set("termsAndConditions", e.target.value)} placeholder="Standard terms and conditions apply." />
+              <Field label="Terms & conditions" htmlFor="tac" className="sm:col-span-2" optional hint="Printed at the foot of every quotation PDF. Markdown formatting is supported. You can change this any time in Settings.">
+                <MarkdownEditor
+                  id="tac"
+                  rows={3}
+                  value={form.termsAndConditions}
+                  onChange={(v) => set("termsAndConditions", v)}
+                  placeholder="Standard terms and conditions apply."
+                />
               </Field>
             </div>
           ) : null}

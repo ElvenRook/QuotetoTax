@@ -7,6 +7,7 @@ import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, R
 import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea, Select, PercentInput, MoneyInput } from "@/components/ui/inputs";
+import { MarkdownEditor } from "@/components/ui/MarkdownEditor";
 import { Field } from "@/components/ui/Field";
 import { LogoUploader } from "@/components/settings/LogoUploader";
 import { PrivacySection } from "@/components/settings/PrivacySection";
@@ -560,8 +561,14 @@ export function Settings() {
             {section === "terms" ? (
               <div className="grid grid-cols-1 gap-4">
                 <EmailStatusCard businessEmail={data?.business?.email ?? ""} />
-                <Field label="Standard terms and conditions" htmlFor="tc" hint="Printed at the foot of every quotation PDF.">
-                  <Textarea id="tc" rows={5} value={String(settings.defaultTermsAndConditions ?? "")} onChange={(e) => setS("defaultTermsAndConditions", e.target.value)} />
+                <Field label="Standard terms and conditions" htmlFor="tc" hint="Printed at the foot of every quotation PDF. Markdown formatting is supported.">
+                  <MarkdownEditor
+                    id="tc"
+                    rows={5}
+                    value={String(settings.defaultTermsAndConditions ?? "")}
+                    onChange={(v) => setS("defaultTermsAndConditions", v)}
+                    placeholder="Standard terms and conditions apply."
+                  />
                 </Field>
                 <Field label="Cancellation notice" htmlFor="cn" hint="Consumer Contracts Regulations 2013: shows the cancellation notice and Model Cancellation Form on quotation share pages and signed PDFs.">
                   <label className="flex items-start gap-2 text-sm text-slate-700">

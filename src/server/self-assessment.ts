@@ -163,24 +163,28 @@ const SA103_BOX_DEFINITIONS = [
   { boxNumber: "10.1", description: "Other business income" },
   { boxNumber: "11", description: "Office costs" },
   { boxNumber: "12", description: "Travel costs" },
-  { boxNumber: "13", description: "Interest and bank financial services charges" },
-  { boxNumber: "14", description: "Business premises costs" },
-  { boxNumber: "15", description: "Advertising, printing and stationery" },
-  { boxNumber: "16", description: "Entertainment" },
-  { boxNumber: "17", description: "Subscriptions" },
-  { boxNumber: "18", description: "Telephone, mobile and internet" },
-  { boxNumber: "19", description: "Computer software" },
-  { boxNumber: "20", description: "Clothing and uniforms" },
-  { boxNumber: "21", description: "Staff costs" },
-  { boxNumber: "22", description: "Tax (cannot include NIC)" },
-  { boxNumber: "23", description: "Legal and professional fees" },
-  { boxNumber: "24", description: "Goods for resale" },
-  { boxNumber: "25", description: "Raw materials" },
-  { boxNumber: "26", description: "Other business costs" },
-  { boxNumber: "27", description: "Mileage (AMAP)" },
-  { boxNumber: "28", description: "Total allowable expenses" },
-  { boxNumber: "31", description: "CIS deductions" },
-  { boxNumber: "32", description: "Net profit or loss" },
+  { boxNumber: "13", description: "Interest on bank and other loans" },
+  { boxNumber: "14", description: "Business premises costs (rent, rates, power)" },
+  { boxNumber: "15", description: "Advertising and marketing" },
+  { boxNumber: "16", description: "Trade and professional subscriptions" },
+  { boxNumber: "17", description: "Telephone, mobile and internet" },
+  { boxNumber: "18", description: "Computer software (under 2 years)" },
+  { boxNumber: "19", description: "Clothing and uniforms (safety gear only)" },
+  { boxNumber: "20", description: "Staff costs (wages, NIC, pensions)" },
+  { boxNumber: "21", description: "Legal and professional fees" },
+  { boxNumber: "22", description: "Goods bought for resale" },
+  { boxNumber: "23", description: "Raw materials and direct costs" },
+  { boxNumber: "24", description: "CIS subcontractor payments" },
+  { boxNumber: "25", description: "Repairs and maintenance" },
+  { boxNumber: "26", description: "Bank, credit card and financial charges" },
+  { boxNumber: "27", description: "Insurance" },
+  { boxNumber: "28", description: "Irrecoverable debts written off" },
+  { boxNumber: "29", description: "Depreciation and loss on sale of assets" },
+  { boxNumber: "30", description: "Other business expenses" },
+  { boxNumber: "31", description: "Mileage (simplified expenses / AMAP)" },
+  { boxNumber: "32", description: "Total allowable expenses" },
+  { boxNumber: "35", description: "CIS deductions" },
+  { boxNumber: "36", description: "Net profit or loss" },
 ] as const;
 
 /** Map HMRC category code to SA103 box number. */
@@ -190,18 +194,22 @@ const HMRC_CODE_TO_SA103_BOX: Record<string, string> = {
   interest: "13",
   premises: "14",
   advertising: "15",
-  entertainment: "16",
-  subscriptions: "17",
-  telephone: "18",
-  software: "19",
-  clothing: "20",
-  staff: "21",
-  tax: "22",
-  legal: "23",
-  goods: "24",
-  materials: "25",
-  other: "26",
-  mileage: "27",
+  subscriptions: "16",
+  telephone: "17",
+  software: "18",
+  clothing: "19",
+  staff: "20",
+  legal: "21",
+  goods: "22",
+  materials: "23",
+  cis: "24",
+  repairs: "25",
+  bankcharges: "26",
+  insurance: "27",
+  baddebts: "28",
+  depreciation: "29",
+  other: "30",
+  mileage: "31",
 };
 
 // ---------------------------------------------------------------------------
@@ -611,17 +619,17 @@ export async function buildSelfAssessment(
     }
   }
 
-  // Box 27: Mileage (AMAP)
-  sa103Boxes.push({ boxNumber: "27", description: "Mileage (AMAP)", amountPence: mileage.totalAmountPence });
+  // Box 31: Mileage (simplified expenses / AMAP)
+  sa103Boxes.push({ boxNumber: "31", description: "Mileage (simplified expenses / AMAP)", amountPence: mileage.totalAmountPence });
 
-  // Box 28: Total allowable expenses (excluding mileage which is separate)
-  sa103Boxes.push({ boxNumber: "28", description: "Total allowable expenses", amountPence: totalExpensesPence + mileage.totalAmountPence });
+  // Box 32: Total allowable expenses
+  sa103Boxes.push({ boxNumber: "32", description: "Total allowable expenses", amountPence: totalExpensesPence + mileage.totalAmountPence });
 
-  // Box 31: CIS deductions
-  sa103Boxes.push({ boxNumber: "31", description: "CIS deductions", amountPence: cis.totalDeductionsPence });
+  // Box 35: CIS deductions
+  sa103Boxes.push({ boxNumber: "35", description: "CIS deductions", amountPence: cis.totalDeductionsPence });
 
-  // Box 32: Net profit or loss
-  sa103Boxes.push({ boxNumber: "32", description: "Net profit or loss", amountPence: netProfitPence });
+  // Box 36: Net profit or loss
+  sa103Boxes.push({ boxNumber: "36", description: "Net profit or loss", amountPence: netProfitPence });
 
   // 8. Estimated tax (based on net profit, with user-provided adjustments)
   const estimatedTax = calculateEstimatedTax(netProfitPence, taxYear, adjustments);

@@ -5,6 +5,7 @@ import { renderQuoteNumber } from "@/lib/calc/numbering";
 import { computeBreakdown } from "@/lib/calc/quote";
 import type { CalcConfig, CalcLineItemInput } from "@/lib/calc/types";
 import { retainUntilFor as retentionDate } from "@/lib/retention";
+import { sendQuoteAcceptedConfirmation } from "@/server/email";
 import type { LineItemCategory, Prisma, DiscountType, QuoteStatus } from "@prisma/client";
 import { parseAttributes, parseSpecFields, stringifyAttributes, type SpecAttribute, type SpecField } from "@/lib/spec";
 
@@ -795,7 +796,20 @@ export async function setQuoteStatus(ownerId: string, quoteId: string, status: Q
       data,
       include: QUOTE_INCLUDE,
     });
-    return serializeQuote(updated);
+    const result = serializeQuote(updated);
+
+    // Fire-and-forget: send acceptance confirmation to client
+    if (status === "ACCEPTED" && result.client?.email) {
+      sendQuoteAcceptedConfirmation(
+        businessId,
+        result.quoteNumber,
+        result.client.email,
+        result.client.companyName || result.client.name,
+        result.grandTotalPence,
+      ).catch(() => {});
+    }
+
+    return result;
   });
 }
 

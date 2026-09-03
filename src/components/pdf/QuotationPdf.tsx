@@ -4,7 +4,7 @@ import { formatPenceAsGBP, formatBpAsPercent } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { CATEGORY_LABELS } from "@/lib/calc/types";
 import { distributePence } from "@/lib/calc/clientPricing";
-import { tradeLabel, type SpecField } from "@/lib/spec";
+import { markdownToPdfText } from "@/lib/pdf-markdown";
 
 export interface PdfBusinessInfo {
   name: string;
@@ -99,9 +99,6 @@ const styles = StyleSheet.create({
   docMeta: { fontSize: 9, color: "#475569", marginTop: 4, textAlign: "center", lineHeight: 1.4 },
   section: { marginTop: 18 },
   sectionTitle: { fontSize: 11, fontWeight: "bold", color: "#334155", marginBottom: 6 },
-  specRow: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: "#e2e8f0", paddingVertical: 3 },
-  specLabel: { flex: 1.2, fontSize: 9, color: "#64748b" },
-  specValue: { flex: 1, fontSize: 9, color: "#1e293b" },
   itemAttrs: { fontSize: 8, color: "#94a3b8", marginTop: 1 },
   titleBlock: { marginBottom: 10 },
   titleValue: { fontSize: 13, fontWeight: "bold", color: "#0f172a" },
@@ -127,9 +124,6 @@ const styles = StyleSheet.create({
   grandValue: { fontSize: 11, fontWeight: "bold", color: "#0f172a" },
   vatRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 2 },
   note: { fontSize: 8.5, color: "#475569", lineHeight: 1.5, marginTop: 4 },
-  methodHeading: { fontSize: 9.5, fontWeight: "bold", color: "#334155", marginTop: 4 },
-  methodIndex: { width: 16, fontWeight: "bold" },
-  methodBody: { flex: 1 },
   terms: { fontSize: 8.5, color: "#475569", lineHeight: 1.5, marginTop: 4 },
   footer: { position: "absolute", bottom: 24, left: 36, right: 36, flexDirection: "row", justifyContent: "space-between", borderTopWidth: 0.5, borderTopColor: "#e2e8f0", paddingTop: 6 },
   footerText: { fontSize: 7.5, color: "#94a3b8" },
@@ -142,7 +136,7 @@ const styles = StyleSheet.create({
   sigMeta: { fontSize: 7.5, color: "#64748b", marginTop: 2 },
 });
 
-export function QuotationPdf({ quote, business, client, paymentTerms, termsAndConditions, bankAccountName, bankSortCode, bankAccountNumber, bankName, issuedAt, signatureImageUri, signatureName, signatureDate, signatureIp, showCancellationNotice, earlyStartConsent, earlyStartConsentDate, earlyStartConsentIp, businessEmail, variationClause, dayRatePence, calloutRatePence, priceFixPeriodDays, priceFluctuationThresholdBp, depositPercentBp, requireDeposit, grandTotalPence, paymentScheduleJson }: PdfProps) {
+export function QuotationPdf({ quote, business, client, paymentTerms, termsAndConditions, bankAccountName, bankSortCode, bankAccountNumber, bankName, issuedAt, signatureImageUri, signatureName, signatureDate, signatureIp, showCancellationNotice, earlyStartConsent, earlyStartConsentDate, earlyStartConsentIp, businessEmail, variationClause: _variationClause, dayRatePence: _dayRatePence, calloutRatePence: _calloutRatePence, priceFixPeriodDays: _priceFixPeriodDays, priceFluctuationThresholdBp: _priceFluctuationThresholdBp, depositPercentBp, requireDeposit, grandTotalPence, paymentScheduleJson }: PdfProps) {
   const vat = formatBpAsPercent(quote.vatRateBp);
 
   const netPricePence = (quote.netSubtotalPence ?? 0) + (quote.estimatedProfitPence ?? 0);
@@ -245,16 +239,6 @@ export function QuotationPdf({ quote, business, client, paymentTerms, termsAndCo
           ) : null}
         </View>
 
-        {quote.specFields.length > 0 ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Specification</Text>
-            {quote.tradeType ? <Text style={styles.note}>Trade: {tradeLabel(quote.tradeType)}</Text> : null}
-            {quote.specFields.map((f, i) => (
-              <SpecRow key={`${f.key}-${i}`} field={f} />
-            ))}
-          </View>
-        ) : null}
-
         {/* Line items */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Pricing</Text>
@@ -303,49 +287,19 @@ export function QuotationPdf({ quote, business, client, paymentTerms, termsAndCo
               <Text style={styles.grandValue}>{formatPenceAsGBP(quote.grandTotalPence ?? 0)}</Text>
             </View>
           </View>
-
-          <MethodStatementSection value={quote.methodStatement} />
-          <ProgrammeSection value={quote.scheduleJson} />
-          <RiskAssessmentSection value={quote.riskAssessmentJson} />
-
-          {quote.assumptionsJson ? <AiList label="Assumptions" value={quote.assumptionsJson} /> : null}
-          {quote.exclusionsJson ? <AiList label="Exclusions" value={quote.exclusionsJson} /> : null}
         </View>
 
         {/* Terms */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Terms</Text>
           <Text style={styles.terms}>{paymentTerms || quote.paymentTerms}</Text>
-          {termsAndConditions ? <Text style={styles.terms}>{termsAndConditions}</Text> : null}
+          {termsAndConditions ? <Text style={styles.terms}>{markdownToPdfText(termsAndConditions)}</Text> : null}
           {bankAccountName || bankSortCode || bankAccountNumber ? (
             <Text style={styles.terms}>
               {[bankAccountName, bankSortCode ? `Sort code: ${bankSortCode}` : null, bankAccountNumber ? `Account: ${bankAccountNumber}` : null, bankName].filter(Boolean).join("\n")}
             </Text>
           ) : null}
         </View>
-
-        {/* Variation clause + rates */}
-        {variationClause ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Variations</Text>
-            <Text style={styles.terms}>{variationClause}</Text>
-            {(dayRatePence != null && dayRatePence > 0) || (calloutRatePence != null && calloutRatePence > 0) ? (
-              <Text style={styles.terms}>
-                {[dayRatePence != null && dayRatePence > 0 ? `Day rate: ${formatPenceAsGBP(dayRatePence)}/day + VAT` : null, calloutRatePence != null && calloutRatePence > 0 ? `Callout fee: ${formatPenceAsGBP(calloutRatePence)} + VAT` : null].filter(Boolean).join(" · ")}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
-
-        {/* Material price fluctuation */}
-        {priceFixPeriodDays != null && priceFixPeriodDays > 0 ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Material prices</Text>
-            <Text style={styles.terms}>
-              This quote is valid for {priceFixPeriodDays} days from the date of issue. After {priceFixPeriodDays} days, the quotation will be revised based on materials cost changes. Materials prices are confirmed at time of order and any significant supplier price increases (over {priceFluctuationThresholdBp != null ? formatBpAsPercent(priceFluctuationThresholdBp) : "5%"}) will be passed to the customer with evidence.
-            </Text>
-          </View>
-        ) : null}
 
         {/* Payment schedule */}
         {(() => {
@@ -413,133 +367,11 @@ function TotalRow({ label, value, strong }: { label: string; value: number | nul
   );
 }
 
-function SpecRow({ field }: { field: SpecField }) {
-  const value = formatSpecValue(field);
-  if (!value) return null;
-  return (
-    <View style={styles.specRow}>
-      <Text style={styles.specLabel}>
-        {field.label}
-        {field.unit ? ` (${field.unit})` : ""}
-      </Text>
-      <Text style={styles.specValue}>{value}</Text>
-    </View>
-  );
-}
-
-function formatSpecValue(field: SpecField): string {
-  const v = field.value;
-  if (v === undefined || v === null || v === "") return "";
-  if (field.type === "boolean") return v === true || v === "true" ? "Yes" : "No";
-  if (field.type === "select" && typeof v === "string") return v;
-  return String(v);
-}
-
 function formatUnitPrice(li: QuoteDto["lineItems"][number], chargePence: number): string {
   const qty = li.category === "LABOUR" ? (li.labourHours ?? li.quantity) : li.quantity;
   if (!qty || qty <= 0 || chargePence <= 0) return "";
   const perUnit = Math.round(chargePence / qty);
   return li.category === "LABOUR" ? `${formatPenceAsGBP(perUnit)}/hr` : formatPenceAsGBP(perUnit);
-}
-
-function AiList({ label, value }: { label: string; value: string }) {
-  let items: string[] = [];
-  try {
-    const parsed = JSON.parse(value);
-    items = Array.isArray(parsed) ? parsed.map(String) : [String(parsed)];
-  } catch {
-    items = [value];
-  }
-  if (items.length === 0) return null;
-  return (
-    <View style={{ marginTop: 8 }}>
-      <Text style={styles.sectionTitle}>{label}</Text>
-      {items.map((it, i) => (
-        <Text key={i} style={styles.note}>
-          • {it}
-        </Text>
-      ))}
-    </View>
-  );
-}
-
-function safeJson<T>(json: string | null | undefined): T | null {
-  if (!json) return null;
-  try {
-    return JSON.parse(json) as T;
-  } catch {
-    return null;
-  }
-}
-
-function MethodStatementSection({ value }: { value: string | null }) {
-  if (!value) return null;
-  const sections = safeJson<Array<{ heading?: string; body?: string }>>(value);
-  if (!Array.isArray(sections) || sections.length === 0) {
-    return (
-      <View style={{ marginTop: 8 }}>
-        <Text style={styles.sectionTitle}>Method statement</Text>
-        <Text style={styles.note}>{value}</Text>
-      </View>
-    );
-  }
-  return (
-    <View style={{ marginTop: 8 }}>
-      <Text style={styles.sectionTitle}>Method statement</Text>
-      {sections.map((s, i) => (
-        <View key={i} style={{ marginTop: 4 }}>
-          {s.heading ? <Text style={styles.methodHeading}>{s.heading}</Text> : null}
-          {s.body ? <Text style={styles.note}>{s.body}</Text> : null}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function ProgrammeSection({ value }: { value: string | null }) {
-  if (!value) return null;
-  const phases = safeJson<Array<{ name?: string; description?: string }>>(value);
-  if (!Array.isArray(phases) || phases.length === 0) return null;
-  return (
-    <View style={{ marginTop: 8 }}>
-      <Text style={styles.sectionTitle}>Programme</Text>
-      {phases.map((p, i) => (
-        <View key={i} style={{ flexDirection: "row", marginTop: 3 }}>
-          <Text style={[styles.cell, styles.methodIndex]}>{i + 1}.</Text>
-          <Text style={[styles.cell, styles.methodBody]}>
-            {p.name}
-            {p.description ? ` — ${p.description}` : ""}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function RiskAssessmentSection({ value }: { value: string | null }) {
-  if (!value) return null;
-  const hazards = safeJson<
-    Array<{ hazard?: string; whoMightBeHarmed?: string; likelihood?: string; severity?: string; controls?: string }>
-  >(value);
-  if (!Array.isArray(hazards) || hazards.length === 0) return null;
-  return (
-    <View style={{ marginTop: 8 }}>
-      <Text style={styles.sectionTitle}>Risk assessment</Text>
-      <Text style={styles.note}>
-        Draft hazards, who might be harmed and controls — review before sending; does not replace a site-specific risk assessment.
-      </Text>
-      {hazards.map((h, i) => (
-        <View key={i} style={{ marginTop: 5 }}>
-          <Text style={styles.methodHeading}>
-            {i + 1}. {h.hazard}
-            {h.likelihood || h.severity ? ` (${h.likelihood?.toLowerCase() ?? ""} likelihood / ${h.severity?.toLowerCase() ?? ""} severity)` : ""}
-          </Text>
-          <Text style={styles.note}>Affects: {h.whoMightBeHarmed || "—"}</Text>
-           <Text style={styles.note}>Controls: {h.controls || "—"}</Text>
-        </View>
-      ))}
-    </View>
-  );
 }
 
 function SignatureBlock({

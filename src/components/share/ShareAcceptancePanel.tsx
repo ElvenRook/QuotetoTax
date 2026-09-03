@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { Check, X, Loader2, ChevronDown, FileText } from "lucide-react";
+import { Check, X, Loader2 } from "lucide-react";
 import { SignaturePad } from "./SignaturePad";
-import { cn } from "@/lib/cn";
+import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
+import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 
 interface ShareAcceptancePanelProps {
   token: string;
@@ -90,34 +91,6 @@ export function ShareAcceptancePanel({
       businessEmail={businessEmail}
       businessAddress={businessAddress}
     />
-  );
-}
-
-function CollapsibleSection({
-  title,
-  defaultOpen = false,
-  children,
-}: {
-  title: string;
-  defaultOpen?: boolean;
-  children: React.ReactNode;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <div className="rounded-lg border border-gray-200 bg-white">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-gray-700 hover:bg-gray-50"
-      >
-        <span className="flex items-center gap-2">
-          <FileText className="size-4 text-gray-400" aria-hidden />
-          {title}
-        </span>
-        <ChevronDown className={cn("size-4 shrink-0 text-gray-400 transition-transform", open && "rotate-180")} aria-hidden />
-      </button>
-      {open && <div className="border-t border-gray-100 px-4 py-3 text-xs leading-relaxed text-gray-600">{children}</div>}
-    </div>
   );
 }
 
@@ -262,7 +235,7 @@ function AcceptanceForm({
       {/* Terms & Conditions */}
       {termsAndConditions && (
         <CollapsibleSection title="Terms & Conditions">
-          <p className="whitespace-pre-wrap">{termsAndConditions}</p>
+          <MarkdownRenderer content={termsAndConditions} className="text-xs" />
         </CollapsibleSection>
       )}
 

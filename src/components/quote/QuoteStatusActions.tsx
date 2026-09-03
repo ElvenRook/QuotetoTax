@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Send, CheckCircle2, XCircle, Archive, Clock, Copy, Briefcase } from "lucide-react";
+import { Send, CheckCircle2, XCircle, Archive, Clock, Copy, Briefcase, Mail } from "lucide-react";
 import type { QuoteDto } from "@/server/quotations";
 import type { QuoteStatus } from "@prisma/client";
 import { StatusBadge } from "@/components/ui/display";
@@ -37,6 +37,7 @@ export function QuoteStatusActions({ quote }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [duplicating, setDuplicating] = useState(false);
   const [creatingJob, setCreatingJob] = useState(false);
+  const [followingUp, setFollowingUp] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const actions = ACTION_BY_STATUS[quote.status] ?? [];
@@ -94,6 +95,20 @@ export function QuoteStatusActions({ quote }: Props) {
     }
   }
 
+  async function followUp() {
+    setFollowingUp(true);
+    setError(null);
+    try {
+      await clientApi(`/api/quotations/${quote.id}/follow-up`, { method: "POST" });
+      setError(null);
+      alert("Follow-up email sent successfully.");
+    } catch (e) {
+      setError(errorMessage(e, "Could not send follow-up"));
+    } finally {
+      setFollowingUp(false);
+    }
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <StatusBadge status={quote.status} />
@@ -125,6 +140,18 @@ export function QuoteStatusActions({ quote }: Props) {
           icon={<Briefcase className="size-4" aria-hidden />}
         >
           Accept to job
+        </Button>
+      ) : null}
+      {quote.status === "SENT" ? (
+        <Button
+          variant="secondary"
+          size="md"
+          loading={followingUp}
+          loadingLabel="Sending…"
+          onClick={() => void followUp()}
+          icon={<Mail className="size-4" aria-hidden />}
+        >
+          Send follow-up
         </Button>
       ) : null}
       {quote.aiWarningsJson ? (

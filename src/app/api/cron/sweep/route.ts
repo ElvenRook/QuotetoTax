@@ -1,0 +1,54 @@
+import { NextRequest, NextResponse } from "next/server";
+import { env } from "@/lib/env";
+import { sweepAllBusinesses } from "@/server/scheduler";
+import { log } from "@/lib/log";
+
+/**
+ * GET /api/cron/sweep — Unauthenticated cron endpoint.
+ *
+ * An external scheduler (cron-job.org, GitHub Actions, Vercel Cron, or a local
+ * cron) hits this URL daily to sweep overdue invoices and send reminder emails
+ * across all businesses. Gated by CRON_SECRET (set in env).
+ *
+ * The sweep is idempotent — safe to call multiple times per day.
+ */
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function GET(req: NextRequest) {
+  const headers = { "Cache-Control": "no-store" };
+
+  // Validate secret
+  const secret = env.cronSecret;
+  if (!secret) {
+    log("warn", "cron.sweep_no_secret", {});
+    return NextResponse.json(
+      { error: "CRON_SECRET not configured" },
+      { status: 503, headers },
+    );
+  }
+
+  const provided =
+    req.headers.get("x-cron-secret") ??
+    req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+
+  if (!provided || provided !== secret) {
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers },
+    );
+  }
+
+  try {
+    const result = await sweepAllBusinesses();
+    return NextResponse.json({ ok: true, ...result }, { headers });
+  } catch (err) {
+    log("error", "cron.sweep_failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return NextResponse.json(
+      { error: "Sweep failed" },
+      { status: 500, headers },
+    );
+  }
+}

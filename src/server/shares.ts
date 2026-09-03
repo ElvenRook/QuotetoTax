@@ -90,7 +90,28 @@ export interface ShareViewDto {
   vatAmountPence: number | null;
   grandTotalPence: number | null;
   outstandingPence: number | null;
-  business: { name: string; phone: string | null; email: string | null };
+  business: {
+    name: string;
+    phone: string | null;
+    email: string | null;
+    logoDataUri: string | null;
+    contactName: string | null;
+    addressLine1: string | null;
+    addressLine2: string | null;
+    city: string | null;
+    postcode: string | null;
+    website: string | null;
+    businessHours: string | null;
+    registrationNo: string | null;
+    vatNumber: string | null;
+  };
+  client: {
+    name: string;
+    companyName: string | null;
+    addressLine1: string | null;
+    city: string | null;
+    postcode: string | null;
+  } | null;
   lineItems: Array<{ description: string; quantity: number; unit: string; totalPence: number | null }>;
   bankAccountName: string | null;
   bankSortCode: string | null;
@@ -117,6 +138,33 @@ export interface ShareViewDto {
     defaultDepositPercentBp: number | null;
     requireDeposit: boolean;
   };
+  // Job details (quotations only)
+  description: string | null;
+  scopeOfWork: string | null;
+  siteAddressLine1: string | null;
+  siteCity: string | null;
+  sitePostcode: string | null;
+  startDate: string | null;
+  completionDate: string | null;
+  // Specification
+  tradeType: string | null;
+  specFieldsJson: string | null;
+  // Detailed sections
+  methodStatement: string | null;
+  riskAssessmentJson: string | null;
+  scheduleJson: string | null;
+  assumptionsJson: string | null;
+  exclusionsJson: string | null;
+  // Settings-driven fields
+  variationClause: string | null;
+  dayRatePence: number | null;
+  calloutRatePence: number | null;
+  priceFixPeriodDays: number | null;
+  priceFluctuationThresholdBp: number | null;
+  // Discount & revision
+  discountPence: number | null;
+  discountType: string | null;
+  revision: number;
 }
 
 /** Read-only view of a shared document for the public /s/[token] page. */
@@ -145,6 +193,23 @@ export async function getShare(token: string): Promise<ShareViewDto> {
         earlyStartConsentIp: true,
         depositPercentBp: true,
         paymentScheduleJson: true,
+        description: true,
+        scopeOfWork: true,
+        siteAddressLine1: true,
+        siteCity: true,
+        sitePostcode: true,
+        startDate: true,
+        completionDate: true,
+        tradeType: true,
+        specJson: true,
+        methodStatement: true,
+        riskAssessmentJson: true,
+        scheduleJson: true,
+        assumptionsJson: true,
+        exclusionsJson: true,
+        discountPence: true,
+        discountType: true,
+        revision: true,
         business: {
           select: {
             name: true,
@@ -155,6 +220,12 @@ export async function getShare(token: string): Promise<ShareViewDto> {
             city: true,
             county: true,
             postcode: true,
+            contactName: true,
+            website: true,
+            registrationNo: true,
+            vatNumber: true,
+            logoData: true,
+            logoMimeType: true,
             settings: {
               select: {
                 bankAccountName: true,
@@ -165,8 +236,23 @@ export async function getShare(token: string): Promise<ShareViewDto> {
                 includeCancellationNotice: true,
                 defaultDepositPercentBp: true,
                 requireDeposit: true,
+                defaultVariationClause: true,
+                defaultDayRatePence: true,
+                defaultCalloutRatePence: true,
+                priceFixPeriodDays: true,
+                priceFluctuationThresholdBp: true,
+                businessHours: true,
               },
             },
+          },
+        },
+        client: {
+          select: {
+            name: true,
+            companyName: true,
+            addressLine1: true,
+            city: true,
+            postcode: true,
           },
         },
         lineItems: {
@@ -191,6 +277,9 @@ export async function getShare(token: string): Promise<ShareViewDto> {
       quote.business.county,
       quote.business.postcode,
     ].filter(Boolean).join(", ") || null;
+    const logoDataUri = quote.business.logoData
+      ? `data:${quote.business.logoMimeType ?? "image/png"};base64,${Buffer.from(quote.business.logoData).toString("base64")}`
+      : null;
     return {
       documentType: "QUOTATION",
       number: quote.quoteNumber,
@@ -205,7 +294,30 @@ export async function getShare(token: string): Promise<ShareViewDto> {
       vatAmountPence: toNum(quote.vatAmountPence),
       grandTotalPence: toNum(quote.grandTotalPence),
       outstandingPence: null,
-      business: { name: quote.business.name, phone: quote.business.phone, email: quote.business.email },
+      business: {
+        name: quote.business.name,
+        phone: quote.business.phone,
+        email: quote.business.email,
+        logoDataUri,
+        contactName: quote.business.contactName ?? null,
+        addressLine1: quote.business.addressLine1 ?? null,
+        addressLine2: quote.business.addressLine2 ?? null,
+        city: quote.business.city ?? null,
+        postcode: quote.business.postcode ?? null,
+        website: quote.business.website ?? null,
+        businessHours: settings?.businessHours ?? null,
+        registrationNo: quote.business.registrationNo ?? null,
+        vatNumber: quote.business.vatNumber ?? null,
+      },
+      client: quote.client
+        ? {
+            name: quote.client.name,
+            companyName: quote.client.companyName ?? null,
+            addressLine1: quote.client.addressLine1 ?? null,
+            city: quote.client.city ?? null,
+            postcode: quote.client.postcode ?? null,
+          }
+        : null,
       lineItems: quote.lineItems.map((l) => ({
         description: l.description,
         quantity: l.quantity,
@@ -233,6 +345,28 @@ export async function getShare(token: string): Promise<ShareViewDto> {
         defaultDepositPercentBp: settings?.defaultDepositPercentBp ?? null,
         requireDeposit: settings?.requireDeposit ?? false,
       },
+      description: quote.description ?? null,
+      scopeOfWork: quote.scopeOfWork ?? null,
+      siteAddressLine1: quote.siteAddressLine1 ?? null,
+      siteCity: quote.siteCity ?? null,
+      sitePostcode: quote.sitePostcode ?? null,
+      startDate: quote.startDate ? quote.startDate.toISOString() : null,
+      completionDate: quote.completionDate ? quote.completionDate.toISOString() : null,
+      tradeType: quote.tradeType ?? null,
+      specFieldsJson: quote.specJson ?? null,
+      methodStatement: quote.methodStatement ?? null,
+      riskAssessmentJson: quote.riskAssessmentJson ?? null,
+      scheduleJson: quote.scheduleJson ?? null,
+      assumptionsJson: quote.assumptionsJson ?? null,
+      exclusionsJson: quote.exclusionsJson ?? null,
+      variationClause: settings?.defaultVariationClause ?? null,
+      dayRatePence: toNum(settings?.defaultDayRatePence),
+      calloutRatePence: toNum(settings?.defaultCalloutRatePence),
+      priceFixPeriodDays: settings?.priceFixPeriodDays ?? null,
+      priceFluctuationThresholdBp: settings?.priceFluctuationThresholdBp ?? null,
+      discountPence: toNum(quote.discountPence),
+      discountType: quote.discountType ?? null,
+      revision: quote.revision,
     };
   }
 
@@ -249,8 +383,46 @@ export async function getShare(token: string): Promise<ShareViewDto> {
       netSubtotalPence: true,
       vatAmountPence: true,
       grandTotalPence: true,
+      description: true,
+      revision: true,
       payments: { select: { amountPence: true } },
-      business: { select: { name: true, phone: true, email: true, settings: { select: { bankAccountName: true, bankSortCode: true, bankAccountNumber: true, bankName: true } } } },
+      business: {
+        select: {
+          name: true,
+          phone: true,
+          email: true,
+          addressLine1: true,
+          addressLine2: true,
+          city: true,
+          county: true,
+          postcode: true,
+          contactName: true,
+          website: true,
+            registrationNo: true,
+            vatNumber: true,
+            logoData: true,
+            logoMimeType: true,
+            settings: {
+              select: {
+                bankAccountName: true,
+                bankSortCode: true,
+                bankAccountNumber: true,
+                bankName: true,
+                defaultTermsAndConditions: true,
+                businessHours: true,
+              },
+            },
+        },
+      },
+      client: {
+        select: {
+          name: true,
+          companyName: true,
+          addressLine1: true,
+          city: true,
+          postcode: true,
+        },
+      },
       lineItems: {
         orderBy: { sortOrder: "asc" },
         select: { description: true, quantity: true, unit: true, subtotalPence: true },
@@ -262,6 +434,9 @@ export async function getShare(token: string): Promise<ShareViewDto> {
   const paid = invoice.payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
   const grand = toNum(invoice.grandTotalPence) ?? 0;
   const settings = invoice.business.settings;
+  const logoDataUri = invoice.business.logoData
+    ? `data:${invoice.business.logoMimeType ?? "image/png"};base64,${Buffer.from(invoice.business.logoData).toString("base64")}`
+    : null;
   return {
     documentType: "INVOICE",
     number: invoice.invoiceNumber,
@@ -276,7 +451,30 @@ export async function getShare(token: string): Promise<ShareViewDto> {
     vatAmountPence: toNum(invoice.vatAmountPence),
     grandTotalPence: grand,
     outstandingPence: Math.max(0, grand - paid),
-    business: { name: invoice.business.name, phone: invoice.business.phone, email: invoice.business.email },
+    business: {
+      name: invoice.business.name,
+      phone: invoice.business.phone,
+      email: invoice.business.email,
+      logoDataUri,
+      contactName: invoice.business.contactName ?? null,
+      addressLine1: invoice.business.addressLine1 ?? null,
+      addressLine2: invoice.business.addressLine2 ?? null,
+      city: invoice.business.city ?? null,
+      postcode: invoice.business.postcode ?? null,
+      website: invoice.business.website ?? null,
+      businessHours: settings?.businessHours ?? null,
+      registrationNo: invoice.business.registrationNo ?? null,
+      vatNumber: invoice.business.vatNumber ?? null,
+    },
+    client: invoice.client
+      ? {
+          name: invoice.client.name,
+          companyName: invoice.client.companyName ?? null,
+          addressLine1: invoice.client.addressLine1 ?? null,
+          city: invoice.client.city ?? null,
+          postcode: invoice.client.postcode ?? null,
+        }
+      : null,
     lineItems: invoice.lineItems.map((l) => ({
       description: l.description,
       quantity: l.quantity,
@@ -291,7 +489,7 @@ export async function getShare(token: string): Promise<ShareViewDto> {
     customerDeclinedAt: null,
     customerDeclineReason: null,
     acceptedByName: null,
-    termsAndConditions: null,
+    termsAndConditions: settings?.defaultTermsAndConditions ?? null,
     showCancellationNotice: false,
     businessEmail: invoice.business.email ?? null,
     businessAddress: null,
@@ -304,6 +502,28 @@ export async function getShare(token: string): Promise<ShareViewDto> {
       defaultDepositPercentBp: null,
       requireDeposit: false,
     },
+    description: invoice.description ?? null,
+    scopeOfWork: null,
+    siteAddressLine1: null,
+    siteCity: null,
+    sitePostcode: null,
+    startDate: null,
+    completionDate: null,
+    tradeType: null,
+    specFieldsJson: null,
+    methodStatement: null,
+    riskAssessmentJson: null,
+    scheduleJson: null,
+    assumptionsJson: null,
+    exclusionsJson: null,
+    variationClause: null,
+    dayRatePence: null,
+    calloutRatePence: null,
+    priceFixPeriodDays: null,
+    priceFluctuationThresholdBp: null,
+    discountPence: null,
+    discountType: null,
+    revision: invoice.revision,
   };
 }
 

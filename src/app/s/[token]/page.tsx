@@ -4,6 +4,9 @@ import { getShare } from "@/server/shares";
 import { formatPenceAsGBP } from "@/lib/money";
 import { ShareAcceptancePanel } from "@/components/share/ShareAcceptancePanel";
 import { BankDetailsCard } from "@/components/share/BankDetailsCard";
+import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
+import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
+import { parseSpecFields, tradeLabel } from "@/lib/spec";
 
 export const metadata: Metadata = { title: "Shared document", robots: { index: false, follow: false } };
 
@@ -12,6 +15,28 @@ function formatDate(iso: string | null): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function safeJson<T>(json: string | null | undefined): T | null {
+  if (!json) return null;
+  try { return JSON.parse(json) as T; } catch { return null; }
+}
+
+function formatSpecValue(v: string | number | boolean | undefined, unit?: string): string {
+  if (v === undefined || v === null || v === "") return "";
+  const display = typeof v === "boolean" ? (v ? "Yes" : "No") : String(v);
+  return unit ? `${display} ${unit}` : display;
+}
+
+function SpecBadge({ label, value, unit }: { label: string; value: string | number | boolean | undefined; unit?: string }) {
+  const formatted = formatSpecValue(value, unit);
+  if (!formatted) return null;
+  return (
+    <div className="flex items-baseline justify-between gap-2 py-1">
+      <span className="text-xs text-gray-500">{label}</span>
+      <span className="text-xs font-medium text-gray-900">{formatted}</span>
+    </div>
+  );
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -172,6 +197,183 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
                     ))}
                   </ul>
                 ) : null}
+              </div>
+            );
+          })()}
+
+          {/* Job details (quotations only) */}
+          {isQuote && (share.description || share.scopeOfWork || share.siteAddressLine1 || share.startDate) && (
+            <div className="mt-6 border-t border-gray-100 pt-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Job details</h3>
+              <dl className="mt-2 space-y-1.5 text-sm">
+                {share.description && (
+                  <div>
+                    <dt className="text-gray-500">Description</dt>
+                    <dd className="mt-0.5 font-medium text-gray-900">{share.description}</dd>
+                  </div>
+                )}
+                {share.scopeOfWork && (
+                  <div>
+                    <dt className="text-gray-500">Scope of work</dt>
+                    <dd className="mt-0.5 font-medium text-gray-900 whitespace-pre-wrap">{share.scopeOfWork}</dd>
+                  </div>
+                )}
+                {(share.siteAddressLine1 || share.siteCity || share.sitePostcode) && (
+                  <div>
+                    <dt className="text-gray-500">Site address</dt>
+                    <dd className="mt-0.5 font-medium text-gray-900">
+                      {[share.siteAddressLine1, share.siteCity, share.sitePostcode].filter(Boolean).join(", ")}
+                    </dd>
+                  </div>
+                )}
+                {share.startDate && (
+                  <div className="flex justify-between">
+                    <dt className="text-gray-500">Start date</dt>
+                    <dd className="font-medium text-gray-900">{formatDate(share.startDate)}</dd>
+                  </div>
+                )}
+                {share.completionDate && (
+                  <div className="flex justify-between">
+                    <dt className="text-gray-500">Completion date</dt>
+                    <dd className="font-medium text-gray-900">{formatDate(share.completionDate)}</dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+          )}
+
+          {/* Specification */}
+          {isQuote && share.tradeType && (
+            <div className="mt-6 border-t border-gray-100 pt-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Specification</h3>
+              <p className="mt-1 text-sm font-medium text-gray-900">{tradeLabel(share.tradeType)}</p>
+              {(() => {
+                const fields = parseSpecFields(share.specFieldsJson);
+                if (fields.length === 0) return null;
+                return (
+                  <div className="mt-2 divide-y divide-gray-50">
+                    {fields.map((f) => (
+                      <SpecBadge key={f.key} label={f.label} value={f.value} unit={f.unit} />
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* Collapsible detail sections */}
+          {isQuote && share.methodStatement && (
+            <div className="mt-6">
+              <CollapsibleSection title="Method statement">
+                <MarkdownRenderer content={share.methodStatement} />
+              </CollapsibleSection>
+            </div>
+          )}
+
+          {isQuote && (() => {
+            const phases = safeJson<Array<{ name?: string; description?: string }>>(share.scheduleJson);
+            if (!Array.isArray(phases) || phases.length === 0) return null;
+            return (
+              <div className="mt-6">
+                <CollapsibleSection title="Programme">
+                  <ol className="list-decimal list-inside space-y-1">
+                    {phases.map((p, i) => (
+                      <li key={i}>
+                        <span className="font-medium">{p.name}</span>
+                        {p.description ? <span className="text-gray-500"> — {p.description}</span> : null}
+                      </li>
+                    ))}
+                  </ol>
+                </CollapsibleSection>
+              </div>
+            );
+          })()}
+
+          {isQuote && (() => {
+            const hazards = safeJson<Array<{ hazard?: string; whoMightBeHarmed?: string; likelihood?: string; severity?: string; controls?: string }>>(share.riskAssessmentJson);
+            if (!Array.isArray(hazards) || hazards.length === 0) return null;
+            return (
+              <div className="mt-6">
+                <CollapsibleSection title="Risk assessment">
+                  <p className="mb-2 italic">Draft hazards, who might be harmed and controls — review before sending.</p>
+                  <ol className="list-decimal list-inside space-y-2">
+                    {hazards.map((h, i) => (
+                      <li key={i}>
+                        <span className="font-medium">{h.hazard}</span>
+                        {h.likelihood || h.severity ? (
+                          <span className="text-gray-500"> ({[h.likelihood, h.severity].filter(Boolean).join(" / ")})</span>
+                        ) : null}
+                        {h.whoMightBeHarmed && <div className="ml-4 text-gray-500">Affects: {h.whoMightBeHarmed}</div>}
+                        {h.controls && <div className="ml-4 text-gray-500">Controls: {h.controls}</div>}
+                      </li>
+                    ))}
+                  </ol>
+                </CollapsibleSection>
+              </div>
+            );
+          })()}
+
+          {isQuote && share.variationClause && (
+            <div className="mt-6">
+              <CollapsibleSection title="Variations">
+                <MarkdownRenderer content={share.variationClause} />
+              </CollapsibleSection>
+            </div>
+          )}
+
+          {isQuote && share.priceFixPeriodDays && (
+            <div className="mt-6">
+              <CollapsibleSection title="Material price fluctuation">
+                <p className="text-xs text-gray-600">
+                  Prices are fixed for <strong>{share.priceFixPeriodDays} days</strong> from the issue date.
+                  {share.priceFluctuationThresholdBp ? (
+                    <> Beyond a ±{(share.priceFluctuationThresholdBp / 100).toFixed(0)}% fluctuation, prices may be adjusted.</>
+                  ) : null}
+                </p>
+                {(share.dayRatePence || share.calloutRatePence) && (
+                  <dl className="mt-2 space-y-1 text-xs">
+                    {share.dayRatePence && (
+                      <div className="flex justify-between">
+                        <dt className="text-gray-500">Day rate</dt>
+                        <dd className="font-medium text-gray-900">{formatPenceAsGBP(share.dayRatePence)}</dd>
+                      </div>
+                    )}
+                    {share.calloutRatePence && (
+                      <div className="flex justify-between">
+                        <dt className="text-gray-500">Call-out rate</dt>
+                        <dd className="font-medium text-gray-900">{formatPenceAsGBP(share.calloutRatePence)}</dd>
+                      </div>
+                    )}
+                  </dl>
+                )}
+              </CollapsibleSection>
+            </div>
+          )}
+
+          {isQuote && (() => {
+            const items = safeJson<string[]>(share.assumptionsJson);
+            if (!Array.isArray(items) || items.length === 0) return null;
+            return (
+              <div className="mt-6">
+                <CollapsibleSection title="Assumptions">
+                  <ul className="list-disc list-inside space-y-0.5">
+                    {items.map((a, i) => <li key={i}>{a}</li>)}
+                  </ul>
+                </CollapsibleSection>
+              </div>
+            );
+          })()}
+
+          {isQuote && (() => {
+            const items = safeJson<string[]>(share.exclusionsJson);
+            if (!Array.isArray(items) || items.length === 0) return null;
+            return (
+              <div className="mt-6">
+                <CollapsibleSection title="Exclusions">
+                  <ul className="list-disc list-inside space-y-0.5">
+                    {items.map((e, i) => <li key={i}>{e}</li>)}
+                  </ul>
+                </CollapsibleSection>
               </div>
             );
           })()}

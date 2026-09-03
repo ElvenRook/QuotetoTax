@@ -3,6 +3,7 @@ import type { InvoiceDto } from "@/server/invoices";
 import type { PdfBusinessInfo, PdfClientInfo } from "@/components/pdf/QuotationPdf";
 import { formatPenceAsGBP, formatBpAsPercent } from "@/lib/money";
 import { formatDate } from "@/lib/format";
+import { markdownToPdfText } from "@/lib/pdf-markdown";
 
 export interface InvoicePdfProps {
   invoice: InvoiceDto;
@@ -268,7 +269,7 @@ export function InvoicePdf({ invoice, business, client, bankAccountName, bankSor
         {termsAndConditions ? (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Terms &amp; conditions</Text>
-            <Text style={styles.clause}>{termsAndConditions}</Text>
+            <Text style={styles.clause}>{markdownToPdfText(termsAndConditions)}</Text>
           </View>
         ) : null}
 
