@@ -1003,6 +1003,7 @@ async function main() {
       await db.invoicePayment.create({
         data: {
           invoiceId: invoice.id,
+          businessId,
           amountPence: inv.payment.amountPence,
           method: inv.payment.method,
           reference: inv.payment.reference,
@@ -1486,6 +1487,7 @@ async function main() {
       await db.invoicePayment.create({
         data: {
           invoiceId: invoice.id,
+          businessId,
           amountPence: grandTotal,
           method: "BACS",
           reference: inv.invoiceNumber,
@@ -1582,7 +1584,7 @@ async function main() {
       },
     });
     await db.invoicePayment.create({
-      data: { invoiceId: edgeInv1.id, amountPence: 10000n, method: "BACS", reference: edgeUnlinkedInv1Number, receivedAt: qDate(2, 1, 20), recordedById: userId },
+      data: { invoiceId: edgeInv1.id, businessId, amountPence: 10000n, method: "BACS", reference: edgeUnlinkedInv1Number, receivedAt: qDate(2, 1, 20), recordedById: userId },
     });
   }
 
@@ -1619,7 +1621,7 @@ async function main() {
     });
     // Partial payment — only 60%
     await db.invoicePayment.create({
-      data: { invoiceId: edgeInv2.id, amountPence: 42000n, method: "BACS", reference: `${edgePartialInvNumber} part`, receivedAt: qDate(3, 1, 15), recordedById: userId },
+      data: { invoiceId: edgeInv2.id, businessId, amountPence: 42000n, method: "BACS", reference: `${edgePartialInvNumber} part`, receivedAt: qDate(3, 1, 15), recordedById: userId },
     });
   }
 

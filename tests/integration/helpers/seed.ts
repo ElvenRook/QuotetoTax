@@ -97,9 +97,9 @@ export async function seedIsolationFixtures(): Promise<IsolationFixtures> {
     },
   });
 
-  await db.invoicePayment.create({ data: { invoiceId: invoiceA.id, amountPence: 10000n, recordedById: ownerA.id } });
+  await db.invoicePayment.create({ data: { invoiceId: invoiceA.id, businessId: businessA.id, amountPence: 10000n, recordedById: ownerA.id } });
   const paymentB = await db.invoicePayment.create({
-    data: { invoiceId: invoiceB.id, amountPence: 20000n, recordedById: ownerB.id },
+    data: { invoiceId: invoiceB.id, businessId: businessB.id, amountPence: 20000n, recordedById: ownerB.id },
   });
 
   const eventA = await db.calendarEvent.create({

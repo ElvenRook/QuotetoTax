@@ -317,6 +317,7 @@ export async function matchTransactionToInvoice(
     await tx.invoicePayment.create({
       data: {
         invoiceId,
+        businessId,
         amountPence: BigInt(amountPence),
         paymentRef,
         method: "BACS",
@@ -395,6 +396,7 @@ export async function unmatchTransaction(
       const payment = await prismaTx.invoicePayment.findFirst({
         where: {
           invoiceId: tx.matchedInvoiceId,
+          businessId,
           reference: { contains: tx.id.substring(0, 8) },
         },
       });
@@ -403,6 +405,7 @@ export async function unmatchTransaction(
       const paymentToDelete = payment ?? await prismaTx.invoicePayment.findFirst({
         where: {
           invoiceId: tx.matchedInvoiceId,
+          businessId,
           amountPence: tx.amountPence,
           receivedAt: tx.date,
         },

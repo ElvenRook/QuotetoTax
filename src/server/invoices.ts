@@ -1212,6 +1212,7 @@ export async function recordInvoicePayment(
     await tx.invoicePayment.create({
       data: {
         invoiceId,
+        businessId,
         amountPence: BigInt(input.amountPence),
         paymentRef,
         method: input.method?.trim() || null,

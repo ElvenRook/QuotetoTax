@@ -273,6 +273,7 @@ model Business {
   cisDeductions     CisDeduction[]
   vatComputations   VatComputation[]
   receipts          Receipt[]
+  invoicePayments   InvoicePayment[]
   bankImports       BankImport[]
   bankTransactions  BankTransaction[]
   taxAdjustments    TaxAdjustment[]
@@ -704,6 +705,8 @@ model InvoicePayment {
   id           String   @id @default(cuid())
   invoiceId    String
   invoice      Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  businessId   String
+  business     Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
   amountPence  BigInt
   paymentRef   String?
   method       String?
@@ -714,6 +717,7 @@ model InvoicePayment {
   recordedBy   User     @relation(fields: [recordedById], references: [id], onDelete: Restrict)
   createdAt    DateTime @default(now())
 
+  @@index([businessId])
   @@index([invoiceId, receivedAt])
   @@index([recordedById])
   @@index([paymentRef])
