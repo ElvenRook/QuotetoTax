@@ -15,8 +15,12 @@ Create accurate, professional UK quotations for local service businesses.
 - **Branding** — upload your company logo in Settings; it appears on the branded quotation PDF
 - **PDF export & email** — branded quotation PDF (via `@react-pdf/renderer`) and Gmail SMTP sending
 - **Invoices** — create invoices from accepted quotations, VAT + CIS handling, statutory late-payment interest, payment tracking (partials, methods), revision history
+- **Credit notes** — issue credit notes against invoices, allocate to specific payments, email to clients, share via secure links
+- **Job costing** — track costs per job (materials, labour, subcontractors, other), cost breakdown donut chart, cost distribution stack, revenue vs cost comparison
+- **Assets register** — manage business assets (tools, vehicles, equipment), track purchase cost, depreciation (straight-line), disposal, link assets to jobs
 - **Dashboard** — active/total/accepted value, "Money in" card (quarterly takings, top payers, payment methods), outstanding/overdue receivables
 - **Business calendar** — scheduled jobs from quotation start/completion dates plus your own events, in a month-grid view
+- **Re-quote from rejected** — create a new DRAFT from a rejected quotation with linked audit trail and revision numbering
 - **Revisions & status lifecycle** — Draft → Sent → Accepted / Rejected / Expired → Archived; sent quotations auto-expire after their validity window (default 30 days)
 - **AI assistant (review-gated)** — draft descriptions, line items, risks, phases and trade spec sheets; every AI-suggested item requires review + confirmation before it counts in totals or can be sent
 - **Security hardening** — optional Turnstile bot challenge on auth forms, Google sign-in, behavioural rate limiting/banning, per-request CSP with nonces, tenant-isolated data access
@@ -153,9 +157,9 @@ a permissive `Access-Control-Allow-Origin` in front of it.
 ```
 src/
 ├── app/             # App Router routes + API route handlers
-│   ├── (app)/       #   protected pages (dashboard, quotations, clients, calendar, settings)
+│   ├── (app)/       #   protected pages (dashboard, quotations, clients, calendar, settings, assets)
 │   ├── (auth)/      #   sign in / sign up
-│   └── api/         #   REST API (quotations, clients, business, ai, email, pdf, calendar)
+│   └── api/         #   REST API (quotations, clients, business, ai, email, pdf, calendar, assets)
 ├── components/
 │   ├── ui/          # primitives: Button, inputs (MoneyInput, PercentInput), display
 │   ├── layout/      # AppShell (sidebar, mobile top bar, bottom tab nav)
@@ -163,9 +167,16 @@ src/
 │   ├── clients/     # list + form
 │   ├── calendar/    # month grid, day panel, event form
 │   ├── dashboard/   # metric cards, status pills, recent quotations
+│   ├── invoices/    # editor, list, payments panel
+│   ├── credit-notes/ # editor, list, email panel
+│   ├── jobs/        # job detail, cost entry, cost breakdown charts
+│   ├── assets/      # asset register, detail, form
+│   ├── mileage/     # mileage tracking
+│   ├── bank/        # bank import reconciliation
+│   ├── vat/         # VAT computation
 │   └── settings/    # business profile, defaults, terms, bank details
-├── lib/             # shared utilities (calc engine, money, validators, spec, env, format)
-└── server/          # server-only (db, auth, business logic, api-utils)
+├── lib/             # shared utilities (calc engine, money, validators, spec, env, format, depreciation)
+└── server/          # server-only (db, auth, business logic, api-utils, assets, email)
 ```
 
 ## Money Conventions
