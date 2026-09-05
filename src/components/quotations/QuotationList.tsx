@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Search, FileText, Pencil, Trash2, LayoutGrid, LayoutList, Check, Clock } from "lucide-react";
+import { Plus, Search, FileText, Pencil, Trash2, LayoutGrid, LayoutList, Check, Clock, RefreshCw } from "lucide-react";
 import { Card, EmptyState, Spinner, PageHeader, StatusBadge, QUOTE_STATUS_LABELS } from "@/components/ui/display";
 import { Input, Select } from "@/components/ui/inputs";
 import { Button } from "@/components/ui/Button";
@@ -295,7 +295,11 @@ export function QuotationList() {
                   <Link href={`/quotations/${quote.id}`} className="min-w-0 flex-1 transition-colors hover:opacity-80">
                     <p className="truncate text-sm font-medium text-slate-900">{quote.title || quote.quoteNumber}</p>
                     <p className="text-xs text-slate-500">
-                      {quote.quoteNumber} · {quote.client ? quote.client.companyName || quote.client.name : "No client"} · updated {formatDate(quote.updatedAt)}
+                      {quote.quoteNumber}
+                      {quote.sourceQuotationId ? (
+                        <span className="ml-1 inline-flex items-center gap-0.5 text-slate-400"><RefreshCw className="size-2.5" aria-hidden /> re-quote</span>
+                      ) : null}
+                      {" · "}{quote.client ? quote.client.companyName || quote.client.name : "No client"} · updated {formatDate(quote.updatedAt)}
                     </p>
                   </Link>
                   {quote.grandTotalPence !== null ? (

@@ -483,11 +483,15 @@ export async function sweepRecurringInvoices(ownerId: string) {
     if (remindAt <= now && r.nextRunAt > now) {
       // Check if a reminder event already exists for this recurring on this date
       const nextRunDate = r.nextRunAt.toISOString().substring(0, 10);
+      // Use local midnight to match calendar query semantics (parseISODate creates local midnight)
+      const [y, m, d] = nextRunDate.split("-").map(Number);
+      const localMidnight = new Date(y, m - 1, d);
+      const localEndOfDay = new Date(y, m - 1, d, 23, 59, 59);
       const existingEvent = await db.calendarEvent.findFirst({
         where: {
           businessId,
           title: `[Recurring] ${r.title}`,
-          date: { gte: new Date(nextRunDate), lte: new Date(nextRunDate + "T23:59:59") },
+          date: { gte: localMidnight, lte: localEndOfDay },
         },
       });
 
@@ -496,7 +500,7 @@ export async function sweepRecurringInvoices(ownerId: string) {
           data: {
             businessId,
             title: `[Recurring] ${r.title}`,
-            date: new Date(nextRunDate),
+            date: localMidnight,
             notes: `Upcoming recurring invoice for ${r.client?.companyName || r.client?.name || "client"}. Review or cancel before generation.`,
           },
         });

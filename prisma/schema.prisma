@@ -39,6 +39,7 @@ enum InvoiceType {
 enum ShareDocumentType {
   QUOTATION
   INVOICE
+  CREDIT_NOTE
 }
 
 enum LineItemCategory {
@@ -134,6 +135,17 @@ enum JobStatus {
   INVOICED
 }
 
+enum AssetStatus {
+  ACTIVE
+  RETIRED
+  DISPOSED
+}
+
+enum DepreciationMethod {
+  STRAIGHT_LINE
+  REDUCING_BALANCE
+}
+
 // ---------------------------------------------------------------------------
 // Better Auth tables (must keep these names/shapes for the Prisma adapter)
 // ---------------------------------------------------------------------------
@@ -178,6 +190,7 @@ model Account {
   id                    String    @id @default(cuid())
   accountId             String
   providerId            String
+  issuer                String?
   userId                String
   user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade, name: "user_accounts")
   accessToken           String?
@@ -270,6 +283,7 @@ model Business {
   reminderSchedules ReminderSchedule[]
   mileageLogs       MileageLog[]
   jobCostings       JobCosting[]
+  assets            Asset[]
   cisDeductions     CisDeduction[]
   vatComputations   VatComputation[]
   receipts          Receipt[]
@@ -1133,6 +1147,7 @@ model JobCosting {
   updatedAt      DateTime  @updatedAt
 
   costEntries    JobCostEntry[]
+  jobAssets      JobAsset[]
 
   @@index([businessId, status])
   @@index([businessId, createdAt])
@@ -1148,10 +1163,50 @@ model JobCostEntry {
   date        DateTime @default(now())
   category    String?
   notes       String?
+  assetId     String?
+  asset       Asset?   @relation(fields: [assetId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@index([jobId, date])
+}
+
+// ---------------------------------------------------------------------------
+// Asset Register — track tools, vehicles, equipment
+// ---------------------------------------------------------------------------
+
+model Asset {
+  id                    String              @id @default(cuid())
+  businessId            String
+  business              Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name                  String
+  description           String?
+  purchaseDate          DateTime?
+  purchaseCostPence     BigInt
+  depreciationMethod    DepreciationMethod  @default(STRAIGHT_LINE)
+  usefulLifeMonths      Int                 @default(60)
+  status                AssetStatus         @default(ACTIVE)
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  jobAssets             JobAsset[]
+  costEntries           JobCostEntry[]
+
+  @@index([businessId, status])
+}
+
+model JobAsset {
+  id          String   @id @default(cuid())
+  jobId       String
+  job         JobCosting @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  assetId     String
+  asset       Asset    @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  assignedAt DateTime @default(now())
+  returnedAt DateTime?
+
+  @@unique([jobId, assetId])
+  @@index([jobId])
+  @@index([assetId])
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Plus, Search, FileText, ChevronLeft, ChevronRight } from "lucide-react";
 import { Card, EmptyState, InvoiceStatusBadge, INVOICE_STATUS_LABELS } from "@/components/ui/display";
@@ -33,6 +34,7 @@ interface ListResult {
 }
 
 export function CreditNoteList() {
+  const router = useRouter();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<InvoiceStatus | "">("");
   const [sort, setSort] = useState<string>("updated");
@@ -132,10 +134,13 @@ export function CreditNoteList() {
         <>
           <div className="space-y-2">
             {data.items.map((cn) => (
-              <Link
+              <div
                 key={cn.id}
-                href={`/credit-notes/${cn.id}`}
-                className={`block rounded-lg border border-slate-200 bg-white p-4 transition hover:shadow-sm ${rowAccent[cn.status] ?? "border-l-slate-200"} border-l-4`}
+                role="link"
+                tabIndex={0}
+                onClick={() => router.push(`/credit-notes/${cn.id}`)}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); router.push(`/credit-notes/${cn.id}`); } }}
+                className={`block rounded-lg border border-slate-200 bg-white p-4 transition hover:shadow-sm cursor-pointer ${rowAccent[cn.status] ?? "border-l-slate-200"} border-l-4`}
               >
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 flex-1">
@@ -144,16 +149,23 @@ export function CreditNoteList() {
                       <InvoiceStatusBadge status={cn.status} />
                     </div>
                     <p className="mt-1 truncate text-sm text-slate-600">{cn.title}</p>
-                    {cn.creditNoteReason ? (
-                      <p className="mt-0.5 text-xs text-slate-500">Reason: {cn.creditNoteReason}</p>
-                    ) : null}
+                    <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                      {cn.creditNoteOfNumber ? (
+                        <Link href={`/invoices/${cn.creditNoteOfId}`} className="hover:text-slate-700 hover:underline" onClick={(e) => e.stopPropagation()}>
+                          Against: {cn.creditNoteOfNumber}
+                        </Link>
+                      ) : null}
+                      {cn.creditNoteReason ? (
+                        <span>Reason: {cn.creditNoteReason}</span>
+                      ) : null}
+                    </div>
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-semibold text-emerald-600">{formatPenceAsGBP(cn.grandTotalPence)}</p>
                     <p className="mt-0.5 text-xs text-slate-500">{formatDate(cn.createdAt)}</p>
                   </div>
                 </div>
-              </Link>
+              </div>
             ))}
           </div>
 

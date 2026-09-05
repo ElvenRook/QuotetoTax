@@ -1,0 +1,43 @@
+import { NextRequest } from "next/server";
+import { requireApiUser } from "@/server/session";
+import { getInvoiceForOwner, allocateCreditNote, tenantId } from "@/server/invoices";
+import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
+import { writeAudit } from "@/server/audit";
+
+// POST /api/credit-notes/[id]/allocate — allocate a credit note against an invoice
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const session = await requireApiUser();
+    const { id } = await params;
+    const body = await readJson(req);
+
+    const creditNote = await getInvoiceForOwner(session.user.id, id);
+    if (creditNote.type !== "CREDIT_NOTE") {
+      return jsonError("Not a credit note", 404);
+    }
+
+    const targetInvoiceId = typeof body.invoiceId === "string" ? body.invoiceId : null;
+    if (!targetInvoiceId) {
+      return jsonError("invoiceId is required", 400);
+    }
+
+    const updated = await allocateCreditNote(session.user.id, id, targetInvoiceId);
+
+    const businessId = await tenantId(session.user.id);
+    await writeAudit({
+      action: "credit-note.allocate",
+      userId: session.user.id,
+      businessId,
+      invoiceId: id,
+      metadata: {
+        creditNoteNumber: creditNote.invoiceNumber,
+        targetInvoiceId,
+        targetInvoiceNumber: updated.invoiceNumber,
+      },
+      ip: getClientIp(req),
+    });
+    return jsonOk({ invoice: updated });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}

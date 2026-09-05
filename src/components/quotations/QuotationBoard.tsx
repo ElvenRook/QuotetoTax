@@ -293,6 +293,9 @@ function BoardCard({
           <p className="truncate text-sm font-medium text-slate-900">{quote.title || "Untitled quotation"}</p>
           <p className="truncate text-xs text-slate-500">
             {quote.quoteNumber}
+            {quote.sourceQuotationId ? (
+              <span className="ml-1 text-slate-400">(re-quote)</span>
+            ) : null}
             {quote.client ? ` · ${quote.client.companyName || quote.client.name}` : ""}
           </p>
         </Link>

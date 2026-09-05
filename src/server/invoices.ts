@@ -60,6 +60,7 @@ export interface InvoiceDto {
   sourceQuotationId: string | null;
   type: "INVOICE" | "CREDIT_NOTE";
   creditNoteOfId: string | null;
+  creditNoteOfNumber: string | null;
   creditNoteReason: string | null;
   invoiceNumber: string;
   status: InvoiceStatus;
@@ -119,6 +120,7 @@ export interface InvoiceDto {
       }
     | null;
   sourceQuotation: { id: string; quoteNumber: string; title: string } | null;
+  creditNotes: { id: string; invoiceNumber: string; grandTotalPence: number; status: string; issuedAt: string | null }[];
   lineItems: InvoiceLineItemDto[];
   payments: InvoicePaymentDto[];
 }
@@ -139,6 +141,8 @@ const INVOICE_INCLUDE = {
     },
   },
   sourceQuotation: { select: { id: true, quoteNumber: true, title: true } },
+  creditNoteOf: { select: { id: true, invoiceNumber: true } },
+  creditNotes: { select: { id: true, invoiceNumber: true, grandTotalPence: true, status: true, issuedAt: true }, where: { status: { not: "VOID" } } },
   lineItems: { orderBy: { sortOrder: "asc" as const } },
   payments: { orderBy: { receivedAt: "asc" as const } },
 } as const;
@@ -167,6 +171,7 @@ export function serializeInvoice(inv: InvoiceRow): InvoiceDto {
     sourceQuotationId: inv.sourceQuotationId,
     type: inv.type,
     creditNoteOfId: inv.creditNoteOfId,
+    creditNoteOfNumber: inv.creditNoteOf?.invoiceNumber ?? null,
     creditNoteReason: inv.creditNoteReason,
     invoiceNumber: inv.invoiceNumber,
     status: inv.status,
@@ -210,6 +215,13 @@ export function serializeInvoice(inv: InvoiceRow): InvoiceDto {
     outstandingPence: Math.max(grand - paid, 0),
     client: inv.client,
     sourceQuotation: inv.sourceQuotation,
+    creditNotes: (inv.creditNotes ?? []).map((cn) => ({
+      id: cn.id,
+      invoiceNumber: cn.invoiceNumber,
+      grandTotalPence: toNum(cn.grandTotalPence) ?? 0,
+      status: cn.status,
+      issuedAt: cn.issuedAt ? cn.issuedAt.toISOString() : null,
+    })),
     lineItems: inv.lineItems.map(serializeLineItem),
     payments: inv.payments.map(serializePayment),
   };
@@ -834,6 +846,130 @@ export async function voidCreditNote(ownerId: string, creditNoteId: string, void
 }
 
 // ----------------------------------------------------------------------------
+// Allocate a credit note against an invoice
+// ----------------------------------------------------------------------------
+
+export async function allocateCreditNote(
+  ownerId: string,
+  creditNoteId: string,
+  targetInvoiceId: string,
+) {
+  const businessId = await tenantId(ownerId);
+  return db.$transaction(async (tx) => {
+    // Validate the credit note
+    const cn = await tx.invoice.findFirst({
+      where: { id: creditNoteId, businessId },
+      include: { payments: true },
+    });
+    if (!cn) throw new ApiError("Credit note not found", 404);
+    if (cn.type !== "CREDIT_NOTE") throw new ApiError("This is not a credit note.", 409);
+    if (cn.status !== "ISSUED") throw new ApiError("Only issued credit notes can be allocated.", 409);
+
+    // Validate the target invoice
+    const target = await tx.invoice.findFirst({
+      where: { id: targetInvoiceId, businessId },
+      include: { payments: true },
+    });
+    if (!target) throw new ApiError("Target invoice not found", 404);
+    if (target.type !== "INVOICE") throw new ApiError("Target must be an invoice, not a credit note.", 409);
+    if (target.status === "VOID" || target.status === "DRAFT") {
+      throw new ApiError("Cannot allocate against a draft or void invoice.", 409);
+    }
+
+    // Compute credit note outstanding (grand total minus any existing allocations)
+    const cnGrand = Number(cn.grandTotalPence ?? 0);
+    const cnPaid = cn.payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+    const cnOutstanding = cnGrand - cnPaid;
+    if (cnOutstanding >= 0) throw new ApiError("This credit note has no remaining credit to allocate.", 409);
+
+    // Compute target invoice outstanding
+    const targetGrand = Number(target.grandTotalPence ?? 0);
+    const targetPaid = target.payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+    const targetOutstanding = targetGrand - targetPaid;
+    if (targetOutstanding <= 0) throw new ApiError("This invoice has no outstanding balance.", 409);
+
+    // Allocate the lesser of credit remaining and invoice outstanding
+    const allocateAmount = Math.min(Math.abs(cnOutstanding), targetOutstanding);
+
+    // Generate payment reference
+    const business = await tx.business.findFirst({ where: { id: businessId }, select: { paymentSeq: true } });
+    if (!business) throw new ApiError("Business not found", 404);
+    const nextSeq = business.paymentSeq + 1;
+    const paymentRef = renderPaymentRef(nextSeq, new Date());
+    await tx.business.update({ where: { id: businessId }, data: { paymentSeq: nextSeq } });
+
+    // Create a negative payment on the target invoice (credit offset)
+    await tx.invoicePayment.create({
+      data: {
+        invoiceId: targetInvoiceId,
+        businessId,
+        amountPence: BigInt(-allocateAmount),
+        paymentRef,
+        method: "credit-note",
+        reference: cn.invoiceNumber,
+        notes: `Credit note allocation: ${cn.invoiceNumber}`,
+        receivedAt: new Date(),
+        recordedById: ownerId,
+      },
+    });
+
+    // Recompute target invoice status
+    const updatedPayments = await tx.invoicePayment.findMany({ where: { invoiceId: targetInvoiceId } });
+    const totalPaid = updatedPayments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+    const fullyPaid = targetGrand > 0 && totalPaid >= targetGrand;
+
+    const updatedTarget = await tx.invoice.update({
+      where: { id: targetInvoiceId },
+      data: {
+        status: fullyPaid ? "PAID" : "PARTIAL",
+        paidAt: fullyPaid ? new Date() : null,
+        updatedByUserId: ownerId,
+      },
+      include: INVOICE_INCLUDE,
+    });
+
+    return serializeInvoice(updatedTarget);
+  });
+}
+
+// ----------------------------------------------------------------------------
+// Unallocate a credit note payment (reverse allocation)
+// ----------------------------------------------------------------------------
+
+export async function unallocatePayment(
+  ownerId: string,
+  invoiceId: string,
+  paymentId: string,
+) {
+  const businessId = await tenantId(ownerId);
+  return db.$transaction(async (tx) => {
+    const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId } });
+    if (!inv) throw new ApiError("Invoice not found", 404);
+    if (inv.status === "VOID") throw new ApiError("Payments cannot be removed from a voided invoice.", 409);
+
+    const payment = await tx.invoicePayment.findFirst({ where: { id: paymentId, invoiceId } });
+    if (!payment) throw new ApiError("Payment not found", 404);
+    if (payment.method !== "credit-note") {
+      throw new ApiError("This payment is not a credit note allocation.", 409);
+    }
+
+    await tx.invoicePayment.delete({ where: { id: paymentId } });
+
+    const grand = Number(inv.grandTotalPence ?? 0);
+    const payments = await tx.invoicePayment.findMany({ where: { invoiceId } });
+    const totalPaid = payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+    const status = totalPaid >= grand && grand > 0 ? "PAID" : totalPaid > 0 ? "PARTIAL" : "SENT";
+
+    const updated = await tx.invoice.update({
+      where: { id: invoiceId },
+      data: { status, paidAt: status === "PAID" ? new Date() : null, updatedByUserId: ownerId },
+      include: INVOICE_INCLUDE,
+    });
+    return serializeInvoice(updated);
+  });
+}
+
+// ----------------------------------------------------------------------------
 // Retrieval / listing
 // ----------------------------------------------------------------------------
 
@@ -930,6 +1066,7 @@ export interface InvoicePatch {
   clientId?: string | null;
   title?: string;
   description?: string;
+  creditNoteReason?: string | null;
   isCisReverseCharge?: boolean;
   cisDeductionRate?: number;
   clientIsBusiness?: boolean;
@@ -1030,6 +1167,7 @@ export async function updateInvoice(
     }
     if (patch.title !== undefined) data.title = patch.title;
     if (patch.description !== undefined) data.description = patch.description;
+    if (patch.creditNoteReason !== undefined) data.creditNoteReason = patch.creditNoteReason;
     if (patch.isCisReverseCharge !== undefined) data.isCisReverseCharge = patch.isCisReverseCharge;
     if (patch.cisDeductionRate !== undefined) data.cisDeductionRate = patch.cisDeductionRate;
     if (patch.clientIsBusiness !== undefined) data.clientIsBusiness = patch.clientIsBusiness;

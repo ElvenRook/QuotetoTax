@@ -21,6 +21,11 @@
 | DB check drift | `npm run db:check-drift` |
 | DB backfill bill-to | `npm run db:backfill-bill-to` |
 | DB retention purge (dry-run first) | `npm run db:purge-retired` |
+| DB sweep reminders | `npm run db:sweep` |
+| Security audit (full) | `npm run security:full` |
+| Security secrets scan | `npm run security:secrets` |
+| Security SAST | `npm run security:sast` |
+| Security deps | `npm run security:deps` |
 
 **Recommended order:** `lint → typecheck → test → audit → build`
 
@@ -105,12 +110,31 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
 
 ---
 
+## Auth Gotcha: Changing `BETTER_AUTH_SECRET`
+
+**`hashPassword` derives key material from `BETTER_AUTH_SECRET`.** Changing the secret invalidates every stored password hash — login silently fails with "wrong username or password" even with correct credentials. To fix:
+
+1. Delete the stale credential account(s) from the DB
+2. Re-run `npm run db:seed` (idempotent — creates user if missing, skips if present)
+3. If user already exists, manually delete their `account` row where `providerId = "credential"`, then re-seed or re-hash
+
+Quick fix script pattern:
+```ts
+import { hashPassword } from "better-auth/crypto";
+// delete stale account, then:
+await db.account.create({ data: { userId, providerId: "credential", accountId: userId, issuer: "local:credential", password: await hashPassword(password) } });
+```
+
+**Rule:** Never change `BETTER_AUTH_SECRET` in production without a migration plan for re-hashing all passwords.
+
+---
+
 ## Build & Dev Gotchas
 
 1. **Dev and build use separate dist dirs** — `next dev` compiles into `.next-dev`, `npm run build`/`next start` use `.next` (and the e2e server uses `.next-e2e`). They never collide, so building after dev (or vice versa) is safe; the stale-manifest 404 (a prod build's manifest in `.next` breaking dev) is a thing of the past. Hygiene: still stop the dev server before `npm run build`. To reset a dev cache: delete `.next-dev` (not `.next`).
 2. **Quote numbering:** `Business.quoteSeq` + `BusinessSettings.quoteNumberFormat` (default `QT-{SEQ:5}-{YYYY}`); invoices use `invoiceSeq` + `invoiceNumberFormat` (default `INV-{SEQ:5}-{YYYY}`)
 3. **Prisma client singleton** in `src/server/db.ts` — reuse across hot reloads
-4. **Better Auth tables** must keep exact names/shapes for Prisma adapter (see schema comments)
+4. **Better Auth tables** must keep exact names/shapes for Prisma adapter (see schema comments). **Account model requires `issuer` column** (Better Auth 1.7+); for credential accounts, `accountId` must equal `userId` (not email)
 5. **`db:migrate` vs `db:push`** — `db:migrate` creates a versioned migration and applies it (use this for committed changes); `db:push` pushes the schema directly without a migration (dev-only convenience, never use in CI)
 6. **`overrides`** in `package.json` pins `deepmerge-ts` to avoid duplicate TypeScript dependency issues; **`allowScripts`** enables `prisma`/`esbuild`/`@sentry/cli` postinstall scripts
 
@@ -183,7 +207,7 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
 5. **Env vars:** Update `.env.example` and `src/lib/env.ts`
 6. **Mobile:** verify at 375/390/768px (no horizontal overflow, 44px targets, safe areas intact)
 7. **Route protection / CSP:** edit `src/proxy.ts` + `src/lib/csp.ts` — don't add static headers to `next.config.ts`
-8. **Utility scripts:** `scripts/` — `seed-mock-data.ts`, `backfill-bill-to.ts`, `purge-retired-invoices.ts`, `test-bacs-workflow.ts`
+8. **Utility scripts:** `scripts/` — `seed-mock-data.ts`, `backfill-bill-to.ts`, `purge-retired-invoices.ts`, `sweep-reminders.ts`, `check-migration-drift.ts`, `test-bacs-workflow.ts`, `verify-hmrc-workflow.ts`
    - BACS share-to-payment test: `npx tsx scripts/test-bacs-workflow.ts` (requires running dev server)
 
 ---

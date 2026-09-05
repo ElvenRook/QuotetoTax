@@ -8,6 +8,8 @@ import { Select } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { formatPenceAsGBP } from "@/lib/money";
+import { RevenueVsCostBar } from "@/components/jobs/RevenueVsCostBar";
+import { CostDistributionStack } from "@/components/jobs/CostDistributionStack";
 
 interface JobCosting {
   id: string;
@@ -35,15 +37,20 @@ export function JobsPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState("");
+  const [costSummary, setCostSummary] = useState<{ costByType: Record<string, number> } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     async function loadData() {
       try {
         const url = filterStatus ? `/api/jobs?status=${filterStatus}` : "/api/jobs";
-        const data = await clientApi<{ jobs: JobCosting[] }>(url);
+        const [jobsData, summaryData] = await Promise.all([
+          clientApi<{ jobs: JobCosting[] }>(url),
+          filterStatus ? Promise.resolve(null) : clientApi<{ costByType: Record<string, number> }>("/api/jobs/cost-summary").catch(() => null),
+        ]);
         if (cancelled) return;
-        setJobs(data.jobs);
+        setJobs(jobsData.jobs);
+        setCostSummary(summaryData);
         setError(null);
       } catch (e) {
         if (!cancelled) setError(errorMessage(e, "Failed to load jobs"));
@@ -54,9 +61,11 @@ export function JobsPage() {
     void loadData();
     const onPageshow = () => void loadData();
     window.addEventListener("pageshow", onPageshow);
+    const pollId = setInterval(() => void loadData(), 30_000);
     return () => {
       cancelled = true;
       window.removeEventListener("pageshow", onPageshow);
+      clearInterval(pollId);
     };
   }, [filterStatus]);
 
@@ -122,6 +131,26 @@ export function JobsPage() {
           <Card className="px-4 py-3">
             <p className="text-xs font-medium text-slate-500">Avg margin</p>
             <p className="mt-1 text-lg font-semibold text-slate-900">{(stats.avgMargin / 100).toFixed(1)}%</p>
+          </Card>
+        </div>
+      )}
+
+      {/* Revenue vs Costs chart */}
+      {jobs && jobs.some((j) => j.invoiceTotalPence !== null) && (
+        <div className="mt-4">
+          <Card className="p-4">
+            <h2 className="text-sm font-semibold text-slate-900">Revenue vs Costs</h2>
+            <RevenueVsCostBar jobs={jobs} />
+          </Card>
+        </div>
+      )}
+
+      {/* Cost distribution chart */}
+      {costSummary && Object.keys(costSummary.costByType).length > 0 && (
+        <div className="mt-4">
+          <Card className="p-4">
+            <h2 className="text-sm font-semibold text-slate-900">Cost distribution across all jobs</h2>
+            <CostDistributionStack costByType={costSummary.costByType} />
           </Card>
         </div>
       )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, Download, Search, Car } from "lucide-react";
 import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
@@ -54,7 +54,6 @@ export function MileagePage() {
   const [summary, setSummary] = useState<MileageSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const mountedRef = useRef(true);
 
   // Filters
   const [selectedYear, setSelectedYear] = useState(currentTaxYear());
@@ -71,14 +70,13 @@ export function MileagePage() {
         clientApi<{ logs: MileageLog[] }>(`/api/mileage?year=${selectedYear}`),
         clientApi<MileageSummary>(`/api/mileage/summary?taxYear=${selectedYear}`),
       ]);
-      if (!mountedRef.current) return;
       setLogs(logsRes.logs);
       setSummary(summaryRes);
       setError(null);
     } catch (e) {
-      if (mountedRef.current) setError(errorMessage(e, "Failed to load mileage data"));
+      setError(errorMessage(e, "Failed to load mileage data"));
     } finally {
-      if (mountedRef.current) setLoading(false);
+      setLoading(false);
     }
   }, [selectedYear]);
 

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Sparkles, Send, Save, Ban, Trash2, Plus, Download, PencilLine } from "lucide-react";
 import { Card, Spinner, InvoiceStatusBadge, INVOICE_STATUS_LABELS } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
@@ -869,6 +870,30 @@ function SentView({
 
         {invoice.status === "PAID" ? (
           <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+            {invoice.creditNotes && invoice.creditNotes.length > 0 ? (
+              <div className="mb-3">
+                <p className="text-sm font-medium text-emerald-800">
+                  {invoice.creditNotes.length} credit note{invoice.creditNotes.length > 1 ? "s" : ""} totalling{" "}
+                  {formatPenceAsGBP(invoice.creditNotes.reduce((sum, cn) => sum + cn.grandTotalPence, 0))}
+                </p>
+                <div className="mt-2 space-y-1">
+                  {invoice.creditNotes.map((cn) => (
+                    <Link
+                      key={cn.id}
+                      href={`/credit-notes/${cn.id}`}
+                      className="flex items-center gap-2 text-xs text-emerald-700 hover:text-emerald-900 hover:underline"
+                    >
+                      <span className="font-mono">{cn.invoiceNumber}</span>
+                      <span>—</span>
+                      <span>{formatPenceAsGBP(cn.grandTotalPence)}</span>
+                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${cn.status === "ISSUED" ? "bg-emerald-100 text-emerald-700" : cn.status === "DRAFT" ? "bg-slate-100 text-slate-600" : "bg-slate-100 text-slate-400"}`}>
+                        {cn.status}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             <Button
               type="button"
               variant="secondary"
@@ -877,7 +902,7 @@ function SentView({
               fullWidth
               onClick={() => router.push(`/credit-notes/new?invoiceId=${invoice.id}&invoiceNumber=${invoice.invoiceNumber}`)}
             >
-              Create credit note
+              {invoice.creditNotes && invoice.creditNotes.length > 0 ? "Issue additional credit note" : "Create credit note"}
             </Button>
             <p className="mt-2 text-xs text-slate-500">Issue a credit note to correct or reverse this paid invoice.</p>
           </div>

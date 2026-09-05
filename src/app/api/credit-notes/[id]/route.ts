@@ -3,6 +3,8 @@ import { requireApiUser } from "@/server/session";
 import { getInvoiceForOwner, updateInvoice, tenantId } from "@/server/invoices";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { db } from "@/server/db";
+import type { InvoiceLineItemInput } from "@/server/invoices";
 
 // GET /api/credit-notes/[id]
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -30,11 +32,35 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (creditNote.type !== "CREDIT_NOTE") {
       return jsonError("Not a credit note", 404);
     }
+    if (creditNote.status !== "DRAFT") {
+      return jsonError("Only draft credit notes can be edited", 400);
+    }
 
-    const updated = await updateInvoice(session.user.id, id, {
-      title: typeof body.title === "string" ? body.title : undefined,
-      description: typeof body.description === "string" ? body.description : undefined,
-    });
+    const lineItems: InvoiceLineItemInput[] | undefined = Array.isArray(body.lineItems)
+      ? body.lineItems.map((li: Record<string, unknown>) => ({
+          description: String(li.description ?? ""),
+          quantity: Number(li.quantity ?? 1),
+          unit: String(li.unit ?? ""),
+          unitCostPence: li.unitCostPence != null ? Number(li.unitCostPence) : null,
+          labourHours: li.labourHours != null ? Number(li.labourHours) : null,
+          labourRatePencePerHour: li.labourRatePencePerHour != null ? Number(li.labourRatePencePerHour) : null,
+          vatRateBp: Number(li.vatRateBp ?? 2000),
+          isManual: li.isManual !== false,
+          isAiSuggested: false,
+          isConfirmed: li.isConfirmed !== false,
+        }))
+      : undefined;
+
+    const updated = await updateInvoice(
+      session.user.id,
+      id,
+      {
+        title: typeof body.title === "string" ? body.title : undefined,
+        description: typeof body.description === "string" ? body.description : undefined,
+        creditNoteReason: typeof body.reason === "string" ? body.reason : undefined,
+      },
+      lineItems,
+    );
 
     const businessId = await tenantId(session.user.id);
     await writeAudit({
@@ -46,6 +72,39 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       ip: getClientIp(req),
     });
     return jsonOk({ creditNote: updated });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+// DELETE /api/credit-notes/[id] — delete a draft credit note
+export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const session = await requireApiUser();
+    const { id } = await params;
+
+    const creditNote = await getInvoiceForOwner(session.user.id, id);
+    if (creditNote.type !== "CREDIT_NOTE") {
+      return jsonError("Not a credit note", 404);
+    }
+    if (creditNote.status !== "DRAFT") {
+      return jsonError("Only draft credit notes can be deleted", 400);
+    }
+
+    const businessId = await tenantId(session.user.id);
+
+    // Cascade deletes line items via Prisma relation
+    await db.invoice.delete({ where: { id } });
+
+    await writeAudit({
+      action: "credit-note.delete",
+      userId: session.user.id,
+      businessId,
+      invoiceId: id,
+      metadata: { invoiceNumber: creditNote.invoiceNumber },
+      ip: getClientIp(_req),
+    });
+    return jsonOk({ deleted: true });
   } catch (e) {
     return handleApiError(e);
   }

@@ -52,6 +52,7 @@ export interface QuoteDto {
   clientId: string | null;
   quoteNumber: string;
   status: QuoteStatus;
+  sourceQuotationId: string | null;
   title: string;
   description: string;
   tradeType: string | null;
@@ -138,6 +139,7 @@ export function serializeQuote(q: QuoteRow): QuoteDto {
     clientId: q.clientId,
     quoteNumber: q.quoteNumber,
     status: q.status,
+    sourceQuotationId: q.sourceQuotationId ?? null,
     title: q.title,
     description: q.description,
     tradeType: q.tradeType,
@@ -246,6 +248,19 @@ function addDays(base: Date, days: number): Date {
   const d = new Date(base);
   d.setDate(d.getDate() + days);
   return d;
+}
+
+/**
+ * Look up just the quote number of a source quotation (for re-quote indicator).
+ * Returns null if the source doesn't exist or isn't accessible.
+ */
+export async function getSourceQuoteNumber(ownerId: string, sourceId: string): Promise<string | null> {
+  const businessId = await tenantId(ownerId);
+  const row = await db.quotation.findFirst({
+    where: { id: sourceId, businessId },
+    select: { quoteNumber: true },
+  });
+  return row?.quoteNumber ?? null;
 }
 
 const QUOTE_INCLUDE = {
@@ -686,6 +701,109 @@ export async function duplicateQuote(ownerId: string, quoteId: string) {
         riskAssessmentJson: null,
         assumptionsJson: null,
         exclusionsJson: null,
+        aiWarningsJson: null,
+        revision: 1,
+        createdById: ownerId,
+      },
+      include: { lineItems: true, client: true },
+    });
+
+    if (source.lineItems.length > 0) {
+      await tx.quotationLineItem.createMany({
+        data: source.lineItems.map((li, i) => ({
+          quotationId: copy.id,
+          category: li.category,
+          description: li.description,
+          quantity: li.quantity,
+          unit: li.unit,
+          unitCostPence: li.unitCostPence,
+          labourHours: li.labourHours,
+          labourRatePencePerHour: li.labourRatePencePerHour,
+          markupBp: li.markupBp,
+          sortOrder: i,
+          isManual: li.isManual,
+          isAiSuggested: false,
+          isConfirmed: li.isConfirmed,
+          attributesJson: li.attributesJson,
+        })),
+      });
+    }
+    await tx.business.update({ where: { id: businessId }, data: { quoteSeq: seq } });
+
+    const full = await tx.quotation.findFirst({ where: { id: copy.id }, include: QUOTE_INCLUDE });
+    if (!full) throw new ApiError("Quotation not found", 404);
+    const withTotals = await applyTotals(tx, copy.id, full);
+    return serializeQuote(withTotals);
+  });
+}
+
+// ----------------------------------------------------------------------------
+// Re-quote (from rejected)
+// ----------------------------------------------------------------------------
+
+/**
+ * Create a new DRAFT quotation from a rejected (or any non-archived) quote.
+ * The new quote is linked to the original via `sourceQuotationId` and carries
+ * a fresh quote number.  The original quote is left untouched for audit trail.
+ */
+export async function requoteQuote(ownerId: string, quoteId: string) {
+  const { businessId, settings } = await resolveBusiness(ownerId);
+  return db.$transaction(async (tx) => {
+    const source = await tx.quotation.findFirst({ where: { id: quoteId, businessId }, include: { lineItems: true } });
+    if (!source) throw new ApiError("Quotation not found", 404);
+    if (source.status === "ARCHIVED") {
+      throw new ApiError("Cannot re-quote an archived quotation — duplicate it instead.", 409);
+    }
+
+    const business = await tx.business.findUnique({ where: { id: businessId } });
+    if (!business) throw new ApiError("No business profile found", 404);
+    const seq = business.quoteSeq + 1;
+    const quoteNumber = renderQuoteNumber(settings.quoteNumberFormat, seq);
+
+    // Prefix title with "Re: " if not already prefixed
+    const reTitle = source.title.startsWith("Re: ") ? source.title : `Re: ${source.title}`;
+
+    const copy = await tx.quotation.create({
+      data: {
+        businessId,
+        clientId: source.clientId,
+        quoteNumber,
+        status: "DRAFT",
+        sourceQuotationId: source.id,
+        title: reTitle,
+        description: source.description,
+        tradeType: source.tradeType,
+        specJson: source.specJson,
+        siteAddressLine1: source.siteAddressLine1,
+        siteAddressLine2: source.siteAddressLine2,
+        siteCity: source.siteCity,
+        sitePostcode: source.sitePostcode,
+        siteContact: source.siteContact,
+        startDate: source.startDate,
+        completionDate: source.completionDate,
+        numWorkers: source.numWorkers,
+        estimatedManHours: source.estimatedManHours,
+        workingHours: source.workingHours,
+        scheduleNotes: source.scheduleNotes,
+        currency: source.currency,
+        vatRateBp: source.vatRateBp,
+        labourMarkupBp: source.labourMarkupBp,
+        materialMarkupBp: source.materialMarkupBp,
+        overheadPctBp: source.overheadPctBp,
+        profitPctBp: source.profitPctBp,
+        contingencyPctBp: source.contingencyPctBp,
+        discountType: source.discountType,
+        discountValueBp: source.discountValueBp,
+        paymentTerms: source.paymentTerms,
+        validityDays: source.validityDays,
+        validUntil: addDays(new Date(), source.validityDays || 30),
+        summary: source.summary,
+        scopeOfWork: source.scopeOfWork,
+        scheduleJson: source.scheduleJson,
+        methodStatement: source.methodStatement,
+        riskAssessmentJson: source.riskAssessmentJson,
+        assumptionsJson: source.assumptionsJson,
+        exclusionsJson: source.exclusionsJson,
         aiWarningsJson: null,
         revision: 1,
         createdById: ownerId,

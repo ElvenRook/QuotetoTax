@@ -74,6 +74,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
   }
 
   const isQuote = share.documentType === "QUOTATION";
+  const isCreditNote = share.documentType === "CREDIT_NOTE";
   const currency = share.currency === "GBP" ? "GBP" : share.currency;
 
   return (
@@ -82,7 +83,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
         <header className="mb-6 text-center">
           <p className="text-sm font-medium text-emerald-700">{share.business.name}</p>
           <h1 className="mt-1 text-2xl font-semibold text-gray-900">
-            {isQuote ? "Quotation" : "Invoice"} {share.number}
+            {isCreditNote ? "Credit Note" : isQuote ? "Quotation" : "Invoice"} {share.number}
           </h1>
           <p className="mt-1 text-sm text-gray-600">{share.title}</p>
           {(share.business.phone || share.business.email) && (
@@ -107,7 +108,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
                 <dt className="text-xs uppercase tracking-wide text-gray-500">Valid until</dt>
                 <dd className="mt-0.5 font-medium text-gray-900">{formatDate(share.validUntil)}</dd>
               </div>
-            ) : (
+            ) : isCreditNote ? null : (
               <div>
                 <dt className="text-xs uppercase tracking-wide text-gray-500">Due</dt>
                 <dd className="mt-0.5 font-medium text-gray-900">{formatDate(share.dueAt)}</dd>
@@ -169,6 +170,27 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
             <p className="mt-6 border-t border-gray-100 pt-4 text-xs leading-relaxed text-gray-500">
               {share.paymentTerms}
             </p>
+          )}
+
+          {/* Credit note details */}
+          {isCreditNote && (share.creditNoteOfNumber || share.creditNoteReason) && (
+            <div className="mt-6 border-t border-gray-100 pt-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Credit note details</h3>
+              <dl className="mt-2 space-y-1.5 text-sm">
+                {share.creditNoteOfNumber && (
+                  <div>
+                    <dt className="text-gray-500">Original invoice</dt>
+                    <dd className="mt-0.5 font-medium text-gray-900">{share.creditNoteOfNumber}</dd>
+                  </div>
+                )}
+                {share.creditNoteReason && (
+                  <div>
+                    <dt className="text-gray-500">Reason</dt>
+                    <dd className="mt-0.5 font-medium text-gray-900 whitespace-pre-wrap">{share.creditNoteReason}</dd>
+                  </div>
+                )}
+              </dl>
+            </div>
           )}
 
           {/* Payment schedule / deposit */}
@@ -378,20 +400,22 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
             );
           })()}
 
-          <ShareAcceptancePanel
-            token={token}
-            documentType={share.documentType}
-            status={share.status}
-            customerAcceptedAt={share.customerAcceptedAt}
-            customerDeclinedAt={share.customerDeclinedAt}
-            customerDeclineReason={share.customerDeclineReason}
-            acceptedByName={share.acceptedByName}
-            termsAndConditions={share.termsAndConditions}
-            showCancellationNotice={share.showCancellationNotice}
-            businessName={share.business.name}
-            businessEmail={share.businessEmail}
-            businessAddress={share.businessAddress}
-          />
+          {isQuote && (
+            <ShareAcceptancePanel
+              token={token}
+              documentType={share.documentType}
+              status={share.status}
+              customerAcceptedAt={share.customerAcceptedAt}
+              customerDeclinedAt={share.customerDeclinedAt}
+              customerDeclineReason={share.customerDeclineReason}
+              acceptedByName={share.acceptedByName}
+              termsAndConditions={share.termsAndConditions}
+              showCancellationNotice={share.showCancellationNotice}
+              businessName={share.business.name}
+              businessEmail={share.businessEmail}
+              businessAddress={share.businessAddress}
+            />
+          )}
 
           {!isQuote && (share.bankAccountName || share.bankSortCode || share.bankAccountNumber) && (
             <BankDetailsCard

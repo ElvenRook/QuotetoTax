@@ -49,7 +49,7 @@ describe("listCalendarItems — dedupes same-day quotations", () => {
     expect(jobs[0].kind === "job" && jobs[0].quotationId).toBe("q-1");
   });
 
-  it("emits two items (start + completion) when the dates differ", async () => {
+  it("emits a single item with both dates when start and completion are in range", async () => {
     mockDb.calendarEvent.findMany.mockResolvedValue([]);
     mockDb.quotation.findMany.mockResolvedValue([
       {
@@ -66,11 +66,9 @@ describe("listCalendarItems — dedupes same-day quotations", () => {
     const items = await listCalendarItems("owner-1", "2026-08-01", "2026-08-31");
 
     const jobs = items.filter((i) => i.kind === "job");
-    expect(jobs).toHaveLength(2);
-    const start = jobs.find((i) => i.kind === "job" && i.startDate === "2026-08-14");
-    const completion = jobs.find((i) => i.kind === "job" && i.completionDate === "2026-08-20");
-    expect(start?.kind === "job" && start.quotationId).toBe("q-2");
-    expect(completion?.kind === "job" && completion.quotationId).toBe("q-2");
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0].kind === "job" && jobs[0].startDate).toBe("2026-08-14");
+    expect(jobs[0].kind === "job" && jobs[0].completionDate).toBe("2026-08-20");
   });
 
   it("emits a single item when only a completion date exists", async () => {
@@ -92,5 +90,60 @@ describe("listCalendarItems — dedupes same-day quotations", () => {
     const jobs = items.filter((i) => i.kind === "job");
     expect(jobs).toHaveLength(1);
     expect(jobs[0].kind === "job" && jobs[0].startDate).toBe("2026-08-18");
+  });
+
+  it("emits a spanning job on the first visible day when start < from AND completion > to", async () => {
+    mockDb.calendarEvent.findMany.mockResolvedValue([]);
+    mockDb.quotation.findMany.mockResolvedValue([
+      {
+        id: "q-4",
+        quoteNumber: "QT-00004-2026",
+        title: "Long project",
+        status: "ACCEPTED",
+        startDate: new Date("2026-07-15T09:00:00.000Z"),
+        completionDate: new Date("2026-09-15T17:00:00.000Z"),
+        client: null,
+      },
+    ]);
+
+    const items = await listCalendarItems("owner-1", "2026-08-01", "2026-08-31");
+
+    const jobs = items.filter((i) => i.kind === "job");
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0].kind === "job" && jobs[0].startDate).toBe("2026-08-01");
+    expect(jobs[0].kind === "job" && jobs[0].completionDate).toBe("2026-08-31");
+  });
+
+  it("emits only start item when start is in range but completion is out of range", async () => {
+    mockDb.calendarEvent.findMany.mockResolvedValue([]);
+    // Real Prisma OR would include this (startDate is in range)
+    mockDb.quotation.findMany.mockResolvedValue([
+      {
+        id: "q-5",
+        quoteNumber: "QT-00005-2026",
+        title: "Start-only job",
+        status: "SENT",
+        startDate: new Date("2026-08-10T09:00:00.000Z"),
+        completionDate: new Date("2026-09-20T17:00:00.000Z"),
+        client: null,
+      },
+    ]);
+
+    const items = await listCalendarItems("owner-1", "2026-08-01", "2026-08-31");
+
+    const jobs = items.filter((i) => i.kind === "job");
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0].kind === "job" && jobs[0].startDate).toBe("2026-08-10");
+  });
+
+  it("omits jobs entirely outside the range", async () => {
+    mockDb.calendarEvent.findMany.mockResolvedValue([]);
+    // Real Prisma would filter by OR clause; mock returns empty to simulate that
+    mockDb.quotation.findMany.mockResolvedValue([]);
+
+    const items = await listCalendarItems("owner-1", "2026-08-01", "2026-08-31");
+
+    const jobs = items.filter((i) => i.kind === "job");
+    expect(jobs).toHaveLength(0);
   });
 });

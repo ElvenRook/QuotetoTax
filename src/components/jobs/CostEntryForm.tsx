@@ -19,10 +19,12 @@ const COST_TYPES = [
 
 export function CostEntryForm({
   jobId,
+  availableAssets = [],
   onClose,
   onSaved,
 }: {
   jobId: string;
+  availableAssets?: Array<{ id: string; name: string }>;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -32,6 +34,7 @@ export function CostEntryForm({
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
   const [category, setCategory] = useState("");
   const [notes, setNotes] = useState("");
+  const [assetId, setAssetId] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,6 +59,7 @@ export function CostEntryForm({
           date,
           category: category.trim() || undefined,
           notes: notes.trim() || undefined,
+          assetId: type === "EQUIPMENT" && assetId ? assetId : undefined,
         }),
       });
       onSaved();
@@ -110,6 +114,17 @@ export function CostEntryForm({
           <Field label="Notes (optional)" htmlFor="notes" className="mt-3">
             <Textarea id="notes" rows={2} placeholder="Any additional notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
+
+          {type === "EQUIPMENT" && availableAssets.length > 0 && (
+            <Field label="Link to asset (optional)" htmlFor="assetId" className="mt-3">
+              <Select id="assetId" value={assetId} onChange={(e) => setAssetId(e.target.value)}>
+                <option value="">None</option>
+                {availableAssets.map((a) => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
+                ))}
+              </Select>
+            </Field>
+          )}
 
           <div className="mt-6 flex justify-end gap-3">
             <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>

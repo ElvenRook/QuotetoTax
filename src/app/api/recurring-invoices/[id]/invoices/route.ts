@@ -31,6 +31,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         include: {
           client: { select: { id: true, name: true, companyName: true, email: true, phone: true, addressLine1: true, addressLine2: true, city: true, county: true, postcode: true } },
           sourceQuotation: { select: { id: true, quoteNumber: true, title: true } },
+          creditNoteOf: { select: { id: true, invoiceNumber: true } },
+          creditNotes: { select: { id: true, invoiceNumber: true, grandTotalPence: true, status: true, issuedAt: true }, where: { status: { not: "VOID" } } },
           lineItems: { orderBy: { sortOrder: "asc" } },
           payments: { orderBy: { receivedAt: "asc" } },
         },

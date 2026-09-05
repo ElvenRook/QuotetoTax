@@ -14,6 +14,7 @@ const addCostSchema = z.object({
   date: z.string().optional(),
   category: z.string().max(200).optional(),
   notes: z.string().max(2000).optional(),
+  assetId: z.string().optional(),
 });
 
 // POST /api/jobs/[id]/costs — add cost entry

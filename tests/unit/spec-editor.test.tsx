@@ -12,6 +12,7 @@ function makeQuote(overrides: Partial<QuoteDto> = {}): QuoteDto {
     clientId: null,
     quoteNumber: "QT-00001-2026",
     status: "DRAFT",
+    sourceQuotationId: null,
     title: "Test",
     description: "",
     tradeType: null,

@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Send, Save, Trash2, Plus, Download } from "lucide-react";
+import { Send, Save, Trash2, Plus, Download, Ban } from "lucide-react";
 import { Card, Spinner, InvoiceStatusBadge } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
-import { Input, Textarea, MoneyInput } from "@/components/ui/inputs";
+import { Input, Textarea, MoneyInput, Select } from "@/components/ui/inputs";
 import { formatPenceAsGBP } from "@/lib/money";
 import { clientApi, errorMessage } from "@/lib/client-api";
+import { CreditNoteEmailPanel } from "./CreditNoteEmailPanel";
 import type { InvoiceDto } from "@/server/invoices";
 import type { InvoiceStatus } from "@prisma/client";
 
@@ -48,6 +49,16 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
   const [originalInvoiceNumber, setOriginalInvoiceNumber] = useState<string | null>(null);
   const [originalIssuedAt, setOriginalIssuedAt] = useState<string | null>(null);
   const [status, setStatus] = useState<string>("DRAFT");
+  const [creditNote, setCreditNote] = useState<InvoiceDto | null>(null);
+
+  // Allocation state
+  const [allocating, setAllocating] = useState(false);
+  const [allocTargetInvoiceId, setAllocTargetInvoiceId] = useState("");
+  const [eligibleInvoices, setEligibleInvoices] = useState<{ id: string; invoiceNumber: string; outstandingPence: number; clientName: string }[]>([]);
+  const [showAllocPanel, setShowAllocPanel] = useState(false);
+
+  // Void state
+  const [voiding, setVoiding] = useState(false);
 
   const cancelledRef = useRef(false);
 
@@ -77,6 +88,7 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
           : [emptyLine()]
       );
       setStatus(cn.status);
+      setCreditNote(cn);
 
       // Load original invoice reference
       if (cn.creditNoteOfId) {
@@ -136,11 +148,25 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
       await clientApi(`/api/credit-notes/${creditNoteId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, description }),
+        body: JSON.stringify({
+          title,
+          description,
+          reason,
+          lineItems: lineItems.map((li) => ({
+            description: li.description,
+            quantity: li.quantity,
+            unit: li.unit,
+            unitCostPence: li.unitCostPence,
+            labourHours: li.labourHours,
+            labourRatePencePerHour: li.labourRatePencePerHour,
+            vatRateBp: li.vatRateBp,
+            isConfirmed: li.isConfirmed,
+          })),
+        }),
       });
       await load();
     } catch (e) {
-      setError(errorMessage(e, "Failed to load credit note"));
+      setError(errorMessage(e, "Failed to save credit note"));
     } finally {
       setSaving(false);
     }
@@ -150,12 +176,46 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
     setSaving(true);
     setError(null);
     try {
+      // Save first so line item edits aren't lost
+      await clientApi(`/api/credit-notes/${creditNoteId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          description,
+          reason,
+          lineItems: lineItems.map((li) => ({
+            description: li.description,
+            quantity: li.quantity,
+            unit: li.unit,
+            unitCostPence: li.unitCostPence,
+            labourHours: li.labourHours,
+            labourRatePencePerHour: li.labourRatePencePerHour,
+            vatRateBp: li.vatRateBp,
+            isConfirmed: li.isConfirmed,
+          })),
+        }),
+      });
       await clientApi(`/api/credit-notes/${creditNoteId}/issue`, {
         method: "POST",
       });
       await load();
     } catch (e) {
-      setError(errorMessage(e, "Failed to load credit note"));
+      setError(errorMessage(e, "Failed to issue credit note"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteDraft() {
+    if (!confirm("Delete this draft credit note? This cannot be undone.")) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await clientApi(`/api/credit-notes/${creditNoteId}`, { method: "DELETE" });
+      router.push("/credit-notes");
+    } catch (e) {
+      setError(errorMessage(e, "Failed to delete credit note"));
     } finally {
       setSaving(false);
     }
@@ -163,6 +223,69 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
 
   async function downloadPdf() {
     window.open(`/api/credit-notes/${creditNoteId}/pdf`, "_blank", "noopener,noreferrer");
+  }
+
+  async function loadEligibleInvoices() {
+    try {
+      const data = await clientApi<{ items: InvoiceDto[] }>(
+        "/api/invoices?status=SENT&status=PARTIAL&status=OVERDUE&status=PAID&limit=100",
+      );
+      setEligibleInvoices(
+        (data.items ?? []).map((inv) => ({
+          id: inv.id,
+          invoiceNumber: inv.invoiceNumber,
+          outstandingPence: inv.outstandingPence,
+          clientName: inv.client?.companyName || inv.client?.name || "No client",
+        })),
+      );
+    } catch {
+      // Silently fail — eligible invoices are best-effort
+    }
+  }
+
+  async function allocate() {
+    if (!allocTargetInvoiceId) return;
+    setAllocating(true);
+    setError(null);
+    try {
+      await clientApi(`/api/credit-notes/${creditNoteId}/allocate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invoiceId: allocTargetInvoiceId }),
+      });
+      await load();
+      setShowAllocPanel(false);
+      setAllocTargetInvoiceId("");
+    } catch (e) {
+      setError(errorMessage(e, "Failed to allocate credit note"));
+    } finally {
+      setAllocating(false);
+    }
+  }
+
+  async function voidCreditNote() {
+    const reason = window.prompt("Why is this credit note being voided? (kept on record)");
+    if (reason === null) return;
+    if (!window.confirm("Void this credit note? It stays on record for HMRC but can no longer be allocated.")) return;
+    setVoiding(true);
+    setError(null);
+    try {
+      await clientApi(`/api/credit-notes/${creditNoteId}/void`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: reason || undefined }),
+      });
+      await load();
+    } catch (e) {
+      setError(errorMessage(e, "Failed to void credit note"));
+    } finally {
+      setVoiding(false);
+    }
+  }
+
+  function openAllocPanel() {
+    setShowAllocPanel(true);
+    void loadEligibleInvoices();
   }
 
   if (loading) {
@@ -206,16 +329,45 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
               <Button size="sm" onClick={issue} disabled={saving}>
                 <Send className="mr-1.5 size-4" aria-hidden /> Issue
               </Button>
+              <Button variant="ghost" size="sm" onClick={deleteDraft} disabled={saving} className="text-red-500 hover:text-red-600">
+                <Trash2 className="mr-1.5 size-4" aria-hidden /> Delete
+              </Button>
             </>
           ) : (
             <>
               <Button variant="secondary" size="sm" onClick={downloadPdf}>
                 <Download className="mr-1.5 size-4" aria-hidden /> PDF
               </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => void voidCreditNote()}
+                loading={voiding}
+                loadingLabel="Voiding…"
+              >
+                <Ban className="mr-1.5 size-4" aria-hidden /> Void
+              </Button>
             </>
           )}
         </div>
       </div>
+
+      {/* HMRC 14-day issuance warning */}
+      {!isDraft && originalIssuedAt && creditNote?.issuedAt ? (() => {
+        const origDate = new Date(originalIssuedAt);
+        const cnDate = new Date(creditNote.issuedAt);
+        const diffDays = Math.floor((cnDate.getTime() - origDate.getTime()) / (1000 * 60 * 60 * 24));
+        if (diffDays > 14) {
+          return (
+            <Card className="border-amber-200 bg-amber-50 p-4">
+              <p className="text-sm font-medium text-amber-800">
+                This credit note was issued {diffDays} days after the original invoice. HMRC requires credit notes to be issued within 14 days.
+              </p>
+            </Card>
+          );
+        }
+        return null;
+      })() : null}
 
       {error ? (
         <Card className="border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</Card>
@@ -347,6 +499,81 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
             This credit note references Invoice <span className="font-medium text-slate-900">{originalInvoiceNumber}</span>
             {originalIssuedAt ? ` (issued ${originalIssuedAt})` : ""}
           </p>
+        </Card>
+      ) : null}
+
+      {/* Email / share panel (issued only) */}
+      {!isDraft && creditNote ? (
+        <CreditNoteEmailPanel creditNote={creditNote} />
+      ) : null}
+
+      {/* Allocation panel (issued only) */}
+      {!isDraft && creditNote ? (
+        <Card className="p-4">
+          <h3 className="text-sm font-semibold text-slate-900">Allocate to invoice</h3>
+          <p className="mt-1 text-xs text-slate-500">
+            Apply this credit note&apos;s value against an outstanding invoice.
+          </p>
+
+          {creditNote.payments && creditNote.payments.length > 0 ? (
+            <div className="mt-3">
+              <p className="text-xs font-medium text-slate-600">Existing allocations:</p>
+              <ul className="mt-1 space-y-1">
+                {creditNote.payments.map((p) => (
+                  <li key={p.id} className="flex items-center gap-2 text-xs text-slate-500">
+                    <span className="font-mono">{p.reference}</span>
+                    <span>{formatPenceAsGBP(Math.abs(Number(p.amountPence)))}</span>
+                    <span className="text-slate-400">via {p.method}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {showAllocPanel ? (
+            <div className="mt-3 space-y-3 rounded-lg border border-slate-200 p-3">
+              <Field label="Select invoice">
+                <Select
+                  value={allocTargetInvoiceId}
+                  onChange={(e) => setAllocTargetInvoiceId(e.target.value)}
+                >
+                  <option value="">Choose an invoice…</option>
+                  {eligibleInvoices.map((inv) => (
+                    <option key={inv.id} value={inv.id}>
+                      {inv.invoiceNumber} — {inv.clientName} — {formatPenceAsGBP(inv.outstandingPence)} outstanding
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => void allocate()}
+                  loading={allocating}
+                  loadingLabel="Allocating…"
+                  disabled={!allocTargetInvoiceId}
+                >
+                  Allocate
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowAllocPanel(false)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="mt-3"
+              onClick={openAllocPanel}
+            >
+              Allocate to invoice
+            </Button>
+          )}
         </Card>
       ) : null}
     </div>

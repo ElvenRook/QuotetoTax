@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Calculator, Download, ChevronDown, ChevronUp } from "lucide-react";
 import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
@@ -54,7 +54,6 @@ export function VatComputationPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [computing, setComputing] = useState(false);
-  const mountedRef = useRef(true);
 
   const [periodStart, setPeriodStart] = useState(currentQuarterStart);
   const [periodEnd, setPeriodEnd] = useState(currentQuarterEnd);
@@ -63,13 +62,12 @@ export function VatComputationPage() {
   const loadHistory = useCallback(async () => {
     try {
       const res = await clientApi<{ computations: VatComputation[] }>("/api/vat/computations");
-      if (!mountedRef.current) return;
       setHistory(res.computations);
       setError(null);
     } catch (e) {
-      if (mountedRef.current) setError(errorMessage(e, "Failed to load VAT history"));
+      setError(errorMessage(e, "Failed to load VAT history"));
     } finally {
-      if (mountedRef.current) setLoading(false);
+      setLoading(false);
     }
   }, []);
 
@@ -106,13 +104,12 @@ export function VatComputationPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ periodStart, periodEnd }),
       });
-      if (!mountedRef.current) return;
       setDetail(res.computation);
       await loadHistory();
     } catch (e) {
-      if (mountedRef.current) setError(errorMessage(e, "Failed to compute VAT"));
+      setError(errorMessage(e, "Failed to compute VAT"));
     } finally {
-      if (mountedRef.current) setComputing(false);
+      setComputing(false);
     }
   }
 
@@ -128,11 +125,10 @@ export function VatComputationPage() {
     }
     try {
       const res = await clientApi<{ computation: VatComputation }>(`/api/vat/computations/${id}`);
-      if (!mountedRef.current) return;
       setDetail(res.computation);
       setExpandedId(id);
     } catch (e) {
-      if (mountedRef.current) setError(errorMessage(e, "Failed to load computation"));
+      setError(errorMessage(e, "Failed to load computation"));
     }
   }
 

@@ -16,6 +16,7 @@ function sampleQuote(): QuoteDto {
     clientId: "c-1",
     quoteNumber: "QT-00001-2026",
     status: "DRAFT",
+    sourceQuotationId: null,
     title: "Rewire and new consumer unit",
     description: "Full house rewire including new consumer unit and certification.",
     tradeType: "Electrical",
@@ -264,6 +265,8 @@ client: {
         postcode: null,
       },
       sourceQuotation: null,
+      creditNoteOfNumber: null,
+      creditNotes: [],
       lineItems: [
         {
           id: "li-1",
@@ -382,6 +385,8 @@ describe("CreditNotePdf", () => {
         postcode: null,
       },
       sourceQuotation: null,
+      creditNoteOfNumber: "INV-00001-2026",
+      creditNotes: [],
       lineItems: [
         {
           id: "cn-li-1",

@@ -65,15 +65,17 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// GET /api/invoices?q=&status=&page=&limit=&sort=
+// GET /api/invoices?q=&status=&type=&page=&limit=&sort=
 export async function GET(req: NextRequest) {
   try {
     const session = await requireApiUser();
     const url = new URL(req.url);
     const status = (url.searchParams.get("status") as InvoiceStatus | null) ?? undefined;
+    const typeParam = url.searchParams.get("type");
     const opts: InvoiceListOptions = {
       q: url.searchParams.get("q") ?? undefined,
       status: status && VALID_STATUSES.includes(status) ? status : undefined,
+      type: typeParam === "CREDIT_NOTE" ? "CREDIT_NOTE" : typeParam === "INVOICE" ? "INVOICE" : undefined,
       page: intParam(url.searchParams.get("page"), 1, { min: 1 }),
       limit: intParam(url.searchParams.get("limit"), 20, { min: 1 }),
       sort: (url.searchParams.get("sort") as InvoiceListOptions["sort"]) ?? "updated",

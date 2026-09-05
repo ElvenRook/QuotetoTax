@@ -21,6 +21,7 @@ function newToken(): string {
 export interface CreateShareLinkInput {
   quotationId?: string | null;
   invoiceId?: string | null;
+  creditNoteId?: string | null;
 }
 
 /** Create a share link for one document (tenant-scoped). The returned URL is
@@ -29,32 +30,63 @@ export async function createShareLink(ownerId: string, opts: CreateShareLinkInpu
   const businessId = await tenantId(ownerId);
   const quotationId = opts.quotationId ?? null;
   const invoiceId = opts.invoiceId ?? null;
-  if (Boolean(quotationId) === Boolean(invoiceId)) {
-    throw new ApiError("Provide exactly one of quotationId or invoiceId", 400);
+  const creditNoteId = opts.creditNoteId ?? null;
+  const count = [quotationId, invoiceId, creditNoteId].filter(Boolean).length;
+  if (count !== 1) {
+    throw new ApiError("Provide exactly one of quotationId, invoiceId, or creditNoteId", 400);
   }
-  const documentType: ShareDocumentType = quotationId ? "QUOTATION" : "INVOICE";
+  let documentType: ShareDocumentType;
+  let resolvedId: string;
+  if (quotationId) {
+    documentType = "QUOTATION";
+    resolvedId = quotationId;
+  } else if (creditNoteId) {
+    documentType = "CREDIT_NOTE";
+    resolvedId = creditNoteId;
+  } else {
+    documentType = "INVOICE";
+    resolvedId = invoiceId!;
+  }
 
-  const exists = quotationId
-    ? await db.quotation.findFirst({
-        where: { id: quotationId, businessId },
-        select: { id: true, aiWarningsJson: true },
-      })
-    : await db.invoice.findFirst({
-        where: { id: invoiceId!, businessId },
-        select: { id: true, aiWarningsJson: true },
-      });
-  if (!exists) throw new ApiError("Document not found", 404);
-  if (exists.aiWarningsJson) {
-    throw new ApiError(
-      "This document contains AI-drafted content that has not been reviewed. Review it before sharing.",
-      409,
-    );
+  // Validate the document exists and check AI review status
+  if (documentType === "QUOTATION") {
+    const quote = await db.quotation.findFirst({
+      where: { id: resolvedId, businessId },
+      select: { id: true, aiWarningsJson: true },
+    });
+    if (!quote) throw new ApiError("Document not found", 404);
+    if (quote.aiWarningsJson) {
+      throw new ApiError(
+        "This document contains AI-drafted content that has not been reviewed. Review it before sharing.",
+        409,
+      );
+    }
+  } else {
+    // INVOICE or CREDIT_NOTE — both stored in Invoice table
+    const doc = await db.invoice.findFirst({
+      where: { id: resolvedId, businessId },
+      select: { id: true, aiWarningsJson: true },
+    });
+    if (!doc) throw new ApiError("Document not found", 404);
+    if (doc.aiWarningsJson) {
+      throw new ApiError(
+        "This document contains AI-drafted content that has not been reviewed. Review it before sharing.",
+        409,
+      );
+    }
   }
 
   const token = newToken();
   const expiresAt = new Date(Date.now() + SHARE_LINK_TTL_DAYS * 86_400_000);
   const created = await db.shareLink.create({
-    data: { businessId, documentType, quotationId, invoiceId, token, expiresAt },
+    data: {
+      businessId,
+      documentType,
+      quotationId: documentType === "QUOTATION" ? resolvedId : null,
+      invoiceId: documentType === "INVOICE" ? resolvedId : documentType === "CREDIT_NOTE" ? resolvedId : null,
+      token,
+      expiresAt,
+    },
   });
 
   return { token: created.token, expiresAt: created.expiresAt, url: `${env.appUrl}/s/${created.token}` };
@@ -165,6 +197,9 @@ export interface ShareViewDto {
   discountPence: number | null;
   discountType: string | null;
   revision: number;
+  // Credit note specific
+  creditNoteOfNumber: string | null;
+  creditNoteReason: string | null;
 }
 
 /** Read-only view of a shared document for the public /s/[token] page. */
@@ -367,6 +402,165 @@ export async function getShare(token: string): Promise<ShareViewDto> {
       discountPence: toNum(quote.discountPence),
       discountType: quote.discountType ?? null,
       revision: quote.revision,
+      creditNoteOfNumber: null,
+      creditNoteReason: null,
+    };
+  }
+
+  // CREDIT_NOTE branch
+  if (link.documentType === "CREDIT_NOTE") {
+    const cn = await db.invoice.findFirst({
+      where: { id: link.invoiceId ?? "", businessId: link.businessId },
+      select: {
+        invoiceNumber: true,
+        title: true,
+        status: true,
+        currency: true,
+        issuedAt: true,
+        creditNoteReason: true,
+        netSubtotalPence: true,
+        vatAmountPence: true,
+        grandTotalPence: true,
+        description: true,
+        revision: true,
+        creditNoteOf: { select: { invoiceNumber: true, issuedAt: true } },
+        business: {
+          select: {
+            name: true,
+            phone: true,
+            email: true,
+            addressLine1: true,
+            addressLine2: true,
+            city: true,
+            county: true,
+            postcode: true,
+            contactName: true,
+            website: true,
+            registrationNo: true,
+            vatNumber: true,
+            logoData: true,
+            logoMimeType: true,
+            settings: {
+              select: {
+                bankAccountName: true,
+                bankSortCode: true,
+                bankAccountNumber: true,
+                bankName: true,
+                defaultTermsAndConditions: true,
+                businessHours: true,
+              },
+            },
+          },
+        },
+        client: {
+          select: {
+            name: true,
+            companyName: true,
+            addressLine1: true,
+            city: true,
+            postcode: true,
+          },
+        },
+        lineItems: {
+          orderBy: { sortOrder: "asc" },
+          select: { description: true, quantity: true, unit: true, subtotalPence: true },
+        },
+      },
+    });
+    if (!cn) throw new ApiError("Credit note not found", 404);
+    const settings = cn.business.settings;
+    const logoDataUri = cn.business.logoData
+      ? `data:${cn.business.logoMimeType ?? "image/png"};base64,${Buffer.from(cn.business.logoData).toString("base64")}`
+      : null;
+    return {
+      documentType: "CREDIT_NOTE" as ShareDocumentType,
+      number: cn.invoiceNumber,
+      title: cn.title,
+      status: cn.status,
+      currency: cn.currency,
+      issuedAt: cn.issuedAt ? cn.issuedAt.toISOString() : null,
+      validUntil: null,
+      dueAt: null,
+      paymentTerms: null,
+      netSubtotalPence: toNum(cn.netSubtotalPence),
+      vatAmountPence: toNum(cn.vatAmountPence),
+      grandTotalPence: toNum(cn.grandTotalPence),
+      outstandingPence: null,
+      business: {
+        name: cn.business.name,
+        phone: cn.business.phone,
+        email: cn.business.email,
+        logoDataUri,
+        contactName: cn.business.contactName ?? null,
+        addressLine1: cn.business.addressLine1 ?? null,
+        addressLine2: cn.business.addressLine2 ?? null,
+        city: cn.business.city ?? null,
+        postcode: cn.business.postcode ?? null,
+        website: cn.business.website ?? null,
+        businessHours: settings?.businessHours ?? null,
+        registrationNo: cn.business.registrationNo ?? null,
+        vatNumber: cn.business.vatNumber ?? null,
+      },
+      client: cn.client
+        ? {
+            name: cn.client.name,
+            companyName: cn.client.companyName ?? null,
+            addressLine1: cn.client.addressLine1 ?? null,
+            city: cn.client.city ?? null,
+            postcode: cn.client.postcode ?? null,
+          }
+        : null,
+      lineItems: cn.lineItems.map((l) => ({
+        description: l.description,
+        quantity: l.quantity,
+        unit: l.unit,
+        totalPence: toNum(l.subtotalPence),
+      })),
+      bankAccountName: settings?.bankAccountName ?? null,
+      bankSortCode: settings?.bankSortCode ?? null,
+      bankAccountNumber: settings?.bankAccountNumber ?? null,
+      bankName: settings?.bankName ?? null,
+      customerAcceptedAt: null,
+      customerDeclinedAt: null,
+      customerDeclineReason: null,
+      acceptedByName: null,
+      termsAndConditions: settings?.defaultTermsAndConditions ?? null,
+      showCancellationNotice: false,
+      businessEmail: cn.business.email ?? null,
+      businessAddress: null,
+      earlyStartConsent: false,
+      earlyStartConsentDate: null,
+      earlyStartConsentIp: null,
+      depositPercentBp: null,
+      paymentScheduleJson: null,
+      settings: {
+        defaultDepositPercentBp: null,
+        requireDeposit: false,
+      },
+      description: cn.description ?? null,
+      scopeOfWork: null,
+      siteAddressLine1: null,
+      siteCity: null,
+      sitePostcode: null,
+      startDate: null,
+      completionDate: null,
+      tradeType: null,
+      specFieldsJson: null,
+      methodStatement: null,
+      riskAssessmentJson: null,
+      scheduleJson: null,
+      assumptionsJson: null,
+      exclusionsJson: null,
+      variationClause: null,
+      dayRatePence: null,
+      calloutRatePence: null,
+      priceFixPeriodDays: null,
+      priceFluctuationThresholdBp: null,
+      discountPence: null,
+      discountType: null,
+      revision: cn.revision,
+      creditNoteOfNumber: cn.creditNoteOf?.invoiceNumber ?? null,
+      creditNoteReason: cn.creditNoteReason ?? null,
     };
   }
 
@@ -524,6 +718,8 @@ export async function getShare(token: string): Promise<ShareViewDto> {
     discountPence: null,
     discountType: null,
     revision: invoice.revision,
+    creditNoteOfNumber: null,
+    creditNoteReason: null,
   };
 }
 

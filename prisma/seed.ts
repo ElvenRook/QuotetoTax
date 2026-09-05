@@ -74,35 +74,41 @@ async function main() {
       name: "Demo Owner",
       email: SEED_EMAIL,
       emailVerified: true,
-      accounts: {
-        create: {
-          providerId: "credential",
-          accountId: SEED_EMAIL,
-          password: passwordHash,
-        },
-      },
-      businesses: {
-        create: {
-          name: SEED_BUSINESS_NAME,
-          slug: SEED_BUSINESS_SLUG,
-          contactName: "Demo Owner",
-          email: SEED_EMAIL,
-          phone: "01234 567890",
-          addressLine1: "1 Example Street",
-          city: "Manchester",
-          county: "Greater Manchester",
-          postcode: "M1 1AA",
-          settings: {
-            create: {},
-          },
-        },
+    },
+  });
+
+  // Better Auth 1.7+ requires accountId === userId and issuer for credential accounts
+  await db.account.create({
+    data: {
+      userId: user.id,
+      providerId: "credential",
+      accountId: user.id,
+      issuer: "local:credential",
+      password: passwordHash,
+    },
+  });
+
+  const business = await db.business.create({
+    data: {
+      ownerId: user.id,
+      name: SEED_BUSINESS_NAME,
+      slug: SEED_BUSINESS_SLUG,
+      contactName: "Demo Owner",
+      email: SEED_EMAIL,
+      phone: "01234 567890",
+      addressLine1: "1 Example Street",
+      city: "Manchester",
+      county: "Greater Manchester",
+      postcode: "M1 1AA",
+      settings: {
+        create: {},
       },
     },
-    include: { businesses: { include: { settings: true } } },
+    include: { settings: true },
   });
 
   console.log(`Seeded ${user.email} / ${SEED_PASSWORD}`);
-  console.log(`Business: ${user.businesses[0].name} (${user.businesses[0].slug})`);
+  console.log(`Business: ${business.name} (${business.slug})`);
 }
 
 main()

@@ -55,7 +55,11 @@ export async function listCalendarItems(ownerId: string, from: string, to: strin
       where: {
         businessId,
         status: { in: CALENDAR_JOB_STATUSES },
-        OR: [{ startDate: { gte: fromDate, lte: toDate } }, { completionDate: { gte: fromDate, lte: toDate } }],
+        OR: [
+          { startDate: { gte: fromDate, lte: toDate } },
+          { completionDate: { gte: fromDate, lte: toDate } },
+          { startDate: { lte: fromDate }, completionDate: { gte: toDate } },
+        ],
       },
       include: { client: true },
       orderBy: { startDate: "asc" },
@@ -82,17 +86,32 @@ export async function listCalendarItems(ownerId: string, from: string, to: strin
       const out: CalendarItem[] = [];
       const start = q.startDate ? toISODate(q.startDate) : undefined;
       const completion = q.completionDate ? toISODate(q.completionDate) : undefined;
-      if (start) {
-        out.push({ ...base, kind: "job" as const, startDate: start });
-      }
-      if (completion && completion !== start) {
-        out.push({
-          ...base,
-          kind: "job" as const,
-          completionDate: completion,
-          // jobs shown on their start date unless only a completion date exists
-          ...(start ? {} : { startDate: completion }),
-        });
+
+      if (start && completion && start !== completion) {
+        // Job has both dates — emit start item (may or may not be in range)
+        // and completion item if different
+        const startInRange = start >= from && start <= to;
+        const completionInRange = completion >= from && completion <= to;
+        if (startInRange) {
+          out.push({ ...base, kind: "job" as const, startDate: start, completionDate: completion });
+        }
+        if (completionInRange && !startInRange) {
+          out.push({ ...base, kind: "job" as const, startDate: completion, completionDate: completion });
+        }
+        // Long-spanning job (start < from AND completion > to) — show on first visible day
+        if (!startInRange && !completionInRange) {
+          out.push({ ...base, kind: "job" as const, startDate: from, completionDate: to });
+        }
+      } else if (start) {
+        // Start only or start == completion
+        if (start >= from && start <= to) {
+          out.push({ ...base, kind: "job" as const, startDate: start, ...(completion ? { completionDate: completion } : {}) });
+        }
+      } else if (completion) {
+        // Completion only
+        if (completion >= from && completion <= to) {
+          out.push({ ...base, kind: "job" as const, startDate: completion, completionDate: completion });
+        }
       }
       return out;
     }),

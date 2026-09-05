@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Plus, Trash2, Briefcase, FileText } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Briefcase, FileText, Package } from "lucide-react";
 import { PageHeader, Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/inputs";
@@ -12,6 +12,7 @@ import { clientApi, errorMessage } from "@/lib/client-api";
 import { formatPenceAsGBP } from "@/lib/money";
 import { cn } from "@/lib/cn";
 import { CostEntryForm } from "@/components/jobs/CostEntryForm";
+import { CostBreakdownDonut } from "@/components/jobs/CostBreakdownDonut";
 
 interface CostEntry {
   id: string;
@@ -53,28 +54,45 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const mountedRef = useRef(true);
   const [showAddCost, setShowAddCost] = useState(false);
   const [creatingInvoice, setCreatingInvoice] = useState(false);
+  const [costBreakdown, setCostBreakdown] = useState<Record<string, number>>({});
+  const [assignedAssets, setAssignedAssets] = useState<Array<{ id: string; assetId: string; assignedAt: string; asset: { id: string; name: string; status: string } }>>([]);
+  const [availableAssets, setAvailableAssets] = useState<Array<{ id: string; name: string }>>([]);
+  const [showAssignAsset, setShowAssignAsset] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      const data = await clientApi<{ job: Job }>(`/api/jobs/${jobId}`);
-      if (!mountedRef.current) return;
-      setJob(data.job);
-      setError(null);
-    } catch (e) {
-      if (mountedRef.current) setError(errorMessage(e, "Failed to load job"));
-    } finally {
-      if (mountedRef.current) setLoading(false);
+  const load = useCallback(() => {
+    let cancelled = false;
+    async function loadData() {
+      try {
+        const [jobData, profitData, assetsData] = await Promise.all([
+          clientApi<{ job: Job }>(`/api/jobs/${jobId}`),
+          clientApi<{ costBreakdown: Record<string, number> }>(`/api/jobs/${jobId}/profitability`).catch(() => null),
+          clientApi<{ assigned: Array<{ id: string; assetId: string; assignedAt: string; asset: { id: string; name: string; status: string } }>; available: Array<{ id: string; name: string }> }>(`/api/jobs/${jobId}/assets`).catch(() => null),
+        ]);
+        if (cancelled) return;
+        setJob(jobData.job);
+        setCostBreakdown(profitData?.costBreakdown ?? {});
+        setAssignedAssets(assetsData?.assigned ?? []);
+        setAvailableAssets(assetsData?.available ?? []);
+        setError(null);
+      } catch (e) {
+        if (!cancelled) setError(errorMessage(e, "Failed to load job"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     }
+    void loadData();
+    return () => { cancelled = true; };
   }, [jobId]);
 
   useEffect(() => {
-    async function init() {
-      await load();
-    }
-    void init();
+    const cancel = load();
+    const pollId = setInterval(() => void load(), 30_000);
+    return () => {
+      cancel();
+      clearInterval(pollId);
+    };
   }, [load]);
 
   async function handleStatusChange(status: string) {
@@ -113,6 +131,29 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
       setError(errorMessage(e, "Failed to create invoice"));
     } finally {
       setCreatingInvoice(false);
+    }
+  }
+
+  async function handleAssignAsset(assetId: string) {
+    try {
+      await clientApi(`/api/jobs/${jobId}/assets`, {
+        method: "POST",
+        body: JSON.stringify({ assetId }),
+      });
+      setShowAssignAsset(false);
+      void load();
+    } catch (e) {
+      setError(errorMessage(e, "Failed to assign asset"));
+    }
+  }
+
+  async function handleUnassignAsset(assetId: string) {
+    if (!window.confirm("Remove this asset from the job?")) return;
+    try {
+      await clientApi(`/api/jobs/${jobId}/assets/${assetId}`, { method: "DELETE" });
+      void load();
+    } catch (e) {
+      setError(errorMessage(e, "Failed to unassign asset"));
     }
   }
 
@@ -216,6 +257,16 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
         <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
       )}
 
+      {/* Cost distribution chart */}
+      {Object.keys(costBreakdown).length > 0 && (
+        <div className="mt-6">
+          <h2 className="text-base font-semibold text-slate-900">Cost distribution</h2>
+          <Card className="mt-3 p-4">
+            <CostBreakdownDonut costBreakdown={costBreakdown} />
+          </Card>
+        </div>
+      )}
+
       {/* Cost breakdown */}
       <div className="mt-6">
         <h2 className="text-base font-semibold text-slate-900">Cost breakdown</h2>
@@ -264,10 +315,83 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
         )}
       </div>
 
+      {/* Assigned assets */}
+      <div className="mt-6">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-slate-900">Assigned assets</h2>
+          {job.status !== "INVOICED" && (
+            <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setShowAssignAsset(true)}>
+              Assign asset
+            </Button>
+          )}
+        </div>
+        {assignedAssets.length === 0 ? (
+          <Card className="mt-3 px-4 py-8 text-center text-sm text-slate-500">
+            No assets assigned to this job yet.
+          </Card>
+        ) : (
+          <Card className="mt-3">
+            <div className="divide-y divide-slate-100">
+              {assignedAssets.map((ja) => (
+                <div key={ja.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <Link href={`/assets/${ja.assetId}`} className="min-w-0 flex-1 transition-colors hover:bg-slate-50">
+                    <p className="truncate text-sm font-medium text-slate-800">{ja.asset.name}</p>
+                    <p className="text-xs text-slate-500">
+                      <Package className="mr-1 inline size-3" aria-hidden />
+                      Assigned {new Date(ja.assignedAt).toLocaleDateString("en-GB")}
+                    </p>
+                  </Link>
+                  {job.status !== "INVOICED" && (
+                    <button
+                      type="button"
+                      onClick={() => void handleUnassignAsset(ja.assetId)}
+                      className="flex size-11 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      aria-label={`Remove ${ja.asset.name}`}
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+      </div>
+
+      {/* Assign asset modal */}
+      {showAssignAsset && (
+        <Card className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-4 shadow-xl">
+            <h3 className="text-base font-semibold text-slate-900">Assign asset</h3>
+            {availableAssets.length === 0 ? (
+              <p className="mt-3 text-sm text-slate-500">No available assets. Create an asset first.</p>
+            ) : (
+              <div className="mt-3 max-h-60 divide-y divide-slate-100 overflow-y-auto">
+                {availableAssets.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => void handleAssignAsset(a.id)}
+                    className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-slate-50"
+                  >
+                    <Package className="size-4 text-slate-400" aria-hidden />
+                    <span className="text-sm font-medium text-slate-800">{a.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="mt-4 flex justify-end">
+              <Button variant="secondary" onClick={() => setShowAssignAsset(false)}>Close</Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
       {/* Add cost modal */}
       {showAddCost && (
         <CostEntryForm
           jobId={jobId}
+          availableAssets={availableAssets}
           onClose={() => setShowAddCost(false)}
           onSaved={() => { setShowAddCost(false); void load(); }}
         />

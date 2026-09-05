@@ -10,6 +10,7 @@ import {
   Pencil,
   Trash2,
   Sun,
+  Download,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { Card, PageHeader, Spinner, EmptyState, QUOTE_STATUS_LABELS } from "@/components/ui/display";
@@ -128,9 +129,11 @@ export function Calendar() {
     const refresh = () => load();
     window.addEventListener("pageshow", refresh);
     window.addEventListener("focus", refresh);
+    const pollId = setInterval(() => load(), 30_000);
     return () => {
       window.removeEventListener("pageshow", refresh);
       window.removeEventListener("focus", refresh);
+      clearInterval(pollId);
     };
   }, [load]);
 
@@ -185,6 +188,15 @@ export function Calendar() {
               <h2 className="truncate text-2xl font-bold text-white sm:text-3xl">{monthLabel}</h2>
             </div>
             <div className="flex items-center gap-2">
+              <a
+                href={`/api/calendar/export?from=${grid[0].date}&to=${grid[grid.length - 1].date}`}
+                download
+                className="inline-flex size-11 items-center justify-center rounded-xl bg-white/15 text-white transition hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                aria-label="Export calendar as ICS"
+                title="Export calendar"
+              >
+                <Download className="size-5" aria-hidden />
+              </a>
               <button
                 type="button"
                 onClick={() => changeMonth(-1)}

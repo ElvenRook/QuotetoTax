@@ -87,28 +87,25 @@ export function BankImportPage() {
   const [unmatching, setUnmatching] = useState<string | null>(null);
   const [matching, setMatching] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const mountedRef = useRef(true);
 
   const loadImports = useCallback(async () => {
     try {
       const res = await clientApi<{ imports: BankImport[] }>("/api/bank-imports");
-      if (!mountedRef.current) return;
       setImports(res.imports);
       setError(null);
     } catch (e) {
-      if (mountedRef.current) setError(errorMessage(e, "Failed to load bank imports"));
+      setError(errorMessage(e, "Failed to load bank imports"));
     } finally {
-      if (mountedRef.current) setLoading(false);
+      setLoading(false);
     }
   }, []);
 
   const loadImportDetail = useCallback(async (importId: string) => {
     try {
       const res = await clientApi<ImportDetail>(`/api/bank-imports/${importId}`);
-      if (!mountedRef.current) return;
       setSelectedImport(res);
     } catch (e) {
-      if (mountedRef.current) setError(errorMessage(e, "Failed to load import details"));
+      setError(errorMessage(e, "Failed to load import details"));
     }
   }, []);
 
@@ -152,9 +149,9 @@ export function BankImportPage() {
       // Auto-select the new import
       await loadImportDetail(result.id);
     } catch (e) {
-      if (mountedRef.current) setError(errorMessage(e, "Upload failed"));
+      setError(errorMessage(e, "Upload failed"));
     } finally {
-      if (mountedRef.current) setUploading(false);
+      setUploading(false);
     }
   }
 

@@ -143,20 +143,28 @@ function PaymentRow({
 }) {
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const isCreditNoteAllocation = payment.method === "credit-note";
 
   async function remove() {
-    if (!window.confirm("Delete this payment? The invoice total will be recalculated.")) return;
+    if (isCreditNoteAllocation) {
+      if (!window.confirm("Remove this credit note allocation? The invoice outstanding will increase.")) return;
+    } else {
+      if (!window.confirm("Delete this payment? The invoice total will be recalculated.")) return;
+    }
     setRemoving(true);
     setError(null);
     try {
-      const data = await clientApi<{ invoice: InvoiceDto }>(`/api/invoices/${invoice.id}/payments`, {
+      const endpoint = isCreditNoteAllocation
+        ? `/api/invoices/${invoice.id}/payments/unallocate`
+        : `/api/invoices/${invoice.id}/payments`;
+      const data = await clientApi<{ invoice: InvoiceDto }>(endpoint, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ paymentId: payment.id }),
       });
       onUpdated(data.invoice ?? invoice);
     } catch (e) {
-      setError(errorMessage(e, "Could not delete payment"));
+      setError(errorMessage(e, isCreditNoteAllocation ? "Could not remove allocation" : "Could not delete payment"));
     } finally {
       setRemoving(false);
     }
@@ -174,7 +182,11 @@ function PaymentRow({
         {clientLabel ? <p className="text-xs font-medium text-slate-600 truncate">{clientLabel}</p> : null}
         <p className="text-sm font-medium text-slate-800">
           {formatPenceAsGBP(Number(payment.amountPence))}
-          {payment.method ? <span className="ml-2 text-xs font-normal text-slate-500">via {payment.method.replaceAll("_", " ").toLowerCase()}</span> : null}
+          {isCreditNoteAllocation ? (
+            <span className="ml-2 text-xs font-normal text-emerald-600">credit note allocation</span>
+          ) : payment.method ? (
+            <span className="ml-2 text-xs font-normal text-slate-500">via {payment.method.replaceAll("_", " ").toLowerCase()}</span>
+          ) : null}
         </p>
         <p className="truncate text-xs text-slate-500">{formatDateTime(payment.receivedAt)}</p>
         {payment.reference ? <p className="mt-0.5 text-xs text-slate-500">Ref: {payment.reference}</p> : null}
@@ -188,7 +200,7 @@ function PaymentRow({
           onClick={() => void remove()}
           disabled={removing}
           className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-          aria-label="Delete payment"
+          aria-label={isCreditNoteAllocation ? "Remove credit note allocation" : "Delete payment"}
         >
           <Trash2 className="size-4" aria-hidden />
         </button>

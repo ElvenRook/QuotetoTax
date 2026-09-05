@@ -47,6 +47,11 @@ export interface JobSummary {
   byStatus: Record<string, number>;
 }
 
+export interface CostSummary {
+  costByType: Record<string, number>;
+  totalPence: number;
+}
+
 // ---------------------------------------------------------------------------
 // Cost entry types
 // ---------------------------------------------------------------------------
@@ -196,6 +201,7 @@ export async function addCostEntry(
     date?: Date;
     category?: string;
     notes?: string;
+    assetId?: string;
   },
 ): Promise<JobCostEntryDto> {
   const businessId = await getBusinessIdForOwner(ownerId);
@@ -222,6 +228,7 @@ export async function addCostEntry(
       date: data.date ?? new Date(),
       category: data.category?.trim() ?? null,
       notes: data.notes?.trim() ?? null,
+      assetId: data.assetId ?? null,
     },
   });
 
@@ -320,6 +327,27 @@ export async function getJobSummary(ownerId: string): Promise<JobSummary> {
     avgMarginBp: marginCount > 0 ? Math.round(totalMarginBp / marginCount) : 0,
     byStatus,
   };
+}
+
+export async function getCostSummary(ownerId: string): Promise<CostSummary> {
+  const businessId = await getBusinessIdForOwner(ownerId);
+  if (!businessId) throw new ApiError("Business not found", 404);
+
+  const entries = await db.jobCostEntry.findMany({
+    where: { job: { businessId } },
+    select: { type: true, amountPence: true },
+  });
+
+  const costByType: Record<string, number> = {};
+  let totalPence = 0;
+
+  for (const e of entries) {
+    const amount = Number(e.amountPence);
+    costByType[e.type] = (costByType[e.type] ?? 0) + amount;
+    totalPence += amount;
+  }
+
+  return { costByType, totalPence };
 }
 
 export async function updateJobStatus(

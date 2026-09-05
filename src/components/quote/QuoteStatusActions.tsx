@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Send, CheckCircle2, XCircle, Archive, Clock, Copy, Briefcase, Mail } from "lucide-react";
+import { Send, CheckCircle2, XCircle, Archive, Clock, Copy, Briefcase, Mail, RefreshCw } from "lucide-react";
 import type { QuoteDto } from "@/server/quotations";
 import type { QuoteStatus } from "@prisma/client";
 import { StatusBadge } from "@/components/ui/display";
@@ -36,6 +36,7 @@ export function QuoteStatusActions({ quote }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [duplicating, setDuplicating] = useState(false);
+  const [requoting, setRequoting] = useState(false);
   const [creatingJob, setCreatingJob] = useState(false);
   const [followingUp, setFollowingUp] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +79,20 @@ export function QuoteStatusActions({ quote }: Props) {
       setError(errorMessage(e, "Could not duplicate the quotation"));
     } finally {
       setDuplicating(false);
+    }
+  }
+
+  async function requote() {
+    if (!window.confirm("Create a re-quote? A new draft will be created with the same content, linked to this rejected quotation.")) return;
+    setRequoting(true);
+    setError(null);
+    try {
+      const data = await clientApi<{ quote: QuoteDto }>(`/api/quotations/${quote.id}/requote`, { method: "POST" });
+      router.push(`/quotations/${data.quote.id}`);
+    } catch (e) {
+      setError(errorMessage(e, "Could not create re-quote"));
+    } finally {
+      setRequoting(false);
     }
   }
 
@@ -173,6 +188,23 @@ export function QuoteStatusActions({ quote }: Props) {
           </Button>
           <p className="w-full text-xs text-slate-500">
             Archived quotations are kept on record — duplicate to start a fresh draft with the same content.
+          </p>
+        </>
+      ) : null}
+      {quote.status === "REJECTED" ? (
+        <>
+          <Button
+            variant="primary"
+            size="md"
+            loading={requoting}
+            loadingLabel="Creating re-quote…"
+            onClick={() => void requote()}
+            icon={<RefreshCw className="size-4" aria-hidden />}
+          >
+            Re-quote
+          </Button>
+          <p className="w-full text-xs text-slate-500">
+            Create a new draft linked to this rejected quotation — adjust price, description, or both.
           </p>
         </>
       ) : null}

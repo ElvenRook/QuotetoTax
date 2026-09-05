@@ -71,6 +71,8 @@ function serverInvoice(overrides: Record<string, unknown> = {}): InvoiceDto {
       postcode: null,
     },
     sourceQuotation: null,
+    creditNoteOfNumber: null,
+    creditNotes: [],
     lineItems: [],
     payments: [],
     ...overrides,

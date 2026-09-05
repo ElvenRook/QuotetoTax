@@ -8,7 +8,7 @@ import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 
 interface ShareAcceptancePanelProps {
   token: string;
-  documentType: "QUOTATION" | "INVOICE";
+  documentType: "QUOTATION" | "INVOICE" | "CREDIT_NOTE";
   status: string;
   customerAcceptedAt: string | null;
   customerDeclinedAt: string | null;

@@ -16,6 +16,8 @@ import type { InvoiceDto } from "@/server/invoices";
 import type { InvoiceStatus } from "@prisma/client";
 
 const STATUSES: InvoiceStatus[] = ["DRAFT", "SENT", "PARTIAL", "PAID", "OVERDUE", "VOID", "ISSUED"];
+const TYPES = ["", "INVOICE", "CREDIT_NOTE"] as const;
+const TYPE_LABELS: Record<string, string> = { "": "All types", INVOICE: "Invoices", CREDIT_NOTE: "Credit notes" };
 const PAGE_SIZE = 10;
 
 const rowAccent: Record<InvoiceStatus, string> = {
@@ -43,6 +45,10 @@ export function InvoiceList() {
   const [status, setStatus] = useState<InvoiceStatus | "">(
     (STATUSES as readonly string[]).includes(statusParam) ? (statusParam as InvoiceStatus) : "",
   );
+  const typeParam = searchParams.get("type") ?? "";
+  const [type, setType] = useState<string>(
+    ["INVOICE", "CREDIT_NOTE"].includes(typeParam) ? typeParam : "",
+  );
   const [sort, setSort] = useState<string>(searchParams.get("sort") ?? "updated");
   const [page, setPage] = useState(parseInt(searchParams.get("page") ?? "1", 10));
   const [data, setData] = useState<ListResult | null>(null);
@@ -52,6 +58,7 @@ export function InvoiceList() {
     const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
     if (q) params.set("q", q);
     if (status) params.set("status", status);
+    if (type) params.set("type", type);
     params.set("sort", sort);
     params.set("page", String(page));
     try {
@@ -61,7 +68,7 @@ export function InvoiceList() {
     } catch (e) {
       setError(errorMessage(e, "Failed to load invoices"));
     }
-  }, [q, status, sort, page]);
+  }, [q, status, type, sort, page]);
 
   useEffect(() => {
     const t = setTimeout(() => void load(), 200);
@@ -94,7 +101,7 @@ export function InvoiceList() {
         }
       />
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+      <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto]">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
           <Input
@@ -108,6 +115,21 @@ export function InvoiceList() {
             className="pl-9"
           />
         </div>
+        <Select
+          aria-label="Filter by type"
+          value={type}
+          onChange={(e) => {
+            setType(e.target.value);
+            setPage(1);
+          }}
+          className="min-w-[130px]"
+        >
+          {TYPES.map((t) => (
+            <option key={t} value={t}>
+              {TYPE_LABELS[t]}
+            </option>
+          ))}
+        </Select>
         <Select
           aria-label="Filter by status"
           value={status}
@@ -164,14 +186,14 @@ export function InvoiceList() {
         ) : data.items.length === 0 ? (
           <EmptyState
             icon={<ReceiptText className="size-8" />}
-            title={q || status ? "No invoices match your filters" : "No invoices yet"}
+            title={q || status || type ? "No invoices match your filters" : "No invoices yet"}
             description={
-              q || status
-                ? "Try clearing the search or status filter."
+              q || status || type
+                ? "Try clearing the search or filter."
                 : "Invoice an accepted quotation or create a manual invoice — they will appear here."
             }
             action={
-              !q && !status ? (
+              !q && !status && !type ? (
                 <Link href="/invoices/new" className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary-700 px-4 text-sm font-medium text-white hover:bg-primary-800">
                   <Plus className="size-4" aria-hidden /> New invoice
                 </Link>
@@ -181,12 +203,15 @@ export function InvoiceList() {
         ) : (
           <>
             <Card className="animate-fade-in divide-y divide-slate-100">
-              {data.items.map((inv) => (
+              {data.items.map((inv) => {
+                const isCn = inv.type === "CREDIT_NOTE";
+                const detailHref = isCn ? `/credit-notes/${inv.id}` : `/invoices/${inv.id}`;
+                return (
                 <div key={inv.id} className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 border-l-4 px-4 py-3 transition-colors hover:bg-slate-50", rowAccent[inv.status])}>
-                  <Link href={`/invoices/${inv.id}`} className="min-w-0 flex-1 transition-colors hover:opacity-80">
+                  <Link href={detailHref} className="min-w-0 flex-1 transition-colors hover:opacity-80">
                     <p className="truncate text-sm font-medium text-slate-900">{inv.title || inv.invoiceNumber}</p>
                     <p className="text-xs text-slate-500">
-                      {inv.invoiceNumber} · {inv.client ? inv.client.companyName || inv.client.name : "No client"} · due {formatDate(inv.dueAt)}
+                      {inv.invoiceNumber} · {inv.client ? inv.client.companyName || inv.client.name : "No client"} · {isCn ? `issued ${formatDate(inv.issuedAt)}` : `due ${formatDate(inv.dueAt)}`}
                     </p>
                   </Link>
                   <span className="text-sm font-semibold text-slate-900">{formatPenceAsGBP(inv.grandTotalPence)}</span>
@@ -197,15 +222,24 @@ export function InvoiceList() {
                     <ReminderBadge invoiceId={inv.id} />
                   ) : null}
                   <InvoiceStatusBadge status={inv.status} />
+                  {inv.creditNotes && inv.creditNotes.length > 0 ? (
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 ring-1 ring-emerald-200">
+                      {inv.creditNotes.length} CN
+                    </span>
+                  ) : null}
+                  {isCn && inv.creditNoteOfNumber ? (
+                    <span className="text-[10px] text-slate-400">vs {inv.creditNoteOfNumber}</span>
+                  ) : null}
                   <Link
-                    href={`/invoices/${inv.id}`}
+                    href={detailHref}
                     className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                     aria-label={`Open ${inv.title || inv.invoiceNumber}`}
                   >
                     <Pencil className="size-4" aria-hidden />
                   </Link>
                 </div>
-              ))}
+                );
+              })}
             </Card>
 
             {totalPages > 1 ? (
