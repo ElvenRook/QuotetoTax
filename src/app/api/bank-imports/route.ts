@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { importCsv, listImports } from "@/server/bank-import";
-import { tenantId } from "@/server/quotations";
+import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 
 // POST /api/bank-imports — upload a CSV bank statement
@@ -12,9 +12,7 @@ export async function POST(req: NextRequest) {
     const session = await requireApiUser();
 
     const bucketKey = `bank-imports:${session.user.id}`;
-    if (!rateLimit(bucketKey, { limit: 10, windowMs: 60_000 })) {
-      return jsonError("Too many requests. Please try again shortly.", 429);
-    }
+    const rl = rateLimitHeaders(bucketKey, { limit: 10, windowMs: 60_000 }); if (rl) return rl;
 
     const form = await req.formData();
     const file = form.get("file");
@@ -29,7 +27,7 @@ export async function POST(req: NextRequest) {
     const csvText = await file.text();
     const result = await importCsv(session.user.id, file.name, csvText);
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "bank_import.upload",
       userId: session.user.id,

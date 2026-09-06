@@ -22,7 +22,10 @@ vi.mock("@/server/db", () => ({
 
 vi.mock("@/server/quotations", () => ({
   getQuoteForOwner: vi.fn(),
-  tenantId: vi.fn().mockResolvedValue("biz-1"),
+}));
+
+vi.mock("@/server/business-id", () => ({
+  requireBusinessId: vi.fn().mockResolvedValue("biz-1"),
 }));
 
 vi.mock("@/server/pdf", () => ({

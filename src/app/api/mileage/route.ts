@@ -1,10 +1,10 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { listMileageLogs, createMileageLog } from "@/server/mileage";
-import { tenantId } from "@/server/quotations";
+import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { z } from "zod";
 
 const createMileageSchema = z.object({
@@ -72,9 +72,7 @@ export async function POST(req: NextRequest) {
     const session = await requireApiUser();
 
     const bucketKey = `mileage:${session.user.id}`;
-    if (!rateLimit(bucketKey, { limit: 60, windowMs: 60_000 })) {
-      return jsonError("Too many requests. Please try again shortly.", 429);
-    }
+    const rl = rateLimitHeaders(bucketKey, { limit: 60, windowMs: 60_000 }); if (rl) return rl;
 
     const body = await readJson(req);
     const parsed = createMileageSchema.safeParse(body);
@@ -92,7 +90,7 @@ export async function POST(req: NextRequest) {
       notes: parsed.data.notes,
     });
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "mileage.create",
       userId: session.user.id,

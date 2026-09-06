@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import {
   DndContext,
@@ -23,6 +23,8 @@ import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { clientApi, errorMessage } from "@/lib/client-api";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 import type { QuoteDto } from "@/server/quotations";
 import type { QuoteStatus } from "@prisma/client";
 
@@ -44,8 +46,18 @@ interface BoardResult {
 }
 
 export function QuotationBoard({ filterStatus }: { filterStatus?: QuoteStatus | "" }) {
-  const [data, setData] = useState<BoardResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data, error, setData, refetch } = useAsyncData<BoardResult>(
+    async (signal) => {
+      const params = new URLSearchParams({ limit: "100", sort: "updated" });
+      const body = await clientApi<BoardResult>(`/api/quotations?${params.toString()}`, { signal });
+      return {
+        total: body?.total ?? 0,
+        items: (body?.items ?? []).filter((i) => i.status !== "ARCHIVED"),
+      };
+    },
+    [],
+    { errorFallback: "Failed to load quotations" },
+  );
   const [actionError, setActionError] = useState<string | null>(null);
   const [active, setActive] = useState<QuoteDto | null>(null);
 
@@ -55,43 +67,7 @@ export function QuotationBoard({ filterStatus }: { filterStatus?: QuoteStatus | 
     useSensor(KeyboardSensor),
   );
 
-  const cancelledRef = useRef(false);
-
-  const load = useCallback(async () => {
-    try {
-      const params = new URLSearchParams({ limit: "100", sort: "updated" });
-      const body = await clientApi<BoardResult>(`/api/quotations?${params.toString()}`);
-      if (cancelledRef.current) return;
-      setData({
-        total: body?.total ?? 0,
-        items: (body?.items ?? []).filter((i) => i.status !== "ARCHIVED"),
-      });
-      setError(null);
-    } catch (e) {
-      if (cancelledRef.current) return;
-      setError(errorMessage(e, "Failed to load quotations"));
-    }
-  }, []);
-
-  useEffect(() => {
-    cancelledRef.current = false;
-    async function run() {
-      await load();
-    }
-    void run();
-    return () => { cancelledRef.current = true; };
-  }, [load]);
-
-  // Keep the board fresh when the tab becomes active again (matches ClientList).
-  useEffect(() => {
-    const refresh = () => void load();
-    window.addEventListener("pageshow", refresh);
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.removeEventListener("pageshow", refresh);
-      window.removeEventListener("focus", refresh);
-    };
-  }, [load]);
+  useRefreshOnFocus(refetch);
 
   async function move(quote: QuoteDto, to: QuoteStatus) {
     if (quote.status === to) return;
@@ -149,10 +125,7 @@ export function QuotationBoard({ filterStatus }: { filterStatus?: QuoteStatus | 
             variant="secondary"
             size="md"
             className="mt-3"
-            onClick={() => {
-              setError(null);
-              void load();
-            }}
+            onClick={() => refetch()}
           >
             Try again
           </Button>

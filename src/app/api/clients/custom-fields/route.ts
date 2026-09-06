@@ -5,7 +5,7 @@ import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/serv
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 import { listCustomFields, createCustomField, CUSTOM_FIELD_TYPES } from "@/server/clients";
-import { tenantId } from "@/server/quotations";
+import { requireBusinessId } from "@/server/business-id";
 
 const createSchema = z.object({
   name: z.string().trim().min(1).max(60),
@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     const parsed = createSchema.safeParse(body);
     if (!parsed.success) return jsonError("Please check the field details", 400);
     const field = await createCustomField(session.user.id, parsed.data.name, parsed.data.type);
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "client.field.create",
       userId: session.user.id,

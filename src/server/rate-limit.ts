@@ -19,7 +19,7 @@ function sweep(now: number) {
  * Returns true when the request is allowed; otherwise the caller should return
  * a 429. In-memory only — sufficient for a single-instance deployment.
  */
-export function rateLimit(bucketKey: string, opts: { limit: number; windowMs: number }): boolean {
+function rateLimit(bucketKey: string, opts: { limit: number; windowMs: number }): boolean {
   const now = Date.now();
   sweep(now);
 

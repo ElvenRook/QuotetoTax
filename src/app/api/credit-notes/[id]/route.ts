@@ -1,10 +1,11 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
-import { getInvoiceForOwner, updateInvoice, tenantId } from "@/server/invoices";
+import { getInvoiceForOwner, updateInvoice } from "@/server/invoices";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { db } from "@/server/db";
 import type { InvoiceLineItemInput } from "@/server/invoices";
+import { requireBusinessId } from "@/server/business-id";
 
 // GET /api/credit-notes/[id]
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -62,7 +63,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       lineItems,
     );
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "credit-note.update",
       userId: session.user.id,
@@ -91,7 +92,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
       return jsonError("Only draft credit notes can be deleted", 400);
     }
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
 
     // Cascade deletes line items via Prisma relation
     await db.invoice.delete({ where: { id } });

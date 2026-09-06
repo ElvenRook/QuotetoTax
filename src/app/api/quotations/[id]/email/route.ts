@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireApiUser } from "@/server/session";
 import { sendQuoteEmail } from "@/server/email";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 
 const emailRequestSchema = z.object({
@@ -19,9 +19,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
 
     const bucketKey = `email:${session.user.id}`;
-    if (!rateLimit(bucketKey, { limit: 10, windowMs: 60_000 })) {
-      return jsonError("Too many emails sent. Please wait a moment and try again.", 429);
-    }
+    const rl = rateLimitHeaders(bucketKey, { limit: 10, windowMs: 60_000 }); if (rl) return rl;
 
     const body = await readJson(req);
     const parsed = emailRequestSchema.safeParse(body);

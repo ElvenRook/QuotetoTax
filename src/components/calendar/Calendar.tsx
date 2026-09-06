@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   CalendarDays,
@@ -17,6 +17,8 @@ import { Card, PageHeader, Spinner, EmptyState, QUOTE_STATUS_LABELS } from "@/co
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/inputs";
 import { clientApi, errorMessage } from "@/lib/client-api";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 import {
   getMonthGrid,
   WEEKDAY_LABELS,
@@ -90,52 +92,21 @@ function isWeekend(iso: string): boolean {
 export function Calendar() {
   const [view, setView] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [selected, setSelected] = useState(() => toISODate(new Date()));
-  const [items, setItems] = useState<CalendarItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
 
   const grid = useMemo(() => getMonthGrid(view.getFullYear(), view.getMonth()), [view]);
 
-  const cancelledRef = useRef(false);
+  const { data: items, error, loading, refetch } = useAsyncData<CalendarItem[]>(
+    async (signal) => {
+      const first = grid[0].date;
+      const last = grid[grid.length - 1].date;
+      const data = await clientApi<{ items: CalendarItem[] }>(`/api/calendar?from=${first}&to=${last}`, { signal });
+      return data.items ?? [];
+    },
+    [grid],
+    { errorFallback: "Failed to load calendar" },
+  );
 
-  const load = useCallback(async () => {
-    const first = grid[0].date;
-    const last = grid[grid.length - 1].date;
-    try {
-      const data = await clientApi<{ items: CalendarItem[] }>(`/api/calendar?from=${first}&to=${last}`);
-      if (cancelledRef.current) return;
-      setItems(data.items ?? []);
-      setError(null);
-    } catch (e) {
-      if (cancelledRef.current) return;
-      setError(errorMessage(e, "Failed to load calendar"));
-    } finally {
-      if (cancelledRef.current) return;
-      setLoading(false);
-    }
-  }, [grid]);
-
-  useEffect(() => {
-    cancelledRef.current = false;
-    async function run() {
-      setLoading(true);
-      await load();
-    }
-    void run();
-    return () => { cancelledRef.current = true; };
-  }, [load]);
-
-  useEffect(() => {
-    const refresh = () => load();
-    window.addEventListener("pageshow", refresh);
-    window.addEventListener("focus", refresh);
-    const pollId = setInterval(() => load(), 30_000);
-    return () => {
-      window.removeEventListener("pageshow", refresh);
-      window.removeEventListener("focus", refresh);
-      clearInterval(pollId);
-    };
-  }, [load]);
+  useRefreshOnFocus(refetch, { pollMs: 30_000 });
 
   const itemsByDay = useMemo(() => {
     const map = new Map<string, CalendarItem[]>();
@@ -246,11 +217,7 @@ export function Calendar() {
             <Button
               variant="secondary"
               size="md"
-              onClick={() => {
-                setError(null);
-                setLoading(true);
-                void load();
-              }}
+              onClick={() => refetch()}
             >
               Try again
             </Button>
@@ -347,7 +314,7 @@ className={cn(
             </div>
 
             {/* Day panel */}
-            <DayPanel selected={selected} items={selectedItems} onChanged={load} />
+            <DayPanel selected={selected} items={selectedItems} onChanged={refetch} />
           </div>
         )}
       </Card>

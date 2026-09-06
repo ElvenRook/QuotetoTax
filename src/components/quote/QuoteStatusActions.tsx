@@ -7,6 +7,7 @@ import type { QuoteDto } from "@/server/quotations";
 import type { QuoteStatus } from "@prisma/client";
 import { StatusBadge } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { clientApi, errorMessage } from "@/lib/client-api";
 
 interface Props {
@@ -34,6 +35,7 @@ const ACTION_BY_STATUS: Partial<Record<QuoteStatus, Array<{ to: QuoteStatus; lab
 
 export function QuoteStatusActions({ quote }: Props) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [busy, setBusy] = useState<string | null>(null);
   const [duplicating, setDuplicating] = useState(false);
   const [requoting, setRequoting] = useState(false);
@@ -50,7 +52,12 @@ export function QuoteStatusActions({ quote }: Props) {
         : to === "SENT"
           ? "Mark as sent? This records the issue date and starts its validity window."
           : null;
-    if (confirmMsg && !window.confirm(confirmMsg)) return;
+    if (confirmMsg && !await confirm({
+      title: to === "ARCHIVED" ? "Archive quotation?" : "Mark as sent?",
+      message: confirmMsg,
+      variant: to === "ARCHIVED" ? "danger" : "default",
+      confirmLabel: to === "ARCHIVED" ? "Archive" : "Send",
+    })) return;
 
     setBusy(to);
     setError(null);
@@ -69,7 +76,7 @@ export function QuoteStatusActions({ quote }: Props) {
   }
 
   async function duplicate() {
-    if (!window.confirm("Duplicate this archived quotation? It creates a fresh draft with the same content.")) return;
+    if (!await confirm({ title: "Duplicate quotation?", message: "Duplicate this archived quotation? It creates a fresh draft with the same content.", confirmLabel: "Duplicate" })) return;
     setDuplicating(true);
     setError(null);
     try {
@@ -83,7 +90,7 @@ export function QuoteStatusActions({ quote }: Props) {
   }
 
   async function requote() {
-    if (!window.confirm("Create a re-quote? A new draft will be created with the same content, linked to this rejected quotation.")) return;
+    if (!await confirm({ title: "Create re-quote?", message: "Create a re-quote? A new draft will be created with the same content, linked to this rejected quotation.", confirmLabel: "Create" })) return;
     setRequoting(true);
     setError(null);
     try {
@@ -97,7 +104,7 @@ export function QuoteStatusActions({ quote }: Props) {
   }
 
   async function createJob() {
-    if (!window.confirm("Create a job from this accepted quotation? Line items will be copied as initial costs.")) return;
+    if (!await confirm({ title: "Create job from quotation?", message: "Create a job from this accepted quotation? Line items will be copied as initial costs.", confirmLabel: "Create" })) return;
     setCreatingJob(true);
     setError(null);
     try {

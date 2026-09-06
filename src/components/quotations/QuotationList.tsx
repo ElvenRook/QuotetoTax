@@ -1,19 +1,22 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Search, FileText, Pencil, Trash2, LayoutGrid, LayoutList, Check, Clock, RefreshCw } from "lucide-react";
 import { Card, EmptyState, Spinner, PageHeader, StatusBadge, QUOTE_STATUS_LABELS } from "@/components/ui/display";
 import { Input, Select } from "@/components/ui/inputs";
 import { Button } from "@/components/ui/Button";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { QuotationBoard } from "./QuotationBoard";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { clientApi, errorMessage } from "@/lib/client-api";
+import { clientApi } from "@/lib/client-api";
 import type { QuoteDto } from "@/server/quotations";
 import type { QuoteStatus } from "@prisma/client";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 const STATUSES: QuoteStatus[] = ["DRAFT", "SENT", "ACCEPTED", "REJECTED", "EXPIRED", "ARCHIVED"];
 const PAGE_SIZE = 10;
@@ -36,6 +39,7 @@ interface ListResult {
 
 export function QuotationList() {
   const router = useRouter();
+  const confirmAction = useConfirm();
   const searchParams = useSearchParams();
 
   const [q, setQ] = useState(searchParams.get("q") ?? "");
@@ -46,8 +50,6 @@ export function QuotationList() {
   const [sort, setSort] = useState<string>(searchParams.get("sort") ?? "updated");
   const [page, setPage] = useState(parseInt(searchParams.get("page") ?? "1", 10));
   const [view, setView] = useState<"list" | "board">(searchParams.get("view") === "board" ? "board" : "list");
-  const [data, setData] = useState<ListResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [priceFixDays, setPriceFixDays] = useState(30);
 
   useEffect(() => {
@@ -59,36 +61,18 @@ export function QuotationList() {
   const listTabRef = useRef<HTMLButtonElement>(null);
   const boardTabRef = useRef<HTMLButtonElement>(null);
 
-  const load = useCallback(async () => {
-    const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
-    if (q) params.set("q", q);
-    if (status) params.set("status", status);
-    params.set("sort", sort);
-    params.set("page", String(page));
-    try {
-      const body = await clientApi<ListResult>(`/api/quotations?${params.toString()}`);
-      setData(body ?? null);
-      setError(null);
-    } catch (e) {
-      setError(errorMessage(e, "Failed to load quotations"));
-    }
-  }, [q, status, sort, page]);
-
-  useEffect(() => {
-    const t = setTimeout(() => void load(), 200);
-    return () => clearTimeout(t);
-  }, [load]);
-
-  // Refresh when the tab becomes active again (matches ClientList / Board).
-  useEffect(() => {
-    const refresh = () => void load();
-    window.addEventListener("pageshow", refresh);
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.removeEventListener("pageshow", refresh);
-      window.removeEventListener("focus", refresh);
-    };
-  }, [load]);
+  const { data, error, refetch } = useAsyncData<ListResult>(
+    async (signal) => {
+      const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+      if (q) params.set("q", q);
+      if (status) params.set("status", status);
+      params.set("sort", sort);
+      params.set("page", String(page));
+      return clientApi<ListResult>(`/api/quotations?${params.toString()}`, { signal });
+    },
+    [q, status, sort, page],
+  );
+  useRefreshOnFocus(refetch);
 
   function syncUrl() {
     const params = new URLSearchParams();
@@ -106,13 +90,12 @@ export function QuotationList() {
   }
 
   async function archive(id: string, title: string) {
-    if (!window.confirm(`Archive "${title}"? It will be hidden from the active list but kept on record.`)) return;
+    if (!await confirmAction({ title: `Archive "${title}"?`, message: `Archive "${title}"? It will be hidden from the active list but kept on record.`, variant: "danger", confirmLabel: "Archive" })) return;
     try {
       await clientApi(`/api/quotations/${id}`, { method: "DELETE" });
-      setError(null);
-      void load();
-    } catch (e) {
-      setError(errorMessage(e, "Failed to archive quotation"));
+      refetch();
+    } catch {
+      // Error handled by useAsyncData
     }
   }
 
@@ -258,8 +241,7 @@ export function QuotationList() {
                 size="md"
                 className="mt-3"
                 onClick={() => {
-                  setError(null);
-                  void load();
+                  refetch();
                 }}
               >
                 Try again

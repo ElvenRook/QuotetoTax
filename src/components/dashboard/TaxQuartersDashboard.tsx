@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   CalendarDays,
@@ -14,8 +14,10 @@ import { Card, EmptyState, Spinner, PageHeader } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { formatPenceAsGBP } from "@/lib/money";
 import { cn } from "@/lib/cn";
-import { clientApi, errorMessage } from "@/lib/client-api";
+import { clientApi } from "@/lib/client-api";
 import { ExportPreviewModal } from "@/components/dashboard/ExportPreviewModal";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -94,11 +96,7 @@ const STATUS_DOT_COLORS: Record<string, string> = {
 // ---------------------------------------------------------------------------
 
 export function TaxQuartersDashboard() {
-  const [quarters, setQuarters] = useState<TaxQuarterData[]>([]);
-  const [ytd, setYtd] = useState<YearToDateSummary | null>(null);
   const [selectedQuarterNum, setSelectedQuarterNum] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   // Export state
   const [showExportModal, setShowExportModal] = useState(false);
@@ -114,43 +112,31 @@ export function TaxQuartersDashboard() {
     } catch { return []; }
   });
 
-  // Load initial data
-  useEffect(() => {
-    let cancelled = false;
-    async function loadData() {
-      try {
-        const [quartersRes, ytdRes] = await Promise.all([
-          clientApi<{ quarters: TaxQuarterData[]; currentYear: number; currentQuarter: number }>("/api/tax-quarters"),
-          clientApi<YearToDateSummary>("/api/export/preview"),
-        ]);
-        if (cancelled) return;
-        setQuarters(quartersRes.quarters);
-        setYtd(ytdRes);
+  const { data, error, loading, refetch } = useAsyncData<{ quarters: TaxQuarterData[]; ytd: YearToDateSummary }>(
+    async (signal) => {
+      const [quartersRes, ytdRes] = await Promise.all([
+        clientApi<{ quarters: TaxQuarterData[]; currentYear: number; currentQuarter: number }>("/api/tax-quarters", { signal }),
+        clientApi<YearToDateSummary>("/api/export/preview", { signal }),
+      ]);
+      return { quarters: quartersRes.quarters, ytd: ytdRes };
+    },
+    [],
+  );
+  useRefreshOnFocus(refetch);
 
-        // Auto-select the CURRENT quarter, or Q1 of the latest year
-        const current = quartersRes.quarters.find((q) => q.status === "CURRENT");
-        if (current) {
-          setSelectedQuarterNum(current.quarter);
-        } else if (quartersRes.quarters.length > 0) {
-          setSelectedQuarterNum(quartersRes.quarters[0].quarter);
-        }
-        setError(null);
-      } catch (e) {
-        if (!cancelled) setError(errorMessage(e, "Failed to load tax quarter data"));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void loadData();
-    const onPageshow = () => void loadData();
-    window.addEventListener("pageshow", onPageshow);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("pageshow", onPageshow);
-    };
-  }, []);
-  const selectedQuarter = (selectedQuarterNum !== null && ytd)
-    ? ytd.quarters.find((q) => q.quarter === selectedQuarterNum) ?? null
+  const quarters = useMemo(() => data?.quarters ?? [], [data?.quarters]);
+  const ytd = data?.ytd ?? null;
+
+  // Derive initial quarter selection from data (no effect needed)
+  const initialQuarter = useMemo(() => {
+    if (quarters.length === 0) return null;
+    const current = quarters.find((q) => q.status === "CURRENT");
+    return current?.quarter ?? quarters[0].quarter;
+  }, [quarters]);
+  const effectiveQuarterNum = selectedQuarterNum ?? initialQuarter;
+
+  const selectedQuarter = (effectiveQuarterNum !== null && ytd)
+    ? ytd.quarters.find((q) => q.quarter === effectiveQuarterNum) ?? null
     : null;
 
   // Persist downloads to sessionStorage
@@ -272,7 +258,7 @@ export function TaxQuartersDashboard() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {ytd?.quarters.map((q) => {
               const meta = quarters.find((tq) => tq.quarter === q.quarter);
-              const isSelected = selectedQuarterNum === q.quarter;
+              const isSelected = effectiveQuarterNum === q.quarter;
               return (
                 <button
                   key={q.quarter}

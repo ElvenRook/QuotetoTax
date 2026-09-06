@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Sparkles, Send, Save, Ban, Trash2, Plus, Download, PencilLine } from "lucide-react";
@@ -11,6 +11,8 @@ import { Input, Textarea, Select, MoneyInput, PercentInput } from "@/components/
 import { ClientPicker, type PickableClient } from "@/components/quote/ClientPicker";
 import { AiReviewBanner } from "@/components/ui/AiReviewBanner";
 import { RevisionHistory } from "@/components/ui/RevisionHistory";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { usePrompt } from "@/components/ui/PromptDialog";
 import { PaymentsPanel } from "./PaymentsPanel";
 import { InvoiceEmailPanel, ChaserButton } from "./InvoiceEmailPanel";
 import { InvoiceInterestPanel } from "./InvoiceInterestPanel";
@@ -20,21 +22,13 @@ import { mulQtyPrice, mulBp, formatPenceAsGBP, formatBpAsPercent } from "@/lib/m
 import { toISODate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { clientApi, errorMessage } from "@/lib/client-api";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 import type { InvoiceDto } from "@/server/invoices";
 import type { InvoiceStatus } from "@prisma/client";
+import type { InvoiceDraftLine } from "@/lib/draft-line";
 
-interface DraftLine {
-  id?: string;
-  description: string;
-  quantity: number;
-  unit: string;
-  unitCostPence: number | null;
-  labourHours: number | null;
-  labourRatePencePerHour: number | null;
-  vatRateBp: number;
-  isAiSuggested?: boolean;
-  isConfirmed?: boolean;
-}
+type DraftLine = InvoiceDraftLine;
 
 const canVoid: InvoiceStatus[] = ["DRAFT", "SENT", "PARTIAL", "OVERDUE"];
 const canRevise: InvoiceStatus[] = ["SENT", "PARTIAL", "OVERDUE"];
@@ -118,32 +112,14 @@ function BillToAddress({ billTo, emptyLabel }: { billTo: BillTo; emptyLabel: str
 }
 
 export function InvoiceEditor({ invoiceId }: { invoiceId: string }) {
-  const [invoice, setInvoice] = useState<InvoiceDto | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data: invoice, error, setData: setInvoice, refetch } = useAsyncData<InvoiceDto>(
+    (signal) => clientApi<{ invoice: InvoiceDto }>(`/api/invoices/${invoiceId}`, { signal }).then((d) => d.invoice ?? null),
+    [invoiceId],
+    { errorFallback: "Failed to load invoice" },
+  );
+  useRefreshOnFocus(refetch);
   const [revising, setRevising] = useState(false);
-
-  const cancelledRef = useRef(false);
-
-  const load = useCallback(async () => {
-    try {
-      const data = await clientApi<{ invoice: InvoiceDto }>(`/api/invoices/${invoiceId}`);
-      if (cancelledRef.current) return;
-      setInvoice(data.invoice ?? null);
-      setError(null);
-    } catch (e) {
-      if (cancelledRef.current) return;
-      setError(errorMessage(e, "Failed to load invoice"));
-    }
-  }, [invoiceId]);
-
-  useEffect(() => {
-    cancelledRef.current = false;
-    async function run() {
-      await load();
-    }
-    void run();
-    return () => { cancelledRef.current = true; };
-  }, [load]);
+  const [_actionError, setActionError] = useState<string | null>(null);
 
   if (error) {
     return (
@@ -156,10 +132,7 @@ export function InvoiceEditor({ invoiceId }: { invoiceId: string }) {
           variant="secondary"
           size="md"
           className="mt-3"
-          onClick={() => {
-            setError(null);
-            void load();
-          }}
+          onClick={() => refetch()}
         >
           Try again
         </Button>
@@ -204,23 +177,23 @@ export function InvoiceEditor({ invoiceId }: { invoiceId: string }) {
         <DraftEditor
           invoice={invoice}
           onUpdated={(next) => setInvoice(next)}
-          onError={setError}
-          onVoided={() => void load()}
+          onError={setActionError}
+          onVoided={refetch}
         />
       ) : revising ? (
         <DraftEditor
           invoice={invoice}
           mode="revise"
           onUpdated={(next) => setInvoice(next)}
-          onError={setError}
-          onVoided={() => void load()}
+          onError={setActionError}
+          onVoided={refetch}
           onExit={() => setRevising(false)}
         />
       ) : (
         <SentView
           invoice={invoice}
           onUpdated={(next) => setInvoice(next)}
-          onVoided={() => void load()}
+          onVoided={refetch}
           onRevise={() => setRevising(true)}
         />
       )}
@@ -248,6 +221,7 @@ function DraftEditor({
   onExit?: () => void;
 }) {
   const router = useRouter();
+  const confirmAction = useConfirm();
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
   const [emailing, setEmailing] = useState(false);
@@ -386,7 +360,7 @@ function DraftEditor({
   }
 
   async function send() {
-    if (!window.confirm("Send this invoice? It sets the issue date (tax point), due date and status, and is locked afterwards.")) return;
+    if (!await confirmAction({ title: "Send invoice?", message: "Send this invoice? It sets the issue date (tax point), due date and status, and is locked afterwards.", confirmLabel: "Send" })) return;
     setSending(true);
     onError(null);
     try {
@@ -409,7 +383,7 @@ function DraftEditor({
   }
 
   async function sendUpdated() {
-    if (!window.confirm(`Send the updated invoice (revision ${invoice.revision + 1}) to the client? The current PDF will be emailed.`)) return;
+    if (!await confirmAction({ title: "Send updated invoice?", message: `Send the updated invoice (revision ${invoice.revision + 1}) to the client? The current PDF will be emailed.`, confirmLabel: "Send" })) return;
     setEmailing(true);
     setEmailSent(false);
     onError(null);
@@ -914,13 +888,15 @@ function SentView({
 
 function VoidButton({ invoice, onDone }: { invoice: InvoiceDto; onDone?: () => void }) {
   const router = useRouter();
+  const confirmAction = useConfirm();
+  const promptAction = usePrompt();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function voidIt() {
-    const reason = window.prompt("Why is this invoice being voided? (kept on record)");
+    const reason = await promptAction({ title: "Void reason", message: "Why is this invoice being voided? (kept on record)", inputLabel: "Reason", placeholder: "Optional reason", required: false, confirmLabel: "Continue" });
     if (reason === null) return;
-    if (!window.confirm("Void this invoice? It stays on record for HMRC but can no longer be paid.")) return;
+    if (!await confirmAction({ title: "Void invoice?", message: "Void this invoice? It stays on record for HMRC but can no longer be paid.", variant: "danger", confirmLabel: "Void" })) return;
     setBusy(true);
     setError(null);
     try {

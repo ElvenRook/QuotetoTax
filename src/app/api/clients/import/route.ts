@@ -5,7 +5,7 @@ import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/serv
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 import { importClients, clientEmailsForBusiness, listCustomFields, findOrCreateCustomField } from "@/server/clients";
-import { tenantId } from "@/server/quotations";
+import { requireBusinessId } from "@/server/business-id";
 import {
   buildImportPreview,
   buildBlockPreview,
@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
       });
       const existingEmails = await clientEmailsForBusiness(session.user.id);
       const result = await importClients(session.user.id, rows, existingEmails);
-      const businessId = await tenantId(session.user.id);
+      const businessId = await requireBusinessId(session.user.id);
       await writeAudit({
         action: "client.import",
         userId: session.user.id,

@@ -1,10 +1,10 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { updateMileageLog, deleteMileageLog } from "@/server/mileage";
-import { tenantId } from "@/server/quotations";
+import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { z } from "zod";
 
 const updateMileageSchema = z.object({
@@ -24,9 +24,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const { id } = await params;
 
     const bucketKey = `mileage:${session.user.id}`;
-    if (!rateLimit(bucketKey, { limit: 60, windowMs: 60_000 })) {
-      return jsonError("Too many requests. Please try again shortly.", 429);
-    }
+    const rl = rateLimitHeaders(bucketKey, { limit: 60, windowMs: 60_000 }); if (rl) return rl;
 
     const body = await readJson(req);
     const parsed = updateMileageSchema.safeParse(body);
@@ -45,7 +43,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const log = await updateMileageLog(session.user.id, id, updateData);
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "mileage.update",
       userId: session.user.id,
@@ -67,13 +65,11 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     const { id } = await params;
 
     const bucketKey = `mileage:${session.user.id}`;
-    if (!rateLimit(bucketKey, { limit: 30, windowMs: 60_000 })) {
-      return jsonError("Too many requests. Please try again shortly.", 429);
-    }
+    const rl = rateLimitHeaders(bucketKey, { limit: 30, windowMs: 60_000 }); if (rl) return rl;
 
     await deleteMileageLog(session.user.id, id);
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "mileage.delete",
       userId: session.user.id,

@@ -1,9 +1,12 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { getBusinessWithSettings } from "@/server/businesses";
+import { resolveBusiness } from "@/server/businesses";
+import { requireBusinessId } from "@/server/business-id";
 import { renderQuoteNumber } from "@/lib/calc/numbering";
 import { computeBreakdown } from "@/lib/calc/quote";
 import type { CalcConfig, CalcLineItemInput } from "@/lib/calc/types";
+import { toNum, addDays } from "@/lib/utils";
+import { toISODate } from "@/lib/format";
 import { retainUntilFor as retentionDate } from "@/lib/retention";
 import { sendQuoteAcceptedConfirmation } from "@/server/email";
 import type { LineItemCategory, Prisma, DiscountType, QuoteStatus } from "@prisma/client";
@@ -149,8 +152,8 @@ export function serializeQuote(q: QuoteRow): QuoteDto {
     siteCity: q.siteCity,
     sitePostcode: q.sitePostcode,
     siteContact: q.siteContact,
-    startDate: q.startDate ? iso(q.startDate) : null,
-    completionDate: q.completionDate ? iso(q.completionDate) : null,
+    startDate: q.startDate ? toISODate(q.startDate) : null,
+    completionDate: q.completionDate ? toISODate(q.completionDate) : null,
     numWorkers: q.numWorkers,
     estimatedManHours: q.estimatedManHours,
     workingHours: q.workingHours,
@@ -166,7 +169,7 @@ export function serializeQuote(q: QuoteRow): QuoteDto {
     discountValueBp: q.discountValueBp,
     paymentTerms: q.paymentTerms,
     validityDays: q.validityDays,
-    validUntil: q.validUntil ? iso(q.validUntil) : null,
+    validUntil: q.validUntil ? toISODate(q.validUntil) : null,
     summary: q.summary,
     scopeOfWork: q.scopeOfWork,
     scheduleJson: q.scheduleJson,
@@ -232,30 +235,16 @@ function serializeLineItem(li: Prisma.QuotationLineItemGetPayload<Record<string,
   };
 }
 
-function toNum(v: bigint | number | null | undefined): number | null {
-  if (v === null || v === undefined) return null;
-  return Number(v);
-}
-
-function iso(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-function addDays(base: Date, days: number): Date {
-  const d = new Date(base);
-  d.setDate(d.getDate() + days);
-  return d;
-}
+// toNum, addDays — imported from @/lib/utils
+// toISODate — imported from @/lib/format (replaces local iso())
+// resolveBusiness — imported from @/server/businesses
 
 /**
  * Look up just the quote number of a source quotation (for re-quote indicator).
  * Returns null if the source doesn't exist or isn't accessible.
  */
 export async function getSourceQuoteNumber(ownerId: string, sourceId: string): Promise<string | null> {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const row = await db.quotation.findFirst({
     where: { id: sourceId, businessId },
     select: { quoteNumber: true },
@@ -268,11 +257,7 @@ const QUOTE_INCLUDE = {
   lineItems: { orderBy: { sortOrder: "asc" as const } },
 };
 
-async function resolveBusiness(ownerId: string): Promise<{ businessId: string; settings: NonNullable<Awaited<ReturnType<typeof getBusinessWithSettings>>>["settings"] }> {
-  const biz = await getBusinessWithSettings(ownerId);
-  if (!biz || !biz.settings) throw new ApiError("No business profile found", 404);
-  return { businessId: biz.id, settings: biz.settings };
-}
+// resolveBusiness — imported from @/server/businesses
 
 // ----------------------------------------------------------------------------
 // Creation / retrieval
@@ -322,7 +307,7 @@ export async function createQuoteDraft(ownerId: string, opts: { clientId?: strin
 }
 
 export async function getQuoteForOwner(ownerId: string, quoteId: string) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const quote = await db.quotation.findFirst({
     where: { id: quoteId, businessId },
     include: QUOTE_INCLUDE,
@@ -393,7 +378,7 @@ export async function updateQuote(
   patch: QuotePatch,
   lineItems?: QuoteLineItemInput[],
 ) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   let scopeCreepWarning: string | null = null;
   return db.$transaction(async (tx) => {
     const quote = await tx.quotation.findFirst({ where: { id: quoteId, businessId } });
@@ -614,7 +599,7 @@ export interface QuoteLineItemInput {
 // ----------------------------------------------------------------------------
 
 export async function snapshotRevision(ownerId: string, quoteId: string, createdById: string, dataJson: unknown) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   await db.$transaction(async (tx) => {
     const quote = await tx.quotation.findFirst({ where: { id: quoteId, businessId } });
     if (!quote) throw new ApiError("Quotation not found", 404);
@@ -634,7 +619,7 @@ export async function snapshotRevision(ownerId: string, quoteId: string, created
 }
 
 export async function listRevisionSnapshots(ownerId: string, quoteId: string) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const quote = await db.quotation.findFirst({ where: { id: quoteId, businessId }, select: { id: true } });
   if (!quote) throw new ApiError("Quotation not found", 404);
   return db.quotationRevision.findMany({
@@ -845,7 +830,7 @@ export async function requoteQuote(ownerId: string, quoteId: string) {
 // ----------------------------------------------------------------------------
 
 export async function setQuoteStatus(ownerId: string, quoteId: string, status: QuoteStatus) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   return db.$transaction(async (tx) => {
     const quote = await tx.quotation.findFirst({ where: { id: quoteId, businessId } });
     if (!quote) throw new ApiError("Quotation not found", 404);
@@ -937,7 +922,7 @@ export async function setQuoteStatus(ownerId: string, quoteId: string, status: Q
  * returned unchanged.
  */
 export async function markQuoteAiReviewed(ownerId: string, quoteId: string) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   return db.$transaction(async (tx) => {
     const quote = await tx.quotation.findFirst({ where: { id: quoteId, businessId } });
     if (!quote) throw new ApiError("Quotation not found", 404);
@@ -970,7 +955,7 @@ export interface QuoteListOptions {
 }
 
 export async function listQuotations(ownerId: string, opts: QuoteListOptions = {}) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
 
   // Lazily sweep to EXPIRED so the home/history views are always truthful.
   await db.quotation.updateMany({
@@ -1029,7 +1014,7 @@ export async function listQuotations(ownerId: string, opts: QuoteListOptions = {
 }
 
 export async function getDashboardStats(ownerId: string) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   await db.quotation.updateMany({
     where: { businessId, status: "SENT", validUntil: { lt: new Date() } },
     data: { status: "EXPIRED", expiredAt: { set: new Date() } },
@@ -1095,14 +1080,14 @@ export async function getDashboardStats(ownerId: string) {
       title: q.title,
       clientName: q.client?.companyName || q.client?.name || null,
       grandTotalPence: toNum(q.grandTotalPence) ?? 0,
-      completionDate: q.completionDate ? iso(q.completionDate) : null,
+      completionDate: q.completionDate ? toISODate(q.completionDate) : null,
     })),
   };
 }
 
 /** Accepted quotations available to be turned into an invoice. */
 export async function listAcceptedQuotations(ownerId: string) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const rows = await db.quotation.findMany({
     where: { businessId, status: "ACCEPTED" },
     orderBy: { updatedAt: "desc" },
@@ -1168,11 +1153,4 @@ export async function purgeRetiredQuoteData(now: Date = new Date()) {
     },
   });
   return { quotations: expired.length };
-}
-
-// ----------------------------------------------------------------------------
-
-export async function tenantId(ownerId: string): Promise<string> {
-  const { businessId } = await resolveBusiness(ownerId);
-  return businessId;
 }

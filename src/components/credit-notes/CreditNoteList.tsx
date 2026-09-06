@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Plus, Search, FileText, ChevronLeft, ChevronRight } from "lucide-react";
@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/inputs";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
-import { clientApi, errorMessage } from "@/lib/client-api";
+import { clientApi } from "@/lib/client-api";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 import type { InvoiceDto } from "@/server/invoices";
 import type { InvoiceStatus } from "@prisma/client";
 
@@ -39,42 +41,21 @@ export function CreditNoteList() {
   const [status, setStatus] = useState<InvoiceStatus | "">("");
   const [sort, setSort] = useState<string>("updated");
   const [page, setPage] = useState(1);
-  const [data, setData] = useState<ListResult | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const cancelledRef = useRef(false);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
+  const { data, error, loading, refetch } = useAsyncData<ListResult>(
+    (signal) => {
       const params = new URLSearchParams();
       if (q) params.set("q", q);
       if (status) params.set("status", status);
       params.set("page", String(page));
       params.set("limit", String(PAGE_SIZE));
       params.set("sort", sort);
-      const result = await clientApi<ListResult>(`/api/credit-notes?${params}`);
-      if (cancelledRef.current) return;
-      setData(result);
-    } catch (e) {
-      if (cancelledRef.current) return;
-      setError(errorMessage(e, "Failed to load credit notes"));
-    } finally {
-      if (cancelledRef.current) return;
-      setLoading(false);
-    }
-  }, [q, status, sort, page]);
-
-  useEffect(() => {
-    cancelledRef.current = false;
-    async function run() {
-      await load();
-    }
-    void run();
-    return () => { cancelledRef.current = true; };
-  }, [load]);
+      return clientApi<ListResult>(`/api/credit-notes?${params}`, { signal });
+    },
+    [q, status, sort, page],
+    { errorFallback: "Failed to load credit notes" },
+  );
+  useRefreshOnFocus(refetch);
 
   const totalPages = data ? Math.ceil(data.total / PAGE_SIZE) : 0;
 

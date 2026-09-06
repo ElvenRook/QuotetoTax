@@ -1,6 +1,7 @@
 import { renderToBuffer } from "@react-pdf/renderer";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
+import { logoDataUri } from "@/lib/utils";
 import { getQuoteForOwner } from "@/server/quotations";
 import { getInvoiceForOwner } from "@/server/invoices";
 import { QuotationPdf, type PdfBusinessInfo, type PdfClientInfo } from "@/components/pdf/QuotationPdf";
@@ -62,9 +63,7 @@ export async function renderQuotePdf(ownerId: string, quotationId: string): Prom
 
   if (!business) throw new ApiError("No business profile found", 404);
 
-  const logoDataUri = business.logoData
-    ? `data:${business.logoMimeType ?? "image/png"};base64,${Buffer.from(business.logoData).toString("base64")}`
-    : null;
+  const logo = logoDataUri(business.logoData, business.logoMimeType);
 
   const businessInfo: PdfBusinessInfo = {
     name: business.name,
@@ -80,7 +79,7 @@ export async function renderQuotePdf(ownerId: string, quotationId: string): Prom
     businessHours: business.settings?.businessHours ?? null,
     registrationNo: business.registrationNo,
     vatNumber: business.vatNumber,
-    logoDataUri,
+    logoDataUri: logo,
   };
 
   const clientInfo: PdfClientInfo | null = quote.clientId
@@ -187,9 +186,7 @@ export async function renderSignedQuotePdf(
 
   if (!business) throw new ApiError("No business profile found", 404);
 
-  const logoDataUri = business.logoData
-    ? `data:${business.logoMimeType ?? "image/png"};base64,${Buffer.from(business.logoData).toString("base64")}`
-    : null;
+  const logo = logoDataUri(business.logoData, business.logoMimeType);
 
   const businessInfo: PdfBusinessInfo = {
     name: business.name,
@@ -205,7 +202,7 @@ export async function renderSignedQuotePdf(
     businessHours: business.settings?.businessHours ?? null,
     registrationNo: business.registrationNo,
     vatNumber: business.vatNumber,
-    logoDataUri,
+    logoDataUri: logo,
   };
 
   const clientInfo: PdfClientInfo | null = quote.clientId
@@ -309,9 +306,7 @@ export async function renderInvoicePdf(ownerId: string, invoiceId: string): Prom
   });
   if (!business) throw new ApiError("No business profile found", 404);
 
-  const logoDataUri = business.logoData
-    ? `data:${business.logoMimeType ?? "image/png"};base64,${Buffer.from(business.logoData).toString("base64")}`
-    : null;
+  const logo = logoDataUri(business.logoData, business.logoMimeType);
 
   const businessInfo: PdfBusinessInfo = {
     name: business.name,
@@ -326,7 +321,7 @@ export async function renderInvoicePdf(ownerId: string, invoiceId: string): Prom
     website: business.website,
     registrationNo: business.registrationNo,
     vatNumber: invoice.isVatRegistered ? (invoice.vatNumber ?? business.vatNumber) : null,
-    logoDataUri,
+    logoDataUri: logo,
   };
 
   // Bill-to from the immutable snapshot (client address, site-address fallback
@@ -403,9 +398,7 @@ export async function renderCreditNotePdf(ownerId: string, creditNoteId: string)
   });
   if (!business) throw new ApiError("No business profile found", 404);
 
-  const logoDataUri = business.logoData
-    ? `data:${business.logoMimeType ?? "image/png"};base64,${Buffer.from(business.logoData).toString("base64")}`
-    : null;
+  const logo = logoDataUri(business.logoData, business.logoMimeType);
 
   const businessInfo: PdfBusinessInfo = {
     name: business.name,
@@ -420,7 +413,7 @@ export async function renderCreditNotePdf(ownerId: string, creditNoteId: string)
     website: business.website,
     registrationNo: business.registrationNo,
     vatNumber: creditNote.isVatRegistered ? (creditNote.vatNumber ?? business.vatNumber) : null,
-    logoDataUri,
+    logoDataUri: logo,
   };
 
   const liveClient = creditNote.client;

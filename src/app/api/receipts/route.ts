@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { uploadReceipt, listReceipts } from "@/server/receipts";
-import { tenantId } from "@/server/quotations";
+import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 
 // POST /api/receipts — upload a receipt image
@@ -12,9 +12,7 @@ export async function POST(req: NextRequest) {
     const session = await requireApiUser();
 
     const bucketKey = `receipts:${session.user.id}`;
-    if (!rateLimit(bucketKey, { limit: 30, windowMs: 60_000 })) {
-      return jsonError("Too many requests. Please try again shortly.", 429);
-    }
+    const rl = rateLimitHeaders(bucketKey, { limit: 30, windowMs: 60_000 }); if (rl) return rl;
 
     const form = await req.formData();
     const file = form.get("receipt");
@@ -27,7 +25,7 @@ export async function POST(req: NextRequest) {
 
     const receipt = await uploadReceipt(session.user.id, file.name, file.type, buffer, expenseId);
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "receipt.upload",
       userId: session.user.id,

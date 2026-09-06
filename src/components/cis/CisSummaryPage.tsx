@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Download, Landmark } from "lucide-react";
 import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
-import { clientApi, errorMessage } from "@/lib/client-api";
+import { clientApi } from "@/lib/client-api";
 import { formatPenceAsGBP } from "@/lib/money";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 interface CisDeduction {
   id: string;
@@ -40,38 +42,22 @@ function currentTaxYear(): number {
  * GAPROADMAP.md 5.1: CisSummaryPage — annual deductions total.
  */
 export function CisSummaryPage() {
-  const [deductions, setDeductions] = useState<CisDeduction[] | null>(null);
-  const [summary, setSummary] = useState<CisSummary | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [selectedYear, setSelectedYear] = useState(currentTaxYear());
 
-  useEffect(() => {
-    let cancelled = false;
-    async function loadData() {
-      try {
-        const [deductionsRes, summaryRes] = await Promise.all([
-          clientApi<{ deductions: CisDeduction[] }>(`/api/cis/deductions?year=${selectedYear}`),
-          clientApi<{ summary: CisSummary }>(`/api/cis/summary?year=${selectedYear}`),
-        ]);
-        if (cancelled) return;
-        setDeductions(deductionsRes.deductions);
-        setSummary(summaryRes.summary);
-        setError(null);
-      } catch (e) {
-        if (!cancelled) setError(errorMessage(e, "Failed to load CIS data"));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void loadData();
-    const onPageshow = () => void loadData();
-    window.addEventListener("pageshow", onPageshow);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("pageshow", onPageshow);
-    };
-  }, [selectedYear]);
+  const { data, error, loading, refetch } = useAsyncData<{ deductions: CisDeduction[]; summary: CisSummary }>(
+    async (signal) => {
+      const [deductionsRes, summaryRes] = await Promise.all([
+        clientApi<{ deductions: CisDeduction[] }>(`/api/cis/deductions?year=${selectedYear}`, { signal }),
+        clientApi<{ summary: CisSummary }>(`/api/cis/summary?year=${selectedYear}`, { signal }),
+      ]);
+      return { deductions: deductionsRes.deductions, summary: summaryRes.summary };
+    },
+    [selectedYear],
+  );
+  useRefreshOnFocus(refetch);
+
+  const deductions = data?.deductions ?? null;
+  const summary = data?.summary ?? null;
 
   function handleExport() {
     window.open(`/api/cis/export?year=${selectedYear}`, "_blank", "noopener,noreferrer");

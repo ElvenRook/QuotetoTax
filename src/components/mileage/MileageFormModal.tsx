@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X } from "lucide-react";
+import { X, Calculator, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Input, Select, Textarea } from "@/components/ui/inputs";
@@ -39,6 +39,44 @@ export function MileageFormModal({
   const [notes, setNotes] = useState(log?.notes ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Distance auto-calculation state
+  const [calculating, setCalculating] = useState(false);
+  const [calcError, setCalcError] = useState<string | null>(null);
+  const [distanceSource, setDistanceSource] = useState<"manual" | "auto">(log ? "manual" : "manual");
+
+  async function handleCalculateDistance() {
+    if (!fromAddress.trim() || !toAddress.trim()) return;
+
+    setCalculating(true);
+    setCalcError(null);
+
+    try {
+      const result = await clientApi<{
+        distanceMiles: number | null;
+        distanceKm: number | null;
+        method: "auto" | "manual";
+        error?: string;
+      }>("/api/distance", {
+        method: "POST",
+        body: JSON.stringify({ from: fromAddress.trim(), to: toAddress.trim() }),
+      });
+
+      if (result.distanceMiles != null) {
+        setDistanceMiles(result.distanceMiles.toString());
+        setDistanceSource("auto");
+        setCalcError(null);
+      } else {
+        setCalcError(result.error ?? "Could not calculate distance. Enter it manually.");
+        setDistanceSource("manual");
+      }
+    } catch (e) {
+      setCalcError(errorMessage(e, "Failed to calculate distance"));
+      setDistanceSource("manual");
+    } finally {
+      setCalculating(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -110,19 +148,49 @@ export function MileageFormModal({
           </div>
 
           <Field label="From" htmlFor="fromAddress" className="mt-3">
-            <Input id="fromAddress" required placeholder="Starting address" value={fromAddress} onChange={(e) => setFromAddress(e.target.value)} />
+            <Input id="fromAddress" required placeholder="Starting address or postcode" value={fromAddress} onChange={(e) => { setFromAddress(e.target.value); setCalcError(null); }} />
           </Field>
 
           <Field label="To" htmlFor="toAddress" className="mt-3">
-            <Input id="toAddress" required placeholder="Destination address" value={toAddress} onChange={(e) => setToAddress(e.target.value)} />
+            <Input id="toAddress" required placeholder="Destination address or postcode" value={toAddress} onChange={(e) => { setToAddress(e.target.value); setCalcError(null); }} />
           </Field>
+
+          {/* Calculate Distance button */}
+          <div className="mt-3 flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleCalculateDistance()}
+              disabled={calculating || !fromAddress.trim() || !toAddress.trim()}
+            >
+              {calculating ? (
+                <>
+                  <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                  Calculating…
+                </>
+              ) : (
+                <>
+                  <Calculator className="mr-1.5 size-3.5" />
+                  Calculate Distance
+                </>
+              )}
+            </Button>
+            {distanceSource === "auto" && !calculating && (
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Auto</span>
+            )}
+          </div>
+
+          {calcError && (
+            <p className="mt-1.5 text-xs text-amber-600">{calcError}</p>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-2 mt-3">
             <Field label="Purpose" htmlFor="purpose">
               <Input id="purpose" required placeholder="e.g. Client visit" value={purpose} onChange={(e) => setPurpose(e.target.value)} />
             </Field>
             <Field label="Distance (miles)" htmlFor="distanceMiles">
-              <Input id="distanceMiles" type="number" step="0.1" min="0.1" max="10000" required placeholder="0.0" value={distanceMiles} onChange={(e) => setDistanceMiles(e.target.value)} />
+              <Input id="distanceMiles" type="number" step="0.1" min="0.1" max="10000" required placeholder="0.0" value={distanceMiles} onChange={(e) => { setDistanceMiles(e.target.value); setDistanceSource("manual"); }} />
             </Field>
           </div>
 

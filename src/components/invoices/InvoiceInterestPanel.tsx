@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
 import { Gavel } from "lucide-react";
 import { Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { formatPenceAsGBP, formatBpAsPercent } from "@/lib/money";
-import { clientApi, errorMessage } from "@/lib/client-api";
+import { clientApi } from "@/lib/client-api";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 import type { InvoiceDto } from "@/server/invoices";
 
 interface InterestState {
@@ -19,31 +20,12 @@ interface InterestState {
 }
 
 export function InvoiceInterestPanel({ invoice }: { invoice: InvoiceDto }) {
-  const [data, setData] = useState<InterestState | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const cancelledRef = useRef(false);
-
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const data = await clientApi<InterestState>(`/api/invoices/${invoice.id}/interest`);
-      if (cancelledRef.current) return;
-      setData(data ?? null);
-    } catch (e) {
-      if (cancelledRef.current) return;
-      setError(errorMessage(e, "Could not compute interest"));
-    }
-  }, [invoice.id]);
-
-  useEffect(() => {
-    cancelledRef.current = false;
-    async function run() {
-      await load();
-    }
-    void run();
-    return () => { cancelledRef.current = true; };
-  }, [load]);
+  const { data, error, refetch } = useAsyncData<InterestState>(
+    (signal) => clientApi<InterestState>(`/api/invoices/${invoice.id}/interest`, { signal }),
+    [invoice.id],
+    { errorFallback: "Could not compute interest" },
+  );
+  useRefreshOnFocus(refetch);
 
   return (
     <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
@@ -61,7 +43,7 @@ export function InvoiceInterestPanel({ invoice }: { invoice: InvoiceDto }) {
       ) : error ? (
         <div className="mt-2">
           <p className="text-xs text-red-700">{error}</p>
-          <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={() => void load()}>
+          <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={() => refetch()}>
             Try again
           </Button>
         </div>

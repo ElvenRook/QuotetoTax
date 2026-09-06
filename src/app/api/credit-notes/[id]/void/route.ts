@@ -1,9 +1,10 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/server/session";
-import { voidCreditNote, tenantId } from "@/server/invoices";
+import { voidCreditNote } from "@/server/invoices";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { requireBusinessId } from "@/server/business-id";
 
 const voidSchema = z.object({
   reason: z.string().max(500).optional(),
@@ -23,7 +24,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const creditNote = await voidCreditNote(session.user.id, id, parsed.data.reason);
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "credit-note.void",
       userId: session.user.id,

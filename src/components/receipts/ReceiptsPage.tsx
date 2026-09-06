@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Camera, Upload, FileImage, Trash2, CheckCircle, AlertCircle, Clock, Link2, X } from "lucide-react";
 import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { compressImage, validateReceiptFile } from "@/lib/image-compress";
 import { cn } from "@/lib/cn";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 interface Receipt {
   id: string;
@@ -52,9 +54,7 @@ function formatFileSize(bytes: number): string {
  * Mobile-optimized: camera capture, client-side compression, thumbnails.
  */
 export function ReceiptsPage() {
-  const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -64,41 +64,13 @@ export function ReceiptsPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const mountedRef = useRef(true);
 
-  const loadReceipts = useCallback(async () => {
-    try {
-      const res = await clientApi<{ receipts: Receipt[] }>("/api/receipts");
-      if (!mountedRef.current) return;
-      setReceipts(res.receipts);
-      setError(null);
-    } catch (e) {
-      if (mountedRef.current) setError(errorMessage(e, "Failed to load receipts"));
-    } finally {
-      if (mountedRef.current) setLoading(false);
-    }
-  }, []);
+  const { data, error: dataError, loading, refetch } = useAsyncData<{ receipts: Receipt[] }>(
+    (signal) => clientApi<{ receipts: Receipt[] }>("/api/receipts", { signal }),
+    [],
+  );
+  useRefreshOnFocus(refetch);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function init() {
-      try {
-        const res = await clientApi<{ receipts: Receipt[] }>("/api/receipts");
-        if (cancelled) return;
-        setReceipts(res.receipts);
-        setError(null);
-      } catch (e) {
-        if (!cancelled) setError(errorMessage(e, "Failed to load receipts"));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void init();
-    const onPageshow = () => void loadReceipts();
-    window.addEventListener("pageshow", onPageshow);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("pageshow", onPageshow);
-    };
-  }, [loadReceipts]);
+  const receipts = data?.receipts ?? [];
 
   async function handleMultiUpload(files: FileList | File[]) {
     const fileArray = Array.from(files);
@@ -134,7 +106,7 @@ export function ReceiptsPage() {
       setError("All uploads failed");
     }
 
-    await loadReceipts();
+    await refetch();
     if (mountedRef.current) setUploading(false);
   }
 
@@ -159,7 +131,7 @@ export function ReceiptsPage() {
     setError(null);
     try {
       await clientApi<{ receipt: Receipt }>(`/api/receipts/${id}/process`, { method: "POST" });
-      await loadReceipts();
+      await refetch();
     } catch (e) {
       if (mountedRef.current) setError(errorMessage(e, "OCR processing failed"));
     } finally {
@@ -172,7 +144,7 @@ export function ReceiptsPage() {
     setError(null);
     try {
       await clientApi<{ deleted: boolean }>(`/api/receipts/${id}`, { method: "DELETE" });
-      await loadReceipts();
+      await refetch();
     } catch (e) {
       if (mountedRef.current) setError(errorMessage(e, "Delete failed"));
     } finally {
@@ -201,6 +173,8 @@ export function ReceiptsPage() {
     }
   }
 
+  const displayError = error || dataError;
+
   if (loading) {
     return (
       <div>
@@ -218,8 +192,8 @@ export function ReceiptsPage() {
         icon={<FileImage className="size-5" />}
       />
 
-      {error && (
-        <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+      {displayError && (
+        <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{displayError}</p>
       )}
 
       {/* Upload area */}
@@ -322,7 +296,7 @@ export function ReceiptsPage() {
         <MatchModal
           receipt={matchModal}
           onClose={() => setMatchModal(null)}
-          onMatched={() => { setMatchModal(null); void loadReceipts(); }}
+          onMatched={() => { setMatchModal(null); void refetch(); }}
         />
       )}
     </div>

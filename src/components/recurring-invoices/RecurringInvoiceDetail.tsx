@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pause, Play, XCircle } from "lucide-react";
 import { Card, Spinner } from "@/components/ui/display";
@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/Button";
 import { formatPenceAsGBP, formatBpAsPercent, mulBp } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { clientApi, errorMessage } from "@/lib/client-api";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 import { CATEGORY_LABELS } from "@/lib/calc/types";
 import { parseAttributes } from "@/lib/spec";
 import type { RecurringInvoiceDto } from "@/server/recurring-invoices";
@@ -28,44 +30,23 @@ const STATUS_STYLES: Record<string, string> = {
 
 export function RecurringInvoiceDetailPage({ recurringInvoiceId }: { recurringInvoiceId: string }) {
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
-  const [recurring, setRecurring] = useState<RecurringInvoiceDto | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data: recurring, error, loading, refetch } = useAsyncData<RecurringInvoiceDto>(
+    (signal) => clientApi<{ recurring: RecurringInvoiceDto }>(`/api/recurring-invoices/${recurringInvoiceId}`, { signal }).then((d) => d.recurring),
+    [recurringInvoiceId],
+    { errorFallback: "Failed to load recurring invoice" },
+  );
+  useRefreshOnFocus(refetch);
   const [busy, setBusy] = useState(false);
-
-  const cancelledRef = useRef(false);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await clientApi<{ recurring: RecurringInvoiceDto }>(`/api/recurring-invoices/${recurringInvoiceId}`);
-      if (cancelledRef.current) return;
-      setRecurring(data.recurring);
-    } catch (e) {
-      if (cancelledRef.current) return;
-      setError(errorMessage(e, "Failed to load recurring invoice"));
-    } finally {
-      if (cancelledRef.current) return;
-      setLoading(false);
-    }
-  }, [recurringInvoiceId]);
-
-  useEffect(() => {
-    cancelledRef.current = false;
-    async function run() {
-      await load();
-    }
-    void run();
-    return () => { cancelledRef.current = true; };
-  }, [load]);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   async function pause() {
     setBusy(true);
+    setActionError(null);
     try {
       await clientApi(`/api/recurring-invoices/${recurringInvoiceId}/pause`, { method: "POST" });
-      await load();
+      refetch();
     } catch (e) {
-      setError(errorMessage(e, "Failed to pause"));
+      setActionError(errorMessage(e, "Failed to pause"));
     } finally {
       setBusy(false);
     }
@@ -73,11 +54,12 @@ export function RecurringInvoiceDetailPage({ recurringInvoiceId }: { recurringIn
 
   async function resume() {
     setBusy(true);
+    setActionError(null);
     try {
       await clientApi(`/api/recurring-invoices/${recurringInvoiceId}/resume`, { method: "POST" });
-      await load();
+      refetch();
     } catch (e) {
-      setError(errorMessage(e, "Failed to resume"));
+      setActionError(errorMessage(e, "Failed to resume"));
     } finally {
       setBusy(false);
     }
@@ -86,15 +68,16 @@ export function RecurringInvoiceDetailPage({ recurringInvoiceId }: { recurringIn
   async function cancel() {
     if (!confirm("Cancel this recurring invoice? No more invoices will be generated.")) return;
     setBusy(true);
+    setActionError(null);
     try {
       await clientApi(`/api/recurring-invoices/${recurringInvoiceId}/cancel`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reason: "Cancelled by user" }),
       });
-      await load();
+      refetch();
     } catch (e) {
-      setError(errorMessage(e, "Failed to cancel"));
+      setActionError(errorMessage(e, "Failed to cancel"));
     } finally {
       setBusy(false);
     }
@@ -102,11 +85,12 @@ export function RecurringInvoiceDetailPage({ recurringInvoiceId }: { recurringIn
 
   async function generate() {
     setBusy(true);
+    setActionError(null);
     try {
       const result = await clientApi<{ invoiceId: string; invoiceNumber: string }>(`/api/recurring-invoices/${recurringInvoiceId}/generate`, { method: "POST" });
       router.push(`/invoices/${result.invoiceId}`);
     } catch (e) {
-      setError(errorMessage(e, "Failed to generate invoice"));
+      setActionError(errorMessage(e, "Failed to generate invoice"));
       setBusy(false);
     }
   }
@@ -165,8 +149,8 @@ export function RecurringInvoiceDetailPage({ recurringInvoiceId }: { recurringIn
         </div>
       </div>
 
-      {error ? (
-        <Card className="border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</Card>
+      {error || actionError ? (
+        <Card className="border-red-200 bg-red-50 p-4 text-sm text-red-700">{error || actionError}</Card>
       ) : null}
 
       <Card className="p-6">

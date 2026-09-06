@@ -1,18 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Plus, RefreshCw } from "lucide-react";
-import { Card, EmptyState, PageHeader, Spinner } from "@/components/ui/display";
+import { Card, Spinner, PageHeader, EmptyState } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
-import { clientApi, errorMessage } from "@/lib/client-api";
+import { clientApi } from "@/lib/client-api";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 import { formatDate } from "@/lib/format";
 import type { RecurringFrequency, RecurringInvoiceStatus } from "@prisma/client";
 
 interface RecurringInvoiceSummary {
   id: string;
   title: string;
-  clientName: string | null;
+  client: { name: string; companyName: string | null } | null;
   frequency: RecurringFrequency;
   status: RecurringInvoiceStatus;
   nextRunAt: string;
@@ -35,37 +36,13 @@ const FREQ_LABELS: Record<RecurringFrequency, string> = {
 };
 
 export function RecurringInvoiceListPage() {
-  const [items, setItems] = useState<RecurringInvoiceSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const cancelledRef = useRef(false);
-
-  const load = useCallback(() => {
-    setLoading(true);
-    clientApi<{ items: RecurringInvoiceSummary[] }>("/api/recurring-invoices")
-      .then((data) => {
-        if (cancelledRef.current) return;
-        setItems(data.items);
-      })
-      .catch((e) => {
-        if (cancelledRef.current) return;
-        setError(errorMessage(e, "Failed to load recurring invoices"));
-      })
-      .finally(() => {
-        if (cancelledRef.current) return;
-        setLoading(false);
-      });
-  }, []);
-
-  useEffect(() => {
-    cancelledRef.current = false;
-    async function run() {
-      await load();
-    }
-    void run();
-    return () => { cancelledRef.current = true; };
-  }, [load]);
+  const { data, error, loading, refetch } = useAsyncData<{ items: RecurringInvoiceSummary[] }>(
+    (signal) => clientApi<{ items: RecurringInvoiceSummary[] }>("/api/recurring-invoices", { signal }),
+    [],
+    { errorFallback: "Failed to load recurring invoices" },
+  );
+  useRefreshOnFocus(refetch);
+  const items = data?.items ?? [];
 
   return (
     <div>
@@ -83,7 +60,7 @@ export function RecurringInvoiceListPage() {
       {error ? (
         <div className="mt-6 rounded-lg bg-red-50 px-4 py-8 text-center">
           <p role="alert" className="text-sm text-red-700">{error}</p>
-          <Button variant="secondary" className="mt-3" onClick={load}>Retry</Button>
+          <Button variant="secondary" className="mt-3" onClick={refetch}>Retry</Button>
         </div>
       ) : loading ? (
         <div className="mt-6 flex justify-center py-16"><Spinner /></div>
@@ -106,10 +83,14 @@ export function RecurringInvoiceListPage() {
             {items.map((item) => (
               <Link key={item.id} href={`/recurring-invoices/${item.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors hover:bg-slate-50">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-slate-900">{item.title}</p>
+                  <p className="truncate text-sm font-medium text-slate-900">
+                    {item.title}
+                    {item.client?.companyName || item.client?.name ? (
+                      <span className="font-normal text-slate-500"> — {item.client?.companyName || item.client?.name}</span>
+                    ) : null}
+                  </p>
                   <p className="text-xs text-slate-500">
                     {FREQ_LABELS[item.frequency]}
-                    {item.clientName ? ` · ${item.clientName}` : ""}
                     {` · ${item.generatedCount} generated`}
                   </p>
                 </div>

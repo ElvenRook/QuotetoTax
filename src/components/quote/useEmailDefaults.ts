@@ -2,14 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clientApi } from "@/lib/client-api";
-
-/**
- * Fill {TOKEN} placeholders the same way the server does (see src/server/email.ts).
- * Unknown tokens are left untouched.
- */
-export function fillEmailTemplate(template: string, vars: Record<string, string>): string {
-  return template.replace(/\{([A-Z_]+)\}/g, (m, key: string) => vars[key] ?? m);
-}
+import { fillTemplate } from "@/server/email-templates";
 
 interface EmailDefaults {
   subject: string | null;
@@ -52,8 +45,8 @@ export function useEmailDefaults() {
       if (!defaults) return;
       const allVars = { ...vars };
       if (defaults.businessName) allVars.BUSINESS_NAME = defaults.businessName;
-      if (!subjectTouched.current && defaults.subject) setSubject(fillEmailTemplate(defaults.subject, allVars));
-      if (!messageTouched.current && defaults.message) setMessage(fillEmailTemplate(defaults.message, allVars));
+      if (!subjectTouched.current && defaults.subject) setSubject(fillTemplate(defaults.subject, allVars));
+      if (!messageTouched.current && defaults.message) setMessage(fillTemplate(defaults.message, allVars));
     },
     [defaults],
   );

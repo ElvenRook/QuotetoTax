@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
-import { getInvoiceForOwner, allocateCreditNote, tenantId } from "@/server/invoices";
+import { getInvoiceForOwner, allocateCreditNote } from "@/server/invoices";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { requireBusinessId } from "@/server/business-id";
 
 // POST /api/credit-notes/[id]/allocate — allocate a credit note against an invoice
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -23,7 +24,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const updated = await allocateCreditNote(session.user.id, id, targetInvoiceId);
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "credit-note.allocate",
       userId: session.user.id,

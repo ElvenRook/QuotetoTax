@@ -1,10 +1,10 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { removeCostEntry } from "@/server/job-costing";
-import { tenantId } from "@/server/quotations";
-import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
+import { requireBusinessId } from "@/server/business-id";
+import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 // DELETE /api/jobs/[id]/costs/[costId]
 export async function DELETE(
@@ -16,13 +16,11 @@ export async function DELETE(
     const { costId } = await params;
 
     const bucketKey = `job-cost:${session.user.id}`;
-    if (!rateLimit(bucketKey, { limit: 30, windowMs: 60_000 })) {
-      return jsonError("Too many requests. Please try again shortly.", 429);
-    }
+    const rl = rateLimitHeaders(bucketKey, { limit: 30, windowMs: 60_000 }); if (rl) return rl;
 
     await removeCostEntry(session.user.id, costId);
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "job-cost.delete",
       userId: session.user.id,

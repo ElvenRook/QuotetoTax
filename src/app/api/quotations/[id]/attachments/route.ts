@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { getClientIp, handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { db } from "@/server/db";
@@ -30,8 +31,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     // Rate limit
     const bucketKey = `quotation-attachments:${session.user.id}`;
-    const limited = rateLimit(bucketKey, { limit: 60, windowMs: 60_000 });
-    if (limited) return limited;
+    const rl = rateLimitHeaders(bucketKey, { limit: 60, windowMs: 60_000 });
+    if (rl) return rl;
 
     // Check quote exists and is owned by this business
     const quote = await db.quotation.findFirst({ where: { id, businessId } });
@@ -171,16 +172,4 @@ async function resolveBusinessId(userId: string): Promise<string> {
   const business = await getBusinessByOwnerIdOrDefault(userId);
   if (!business) throw new ApiError("No business found", 404);
   return business.id;
-}
-
-function rateLimit(key: string, opts: { limit: number; windowMs: number }): ReturnType<typeof jsonError> | null {
-  const now = Date.now();
-  const store = (globalThis as Record<string, unknown>).__rateLimitStore ??= new Map<string, number[]>();
-  const storeMap = store as Map<string, number[]>;
-  const timestamps = storeMap.get(key) ?? [];
-  const recent = timestamps.filter((t) => now - t < opts.windowMs);
-  if (recent.length >= opts.limit) return jsonError("Too many requests", 429);
-  recent.push(now);
-  storeMap.set(key, recent);
-  return null;
 }

@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { cancelReminder } from "@/server/reminders";
-import { tenantId } from "@/server/invoices";
+import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 
@@ -13,7 +13,7 @@ export async function DELETE(
   try {
     const session = await requireApiUser();
     const { id, reminderId } = await params;
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
 
     const cancelled = await cancelReminder(reminderId, businessId);
 

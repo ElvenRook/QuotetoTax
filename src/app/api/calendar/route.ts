@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { listCalendarItems, createCalendarEvent } from "@/server/calendar";
-import { tenantId } from "@/server/quotations";
+import { requireBusinessId } from "@/server/business-id";
 import { calendarEventSchema } from "@/lib/validators";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 
@@ -24,13 +25,14 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await requireApiUser();
+    const rl = rateLimitHeaders(`calendar:${session.user.id}`, { limit: 60, windowMs: 60_000 }); if (rl) return rl;
     const body = await readJson(req);
     const parsed = calendarEventSchema.safeParse(body);
     if (!parsed.success) {
       return jsonError("Please check the event details", 400, parsed.error.flatten().fieldErrors);
     }
     const event = await createCalendarEvent(session.user.id, parsed.data);
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "calendar.event.create",
       userId: session.user.id,

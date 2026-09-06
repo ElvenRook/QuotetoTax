@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Plus, Package } from "lucide-react";
 import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
 import { Select } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
-import { clientApi, errorMessage } from "@/lib/client-api";
+import { clientApi } from "@/lib/client-api";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 interface Asset {
   id: string;
@@ -29,39 +31,15 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export function AssetRegisterPage() {
-  const [assets, setAssets] = useState<Asset[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState("");
 
-  const load = useCallback(() => {
-    let cancelled = false;
-    async function loadData() {
-      try {
-        const url = filterStatus ? `/api/assets?status=${filterStatus}` : "/api/assets";
-        const data = await clientApi<{ assets: Asset[] }>(url);
-        if (cancelled) return;
-        setAssets(data.assets);
-        setError(null);
-      } catch (e) {
-        if (!cancelled) setError(errorMessage(e, "Failed to load assets"));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void loadData();
-    return () => { cancelled = true; };
-  }, [filterStatus]);
+  const { data, error, loading, refetch } = useAsyncData<{ assets: Asset[] }>(
+    (signal) => clientApi<{ assets: Asset[] }>(filterStatus ? `/api/assets?status=${filterStatus}` : "/api/assets", { signal }),
+    [filterStatus],
+  );
+  useRefreshOnFocus(refetch);
 
-  useEffect(() => {
-    const cancel = load();
-    const onPageshow = () => void load();
-    window.addEventListener("pageshow", onPageshow);
-    return () => {
-      cancel();
-      window.removeEventListener("pageshow", onPageshow);
-    };
-  }, [load]);
+  const assets = data?.assets ?? null;
 
   const totalValue = assets?.reduce((s, a) => s + a.currentValuePence, 0) ?? 0;
   const totalCost = assets?.reduce((s, a) => s + a.purchaseCostPence, 0) ?? 0;

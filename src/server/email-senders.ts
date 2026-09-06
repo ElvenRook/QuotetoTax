@@ -1,0 +1,598 @@
+import { requireBusinessId } from "@/server/business-id";
+import { db } from "@/server/db";
+import { ApiError } from "@/server/errors";
+import { env } from "@/lib/env";
+import { retry } from "@/lib/retry";
+import { getQuoteForOwner } from "@/server/quotations";
+import { getInvoiceForOwner } from "@/server/invoices";
+import { renderQuotePdf, renderInvoicePdf } from "@/server/pdf";
+import { readAttachmentFile } from "@/server/storage";
+import { formatPenceAsGBP } from "@/lib/money";
+import {
+  type EmailAttachment,
+  getTransport,
+  emailBreaker,
+  emailFailureMessage,
+  emailRetryable,
+} from "@/server/email-transport";
+import { fillTemplate } from "@/server/email-templates";
+
+// ----------------------------------------------------------------------------
+// Shared helper — eliminates 9x duplicated create → send → update pattern
+// ----------------------------------------------------------------------------
+
+interface SendAndRecordOpts {
+  businessId: string;
+  quotationId?: string;
+  invoiceId?: string;
+  to: string;
+  subject: string;
+  message: string;
+  attachments?: EmailAttachment[];
+  throwOnFailure?: boolean;
+  logLabel?: string;
+}
+
+/**
+ * Create an EmailRecord (PENDING), send via the configured transport with
+ * breaker + retry, then update to SENT or FAILED.
+ *
+ * When `throwOnFailure` is false (default), errors are logged but not
+ * re-thrown — fire-and-forget semantics used by notifications/receipts.
+ */
+async function sendAndRecord(opts: SendAndRecordOpts & { throwOnFailure: true }): Promise<{ record: { id: string; businessId: string; to: string; status: string; sentAt: Date | null; providerMessageId: string | null; createdAt: Date; updatedAt: Date } }>;
+async function sendAndRecord(opts: SendAndRecordOpts & { throwOnFailure?: false }): Promise<{ record: { id: string; businessId: string; to: string; status: string; sentAt: Date | null; providerMessageId: string | null; createdAt: Date; updatedAt: Date } } | null>;
+async function sendAndRecord(opts: SendAndRecordOpts): Promise<{ record: { id: string; businessId: string; to: string; status: string; sentAt: Date | null; providerMessageId: string | null; createdAt: Date; updatedAt: Date } } | null> {
+  const send = getTransport();
+  if (!send) {
+    if (opts.throwOnFailure) {
+      throw new ApiError("Email sending is not configured for this instance.", 503);
+    }
+    return null;
+  }
+
+  const record = await db.emailRecord.create({
+    data: {
+      businessId: opts.businessId,
+      quotationId: opts.quotationId,
+      invoiceId: opts.invoiceId,
+      to: opts.to,
+      subject: opts.subject,
+      body: opts.message,
+      provider: send.name,
+      status: "PENDING",
+    },
+  });
+
+  try {
+    const sent = await emailBreaker.call(
+      () =>
+        retry(
+          () =>
+            send.send({
+              to: opts.to,
+              subject: opts.subject,
+              text: opts.message,
+              attachments: opts.attachments,
+            }),
+          { attempts: 3, baseDelayMs: 300, maxDelayMs: 2000, isRetryable: emailRetryable },
+        ),
+      emailRetryable,
+    );
+
+    const updated = await db.emailRecord.update({
+      where: { id: record.id },
+      data: {
+        status: "SENT",
+        sentAt: new Date(),
+        providerMessageId: sent.providerMessageId,
+      },
+    });
+    return { record: updated };
+  } catch (e) {
+    await db.emailRecord.update({
+      where: { id: record.id },
+      data: { status: "FAILED", error: e instanceof Error ? e.message.slice(0, 500) : "Unknown send error" },
+    });
+    if (opts.throwOnFailure) {
+      throw new ApiError(emailFailureMessage(e), 502);
+    }
+    console.error(`[email] failed to send ${opts.logLabel ?? "email"}:`, e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Sender functions
+// ----------------------------------------------------------------------------
+
+/**
+ * Send a plain test email to prove the configured provider works.
+ */
+export async function sendTestEmail(to: string): Promise<void> {
+  const send = getTransport();
+  if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
+  await emailBreaker.call(
+    () =>
+      retry(
+        () =>
+          send.send({
+            to,
+            subject: "Test email from Quotation Master",
+            text: "If you can read this, your email provider is configured correctly.",
+          }),
+        { attempts: 2, baseDelayMs: 300, maxDelayMs: 1000, isRetryable: emailRetryable },
+      ),
+    emailRetryable,
+  );
+}
+
+/**
+ * Send a password-reset link (Better Auth `sendResetPassword`).
+ * Best-effort: never throws — Better Auth treats a throw as a 500 and we don't
+ * want a broken reset request to leak whether an account exists.
+ */
+export async function sendPasswordResetEmail(user: { email: string; name?: string }, token: string): Promise<void> {
+  const send = getTransport();
+  if (!send) {
+    console.error("[email] reset-password skipped: email not configured");
+    return;
+  }
+  try {
+    const resetUrl = `${env.appUrl}/auth/reset-password?token=${encodeURIComponent(token)}`;
+    const subject = "Reset your Quotation Master password";
+    const message = [
+      `Hi ${user.name || "there"},`,
+      "",
+      "We received a request to reset the password for your Quotation Master account.",
+      "",
+      "Click the link below to choose a new password. It expires in 1 hour.",
+      "",
+      resetUrl,
+      "",
+      "If you didn't ask for this, you can safely ignore this email — your password won't change.",
+    ].join("\n");
+    await emailBreaker.call(
+      () => retry(() => send.send({ to: user.email, subject, text: message }), {
+        attempts: 3,
+        baseDelayMs: 300,
+        maxDelayMs: 2000,
+        isRetryable: emailRetryable,
+      }),
+      emailRetryable,
+    );
+  } catch (e) {
+    console.error("[email] failed to send password reset:", e instanceof Error ? e.message : e);
+  }
+}
+
+/**
+ * Send a quotation by email.
+ * Returns the created EmailRecord (status PENDING → SENT on success).
+ * Requires SMTP credentials or a Resend API key — else ApiError 503.
+ */
+export async function sendQuoteEmail(
+  ownerId: string,
+  quotationId: string,
+  opts: { to?: string; subject?: string; message?: string } = {},
+) {
+  const quote = await getQuoteForOwner(ownerId, quotationId);
+  const send = getTransport();
+  if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
+  if (quote.aiWarningsJson) {
+    throw new ApiError("This quotation contains AI-drafted content that has not been reviewed. Review it before sending.", 409);
+  }
+  const businessId = await requireBusinessId(ownerId);
+
+  const business = await db.business.findFirst({
+    where: { id: businessId },
+    select: {
+      name: true,
+      email: true,
+      settings: { select: { defaultEmailSubject: true, defaultEmailMessage: true } },
+    },
+  });
+  if (!business) throw new ApiError("No business profile found", 404);
+
+  const to = opts.to?.trim() || quote.client?.email?.trim() || "";
+  if (!to) throw new ApiError("No recipient email address — add one to the client profile.", 400);
+
+  const vars = {
+    QUOTE_NUMBER: quote.quoteNumber,
+    CLIENT_NAME: quote.client?.companyName || quote.client?.name || "there",
+    BUSINESS_NAME: business.name,
+  };
+  const subject = fillTemplate(opts.subject?.trim() || business.settings?.defaultEmailSubject || "Your quotation {QUOTE_NUMBER}", vars);
+  const message = fillTemplate(
+    opts.message?.trim() || business.settings?.defaultEmailMessage || "Dear {CLIENT_NAME},\n\nPlease find attached our quotation {QUOTE_NUMBER} for your consideration.\n\nTo accept this quotation, reply to this email with \"I accept quotation {QUOTE_NUMBER}\".\n\nPlease note you have the right to cancel this contract within 14 days of acceptance. For full details, see the cancellation notice in the attached quotation.\n\nIf you have any questions, please do not hesitate to contact us.\n\nKind regards,\n{BUSINESS_NAME}\n\nSite photos are attached separately where available.",
+    vars,
+  );
+
+  const pdf = await renderQuotePdf(ownerId, quotationId);
+
+  const photos = await db.attachment.findMany({
+    where: { quotationId: quote.id, kind: "QUOTATION_PHOTO" },
+    select: { storagePath: true, filename: true },
+    orderBy: { sortOrder: "asc" },
+  });
+  const photoAttachments: EmailAttachment[] = [];
+  for (const photo of photos) {
+    if (!photo.storagePath) continue;
+    const content = await readAttachmentFile(photo.storagePath);
+    photoAttachments.push({ filename: photo.filename, content });
+  }
+
+  return sendAndRecord({
+    businessId,
+    quotationId: quote.id,
+    to,
+    subject,
+    message,
+    attachments: [
+      { filename: `${quote.quoteNumber}.pdf`, content: pdf },
+      ...photoAttachments,
+    ],
+    throwOnFailure: true,
+    logLabel: "quote email",
+  });
+}
+
+/**
+ * Send an invoice by email.
+ * Returns the created EmailRecord (status PENDING → SENT on success).
+ * Requires SMTP credentials or a Resend API key — else ApiError 503.
+ * `isChaser` respects the client's PECR email-chaser opt-out.
+ */
+export async function sendInvoiceEmail(
+  ownerId: string,
+  invoiceId: string,
+  opts: { to?: string; subject?: string; message?: string; isChaser?: boolean } = {},
+) {
+  const invoice = await getInvoiceForOwner(ownerId, invoiceId);
+  const send = getTransport();
+  if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
+  if (invoice.aiWarningsJson) {
+    throw new ApiError("This invoice contains AI-drafted content that has not been reviewed. Review it before sending.", 409);
+  }
+  const businessId = await requireBusinessId(ownerId);
+
+  if (opts.isChaser && invoice.clientId) {
+    const client = await db.client.findFirst({ where: { id: invoice.clientId, businessId }, select: { emailChaserOptOut: true } });
+    if (client?.emailChaserOptOut) {
+      throw new ApiError("This client has opted out of payment chaser emails.", 409);
+    }
+  }
+
+  const business = await db.business.findFirst({
+    where: { id: businessId },
+    select: {
+      name: true,
+      email: true,
+      settings: {
+        select: {
+          bankAccountName: true,
+          bankSortCode: true,
+          bankAccountNumber: true,
+          bankName: true,
+        },
+      },
+    },
+  });
+  if (!business) throw new ApiError("No business profile found", 404);
+
+  const to = opts.to?.trim() || invoice.client?.email?.trim() || "";
+  if (!to) throw new ApiError("No recipient email address — add one to the client profile.", 400);
+
+  const dueDateFormatted = invoice.dueAt
+    ? new Date(invoice.dueAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
+    : "";
+
+  const bankLines: string[] = [];
+  if (business.settings?.bankName) bankLines.push(`Bank: ${business.settings.bankName}`);
+  if (business.settings?.bankSortCode) bankLines.push(`Sort code: ${business.settings.bankSortCode}`);
+  if (business.settings?.bankAccountNumber) bankLines.push(`Account number: ${business.settings.bankAccountNumber}`);
+  if (business.settings?.bankAccountName) bankLines.push(`Account name: ${business.settings.bankAccountName}`);
+  const bankDetails = bankLines.length > 0 ? `\n\nPayment details:\n${bankLines.join("\n")}` : "";
+
+  const vars = {
+    INVOICE_NUMBER: invoice.invoiceNumber,
+    AMOUNT: formatPenceAsGBP(invoice.outstandingPence),
+    DUE_DATE: dueDateFormatted,
+    CLIENT_NAME: invoice.client?.companyName || invoice.client?.name || "there",
+    BUSINESS_NAME: business.name,
+  };
+  const isCreditNote = invoice.type === "CREDIT_NOTE";
+  const docLabel = isCreditNote ? "credit note" : "invoice";
+  const subject = fillTemplate(opts.subject?.trim() || `${docLabel.charAt(0).toUpperCase() + docLabel.slice(1)} ${invoice.invoiceNumber}`, vars);
+  const message = fillTemplate(
+    opts.message?.trim() || `Dear {CLIENT_NAME},\n\nPlease find attached our ${docLabel} {INVOICE_NUMBER} for {AMOUNT}${dueDateFormatted ? `, due on {DUE_DATE}` : ""}.${bankDetails}\n\nKind regards,\n{BUSINESS_NAME}`,
+    vars,
+  );
+
+  const pdf = await renderInvoicePdf(ownerId, invoiceId);
+
+  return sendAndRecord({
+    businessId,
+    invoiceId: invoice.id,
+    to,
+    subject,
+    message,
+    attachments: [{ filename: `${invoice.invoiceNumber}.pdf`, content: pdf }],
+    throwOnFailure: true,
+    logLabel: "invoice email",
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Quote acceptance / decline notification emails (sent to business owner)
+// ---------------------------------------------------------------------------
+
+/** Send a notification to the business owner when a customer accepts their quote. */
+export async function sendQuoteAcceptedNotification(
+  businessId: string,
+  quoteNumber: string,
+  acceptedByName: string,
+) {
+  const business = await db.business.findFirst({
+    where: { id: businessId },
+    select: { name: true, email: true },
+  });
+  if (!business?.email) return;
+
+  const to = business.email;
+  const subject = `Quotation ${quoteNumber} has been accepted by ${acceptedByName}`;
+  const message = `Hi ${business.name},\n\nYour quotation ${quoteNumber} has been accepted by ${acceptedByName}.\n\nYou can now proceed with the work or convert this quotation to an invoice.\n\nKind regards,\nQuotation Master`;
+
+  await sendAndRecord({
+    businessId,
+    to,
+    subject,
+    message,
+    throwOnFailure: false,
+    logLabel: "quote accepted notification",
+  });
+}
+
+/** Send a notification to the business owner when a customer declines their quote. */
+export async function sendQuoteDeclinedNotification(
+  businessId: string,
+  quoteNumber: string,
+  reason: string | null,
+) {
+  const business = await db.business.findFirst({
+    where: { id: businessId },
+    select: { name: true, email: true },
+  });
+  if (!business?.email) return;
+
+  const to = business.email;
+  const reasonLine = reason ? `\n\nReason provided: ${reason}` : "";
+  const subject = `Quotation ${quoteNumber} has been declined`;
+  const message = `Hi ${business.name},\n\nYour quotation ${quoteNumber} has been declined.${reasonLine}\n\nKind regards,\nQuotation Master`;
+
+  await sendAndRecord({
+    businessId,
+    to,
+    subject,
+    message,
+    throwOnFailure: false,
+    logLabel: "quote declined notification",
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Signed quotation email (sent to business owner with signed PDF attached)
+// ---------------------------------------------------------------------------
+
+/** Send a notification to the business owner with the signed PDF attached. */
+export async function sendSignedQuoteEmail(
+  businessId: string,
+  quoteNumber: string,
+  signedByName: string,
+  signedPdfBuffer: Buffer,
+) {
+  const business = await db.business.findFirst({
+    where: { id: businessId },
+    select: { name: true, email: true },
+  });
+  if (!business?.email) return;
+
+  const to = business.email;
+  const subject = `Quotation ${quoteNumber} has been signed and accepted by ${signedByName}`;
+  const message = `Hi ${business.name},\n\nYour quotation ${quoteNumber} has been digitally signed and accepted by ${signedByName}.\n\nThe signed PDF is attached to this email for your records.\n\nYou can now proceed with the work or convert this quotation to an invoice.\n\nKind regards,\nQuotation Master`;
+
+  await sendAndRecord({
+    businessId,
+    to,
+    subject,
+    message,
+    attachments: [{ filename: `${quoteNumber}_signed.pdf`, content: signedPdfBuffer }],
+    throwOnFailure: false,
+    logLabel: "signed quote email",
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Payment receipt email (sent to client when payment is recorded)
+// ---------------------------------------------------------------------------
+
+/** Send a payment receipt to the client. Fire-and-forget: never throws. */
+export async function sendPaymentReceipt(
+  businessId: string,
+  invoice: { invoiceNumber: string; grandTotalPence: bigint | number; client?: { email: string | null; name: string; companyName: string | null } | null },
+  payment: { amountPence: number; paymentRef: string; method?: string | null; reference?: string | null },
+) {
+  if (!invoice.client?.email) return;
+
+  const business = await db.business.findFirst({
+    where: { id: businessId },
+    select: { name: true },
+  });
+  if (!business) return;
+
+  const to = invoice.client.email;
+  const amount = formatPenceAsGBP(payment.amountPence);
+  const methodLine = payment.method ? ` via ${payment.method}` : "";
+  const refLine = payment.reference ? ` (ref: ${payment.reference})` : "";
+  const subject = `Payment received — ${invoice.invoiceNumber}`;
+  const message = [
+    `Dear ${invoice.client.companyName || invoice.client.name},`,
+    "",
+    `Thank you. We have received your payment of ${amount} for invoice ${invoice.invoiceNumber}${methodLine}${refLine}.`,
+    "",
+    `Payment reference: ${payment.paymentRef}`,
+    "",
+    "Kind regards,",
+    business.name,
+  ].join("\n");
+
+  await sendAndRecord({
+    businessId,
+    to,
+    subject,
+    message,
+    throwOnFailure: false,
+    logLabel: "payment receipt",
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Quote accepted confirmation email (sent to client on owner-initiated acceptance)
+// ---------------------------------------------------------------------------
+
+/** Send a confirmation to the client when the business owner marks a quote as accepted. */
+export async function sendQuoteAcceptedConfirmation(
+  businessId: string,
+  quoteNumber: string,
+  clientEmail: string,
+  clientName: string,
+  grandTotalPence: number | null,
+) {
+  const business = await db.business.findFirst({
+    where: { id: businessId },
+    select: { name: true },
+  });
+  if (!business) return;
+
+  const to = clientEmail;
+  const amount = grandTotalPence !== null ? formatPenceAsGBP(grandTotalPence) : "";
+  const subject = `Quotation ${quoteNumber} accepted`;
+  const message = [
+    `Dear ${clientName},`,
+    "",
+    `Thank you for accepting quotation ${quoteNumber}${amount ? ` for ${amount}` : ""}.`,
+    "",
+    "Next steps:",
+    "- We will be in touch shortly to arrange a start date.",
+    "- If you have any questions in the meantime, please reply to this email.",
+    "",
+    "We look forward to working with you.",
+    "",
+    "Kind regards,",
+    business.name,
+  ].join("\n");
+
+  await sendAndRecord({
+    businessId,
+    to,
+    subject,
+    message,
+    throwOnFailure: false,
+    logLabel: "quote accepted confirmation",
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Pre-due payment reminder email (sent to client before invoice due date)
+// ---------------------------------------------------------------------------
+
+/** Send a pre-due reminder to the client. Fire-and-forget: never throws. */
+export async function sendPreDueReminder(
+  businessId: string,
+  invoice: { invoiceNumber: string; grandTotalPence: bigint | number; dueAt: Date | null; client?: { email: string | null; name: string; companyName: string | null } | null },
+) {
+  if (!invoice.client?.email) return;
+  if (!invoice.dueAt) return;
+
+  const business = await db.business.findFirst({
+    where: { id: businessId },
+    select: { name: true },
+  });
+  if (!business) return;
+
+  const to = invoice.client.email;
+  const amount = formatPenceAsGBP(Number(invoice.grandTotalPence));
+  const dueDate = invoice.dueAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const subject = `Reminder: ${invoice.invoiceNumber} due on ${dueDate}`;
+  const message = [
+    `Dear ${invoice.client.companyName || invoice.client.name},`,
+    "",
+    `This is a friendly reminder that invoice ${invoice.invoiceNumber} for ${amount} is due on ${dueDate}.`,
+    "",
+    "Please arrange payment at your earliest convenience.",
+    "",
+    "Kind regards,",
+    business.name,
+  ].join("\n");
+
+  await sendAndRecord({
+    businessId,
+    to,
+    subject,
+    message,
+    throwOnFailure: false,
+    logLabel: "pre-due reminder",
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Quote follow-up email (sent to client on manual follow-up)
+// ---------------------------------------------------------------------------
+
+/** Send a follow-up email for a sent quotation. Returns the created EmailRecord. */
+export async function sendQuoteFollowUp(
+  ownerId: string,
+  quotationId: string,
+  opts: { to?: string; message?: string } = {},
+) {
+  const quote = await getQuoteForOwner(ownerId, quotationId);
+  const send = getTransport();
+  if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
+  if (quote.status !== "SENT") throw new ApiError("Follow-up can only be sent for quotations with SENT status.", 409);
+
+  const businessId = await requireBusinessId(ownerId);
+  const business = await db.business.findFirst({
+    where: { id: businessId },
+    select: { name: true, email: true },
+  });
+  if (!business) throw new ApiError("No business profile found", 404);
+
+  const to = opts.to?.trim() || quote.client?.email?.trim() || "";
+  if (!to) throw new ApiError("No recipient email address — add one to the client profile.", 400);
+
+  const sentDate = quote.sentAt
+    ? new Date(quote.sentAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
+    : "";
+
+  const vars = {
+    QUOTE_NUMBER: quote.quoteNumber,
+    CLIENT_NAME: quote.client?.companyName || quote.client?.name || "there",
+    BUSINESS_NAME: business.name,
+    SENT_DATE: sentDate,
+  };
+  const subject = `Following up on quotation ${quote.quoteNumber}`;
+  const message = fillTemplate(
+    opts.message?.trim() || `Dear {CLIENT_NAME},\n\nI hope you are well.\n\nI am following up on quotation {QUOTE_NUMBER} which was sent to you${sentDate ? ` on {SENT_DATE}` : ""}. Please let us know if you have any questions or would like to proceed.\n\nKind regards,\n{BUSINESS_NAME}`,
+    vars,
+  );
+
+  return sendAndRecord({
+    businessId,
+    quotationId: quote.id,
+    to,
+    subject,
+    message,
+    throwOnFailure: true,
+    logLabel: "quote follow-up",
+  });
+}

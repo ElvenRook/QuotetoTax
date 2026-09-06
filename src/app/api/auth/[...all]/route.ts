@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/server/auth";
 import { toNextJsHandler } from "better-auth/next-js";
-import { rateLimit, getClientIp } from "@/server/rate-limit";
+import { rateLimitHeaders, getClientIp } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 import { verifyTurnstile, turnstileConfigured } from "@/server/turnstile";
 import { guardCheck, guardNote, guardKeyForIp } from "@/server/security-guard";
@@ -50,23 +50,19 @@ export async function POST(req: NextRequest) {
 
     if (path.endsWith("/sign-in/email")) {
       const key = `signin:${(email ?? "unknown").toLowerCase()}:${ip}`;
-      if (rateLimit(key, SIGNIN_LIMIT) === false) {
+      const rl = rateLimitHeaders(key, SIGNIN_LIMIT);
+      if (rl) {
         await writeAudit({ action: "auth.signin_blocked", ip });
-        return NextResponse.json(
-          { ok: false, error: "Too many sign-in attempts. Please wait 15 minutes and try again." },
-          { status: 429 },
-        );
+        return rl;
       }
     }
 
     if (path.endsWith("/forget-password/email")) {
       const key = `reset:${(email ?? "unknown").toLowerCase()}`;
-      if (rateLimit(key, RESET_LIMIT) === false) {
+      const rl = rateLimitHeaders(key, RESET_LIMIT);
+      if (rl) {
         await writeAudit({ action: "auth.reset_blocked", ip, metadata: { email: email ?? "unknown" } });
-        return NextResponse.json(
-          { ok: false, error: "Too many reset requests. Please wait 15 minutes and try again." },
-          { status: 429 },
-        );
+        return rl;
       }
     }
 

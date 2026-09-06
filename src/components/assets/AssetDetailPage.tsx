@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Package, Trash2, RotateCcw } from "lucide-react";
 import { PageHeader, Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
@@ -42,6 +43,7 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export function AssetDetailPage({ assetId }: { assetId: string }) {
+  const confirmAction = useConfirm();
   const [asset, setAsset] = useState<Asset | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -71,7 +73,7 @@ export function AssetDetailPage({ assetId }: { assetId: string }) {
   }, [load]);
 
   async function handleRetire() {
-    if (!window.confirm("Retire this asset? It will be marked as retired but kept for history.")) return;
+    if (!await confirmAction({ title: "Retire asset?", message: "Retire this asset? It will be marked as retired but kept for history.", variant: "danger", confirmLabel: "Retire" })) return;
     try {
       await clientApi(`/api/assets/${assetId}`, { method: "DELETE" });
       void load();
@@ -81,7 +83,7 @@ export function AssetDetailPage({ assetId }: { assetId: string }) {
   }
 
   async function handleDispose() {
-    if (!window.confirm("Dispose of this asset? This marks it as disposed and cannot be undone.")) return;
+    if (!await confirmAction({ title: "Dispose of asset?", message: "Dispose of this asset? This marks it as disposed and cannot be undone.", variant: "danger", confirmLabel: "Dispose" })) return;
     try {
       await clientApi(`/api/assets/${assetId}/dispose`, { method: "POST" });
       void load();

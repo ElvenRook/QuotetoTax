@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Plus, Search, ReceiptText, Pencil } from "lucide-react";
@@ -10,10 +10,12 @@ import { Button } from "@/components/ui/Button";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { clientApi, errorMessage } from "@/lib/client-api";
+import { clientApi } from "@/lib/client-api";
 import { ReminderBadge } from "./ReminderPanel";
 import type { InvoiceDto } from "@/server/invoices";
 import type { InvoiceStatus } from "@prisma/client";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 const STATUSES: InvoiceStatus[] = ["DRAFT", "SENT", "PARTIAL", "PAID", "OVERDUE", "VOID", "ISSUED"];
 const TYPES = ["", "INVOICE", "CREDIT_NOTE"] as const;
@@ -51,40 +53,20 @@ export function InvoiceList() {
   );
   const [sort, setSort] = useState<string>(searchParams.get("sort") ?? "updated");
   const [page, setPage] = useState(parseInt(searchParams.get("page") ?? "1", 10));
-  const [data, setData] = useState<ListResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
-    if (q) params.set("q", q);
-    if (status) params.set("status", status);
-    if (type) params.set("type", type);
-    params.set("sort", sort);
-    params.set("page", String(page));
-    try {
-      const body = await clientApi<ListResult>(`/api/invoices?${params.toString()}`);
-      setData(body ?? null);
-      setError(null);
-    } catch (e) {
-      setError(errorMessage(e, "Failed to load invoices"));
-    }
-  }, [q, status, type, sort, page]);
-
-  useEffect(() => {
-    const t = setTimeout(() => void load(), 200);
-    return () => clearTimeout(t);
-  }, [load]);
-
-  // Refresh when the tab becomes active again (matches ClientList / Board).
-  useEffect(() => {
-    const refresh = () => void load();
-    window.addEventListener("pageshow", refresh);
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.removeEventListener("pageshow", refresh);
-      window.removeEventListener("focus", refresh);
-    };
-  }, [load]);
+  const { data, error, refetch } = useAsyncData<ListResult>(
+    async (signal) => {
+      const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+      if (q) params.set("q", q);
+      if (status) params.set("status", status);
+      if (type) params.set("type", type);
+      params.set("sort", sort);
+      params.set("page", String(page));
+      return clientApi<ListResult>(`/api/invoices?${params.toString()}`, { signal });
+    },
+    [q, status, type, sort, page],
+  );
+  useRefreshOnFocus(refetch);
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 
@@ -171,8 +153,7 @@ export function InvoiceList() {
                 size="md"
                 className="mt-3"
                 onClick={() => {
-                  setError(null);
-                  void load();
+                  refetch();
                 }}
               >
                 Try again

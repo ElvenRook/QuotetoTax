@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { sendQuoteFollowUp } from "@/server/email";
 import { handleApiError, jsonOk, jsonError, getClientIp, readJson } from "@/server/api-utils";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 import { db } from "@/server/db";
 
@@ -13,9 +13,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const session = await requireApiUser();
     const { id } = await params;
 
-    if (!rateLimit(`followup:${session.user.id}`, { limit: 10, windowMs: 60_000 })) {
-      return jsonError("Too many requests. Please try again shortly.", 429);
-    }
+    const rl = rateLimitHeaders(`followup:${session.user.id}`, { limit: 10, windowMs: 60_000 }); if (rl) return rl;
 
     // Rate limit: 1 follow-up per quote per day
     const today = new Date();

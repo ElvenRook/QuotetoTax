@@ -67,3 +67,23 @@ export const CATEGORY_LABELS: Record<LineItemCategory, string> = {
 };
 
 export const CATEGORY_OPTIONS = Object.keys(CATEGORY_LABELS) as LineItemCategory[];
+
+// ---------------------------------------------------------------------------
+// Invoice calculation types
+// ---------------------------------------------------------------------------
+
+export interface InvoiceCalcLineItemInput {
+  quantity: number;
+  unitCostPence: number | null;
+  labourHours: number | null;
+  labourRatePencePerHour: number | null;
+  vatRateBp: number;
+  isConfirmed?: boolean;
+}
+
+export interface InvoiceCalcResult {
+  netSubtotalPence: number;
+  vatAmountPence: number;
+  grandTotalPence: number;
+  cisVatWouldHaveBeenPence: number | null;
+}

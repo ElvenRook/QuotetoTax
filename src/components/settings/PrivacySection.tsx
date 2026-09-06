@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Download, Eraser, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { ClientPicker, type PickableClient } from "@/components/quote/ClientPicker";
 import { clientApi, errorMessage } from "@/lib/client-api";
 
@@ -117,6 +118,7 @@ function ExportClientDataButton() {
 }
 
 function EraseClientDataButton() {
+  const confirmAction = useConfirm();
   const [client, setClient] = useState<PickableClient | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -124,7 +126,7 @@ function EraseClientDataButton() {
 
   async function erase() {
     if (!client) return;
-    if (!window.confirm("Erase this client's personal data? This cannot be undone. Invoices and quotations are anonymised but kept for HMRC.")) return;
+    if (!await confirmAction({ title: "Erase client data?", message: "Erase this client's personal data? This cannot be undone. Invoices and quotations are anonymised but kept for HMRC.", variant: "danger", confirmLabel: "Erase" })) return;
     setBusy(true);
     setError(null);
     setDone(false);

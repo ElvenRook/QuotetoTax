@@ -1,8 +1,13 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { getBusinessWithSettings } from "@/server/businesses";
+import { requireBusinessId } from "@/server/business-id";
 import { renderQuoteNumber, renderPaymentRef } from "@/lib/calc/numbering";
-import { mulBp, mulHoursPrice, mulQtyPrice, sum } from "@/lib/money";
+import { mulBp, sum } from "@/lib/money";
+import { lineSubtotalPence, computeInvoiceTotals } from "@/lib/calc/invoice";
+export { lineSubtotalPence, computeInvoiceTotals };
+import { toNum, addDays } from "@/lib/utils";
+import { toISODate } from "@/lib/format";
+import { resolveBusiness } from "@/server/businesses";
 import { retainUntilFor as retentionDate } from "@/lib/retention";
 import { scheduleRemindersForInvoice, cancelRemindersForInvoice, schedulePreDueReminder } from "@/server/reminders";
 import { sendPaymentReceipt } from "@/server/email";
@@ -149,17 +154,9 @@ const INVOICE_INCLUDE = {
 
 type InvoiceRow = Prisma.InvoiceGetPayload<{ include: typeof INVOICE_INCLUDE }>;
 
-function toNum(v: bigint | number | null | undefined): number | null {
-  if (v === null || v === undefined) return null;
-  return Number(v);
-}
-
-function iso(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
+// toNum, addDays — imported from @/lib/utils
+// toISODate — imported from @/lib/format (replaces local iso())
+// resolveBusiness — imported from @/server/businesses
 
 export function serializeInvoice(inv: InvoiceRow): InvoiceDto {
   const paid = sum(inv.payments.map((p) => Number(p.amountPence)));
@@ -197,8 +194,8 @@ export function serializeInvoice(inv: InvoiceRow): InvoiceDto {
     statutoryInterestBaseRateBp: inv.statutoryInterestBaseRateBp,
     paymentTerms: inv.paymentTerms,
     paymentDueDays: inv.paymentDueDays,
-    issuedAt: inv.issuedAt ? iso(inv.issuedAt) : null,
-    dueAt: inv.dueAt ? iso(inv.dueAt) : null,
+    issuedAt: inv.issuedAt ? toISODate(inv.issuedAt) : null,
+    dueAt: inv.dueAt ? toISODate(inv.dueAt) : null,
     sentAt: inv.sentAt ? inv.sentAt.toISOString() : null,
     paidAt: inv.paidAt ? inv.paidAt.toISOString() : null,
     voidedAt: inv.voidedAt ? inv.voidedAt.toISOString() : null,
@@ -260,12 +257,6 @@ function serializePayment(p: Prisma.InvoicePaymentGetPayload<Record<string, neve
 // ----------------------------------------------------------------------------
 // Helpers
 // ----------------------------------------------------------------------------
-
-function addDays(base: Date, days: number): Date {
-  const d = new Date(base);
-  d.setDate(d.getDate() + days);
-  return d;
-}
 
 const RETAIN_INVOICES_YEARS = 6; // HMRC: keep VAT records 6 years from issue
 
@@ -341,56 +332,9 @@ export const clearBillToSnapshot: BillToSnapshot = {
   billToEmail: null,
 };
 
-async function resolveBusiness(ownerId: string): Promise<{
-  businessId: string;
-  vatNumber: string | null;
-  settings: NonNullable<Awaited<ReturnType<typeof getBusinessWithSettings>>>["settings"];
-}> {
-  const biz = await getBusinessWithSettings(ownerId);
-  if (!biz || !biz.settings) throw new ApiError("No business profile found", 404);
-  return { businessId: biz.id, vatNumber: biz.vatNumber ?? null, settings: biz.settings };
-}
+// resolveBusiness — imported from @/server/businesses
 
-export async function tenantId(ownerId: string): Promise<string> {
-  const { businessId } = await resolveBusiness(ownerId);
-  return businessId;
-}
-
-/** Net value of one invoice line — prefers hours × rate over qty × unit cost. */
-export function lineSubtotalPence(li: { quantity: number; unitCostPence: number | null; labourHours: number | null; labourRatePencePerHour: number | null }): number {
-  if (li.labourHours && li.labourHours > 0 && li.labourRatePencePerHour !== null && li.labourRatePencePerHour !== undefined) {
-    return mulHoursPrice(li.labourHours, li.labourRatePencePerHour);
-  }
-  if (li.unitCostPence !== null && li.unitCostPence !== undefined && li.quantity > 0) {
-    return mulQtyPrice(li.quantity, li.unitCostPence);
-  }
-  return 0;
-}
-
-/** Deterministic invoice totals from confirmed line items, in integer pence. */
-export function computeInvoiceTotals(
-  lineItems: Array<{ vatRateBp: number; isConfirmed?: boolean } & Parameters<typeof lineSubtotalPence>[0]>,
-  opts: { vatRateBp: number; isCisReverseCharge: boolean },
-) {
-  let net = 0;
-  let vatAmount = 0;
-  let vatWouldHaveBeen = 0;
-  for (const li of lineItems) {
-    if (li.isConfirmed === false) continue;
-    const sub = lineSubtotalPence(li);
-    net += sub;
-    const lineVat = mulBp(sub, li.vatRateBp);
-    vatAmount += lineVat;
-    vatWouldHaveBeen += lineVat;
-  }
-  if (opts.isCisReverseCharge) vatAmount = 0;
-  return {
-    netSubtotalPence: net,
-    vatAmountPence: vatAmount,
-    grandTotalPence: net + vatAmount,
-    cisVatWouldHaveBeenPence: opts.isCisReverseCharge ? vatWouldHaveBeen : null,
-  };
-}
+// lineSubtotalPence and computeInvoiceTotals are re-exported from @/lib/calc/invoice
 
 // ----------------------------------------------------------------------------
 // Statutory interest (Late Payment of Commercial Debts (Interest) Act 1998)
@@ -406,7 +350,7 @@ export interface StatutoryInterestResult {
 
 /** Load an overdue B2B invoice and compute its statutory interest as of now. */
 export async function computeInvoiceInterest(ownerId: string, invoiceId: string) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   await sweepOverdue(businessId);
   const inv = await db.invoice.findFirst({ where: { id: invoiceId, businessId } });
   if (!inv) throw new ApiError("Invoice not found", 404);
@@ -532,7 +476,7 @@ async function persistInvoice(
   return row;
 }
 
-async function nextInvoiceNumber(tx: Prisma.TransactionClient, businessId: string, format: string, now: Date) {
+export async function nextInvoiceNumber(tx: Prisma.TransactionClient, businessId: string, format: string, now: Date) {
   const business = await tx.business.findUnique({ where: { id: businessId } });
   if (!business) throw new ApiError("No business profile found", 404);
   const seq = business.invoiceSeq + 1;
@@ -793,7 +737,7 @@ export async function createCreditNote(ownerId: string, input: CreditNoteInput) 
  * Issue a draft credit note — transitions DRAFT → ISSUED, stamps the tax point.
  */
 export async function issueCreditNote(ownerId: string, creditNoteId: string) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   return db.$transaction(async (tx) => {
     const cn = await tx.invoice.findFirst({ where: { id: creditNoteId, businessId }, include: { lineItems: true } });
     if (!cn) throw new ApiError("Credit note not found", 404);
@@ -828,7 +772,7 @@ export async function issueCreditNote(ownerId: string, creditNoteId: string) {
  * Void an issued credit note.
  */
 export async function voidCreditNote(ownerId: string, creditNoteId: string, voidReason?: string) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   return db.$transaction(async (tx) => {
     const cn = await tx.invoice.findFirst({ where: { id: creditNoteId, businessId } });
     if (!cn) throw new ApiError("Credit note not found", 404);
@@ -854,7 +798,7 @@ export async function allocateCreditNote(
   creditNoteId: string,
   targetInvoiceId: string,
 ) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   return db.$transaction(async (tx) => {
     // Validate the credit note
     const cn = await tx.invoice.findFirst({
@@ -941,7 +885,7 @@ export async function unallocatePayment(
   invoiceId: string,
   paymentId: string,
 ) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   return db.$transaction(async (tx) => {
     const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId } });
     if (!inv) throw new ApiError("Invoice not found", 404);
@@ -974,7 +918,7 @@ export async function unallocatePayment(
 // ----------------------------------------------------------------------------
 
 export async function getInvoiceForOwner(ownerId: string, invoiceId: string) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   await sweepOverdue(businessId);
   const inv = await db.invoice.findFirst({ where: { id: invoiceId, businessId }, include: INVOICE_INCLUDE });
   if (!inv) throw new ApiError("Invoice not found", 404);
@@ -1022,7 +966,7 @@ export async function sweepOverdue(businessId: string) {
 }
 
 export async function listInvoices(ownerId: string, opts: InvoiceListOptions = {}) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   await sweepOverdue(businessId);
 
   const page = Math.max(opts.page ?? 1, 1);
@@ -1100,7 +1044,7 @@ async function snapshotInvoiceRevision(
 }
 
 export async function listInvoiceRevisions(ownerId: string, invoiceId: string) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const invoice = await db.invoice.findFirst({ where: { id: invoiceId, businessId }, select: { id: true } });
   if (!invoice) throw new ApiError("Invoice not found", 404);
   return db.invoiceRevision.findMany({
@@ -1118,7 +1062,7 @@ export async function updateInvoice(
   lineItems?: InvoiceLineItemInput[],
   opts: { revise?: boolean } = {},
 ) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   return db.$transaction(async (tx) => {
     const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId }, include: INVOICE_INCLUDE });
     if (!inv) throw new ApiError("Invoice not found", 404);
@@ -1231,7 +1175,7 @@ export async function updateInvoice(
 // ----------------------------------------------------------------------------
 
 export async function setInvoiceStatus(ownerId: string, invoiceId: string, status: InvoiceStatus, opts: { issuedAt?: string; voidReason?: string } = {}) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   return db.$transaction(async (tx) => {
     const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId }, include: { lineItems: true } });
     if (!inv) throw new ApiError("Invoice not found", 404);
@@ -1296,7 +1240,7 @@ export async function setInvoiceStatus(ownerId: string, invoiceId: string, statu
  * returned unchanged.
  */
 export async function markInvoiceAiReviewed(ownerId: string, invoiceId: string) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   return db.$transaction(async (tx) => {
     const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId } });
     if (!inv) throw new ApiError("Invoice not found", 404);
@@ -1325,7 +1269,7 @@ export async function recordInvoicePayment(
   invoiceId: string,
   input: { amountPence: number; method?: string | null; reference?: string | null; notes?: string | null; receivedAt?: string },
 ) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const result = await db.$transaction(async (tx) => {
     const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId }, include: { payments: true } });
     if (!inv) throw new ApiError("Invoice not found", 404);
@@ -1405,7 +1349,7 @@ export async function recordInvoicePayment(
 }
 
 export async function deleteInvoicePayment(ownerId: string, invoiceId: string, paymentId: string) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   return db.$transaction(async (tx) => {
     const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId } });
     if (!inv) throw new ApiError("Invoice not found", 404);
@@ -1441,7 +1385,7 @@ export async function deleteInvoicePayment(ownerId: string, invoiceId: string, p
  * scheduled for hard deletion after the statutory retention period.
  */
 export async function redactClientData(ownerId: string, clientId: string) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   return db.$transaction(async (tx) => {
     const client = await tx.client.findFirst({ where: { id: clientId, businessId } });
     if (!client) throw new ApiError("Client not found", 404);
@@ -1543,7 +1487,7 @@ export async function purgeRetiredInvoiceData(now: Date = new Date()) {
 
 /** Subject Access Request export — all personal data held about a client. */
 export async function exportClientData(ownerId: string, clientId: string) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const client = await db.client.findFirst({ where: { id: clientId, businessId } });
   if (!client) throw new ApiError("Client not found", 404);
 
@@ -1707,7 +1651,7 @@ export function methodSplitFor(
 }
 
 export async function getInvoiceDashboardStats(ownerId: string) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   await sweepOverdue(businessId);
 
   const [unpaidRows, overdueRows, recent, payments] = await Promise.all([

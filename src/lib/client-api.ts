@@ -53,7 +53,9 @@ export async function clientApi<T>(url: string, init?: RequestInit): Promise<T> 
   let res: Response;
   try {
     res = await fetch(url, init);
-  } catch {
+  } catch (e) {
+    // Don't log or wrap abort errors — useAsyncData handles them silently.
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
     const err = new ClientApiError(NETWORK_ERROR_MESSAGE, 0);
     logClientError(err, { url, method: init?.method });
     throw err;

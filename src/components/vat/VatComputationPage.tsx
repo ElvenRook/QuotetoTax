@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Calculator, Download, ChevronDown, ChevronUp } from "lucide-react";
 import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
@@ -8,6 +8,8 @@ import { Field } from "@/components/ui/Field";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { formatPenceAsGBP } from "@/lib/money";
 import { cn } from "@/lib/cn";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 interface VatRateBreakdown {
   vatRateBp: number;
@@ -49,50 +51,21 @@ function currentQuarterEnd(): string {
  * GAPROADMAP.md 5.2: VatComputationPage — compute VAT for period.
  */
 export function VatComputationPage() {
-  const [history, setHistory] = useState<VatComputation[]>([]);
   const [detail, setDetail] = useState<VatComputation | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [computing, setComputing] = useState(false);
 
   const [periodStart, setPeriodStart] = useState(currentQuarterStart);
   const [periodEnd, setPeriodEnd] = useState(currentQuarterEnd);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const loadHistory = useCallback(async () => {
-    try {
-      const res = await clientApi<{ computations: VatComputation[] }>("/api/vat/computations");
-      setHistory(res.computations);
-      setError(null);
-    } catch (e) {
-      setError(errorMessage(e, "Failed to load VAT history"));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const { data, error: dataError, loading, refetch } = useAsyncData<{ computations: VatComputation[] }>(
+    (signal) => clientApi<{ computations: VatComputation[] }>("/api/vat/computations", { signal }),
+    [],
+  );
+  useRefreshOnFocus(refetch);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function init() {
-      try {
-        const res = await clientApi<{ computations: VatComputation[] }>("/api/vat/computations");
-        if (cancelled) return;
-        setHistory(res.computations);
-        setError(null);
-      } catch (e) {
-        if (!cancelled) setError(errorMessage(e, "Failed to load VAT history"));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void init();
-    const onPageshow = () => void loadHistory();
-    window.addEventListener("pageshow", onPageshow);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("pageshow", onPageshow);
-    };
-  }, [loadHistory]);
+  const history = data?.computations ?? [];
 
   async function handleCompute() {
     setComputing(true);
@@ -105,7 +78,7 @@ export function VatComputationPage() {
         body: JSON.stringify({ periodStart, periodEnd }),
       });
       setDetail(res.computation);
-      await loadHistory();
+      await refetch();
     } catch (e) {
       setError(errorMessage(e, "Failed to compute VAT"));
     } finally {
@@ -144,6 +117,8 @@ export function VatComputationPage() {
     ];
   }, []);
 
+  const displayError = error || dataError;
+
   if (loading) {
     return (
       <div>
@@ -166,8 +141,8 @@ export function VatComputationPage() {
         }
       />
 
-      {error && (
-        <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+      {displayError && (
+        <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{displayError}</p>
       )}
 
       {/* Compute form */}

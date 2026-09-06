@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { MapPin, ExternalLink, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
-import { clientApi, errorMessage } from "@/lib/client-api";
+import { clientApi } from "@/lib/client-api";
 import { cn } from "@/lib/cn";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 interface RouteStop {
   address: string;
@@ -22,36 +23,11 @@ interface RouteData {
 }
 
 export function TodayRouteCard({ className }: { className?: string }) {
-  const [data, setData] = useState<RouteData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      setLoading(true);
-      setError(null);
-      try {
-        const d = await clientApi<RouteData>("/api/routes");
-        if (cancelled) return;
-        setData(d);
-        setError(null);
-      } catch (e) {
-        if (!cancelled) setError(errorMessage(e, "Failed to load route"));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void load();
-    const onRefresh = () => void load();
-    window.addEventListener("pageshow", onRefresh);
-    window.addEventListener("focus", onRefresh);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("pageshow", onRefresh);
-      window.removeEventListener("focus", onRefresh);
-    };
-  }, []);
+  const { data, error, loading, refetch } = useAsyncData<RouteData>(
+    (signal) => clientApi<RouteData>("/api/routes", { signal }),
+    [],
+  );
+  useRefreshOnFocus(refetch);
 
   // Don't show the card when there are no stops
   if (!loading && data && data.count === 0) return null;

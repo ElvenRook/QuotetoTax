@@ -3,16 +3,14 @@ import { getShareLink } from "@/server/shares";
 import { renderQuotePdf, renderInvoicePdf } from "@/server/pdf";
 import { db } from "@/server/db";
 import { handleApiError, jsonError } from "@/server/api-utils";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 // GET /api/share/[token]/pdf — stream the shared document's PDF. Public like
 // the share page: the token is the capability (unguessable, 30-day expiry).
 export async function GET(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   try {
     const { token } = await params;
-    if (!rateLimit(`share-pdf:${token}`, { limit: 20, windowMs: 60_000 })) {
-      return jsonError("Too many requests. Please try again shortly.", 429);
-    }
+    const rl = rateLimitHeaders(`share-pdf:${token}`, { limit: 20, windowMs: 60_000 }); if (rl) return rl;
     const link = await getShareLink(token);
     const business = await db.business.findFirst({
       where: { id: link.businessId },

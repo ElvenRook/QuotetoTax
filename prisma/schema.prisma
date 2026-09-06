@@ -1114,6 +1114,9 @@ model MileageLog {
   date            DateTime // date of the journey
   fromAddress     String
   toAddress       String
+  fromPostcode    String?  // extracted postcode (if address was a postcode)
+  toPostcode      String?  // extracted postcode (if address was a postcode)
+  distanceSource  String?  // "manual" | "postcode" | "nominatim"
   purpose         String   // e.g. "Client visit", "Material run"
   distanceMiles   Float    // distance in miles
   ratePerMilePence Int     // rate applied (pence per mile) — snapshot at creation

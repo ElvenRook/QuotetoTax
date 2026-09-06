@@ -7,23 +7,16 @@ import { Card, Spinner, InvoiceStatusBadge } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Input, Textarea, MoneyInput, Select } from "@/components/ui/inputs";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { usePrompt } from "@/components/ui/PromptDialog";
 import { formatPenceAsGBP } from "@/lib/money";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { CreditNoteEmailPanel } from "./CreditNoteEmailPanel";
 import type { InvoiceDto } from "@/server/invoices";
 import type { InvoiceStatus } from "@prisma/client";
+import type { InvoiceDraftLine } from "@/lib/draft-line";
 
-interface DraftLine {
-  id?: string;
-  description: string;
-  quantity: number;
-  unit: string;
-  unitCostPence: number | null;
-  labourHours: number | null;
-  labourRatePencePerHour: number | null;
-  vatRateBp: number;
-  isConfirmed?: boolean;
-}
+type DraftLine = InvoiceDraftLine;
 
 const emptyLine = (): DraftLine => ({
   description: "",
@@ -38,6 +31,8 @@ const emptyLine = (): DraftLine => ({
 
 export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
   const router = useRouter();
+  const confirmAction = useConfirm();
+  const promptAction = usePrompt();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -208,7 +203,7 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
   }
 
   async function deleteDraft() {
-    if (!confirm("Delete this draft credit note? This cannot be undone.")) return;
+    if (!await confirmAction({ title: "Delete draft credit note?", message: "Delete this draft credit note? This cannot be undone.", variant: "danger", confirmLabel: "Delete" })) return;
     setSaving(true);
     setError(null);
     try {
@@ -264,9 +259,9 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
   }
 
   async function voidCreditNote() {
-    const reason = window.prompt("Why is this credit note being voided? (kept on record)");
+    const reason = await promptAction({ title: "Void reason", message: "Why is this credit note being voided? (kept on record)", inputLabel: "Reason", placeholder: "Optional reason", required: false, confirmLabel: "Continue" });
     if (reason === null) return;
-    if (!window.confirm("Void this credit note? It stays on record for HMRC but can no longer be allocated.")) return;
+    if (!await confirmAction({ title: "Void credit note?", message: "Void this credit note? It stays on record for HMRC but can no longer be allocated.", variant: "danger", confirmLabel: "Void" })) return;
     setVoiding(true);
     setError(null);
     try {

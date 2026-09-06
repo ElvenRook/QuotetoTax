@@ -3,7 +3,7 @@ import { requireApiUser } from "@/server/session";
 import { setQuoteStatus, snapshotRevision } from "@/server/quotations";
 import { quotationStatusSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 
 // POST /api/quotations/[id]/status — transition status, snapshot a revision
@@ -13,9 +13,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
 
     const bucketKey = `status:${session.user.id}`;
-    if (!rateLimit(bucketKey, { limit: 30, windowMs: 60_000 })) {
-      return jsonError("Too many requests. Please try again shortly.", 429);
-    }
+    const rl = rateLimitHeaders(bucketKey, { limit: 30, windowMs: 60_000 }); if (rl) return rl;
 
     const body = await readJson(req);
     const parsed = quotationStatusSchema.safeParse(body);

@@ -15,8 +15,9 @@ const envMock = vi.hoisted(() => ({
 
 vi.mock("@/lib/env", () => envMock);
 vi.mock("@/server/db", () => ({ db: {} }));
-vi.mock("@/server/quotations", () => ({ getQuoteForOwner: vi.fn(), tenantId: vi.fn() }));
-vi.mock("@/server/invoices", () => ({ getInvoiceForOwner: vi.fn(), tenantId: vi.fn() }));
+vi.mock("@/server/quotations", () => ({ getQuoteForOwner: vi.fn() }));
+vi.mock("@/server/invoices", () => ({ getInvoiceForOwner: vi.fn() }));
+vi.mock("@/server/business-id", () => ({ requireBusinessId: vi.fn() }));
 vi.mock("@/server/pdf", () => ({ renderQuotePdf: vi.fn(), renderInvoicePdf: vi.fn() }));
 
 import { buildTransport, emailRetryable, emailFailureMessage } from "@/server/email";

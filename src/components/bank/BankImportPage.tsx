@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Upload, FileSpreadsheet, CheckCircle, XCircle, ArrowRight, Search, X } from "lucide-react";
 import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
@@ -8,6 +8,8 @@ import { clientApi, errorMessage } from "@/lib/client-api";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -74,10 +76,8 @@ const STATUS_CONFIG: Record<string, { label: string; icon: typeof CheckCircle; c
 // ---------------------------------------------------------------------------
 
 export function BankImportPage() {
-  const [imports, setImports] = useState<BankImport[]>([]);
   const [selectedImport, setSelectedImport] = useState<ImportDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("UNMATCHED");
   const [matchModal, setMatchModal] = useState<BankTransaction | null>(null);
@@ -88,17 +88,13 @@ export function BankImportPage() {
   const [matching, setMatching] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const loadImports = useCallback(async () => {
-    try {
-      const res = await clientApi<{ imports: BankImport[] }>("/api/bank-imports");
-      setImports(res.imports);
-      setError(null);
-    } catch (e) {
-      setError(errorMessage(e, "Failed to load bank imports"));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const { data, loading, refetch } = useAsyncData<{ imports: BankImport[] }>(
+    (signal) => clientApi<{ imports: BankImport[] }>("/api/bank-imports", { signal }),
+    [],
+  );
+  useRefreshOnFocus(refetch);
+
+  const imports = data?.imports ?? [];
 
   const loadImportDetail = useCallback(async (importId: string) => {
     try {
@@ -108,29 +104,6 @@ export function BankImportPage() {
       setError(errorMessage(e, "Failed to load import details"));
     }
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function init() {
-      try {
-        const res = await clientApi<{ imports: BankImport[] }>("/api/bank-imports");
-        if (cancelled) return;
-        setImports(res.imports);
-        setError(null);
-      } catch (e) {
-        if (!cancelled) setError(errorMessage(e, "Failed to load bank imports"));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void init();
-    const onPageshow = () => void loadImports();
-    window.addEventListener("pageshow", onPageshow);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("pageshow", onPageshow);
-    };
-  }, [loadImports]);
 
   async function handleUpload(file: File) {
     if (!file.name.endsWith(".csv") && file.type !== "text/csv") {
@@ -145,9 +118,9 @@ export function BankImportPage() {
       const form = new FormData();
       form.append("file", file);
       const result = await clientApi<BankImport>("/api/bank-imports", { method: "POST", body: form });
-      setImports((prev) => [result, ...prev]);
       // Auto-select the new import
       await loadImportDetail(result.id);
+      await refetch();
     } catch (e) {
       setError(errorMessage(e, "Upload failed"));
     } finally {
@@ -186,13 +159,7 @@ export function BankImportPage() {
           transactions: prev.transactions.map((t) => (t.id === txId ? updated : t)),
         };
       });
-      setImports((prev) =>
-        prev.map((imp) =>
-          imp.id === updated.bankImportId
-            ? { ...imp, matchedCount: imp.matchedCount + 1 }
-            : imp,
-        ),
-      );
+      await refetch();
       setMatchModal(null);
     } catch (e) {
       setError(errorMessage(e, "Match failed"));
@@ -215,13 +182,7 @@ export function BankImportPage() {
           transactions: prev.transactions.map((t) => (t.id === txId ? updated : t)),
         };
       });
-      setImports((prev) =>
-        prev.map((imp) =>
-          imp.id === updated.bankImportId
-            ? { ...imp, matchedCount: Math.max(0, imp.matchedCount - 1) }
-            : imp,
-        ),
-      );
+      await refetch();
     } catch (e) {
       setError(errorMessage(e, "Unmatch failed"));
     } finally {
@@ -238,7 +199,7 @@ export function BankImportPage() {
       setError(null);
       // Reload to reflect changes
       if (selectedImport) await loadImportDetail(selectedImport.id);
-      await loadImports();
+      await refetch();
       alert(`Bulk match complete: ${result.matched} matched, ${result.skipped} skipped`);
     } catch (e) {
       setError(errorMessage(e, "Bulk match failed"));

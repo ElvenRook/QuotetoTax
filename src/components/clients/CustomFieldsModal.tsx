@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { X, Plus, Trash2, Tags } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/inputs";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { clientApi, errorMessage } from "@/lib/client-api";
 
 export interface CustomFieldRow {
@@ -20,6 +21,7 @@ const FIELD_TYPES: { value: string; label: string }[] = [
 ];
 
 export function CustomFieldsModal({ onClose }: { onClose: () => void }) {
+  const confirmAction = useConfirm();
   const [fields, setFields] = useState<CustomFieldRow[] | null>(null);
   const [name, setName] = useState("");
   const [type, setType] = useState("TEXT");
@@ -72,7 +74,7 @@ export function CustomFieldsModal({ onClose }: { onClose: () => void }) {
   }
 
   async function remove(id: string, name: string) {
-    if (!window.confirm(`Delete the “${name}” field? Its values are removed from every client.`)) return;
+    if (!await confirmAction({ title: `Delete \u201c${name}\u201d field?`, message: `Delete the \u201c${name}\u201d field? Its values are removed from every client.`, variant: "danger", confirmLabel: "Delete" })) return;
     setError(null);
     try {
       await clientApi<{ deleted: boolean }>(`/api/clients/custom-fields/${id}`, { method: "DELETE" });

@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { acceptQuoteToJob } from "@/server/job-costing";
-import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
+import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 // POST /api/quotations/[id]/accept-to-job — accept quote and create job
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -12,9 +12,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
 
     const bucketKey = `job:${session.user.id}`;
-    if (!rateLimit(bucketKey, { limit: 20, windowMs: 60_000 })) {
-      return jsonError("Too many requests. Please try again shortly.", 429);
-    }
+    const rl = rateLimitHeaders(bucketKey, { limit: 20, windowMs: 60_000 }); if (rl) return rl;
 
     const job = await acceptQuoteToJob(session.user.id, id);
 

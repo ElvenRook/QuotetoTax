@@ -116,7 +116,6 @@ describe("InvoiceEditor revise flow", () => {
   it("revises a sent invoice: enters edit mode, patches with revise, and emails the updated PDF", async () => {
     const user = userEvent.setup();
     const calls: Array<{ url: string; method: string; body?: string }> = [];
-    vi.stubGlobal("confirm", () => true);
 
     vi.stubGlobal(
       "fetch",

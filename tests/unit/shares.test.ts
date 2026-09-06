@@ -17,7 +17,7 @@ const dbMock = vi.hoisted(() => ({
 
 vi.mock("@/lib/env", () => envMock);
 vi.mock("@/server/db", () => ({ db: dbMock }));
-vi.mock("@/server/quotations", () => ({ tenantId: vi.fn().mockResolvedValue("biz-1") }));
+vi.mock("@/server/business-id", () => ({ requireBusinessId: vi.fn().mockResolvedValue("biz-1") }));
 
 import { createShareLink, getShare, getShareLink, SHARE_LINK_TTL_DAYS } from "@/server/shares";
 

@@ -203,6 +203,19 @@ export async function clearBusinessLogo(ownerId: string) {
   });
 }
 
+/**
+ * Look up the active business for an owner, returning its id, VAT number and
+ * settings.  Throws 404 if no business or settings exist.
+ *
+ * This is the single shared implementation previously duplicated as
+ * `resolveBusiness()` in invoices.ts, quotations.ts and recurring-invoices.ts.
+ */
+export async function resolveBusiness(ownerId: string) {
+  const biz = await getBusinessWithSettings(ownerId);
+  if (!biz || !biz.settings) throw new ApiError("No business profile found", 404);
+  return { businessId: biz.id, vatNumber: biz.vatNumber ?? null, settings: biz.settings };
+}
+
 async function createDefaultSettings(businessId: string) {
   return db.businessSettings.create({
     data: { businessId },

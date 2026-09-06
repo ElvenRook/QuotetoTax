@@ -12,22 +12,12 @@ import { Input, Textarea, MoneyInput, PercentInput, Select } from "@/components/
 import { ClientPicker, type PickableClient } from "@/components/quote/ClientPicker";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { cn } from "@/lib/cn";
+import type { RecurringDraftLine } from "@/lib/draft-line";
 import type { SpecAttribute } from "@/lib/spec";
 
 const UNITS = ["", "hrs", "day", "m", "m²", "m³", "kg", "no.", "unit", "call-out"] as const;
 
-interface DraftLine {
-  category: LineItemCategory;
-  description: string;
-  quantity: number;
-  unit: string;
-  unitCostPence: number | null;
-  labourHours: number | null;
-  labourRatePencePerHour: number | null;
-  markupBp: number | null;
-  vatRateBp: number;
-  attributes: SpecAttribute[];
-}
+type DraftLine = RecurringDraftLine;
 
 const emptyLine = (category: LineItemCategory = "MATERIAL"): DraftLine => ({
   category,

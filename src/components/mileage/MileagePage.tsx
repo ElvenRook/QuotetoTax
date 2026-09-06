@@ -1,14 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, Download, Search, Car } from "lucide-react";
 import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { formatPenceAsGBP } from "@/lib/money";
 import { MileageFormModal } from "@/components/mileage/MileageFormModal";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 interface MileageLog {
   id: string;
@@ -50,10 +53,8 @@ function currentTaxYear(): number {
 }
 
 export function MileagePage() {
-  const [logs, setLogs] = useState<MileageLog[] | null>(null);
-  const [summary, setSummary] = useState<MileageSummary | null>(null);
+  const confirmAction = useConfirm();
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
 
   // Filters
   const [selectedYear, setSelectedYear] = useState(currentTaxYear());
@@ -64,48 +65,20 @@ export function MileagePage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingLog, setEditingLog] = useState<MileageLog | null>(null);
 
-  const loadData = useCallback(async () => {
-    try {
+  const { data, error: dataError, refetch } = useAsyncData<{ logs: MileageLog[]; summary: MileageSummary }>(
+    async (signal) => {
       const [logsRes, summaryRes] = await Promise.all([
-        clientApi<{ logs: MileageLog[] }>(`/api/mileage?year=${selectedYear}`),
-        clientApi<MileageSummary>(`/api/mileage/summary?taxYear=${selectedYear}`),
+        clientApi<{ logs: MileageLog[] }>(`/api/mileage?year=${selectedYear}`, { signal }),
+        clientApi<MileageSummary>(`/api/mileage/summary?taxYear=${selectedYear}`, { signal }),
       ]);
-      setLogs(logsRes.logs);
-      setSummary(summaryRes);
-      setError(null);
-    } catch (e) {
-      setError(errorMessage(e, "Failed to load mileage data"));
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedYear]);
+      return { logs: logsRes.logs, summary: summaryRes };
+    },
+    [selectedYear],
+  );
+  useRefreshOnFocus(refetch);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function init() {
-      try {
-        const [logsRes, summaryRes] = await Promise.all([
-          clientApi<{ logs: MileageLog[] }>(`/api/mileage?year=${selectedYear}`),
-          clientApi<MileageSummary>(`/api/mileage/summary?taxYear=${selectedYear}`),
-        ]);
-        if (cancelled) return;
-        setLogs(logsRes.logs);
-        setSummary(summaryRes);
-        setError(null);
-      } catch (e) {
-        if (!cancelled) setError(errorMessage(e, "Failed to load mileage data"));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void init();
-    const onPageshow = () => void loadData();
-    window.addEventListener("pageshow", onPageshow);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("pageshow", onPageshow);
-    };
-  }, [selectedYear, loadData]);
+  const logs = data?.logs ?? null;
+  const summary = data?.summary ?? null;
 
   const filteredLogs = useMemo(() => {
     if (!logs) return [];
@@ -126,13 +99,10 @@ export function MileagePage() {
   }, [logs, filterVehicle, filterSearch]);
 
   async function handleDelete(log: MileageLog) {
-    if (!window.confirm(`Delete ${log.purpose} (${log.distanceMiles.toFixed(1)} miles)?`)) return;
+    if (!await confirmAction({ title: "Delete journey?", message: `Delete ${log.purpose} (${log.distanceMiles.toFixed(1)} miles)?`, variant: "danger", confirmLabel: "Delete" })) return;
     try {
       await clientApi(`/api/mileage/${log.id}`, { method: "DELETE" });
-      setLogs((prev) => (prev ?? []).filter((l) => l.id !== log.id));
-      // Reload summary
-      const summaryRes = await clientApi<MileageSummary>(`/api/mileage/summary?taxYear=${selectedYear}`);
-      setSummary(summaryRes);
+      refetch();
     } catch (e) {
       setError(errorMessage(e, "Failed to delete mileage log"));
     }
@@ -141,7 +111,7 @@ export function MileagePage() {
   function handleLogSaved() {
     setShowAddModal(false);
     setEditingLog(null);
-    void loadData();
+    refetch();
   }
 
   function handleExport() {
@@ -153,6 +123,8 @@ export function MileagePage() {
     const cy = currentTaxYear();
     return [cy, cy - 1, cy - 2];
   }, []);
+
+  const loading = data === null && dataError === null;
 
   if (loading) {
     return (

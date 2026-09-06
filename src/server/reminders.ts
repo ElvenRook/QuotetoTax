@@ -1,7 +1,8 @@
+import { requireBusinessId } from "@/server/business-id";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { sendInvoiceEmail, sendPreDueReminder } from "@/server/email";
-import { getInvoiceForOwner, tenantId } from "@/server/invoices";
+import { getInvoiceForOwner } from "@/server/invoices";
 import { writeAudit } from "@/server/audit";
 
 // ---------------------------------------------------------------------------
@@ -387,7 +388,7 @@ export async function manuallyTriggerChaser(ownerId: string, invoiceId: string) 
 
   const result = await sendInvoiceEmail(ownerId, invoiceId, { isChaser: true });
 
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   await writeAudit({
     action: "reminder.manual_chaser",
     businessId,

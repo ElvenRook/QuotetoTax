@@ -1,9 +1,10 @@
+import { requireBusinessId } from "@/server/business-id";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/server/session";
-import { exportClientData, tenantId } from "@/server/invoices";
+import { exportClientData } from "@/server/invoices";
 import { getClientIp, handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 
 const erasureSchema = z.object({ clientId: z.string().min(1) });
@@ -17,12 +18,10 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) return jsonError("A client is required", 400, parsed.error.flatten().fieldErrors);
 
     const bucketKey = `export:${session.user.id}`;
-    if (!rateLimit(bucketKey, { limit: 10, windowMs: 60_000 })) {
-      return jsonError("Too many requests. Please try again shortly.", 429);
-    }
+    const rl = rateLimitHeaders(bucketKey, { limit: 10, windowMs: 60_000 }); if (rl) return rl;
 
     const data = await exportClientData(session.user.id, parsed.data.clientId);
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "privacy.export",
       userId: session.user.id,

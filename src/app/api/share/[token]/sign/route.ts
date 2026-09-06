@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { signQuote } from "@/server/shares";
 import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { z } from "zod";
 
 const signSchema = z.object({
@@ -15,9 +15,7 @@ const signSchema = z.object({
 export async function POST(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   try {
     const { token } = await params;
-    if (!rateLimit(`share-sign:${token}`, { limit: 10, windowMs: 60_000 })) {
-      return jsonError("Too many requests. Please try again shortly.", 429);
-    }
+    const rl = rateLimitHeaders(`share-sign:${token}`, { limit: 10, windowMs: 60_000 }); if (rl) return rl;
 
     const body = await req.json();
     const parsed = signSchema.safeParse(body);

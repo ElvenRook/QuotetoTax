@@ -3,7 +3,7 @@ import { requireApiUser } from "@/server/session";
 import { getAssetForOwner, updateAsset, retireAsset } from "@/server/assets";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
-import { tenantId } from "@/server/quotations";
+import { requireBusinessId } from "@/server/business-id";
 import { z } from "zod";
 
 const updateAssetSchema = z.object({
@@ -49,7 +49,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       usefulLifeMonths: data.usefulLifeMonths,
     });
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "asset.update",
       userId: session.user.id,
@@ -72,7 +72,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
 
     const asset = await retireAsset(session.user.id, id);
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "asset.retire",
       userId: session.user.id,

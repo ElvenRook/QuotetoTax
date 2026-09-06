@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { History, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Spinner, QUOTE_STATUS_LABELS, INVOICE_STATUS_LABELS } from "@/components/ui/display";
-import { clientApi, errorMessage } from "@/lib/client-api";
+import { clientApi } from "@/lib/client-api";
+import { useAsyncData } from "@/components/ui/useAsyncData";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 
@@ -48,37 +49,11 @@ function parseSnapshot(dataJson: string | null): SnapshotSummary | null {
  */
 export function RevisionHistory({ endpoint, label = "History" }: { endpoint: string; label?: string }) {
   const [open, setOpen] = useState(false);
-  const [revisions, setRevisions] = useState<Revision[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const cancelledRef = useRef(false);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await clientApi<{ revisions: Revision[] }>(endpoint);
-      if (cancelledRef.current) return;
-      setRevisions(data.revisions ?? []);
-    } catch (e) {
-      if (cancelledRef.current) return;
-      setError(errorMessage(e, "Could not load revision history"));
-    } finally {
-      if (cancelledRef.current) return;
-      setLoading(false);
-    }
-  }, [endpoint]);
-
-  useEffect(() => {
-    if (!open) return;
-    cancelledRef.current = false;
-    async function run() {
-      await load();
-    }
-    void run();
-    return () => { cancelledRef.current = true; };
-  }, [open, load]);
+  const { data: revisions, error, loading } = useAsyncData<Revision[]>(
+    (signal) => clientApi<{ revisions: Revision[] }>(endpoint, { signal }).then((d) => d.revisions ?? []),
+    [endpoint],
+    { disabled: !open, errorFallback: "Could not load revision history" },
+  );
 
   useEffect(() => {
     if (!open) return;

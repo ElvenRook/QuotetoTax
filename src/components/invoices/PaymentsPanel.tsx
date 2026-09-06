@@ -6,6 +6,7 @@ import { Card, EmptyState } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Input, Select, MoneyInput } from "@/components/ui/inputs";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { clientApi, errorMessage } from "@/lib/client-api";
@@ -141,15 +142,16 @@ function PaymentRow({
   onUpdated: (next: InvoiceDto) => void;
   readOnly?: boolean;
 }) {
+  const confirmAction = useConfirm();
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isCreditNoteAllocation = payment.method === "credit-note";
 
   async function remove() {
     if (isCreditNoteAllocation) {
-      if (!window.confirm("Remove this credit note allocation? The invoice outstanding will increase.")) return;
+      if (!await confirmAction({ title: "Remove allocation?", message: "Remove this credit note allocation? The invoice outstanding will increase.", variant: "danger", confirmLabel: "Remove" })) return;
     } else {
-      if (!window.confirm("Delete this payment? The invoice total will be recalculated.")) return;
+      if (!await confirmAction({ title: "Delete payment?", message: "Delete this payment? The invoice total will be recalculated.", variant: "danger", confirmLabel: "Delete" })) return;
     }
     setRemoving(true);
     setError(null);

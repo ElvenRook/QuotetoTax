@@ -133,7 +133,6 @@ describe("PaymentsPanel", () => {
   it("deletes a payment after confirmation", async () => {
     const user = userEvent.setup();
     const onUpdated = vi.fn();
-    vi.stubGlobal("confirm", vi.fn(() => true));
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       expect(String(url)).toBe("/api/invoices/i1/payments");
       expect(init?.method).toBe("DELETE");

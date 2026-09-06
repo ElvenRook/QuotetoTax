@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Plus, Briefcase } from "lucide-react";
 import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
 import { Select } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
-import { clientApi, errorMessage } from "@/lib/client-api";
+import { clientApi } from "@/lib/client-api";
 import { formatPenceAsGBP } from "@/lib/money";
 import { RevenueVsCostBar } from "@/components/jobs/RevenueVsCostBar";
 import { CostDistributionStack } from "@/components/jobs/CostDistributionStack";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 interface JobCosting {
   id: string;
@@ -33,41 +35,23 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export function JobsPage() {
-  const [jobs, setJobs] = useState<JobCosting[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState("");
-  const [costSummary, setCostSummary] = useState<{ costByType: Record<string, number> } | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function loadData() {
-      try {
-        const url = filterStatus ? `/api/jobs?status=${filterStatus}` : "/api/jobs";
-        const [jobsData, summaryData] = await Promise.all([
-          clientApi<{ jobs: JobCosting[] }>(url),
-          filterStatus ? Promise.resolve(null) : clientApi<{ costByType: Record<string, number> }>("/api/jobs/cost-summary").catch(() => null),
-        ]);
-        if (cancelled) return;
-        setJobs(jobsData.jobs);
-        setCostSummary(summaryData);
-        setError(null);
-      } catch (e) {
-        if (!cancelled) setError(errorMessage(e, "Failed to load jobs"));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void loadData();
-    const onPageshow = () => void loadData();
-    window.addEventListener("pageshow", onPageshow);
-    const pollId = setInterval(() => void loadData(), 30_000);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("pageshow", onPageshow);
-      clearInterval(pollId);
-    };
-  }, [filterStatus]);
+  const { data, error, loading, refetch } = useAsyncData<{ jobs: JobCosting[]; costSummary: { costByType: Record<string, number> } | null }>(
+    async (signal) => {
+      const url = filterStatus ? `/api/jobs?status=${filterStatus}` : "/api/jobs";
+      const [jobsData, summaryData] = await Promise.all([
+        clientApi<{ jobs: JobCosting[] }>(url, { signal }),
+        filterStatus ? Promise.resolve(null) : clientApi<{ costByType: Record<string, number> }>("/api/jobs/cost-summary", { signal }).catch(() => null),
+      ]);
+      return { jobs: jobsData.jobs, costSummary: summaryData };
+    },
+    [filterStatus],
+  );
+  useRefreshOnFocus(refetch, { pollMs: 30_000 });
+
+  const jobs = data?.jobs ?? null;
+  const costSummary = data?.costSummary ?? null;
 
   const stats = useMemo(() => {
     if (!jobs) return null;

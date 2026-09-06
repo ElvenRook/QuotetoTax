@@ -9,10 +9,7 @@ import { clientApi, errorMessage } from "@/lib/client-api";
 import { useEmailDefaults } from "@/components/quote/useEmailDefaults";
 import { toE164 } from "@/lib/phone";
 import type { InvoiceDto } from "@/server/invoices";
-
-function shareText(clientName: string, documentName: string, url: string): string {
-  return `Hi ${clientName},\n\nHere's your ${documentName}: ${url}\n\nPlease let me know if you have any questions.`;
-}
+import { shareText } from "@/server/email-templates";
 
 export function InvoiceEmailPanel({
   invoice,

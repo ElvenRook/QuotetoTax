@@ -2,9 +2,9 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/server/session";
 import { sendTestEmail } from "@/server/email";
-import { tenantId } from "@/server/quotations";
+import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 
 const testEmailSchema = z.object({
@@ -15,9 +15,7 @@ const testEmailSchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const session = await requireApiUser();
-    if (!rateLimit(`test-email:${session.user.id}`, { limit: 5, windowMs: 60_000 })) {
-      return jsonError("Too many test emails. Please wait a moment and try again.", 429);
-    }
+    const rl = rateLimitHeaders(`test-email:${session.user.id}`, { limit: 5, windowMs: 60_000 }); if (rl) return rl;
 
     const body = await readJson(req);
     const parsed = testEmailSchema.safeParse(body);
@@ -27,7 +25,7 @@ export async function POST(req: NextRequest) {
 
     await sendTestEmail(parsed.data.to);
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "settings.test_email.sent",
       userId: session.user.id,

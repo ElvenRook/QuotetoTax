@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { FileText, Plus, TrendingUp, Banknote, ArrowRight, LayoutDashboard, ReceiptText, AlertTriangle, Sparkles, HandCoins } from "lucide-react";
 import { Card, EmptyState, Spinner, PageHeader, StatusBadge, InvoiceStatusBadge } from "@/components/ui/display";
@@ -21,6 +21,8 @@ import { VatLiabilityCard } from "@/components/dashboard/VatLiabilityCard";
 import { UnmatchedTransactionsCard } from "@/components/dashboard/UnmatchedTransactionsCard";
 import { TaxYearSummaryCard } from "@/components/dashboard/TaxYearSummaryCard";
 import { TodayRouteCard } from "@/components/dashboard/TodayRouteCard";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 interface DashboardStats {
   counts: {
@@ -51,41 +53,16 @@ interface DashboardStats {
 }
 
 export function Dashboard() {
-  const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [recurring, setRecurring] = useState<{ dueNow: UpcomingRecurringItem[]; upcomingReminders: UpcomingRecurringItem[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data: stats, error, refetch } = useAsyncData<DashboardStats>(
+    (signal) => clientApi<DashboardStats>("/api/dashboard/stats", { signal }),
+    [],
+  );
+  useRefreshOnFocus(refetch);
 
-  const load = useCallback(() => {
-    clientApi<DashboardStats>("/api/dashboard/stats")
-      .then((data) => {
-        setStats(data ?? null);
-        setError(null);
-      })
-      .catch((e) => {
-        setError(errorMessage(e, "Failed to load dashboard"));
-      });
-    // Fetch recurring invoice reminders
-    clientApi<{ dueNow: UpcomingRecurringItem[]; upcomingReminders: UpcomingRecurringItem[] }>("/api/recurring-invoices/sweep")
-      .then((data) => setRecurring(data))
-      .catch(() => {
-        // Non-critical — don't block the dashboard
-      });
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  // Refresh when the tab becomes active again (matches ClientList / Board).
-  useEffect(() => {
-    const refresh = () => void load();
-    window.addEventListener("pageshow", refresh);
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.removeEventListener("pageshow", refresh);
-      window.removeEventListener("focus", refresh);
-    };
-  }, [load]);
+  const { data: recurring } = useAsyncData<{ dueNow: UpcomingRecurringItem[]; upcomingReminders: UpcomingRecurringItem[] }>(
+    (signal) => clientApi<{ dueNow: UpcomingRecurringItem[]; upcomingReminders: UpcomingRecurringItem[] }>("/api/recurring-invoices/sweep", { signal }),
+    [],
+  );
 
   if (error) {
     return (
@@ -100,8 +77,7 @@ export function Dashboard() {
             size="md"
             className="mt-3"
             onClick={() => {
-              setError(null);
-              void load();
+              refetch();
             }}
           >
             Try again
@@ -155,14 +131,14 @@ export function Dashboard() {
 
       {stats.receivables?.payments ? <PaymentsCard payments={stats.receivables.payments} className="mt-6" /> : null}
 
-      <InvoicingDueCard items={stats.invoicingDue} className="mt-6" onInvoiced={() => void load()} />
+      <InvoicingDueCard items={stats.invoicingDue} className="mt-6" onInvoiced={() => refetch()} />
 
       {recurring ? (
         <UpcomingRecurringCard
           dueNow={recurring.dueNow}
           upcoming={recurring.upcomingReminders}
           className="mt-6"
-          onAction={() => void load()}
+          onAction={() => refetch()}
         />
       ) : null}
 

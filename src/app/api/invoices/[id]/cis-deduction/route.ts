@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
-import { tenantId } from "@/server/invoices";
+import { requireBusinessId } from "@/server/business-id";
 import { recordCisDeduction } from "@/server/cis";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 import { z } from "zod";
 
@@ -21,9 +21,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
 
     const bucketKey = `cis-deduction:${session.user.id}`;
-    if (!rateLimit(bucketKey, { limit: 30, windowMs: 60_000 })) {
-      return jsonError("Too many requests. Please try again shortly.", 429);
-    }
+    const rl = rateLimitHeaders(bucketKey, { limit: 30, windowMs: 60_000 }); if (rl) return rl;
 
     const body = await readJson(req);
     const parsed = cisDeductionSchema.safeParse(body);
@@ -47,7 +45,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       parsed.data.notes,
     );
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "cis.deduction.record",
       userId: session.user.id,

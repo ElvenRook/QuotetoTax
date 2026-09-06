@@ -1,0 +1,179 @@
+import nodemailer, { type Transporter } from "nodemailer";
+import { env, isEmailConfigured } from "@/lib/env";
+import { CircuitBreaker, CircuitOpenError } from "@/lib/circuit-breaker";
+
+// ----------------------------------------------------------------------------
+// Transport abstraction — SMTP (any provider) or HTTP API (Resend)
+// ----------------------------------------------------------------------------
+
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer;
+}
+
+export interface EmailMessage {
+  to: string;
+  subject: string;
+  text: string;
+  attachments?: EmailAttachment[];
+}
+
+export interface SendEmailResult {
+  providerMessageId: string | null;
+}
+
+export interface EmailTransport {
+  /** Provider name stored on EmailRecord — "smtp" | "resend". */
+  readonly name: string;
+  send(message: EmailMessage): Promise<SendEmailResult>;
+}
+
+let cached: EmailTransport | null = null;
+let cachedProvider = "";
+
+/** Build the active transport for the configured EMAIL_PROVIDER, or null when
+ *  that provider is not configured. Cached per provider so a re-read picks up
+ *  the current env without leaking stale credentials across config changes. */
+export function buildTransport(provider: string = env.emailProvider): EmailTransport | null {
+  if (provider === "resend") return resendTransport();
+  return smtpTransport();
+}
+
+export function getTransport(): EmailTransport | null {
+  const provider = env.emailProvider;
+  if (cached && cachedProvider === provider) return cached;
+  cachedProvider = provider;
+  cached = buildTransport(provider);
+  return cached;
+}
+
+/** SMTP transport — nodemailer against any SMTP host (Gmail, Outlook, iCloud,
+ *  Zoho, generic). Requires EMAIL_USER / EMAIL_PASS. */
+function smtpTransport(): EmailTransport | null {
+  if (!env.emailUser || !env.emailPass) return null;
+  const nodemailerTransport: Transporter = nodemailer.createTransport({
+    host: env.emailHost,
+    port: env.emailPort,
+    secure: env.emailPort === 465,
+    auth: { user: env.emailUser, pass: env.emailPass },
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 30_000,
+  });
+  return {
+    name: "smtp",
+    async send(message) {
+      const sent = await nodemailerTransport.sendMail({
+        from: env.emailFrom || env.emailUser,
+        to: message.to,
+        subject: message.subject,
+        text: message.text,
+        attachments: message.attachments,
+      });
+      return { providerMessageId: sent.messageId ?? null };
+    },
+  };
+}
+
+/** Resend transport — HTTP API (any OpenAI-style key works the same way as
+ *  BREVO/Postmark would). Requires RESEND_API_KEY + EMAIL_FROM (a sender on a
+ *  verified Resend domain). No SDK dependency — plain fetch. */
+function resendTransport(): EmailTransport | null {
+  if (!env.resendApiKey || !env.emailFrom) return null;
+  return {
+    name: "resend",
+    async send(message) {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${env.resendApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: env.emailFrom,
+          to: [message.to],
+          subject: message.subject,
+          text: message.text,
+          attachments:
+            message.attachments?.map((a) => ({ filename: a.filename, content: a.content.toString("base64") })) ?? [],
+        }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!res.ok) {
+        const body = await res.text().catch(() => "");
+        const err = new Error(`Resend API error ${res.status}: ${body.slice(0, 300)}`);
+        (err as { status?: number }).status = res.status;
+        throw err;
+      }
+      const data = (await res.json().catch(() => null)) as { id?: string } | null;
+      return { providerMessageId: data?.id ?? null };
+    },
+  };
+}
+
+// ----------------------------------------------------------------------------
+// Resilience — circuit breaker + retry classification
+// ----------------------------------------------------------------------------
+
+/**
+ * Fail-fast guard for mail outages: after 3 consecutive failed sends the
+ * breaker opens for 30s, so a down provider turns into an instant error
+ * instead of a 10–30s hang per click. In-memory per process — single instance.
+ */
+export const emailBreaker = new CircuitBreaker({ threshold: 3, cooldownMs: 30_000 });
+
+/** Human-readable failure message: outage vs configuration. */
+export function emailFailureMessage(e: unknown): string {
+  if (e instanceof CircuitOpenError) {
+    return "Email service is temporarily unavailable. Please try again in a few minutes.";
+  }
+  const status = (e as { status?: number }).status ?? (e as { responseCode?: number }).responseCode;
+  if (typeof status === "number" && status >= 400 && status < 500 && status !== 429) {
+    return "Failed to send email. Check the email provider credentials and sender address.";
+  }
+  return "Failed to send email. Check the email provider credentials and recipient address.";
+}
+
+/** Transient failures worth one retry: socket/network errors, SMTP 4xx replies
+ *  (421/450/451/452), HTTP 429 and 5xx. Auth (SMTP 5xx / HTTP 4xx except 429)
+ *  and permanent errors are not retried. */
+export function emailRetryable(e: unknown): boolean {
+  if (!(e instanceof Error)) return true;
+  const code = (e as { code?: string }).code;
+  if (
+    typeof code === "string" &&
+    ["ECONNECTION", "ECONNREFUSED", "ETIMEDOUT", "ESOCKET", "ECONNRESET", "EDNS"].includes(code)
+  ) {
+    return true;
+  }
+  // fetch network failures surface as TypeError with cause.code (ECONNREFUSED…)
+  const causeCode = (e as { cause?: { code?: string } }).cause?.code;
+  if (
+    typeof causeCode === "string" &&
+    ["ECONNECTION", "ECONNREFUSED", "ETIMEDOUT", "ESOCKET", "ECONNRESET", "EDNS", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET"].includes(causeCode)
+  ) {
+    return true;
+  }
+  const responseCode = (e as { responseCode?: number }).responseCode;
+  if (typeof responseCode === "number") return responseCode >= 400 && responseCode < 500;
+  const status = (e as { status?: number }).status;
+  if (typeof status === "number") return status === 429 || status >= 500;
+  return false;
+}
+
+// ----------------------------------------------------------------------------
+// Status — read-only provider info for settings page
+// ----------------------------------------------------------------------------
+
+/** Read-only status for the settings page — what provider is configured. */
+export function emailStatus(): { configured: boolean; provider: string; host: string; from: string } {
+  if (!isEmailConfigured()) {
+    return { configured: false, provider: env.emailProvider, host: "", from: "" };
+  }
+  return {
+    configured: true,
+    provider: env.emailProvider,
+    host: env.emailProvider === "resend" ? "api.resend.com" : env.emailHost,
+    from: env.emailFrom || "",
+  };
+}

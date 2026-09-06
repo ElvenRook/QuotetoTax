@@ -33,6 +33,11 @@ vi.mock("@/server/businesses", () => ({
     id: "biz-1",
     settings: { quoteNumberFormat: "QT-{SEQ:5}-{YYYY}", vatRateBp: 2000 },
   }),
+  resolveBusiness: vi.fn().mockResolvedValue({
+    businessId: "biz-1",
+    vatNumber: null,
+    settings: { quoteNumberFormat: "QT-{SEQ:5}-{YYYY}", vatRateBp: 2000 },
+  }),
 }));
 
 vi.mock("@/lib/env", () => ({

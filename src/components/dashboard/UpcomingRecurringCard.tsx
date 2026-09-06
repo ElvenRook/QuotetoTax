@@ -103,10 +103,12 @@ export function UpcomingRecurringCard({
                     href={`/recurring-invoices/${item.id}`}
                     className="min-w-0 flex-1 transition-opacity hover:opacity-80"
                   >
-                    <p className="truncate text-sm font-medium text-slate-900">{item.title}</p>
+                    <p className="truncate text-sm font-medium text-slate-900">
+                      {item.title}
+                      {item.clientName ? <span className="font-normal text-slate-500"> — {item.clientName}</span> : null}
+                    </p>
                     <p className="truncate text-xs text-slate-500">
                       {FREQ_LABELS[item.frequency]}
-                      {item.clientName ? ` · ${item.clientName}` : ""}
                     </p>
                   </Link>
                   <Button
@@ -148,10 +150,12 @@ export function UpcomingRecurringCard({
                     href={`/recurring-invoices/${item.id}`}
                     className="min-w-0 flex-1 transition-opacity hover:opacity-80"
                   >
-                    <p className="truncate text-sm font-medium text-slate-900">{item.title}</p>
+                    <p className="truncate text-sm font-medium text-slate-900">
+                      {item.title}
+                      {item.clientName ? <span className="font-normal text-slate-500"> — {item.clientName}</span> : null}
+                    </p>
                     <p className="truncate text-xs text-slate-500">
                       {FREQ_LABELS[item.frequency]}
-                      {item.clientName ? ` · ${item.clientName}` : ""}
                       {` · next ${new Date(item.nextRunAt).toLocaleDateString("en-GB")}`}
                     </p>
                   </Link>

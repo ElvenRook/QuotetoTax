@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { computeVat } from "@/server/vat";
-import { tenantId } from "@/server/quotations";
+import { requireBusinessId } from "@/server/business-id";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 import { z } from "zod";
 
@@ -18,9 +18,7 @@ export async function POST(req: NextRequest) {
     const session = await requireApiUser();
 
     const bucketKey = `vat-compute:${session.user.id}`;
-    if (!rateLimit(bucketKey, { limit: 10, windowMs: 60_000 })) {
-      return jsonError("Too many requests. Please try again shortly.", 429);
-    }
+    const rl = rateLimitHeaders(bucketKey, { limit: 10, windowMs: 60_000 }); if (rl) return rl;
 
     const body = await readJson(req);
     const parsed = computeVatSchema.safeParse(body);
@@ -36,7 +34,7 @@ export async function POST(req: NextRequest) {
 
     const computation = await computeVat(session.user.id, periodStart, periodEnd);
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "vat.compute",
       userId: session.user.id,

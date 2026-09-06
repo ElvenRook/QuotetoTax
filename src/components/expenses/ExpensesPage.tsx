@@ -7,11 +7,14 @@ import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { formatPenceAsGBP } from "@/lib/money";
 import { cn } from "@/lib/cn";
 import { ExpenseFormModal } from "@/components/expenses/ExpenseFormModal";
 import { CsvImportModal } from "@/components/expenses/CsvImportModal";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 interface TaxQuarter {
   id: string;
@@ -45,12 +48,12 @@ const QUARTER_LABELS = ["Q1", "Q2", "Q3", "Q4"];
 
 export function ExpensesPage() {
   const router = useRouter();
+  const confirmAction = useConfirm();
   const [quarters, setQuarters] = useState<TaxQuarter[]>([]);
   const [hmrcCategories, setHmrcCategories] = useState<HmrcCategory[]>([]);
   const [selectedQuarterId, setSelectedQuarterId] = useState<string>("");
-  const [expenses, setExpenses] = useState<Expense[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [opError, setOpError] = useState<string | null>(null);
+  const [loadingQuarters, setLoadingQuarters] = useState(true);
 
   // Filters
   const [filterCategory, setFilterCategory] = useState("");
@@ -73,57 +76,38 @@ export function ExpensesPage() {
         if (cancelled) return;
         setQuarters(quartersRes.quarters);
         setHmrcCategories(catsRes);
-        // Auto-select the CURRENT quarter, or the most recent
         const current = quartersRes.quarters.find((q) => q.status === "CURRENT");
         if (current) {
           setSelectedQuarterId(current.id);
         } else if (quartersRes.quarters.length > 0) {
           setSelectedQuarterId(quartersRes.quarters[0].id);
         }
-        setError(null);
-      } catch (e) {
-        if (!cancelled) setError(errorMessage(e, "Failed to load data"));
+      } catch {
+        if (!cancelled) setOpError(errorMessage(null, "Failed to load data"));
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setLoadingQuarters(false);
       }
     }
     void loadData();
-    const onPageshow = () => void loadData();
-    window.addEventListener("pageshow", onPageshow);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("pageshow", onPageshow);
-    };
+    return () => { cancelled = true; };
   }, []);
 
-  // Load expenses when quarter changes
-  useEffect(() => {
-    let cancelled = false;
-    async function loadExpenses() {
-      if (!selectedQuarterId) {
-        setExpenses([]);
-        return;
-      }
-      setExpenses(null);
-      try {
-        const data = await clientApi<Expense[]>(`/api/tax-quarters/${selectedQuarterId}/expenses`);
-        if (cancelled) return;
-        setExpenses(data);
-        setError(null);
-      } catch (e) {
-        if (!cancelled) setError(errorMessage(e, "Failed to load expenses"));
-      }
-    }
-    void loadExpenses();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedQuarterId]);
+  const { data: expensesData, error: expensesError, refetch: refetchExpenses } = useAsyncData<Expense[]>(
+    (signal) => selectedQuarterId
+      ? clientApi<Expense[]>(`/api/tax-quarters/${selectedQuarterId}/expenses`, { signal })
+      : Promise.resolve([]),
+    [selectedQuarterId],
+  );
+  useRefreshOnFocus(refetchExpenses);
+
+  const expenses = expensesData ?? null;
 
   const selectedQuarter = useMemo(
     () => quarters.find((q) => q.id === selectedQuarterId),
     [quarters, selectedQuarterId],
   );
+
+  const error = opError || expensesError;
 
   // Filtered expenses
   const filteredExpenses = useMemo(() => {
@@ -144,31 +128,24 @@ export function ExpensesPage() {
   );
 
   async function handleDelete(expense: Expense) {
-    if (!window.confirm(`Delete "${expense.description}" (${formatPenceAsGBP(Number(expense.amountPence))})?`)) return;
+    if (!await confirmAction({ title: "Delete expense?", message: `Delete "${expense.description}" (${formatPenceAsGBP(Number(expense.amountPence))})?`, variant: "danger", confirmLabel: "Delete" })) return;
     try {
       await clientApi(`/api/tax-quarters/${selectedQuarterId}/expenses/${expense.id}`, { method: "DELETE" });
-      setExpenses((prev) => (prev ?? []).filter((e) => e.id !== expense.id));
+      refetchExpenses();
     } catch (e) {
-      setError(errorMessage(e, "Failed to delete expense"));
+      setOpError(errorMessage(e, "Failed to delete expense"));
     }
   }
 
   function handleExpenseSaved() {
     setShowAddModal(false);
     setEditingExpense(null);
-    // Reload expenses for the current quarter
     if (selectedQuarterId) {
-      setExpenses(null);
-      clientApi<Expense[]>(`/api/tax-quarters/${selectedQuarterId}/expenses`)
-        .then((data) => {
-          setExpenses(data);
-          setError(null);
-        })
-        .catch((e) => setError(errorMessage(e, "Failed to reload expenses")));
+      refetchExpenses();
     }
   }
 
-  if (loading) {
+  if (loadingQuarters) {
     return (
       <div>
         <h1 className="text-xl font-semibold text-slate-900">Expenses</h1>

@@ -1,9 +1,10 @@
+import { requireBusinessId } from "@/server/business-id";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/server/session";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
-import { rateLimit } from "@/server/rate-limit";
-import { getQuoteForOwner, tenantId } from "@/server/quotations";
+import { rateLimitHeaders } from "@/server/rate-limit";
+import { getQuoteForOwner } from "@/server/quotations";
 import { getInvoiceForOwner } from "@/server/invoices";
 import { db } from "@/server/db";
 import { runAiAction, recordAiGeneration, sanitiseBrief, truncateInputValue, AiValidationError, aiConfiguredFlag, aiModelName, aiTypeForAction, type QuoteBrief } from "@/server/ai/service";
@@ -11,7 +12,7 @@ import { runOfflineAction } from "@/server/ai/offline";
 import { AI_SCHEMAS, type AiAction } from "@/server/ai/schemas";
 import { isAiConfigured } from "@/lib/env";
 import { writeAudit } from "@/server/audit";
-import { guardCheck, guardNote, guardKeyForIp } from "@/server/security-guard";
+import { guardCheck, guardKeyForIp } from "@/server/security-guard";
 
 export const OFFLINE_MODEL = "offline-starter";
 
@@ -59,11 +60,7 @@ export async function POST(req: NextRequest) {
     // AI calls (or offline generation) can be hammered — cap per-user rate.
     const ip = getClientIp(req) ?? "unknown";
     const bucketKey = `ai:${session.user.id}:${ip}`;
-    if (!rateLimit(bucketKey, { limit: 30, windowMs: 60_000 })) {
-      // Persistent abuse escalates on the behavioural guard (cost protection).
-      guardNote(guardKeyForIp(ip), "ai-spike");
-      return jsonError("Too many AI requests. Please wait a moment and try again.", 429);
-    }
+    const rl = rateLimitHeaders(bucketKey, { limit: 30, windowMs: 60_000 }); if (rl) return rl;
 
     // Behavioural guard: an address repeatedly hitting the AI route (or any
     // other guarded route) gets throttled/banned before the rate limit alone.
@@ -114,7 +111,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     const settings = await db.businessSettings.findUnique({ where: { businessId } });
     const privacyMode = settings?.aiPrivacyMode ?? false;
 
@@ -179,6 +176,39 @@ export async function POST(req: NextRequest) {
 
       return jsonOk({ output, action, model, configured: aiConfiguredFlag() });
     } catch (e) {
+      // Online provider failed — fall back to deterministic offline generator
+      // so the user always gets a result instead of an error.
+      if (!privacyMode && isAiConfigured()) {
+        console.warn("[ai] provider failed, falling back to offline:", e instanceof Error ? e.message : String(e));
+
+        const { output, raw } = runOfflineAction(action, brief ?? {}, promptInput);
+
+        await recordAiGeneration({
+          businessId,
+          quotationId,
+          invoiceId,
+          userId: session.user.id,
+          type: aiTypeForAction(action),
+          model: OFFLINE_MODEL,
+          prompt: promptJson,
+          rawResponse: raw,
+          validated: JSON.stringify(output),
+          status: "MODEL_ERROR",
+          errorCode: "fallback_offline",
+        });
+
+        await writeAudit({
+          action: `ai.${action}`,
+          userId: session.user.id,
+          quotationId: quotationId ?? null,
+          invoiceId: invoiceId ?? null,
+          metadata: { model: OFFLINE_MODEL, privacyMode, fallbackOffline: true },
+          ip: getClientIp(req),
+        });
+
+        return jsonOk({ output, action, model: OFFLINE_MODEL, configured: false });
+      }
+
       const status = e instanceof AiValidationError ? "VALIDATION_ERROR" : "MODEL_ERROR";
       const errorCode = e instanceof AiValidationError ? "validation_failed" : "model_error";
       await recordAiGeneration({

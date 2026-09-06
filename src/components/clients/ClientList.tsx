@@ -1,15 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Search, Pencil, Trash2, Users, FileText, Upload, Tags } from "lucide-react";
 import { Card, EmptyState, Spinner, PageHeader } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
-import { clientApi, errorMessage } from "@/lib/client-api";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { clientApi } from "@/lib/client-api";
 import { ImportClientsModal } from "@/components/clients/ImportClientsModal";
 import { CustomFieldsModal } from "@/components/clients/CustomFieldsModal";
+import { useAsyncData } from "@/components/ui/useAsyncData";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 interface ClientRow {
   id: string;
@@ -20,94 +23,62 @@ interface ClientRow {
   city: string | null;
 }
 
+const PAGE_SIZE = 20;
+
 export function ClientList() {
   const router = useRouter();
+  const confirmAction = useConfirm();
   const [q, setQ] = useState("");
-  const [items, setItems] = useState<ClientRow[] | null>(null);
-  const [total, setTotal] = useState(0);
-  const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
   const [fieldsOpen, setFieldsOpen] = useState(false);
-  const PAGE_SIZE = 20;
-  const mounted = useRef(true);
 
-  const load = useCallback(async (query: string, skip = 0) => {
-    const url = `/api/clients?take=${PAGE_SIZE}&skip=${skip}${query ? `&q=${encodeURIComponent(query)}` : ""}`;
-    try {
-      const data = await clientApi<{ items: ClientRow[]; total: number }>(url);
-      if (!mounted.current) return;
-      setItems(data.items);
-      setTotal(data.total);
-      setError(null);
-    } catch (e) {
-      if (mounted.current) setError(errorMessage(e, "Failed to load clients."));
-    }
-  }, []);
-
+  // Debounced search
+  const [debouncedQ, setDebouncedQ] = useState("");
   useEffect(() => {
-    mounted.current = true;
-    async function run() {
-      await load("");
-    }
-    void run();
-    return () => {
-      mounted.current = false;
-    };
-  }, [load]);
+    const t = setTimeout(() => setDebouncedQ(q), 250);
+    return () => clearTimeout(t);
+  }, [q]);
 
-  // Refresh whenever this page becomes active again — back/forward navigation
-  // (bfcache), tab refocus, or returning after creating/editing a client — so
-  // the list always reflects newly added clients.
-  useEffect(() => {
-    const refresh = () => void load(q, page * PAGE_SIZE);
-    window.addEventListener("pageshow", refresh);
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.removeEventListener("pageshow", refresh);
-      window.removeEventListener("focus", refresh);
-    };
-  }, [q, page, load]);
+  const { data, error, refetch } = useAsyncData<{ items: ClientRow[]; total: number }>(
+    (signal) => {
+      const url = `/api/clients?take=${PAGE_SIZE}&skip=${page * PAGE_SIZE}${debouncedQ ? `&q=${encodeURIComponent(debouncedQ)}` : ""}`;
+      return clientApi<{ items: ClientRow[]; total: number }>(url, { signal });
+    },
+    [debouncedQ, page],
+  );
+  useRefreshOnFocus(refetch);
 
-  // Restart at the first page whenever the search term changes. This is the
-  // documented "adjust state when props change" render-phase pattern, applied
-  // to the debounced search below.
+  const items = data?.items ?? null;
+  const total = data?.total ?? 0;
+
+  // Reset to first page when search term changes
   const [lastQ, setLastQ] = useState(q);
   if (q !== lastQ) {
     setLastQ(q);
     setPage(0);
   }
 
-  // debounced search
-  useEffect(() => {
-    const t = setTimeout(() => void load(q, 0), 250);
-    return () => clearTimeout(t);
-  }, [q, load]);
-
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   function goTo(next: number) {
     if (next < 0 || next >= totalPages) return;
     setPage(next);
-    void load(q, next * PAGE_SIZE);
   }
 
   async function remove(id: string, name: string) {
-    if (!window.confirm(`Delete ${name}? Their quotations are kept, but the client record is removed.`)) return;
+    if (!await confirmAction({ title: `Delete ${name}?`, message: `Delete ${name}? Their quotations are kept, but the client record is removed.`, variant: "danger", confirmLabel: "Delete" })) return;
     try {
       await clientApi<{ ok: boolean }>(`/api/clients/${id}`, { method: "DELETE" });
-      setError(null);
-    } catch (e) {
-      setError(errorMessage(e, "Could not delete the client."));
+    } catch {
       return;
     }
     router.refresh();
     // If we removed the last row on a page, step back a page.
     if (items && items.length === 1 && page > 0) {
       setPage(page - 1);
-      void load(q, (page - 1) * PAGE_SIZE);
     } else {
-      void load(q, page * PAGE_SIZE);
+      refetch();
     }
   }
 
@@ -135,7 +106,7 @@ export function ClientList() {
         <ImportClientsModal
           onClose={() => setImportOpen(false)}
           onImported={() => {
-            void load(q, page * PAGE_SIZE);
+            refetch();
           }}
         />
       ) : null}
@@ -171,8 +142,7 @@ export function ClientList() {
                 size="md"
                 className="mt-3"
                 onClick={() => {
-                  setError(null);
-                  void load(q, page * PAGE_SIZE);
+                  refetch();
                 }}
               >
                 Try again

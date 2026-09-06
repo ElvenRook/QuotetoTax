@@ -2,9 +2,9 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/server/session";
 import { sendInvoiceEmail } from "@/server/email";
-import { tenantId } from "@/server/invoices";
+import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
-import { rateLimit } from "@/server/rate-limit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 
 const emailRequestSchema = z.object({
@@ -20,9 +20,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
 
     const bucketKey = `email:${session.user.id}`;
-    if (!rateLimit(bucketKey, { limit: 10, windowMs: 60_000 })) {
-      return jsonError("Too many emails sent. Please wait a moment and try again.", 429);
-    }
+    const rl = rateLimitHeaders(bucketKey, { limit: 10, windowMs: 60_000 }); if (rl) return rl;
 
     const body = await readJson(req);
     const parsed = emailRequestSchema.safeParse(body);
@@ -37,7 +35,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     };
     const { record } = await sendInvoiceEmail(session.user.id, id, opts);
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "credit-note.email.sent",
       userId: session.user.id,

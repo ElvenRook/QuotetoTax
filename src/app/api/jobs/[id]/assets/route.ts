@@ -3,8 +3,8 @@ import { requireApiUser } from "@/server/session";
 import { listJobAssets, assignAssetToJob, listAvailableAssets } from "@/server/assets";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
-import { rateLimit } from "@/server/rate-limit";
-import { tenantId } from "@/server/quotations";
+import { rateLimitHeaders } from "@/server/rate-limit";
+import { requireBusinessId } from "@/server/business-id";
 import { z } from "zod";
 
 const assignSchema = z.object({
@@ -33,9 +33,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
 
     const bucketKey = `job-asset:${session.user.id}`;
-    if (!rateLimit(bucketKey, { limit: 20, windowMs: 60_000 })) {
-      return jsonError("Too many requests. Please try again shortly.", 429);
-    }
+    const rl = rateLimitHeaders(bucketKey, { limit: 20, windowMs: 60_000 }); if (rl) return rl;
 
     const body = await readJson(req);
     const parsed = assignSchema.safeParse(body);
@@ -45,7 +43,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const jobAsset = await assignAssetToJob(session.user.id, id, parsed.data.assetId);
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "job.asset.assign",
       userId: session.user.id,

@@ -1,8 +1,9 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { getBusinessWithSettings } from "@/server/businesses";
-import { billToSnapshot, type BillToClientSource } from "@/server/invoices";
-import { renderQuoteNumber } from "@/lib/calc/numbering";
+import { resolveBusiness } from "@/server/businesses";
+import { requireBusinessId } from "@/server/business-id";
+import { billToSnapshot, type BillToClientSource, nextInvoiceNumber } from "@/server/invoices";
+import { toISODate } from "@/lib/format";
 import { retainUntilFor } from "@/lib/retention";
 import type { Prisma, RecurringFrequency, RecurringInvoiceStatus, LineItemCategory } from "@prisma/client";
 
@@ -88,12 +89,9 @@ const RECURRING_INCLUDE = {
 
 type RecurringRow = Prisma.RecurringInvoiceGetPayload<{ include: typeof RECURRING_INCLUDE }>;
 
-function iso(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
+// toISODate — imported from @/lib/format (replaces local iso())
+// resolveBusiness — imported from @/server/businesses
+// nextInvoiceNumber — imported from @/server/invoices
 
 function isoDateTime(d: Date): string {
   return d.toISOString();
@@ -112,9 +110,9 @@ function serializeRecurringInvoice(row: RecurringRow): RecurringInvoiceDto {
     frequency: row.frequency,
     interval: row.interval,
     dayOfMonth: row.dayOfMonth,
-    startAt: iso(row.startAt),
+    startAt: toISODate(row.startAt),
     endAfterCount: row.endAfterCount,
-    endAt: row.endAt ? iso(row.endAt) : null,
+    endAt: row.endAt ? toISODate(row.endAt) : null,
     generatedCount: row.generatedCount,
     status: row.status,
     cancelledAt: row.cancelledAt ? isoDateTime(row.cancelledAt) : null,
@@ -149,16 +147,7 @@ function serializeRecurringInvoice(row: RecurringRow): RecurringInvoiceDto {
 // Helpers
 // ----------------------------------------------------------------------------
 
-async function resolveBusiness(ownerId: string) {
-  const biz = await getBusinessWithSettings(ownerId);
-  if (!biz || !biz.settings) throw new ApiError("No business profile found", 404);
-  return { businessId: biz.id, settings: biz.settings };
-}
-
-async function tenantId(ownerId: string): Promise<string> {
-  const { businessId } = await resolveBusiness(ownerId);
-  return businessId;
-}
+// resolveBusiness — imported from @/server/businesses
 
 /** Compute the next run date from a given date and frequency. */
 export function computeNextRunAt(frequency: RecurringFrequency, interval: number, dayOfMonth: number | null, from: Date): Date {
@@ -289,7 +278,7 @@ export async function updateRecurringInvoice(
     remindDaysBefore?: number;
   },
 ): Promise<RecurringInvoiceDto> {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   return db.$transaction(async (tx) => {
     const existing = await tx.recurringInvoice.findFirst({ where: { id, businessId } });
     if (!existing) throw new ApiError("Recurring invoice not found", 404);
@@ -335,7 +324,7 @@ export async function updateRecurringInvoice(
 }
 
 export async function pauseRecurringInvoice(ownerId: string, id: string): Promise<RecurringInvoiceDto> {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const existing = await db.recurringInvoice.findFirst({ where: { id, businessId } });
   if (!existing) throw new ApiError("Recurring invoice not found", 404);
   if (existing.status !== "ACTIVE") throw new ApiError("Only active recurring invoices can be paused.", 409);
@@ -349,7 +338,7 @@ export async function pauseRecurringInvoice(ownerId: string, id: string): Promis
 }
 
 export async function resumeRecurringInvoice(ownerId: string, id: string): Promise<RecurringInvoiceDto> {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const existing = await db.recurringInvoice.findFirst({ where: { id, businessId } });
   if (!existing) throw new ApiError("Recurring invoice not found", 404);
   if (existing.status !== "PAUSED") throw new ApiError("Only paused recurring invoices can be resumed.", 409);
@@ -370,7 +359,7 @@ export async function cancelRecurringInvoice(
   id: string,
   reason?: string,
 ): Promise<RecurringInvoiceDto> {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const existing = await db.recurringInvoice.findFirst({ where: { id, businessId } });
   if (!existing) throw new ApiError("Recurring invoice not found", 404);
   if (existing.status === "CANCELLED") throw new ApiError("Already cancelled.", 409);
@@ -392,7 +381,7 @@ export async function cancelRecurringInvoice(
 // ----------------------------------------------------------------------------
 
 export async function getRecurringInvoice(ownerId: string, id: string): Promise<RecurringInvoiceDto> {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const row = await db.recurringInvoice.findFirst({ where: { id, businessId }, include: RECURRING_INCLUDE });
   if (!row) throw new ApiError("Recurring invoice not found", 404);
   return serializeRecurringInvoice(row);
@@ -402,7 +391,7 @@ export async function listRecurringInvoices(
   ownerId: string,
   opts: RecurringInvoiceListOptions = {},
 ): Promise<{ items: RecurringInvoiceDto[]; total: number; page: number; limit: number }> {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const page = Math.max(opts.page ?? 1, 1);
   const limit = Math.min(opts.limit ?? 20, 100);
 
@@ -455,7 +444,7 @@ export interface UpcomingRecurring {
  * 3. Returns recurrings in the reminder window (nextRunAt within remindDaysBefore).
  */
 export async function sweepRecurringInvoices(ownerId: string) {
-  const businessId = await tenantId(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const now = new Date();
 
   // Find recurrings that need a reminder (nextRunAt within remindDaysBefore, but not yet due)
@@ -658,15 +647,4 @@ export async function generateInvoiceFromRecurring(
   });
 }
 
-// ----------------------------------------------------------------------------
-// Invoice number allocation (reuse pattern from invoices.ts)
-// ----------------------------------------------------------------------------
-
-async function nextInvoiceNumber(tx: Prisma.TransactionClient, businessId: string, format: string, now: Date) {
-  const business = await tx.business.findUnique({ where: { id: businessId } });
-  if (!business) throw new ApiError("No business profile found", 404);
-  const seq = business.invoiceSeq + 1;
-  const invoiceNumber = renderQuoteNumber(format, seq, now);
-  await tx.business.update({ where: { id: businessId }, data: { invoiceSeq: seq } });
-  return invoiceNumber;
-}
+// nextInvoiceNumber — imported from @/server/invoices

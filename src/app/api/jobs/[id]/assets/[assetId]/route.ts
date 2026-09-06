@@ -3,7 +3,7 @@ import { requireApiUser } from "@/server/session";
 import { unassignAssetFromJob } from "@/server/assets";
 import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
-import { tenantId } from "@/server/quotations";
+import { requireBusinessId } from "@/server/business-id";
 
 // DELETE /api/jobs/[id]/assets/[assetId] — unassign asset
 export async function DELETE(
@@ -16,7 +16,7 @@ export async function DELETE(
 
     await unassignAssetFromJob(session.user.id, id, assetId);
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "job.asset.unassign",
       userId: session.user.id,

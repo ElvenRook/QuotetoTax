@@ -3,8 +3,8 @@ import { requireApiUser } from "@/server/session";
 import { listAssets, createAsset } from "@/server/assets";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
-import { rateLimit } from "@/server/rate-limit";
-import { tenantId } from "@/server/quotations";
+import { rateLimitHeaders } from "@/server/rate-limit";
+import { requireBusinessId } from "@/server/business-id";
 import { z } from "zod";
 
 const createAssetSchema = z.object({
@@ -40,9 +40,7 @@ export async function POST(req: NextRequest) {
     const session = await requireApiUser();
 
     const bucketKey = `asset:${session.user.id}`;
-    if (!rateLimit(bucketKey, { limit: 30, windowMs: 60_000 })) {
-      return jsonError("Too many requests. Please try again shortly.", 429);
-    }
+    const rl = rateLimitHeaders(bucketKey, { limit: 30, windowMs: 60_000 }); if (rl) return rl;
 
     const body = await readJson(req);
     const parsed = createAssetSchema.safeParse(body);
@@ -60,7 +58,7 @@ export async function POST(req: NextRequest) {
       usefulLifeMonths: data.usefulLifeMonths,
     });
 
-    const businessId = await tenantId(session.user.id);
+    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "asset.create",
       userId: session.user.id,

@@ -8,11 +8,13 @@ import { PageHeader, Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { formatPenceAsGBP } from "@/lib/money";
 import { cn } from "@/lib/cn";
 import { CostEntryForm } from "@/components/jobs/CostEntryForm";
 import { CostBreakdownDonut } from "@/components/jobs/CostBreakdownDonut";
+import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 interface CostEntry {
   id: string;
@@ -51,6 +53,7 @@ const COST_TYPE_COLORS: Record<string, string> = {
 
 export function JobDetailPage({ jobId }: { jobId: string }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -88,12 +91,10 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
 
   useEffect(() => {
     const cancel = load();
-    const pollId = setInterval(() => void load(), 30_000);
-    return () => {
-      cancel();
-      clearInterval(pollId);
-    };
+    return cancel;
   }, [load]);
+
+  useRefreshOnFocus(() => void load(), { pollMs: 30_000 });
 
   async function handleStatusChange(status: string) {
     try {
@@ -108,7 +109,7 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
   }
 
   async function handleDeleteCost(costId: string) {
-    if (!window.confirm("Delete this cost entry?")) return;
+    if (!await confirm({ title: "Delete cost entry?", message: "Delete this cost entry?", variant: "danger", confirmLabel: "Delete" })) return;
     try {
       await clientApi(`/api/jobs/${jobId}/costs/${costId}`, { method: "DELETE" });
       void load();
@@ -118,7 +119,7 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
   }
 
   async function handleCreateInvoice() {
-    if (!window.confirm("Create an invoice from this job? This will generate a draft invoice from the cost entries.")) return;
+    if (!await confirm({ title: "Create invoice?", message: "Create an invoice from this job? This will generate a draft invoice from the cost entries.", confirmLabel: "Create" })) return;
     setCreatingInvoice(true);
     setError(null);
     try {
@@ -148,7 +149,7 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
   }
 
   async function handleUnassignAsset(assetId: string) {
-    if (!window.confirm("Remove this asset from the job?")) return;
+    if (!await confirm({ title: "Remove asset?", message: "Remove this asset from the job?", variant: "danger", confirmLabel: "Remove" })) return;
     try {
       await clientApi(`/api/jobs/${jobId}/assets/${assetId}`, { method: "DELETE" });
       void load();
