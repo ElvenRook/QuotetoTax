@@ -7,6 +7,16 @@ effort.
 
 ## Completed
 
+### 1. `quotations.ts` Server File Split
+**Status:** ✅ Done
+Split `quotations.ts` (1156 lines) into 4 focused modules:
+- `quotations-types.ts` (275 lines) — DTOs, serialization, interfaces
+- `quotations-dashboard.ts` (148 lines) — listing, stats, accepted quotes
+- `quotations-gdpr.ts` (49 lines) — retention + purge
+- `quotations.ts` (562 lines) — core CRUD, barrel re-exports (-51%)
+
+Extracted shared `copyQuoteToDraft()` helper eliminating duplication between `duplicateQuote` and `requoteQuote`. Zero import path changes across 26 consumers.
+
 ### 2. `invoices.ts` Server File Split
 **Status:** ✅ Done
 Split `invoices.ts` (1755 lines) into `invoices-gdpr.ts` (GDPR erasure/export) and `invoices-dashboard.ts` (quarterly analytics). `computePaymentStatus()` extracted as shared helper. ~22% reduction (1755 → 1360 lines).
@@ -33,22 +43,6 @@ Split `InvoiceEditor.tsx` (925 lines) into 4 focused modules:
 - `InvoiceEditor.tsx` (99 lines) — orchestrator with re-exports
 
 Zero import path changes across consumers. CreditNoteEditor uses its own separate component (not extracted in this phase).
-
-
-
----
-
-## Priority 1 — High Impact
-
-### 6. Extract `shares.ts` Sub-modules
-**Effort:** 1 day
-**Risk:** Medium
-**Files:** `src/server/shares.ts` (1003 lines, contains 517-line function)
-
-Split into:
-- `shares-core.ts` — token CRUD
-- `shares-render.ts` — public page data assembly
-- `shares-accept.ts` — acceptance/signing workflow
 
 ---
 
