@@ -40,8 +40,8 @@ test("money-flow journey: client → quotation → accepted → invoice → paid
   await fillStable(page.getByLabel("Unit cost"), "50");
   await expect(page.getByLabel("Description")).toHaveValue("E2E material item");
 
-  page.on("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Mark as sent" }).click();
+  await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Sent", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Mark accepted" }).click();
   await expect(page.getByText("Accepted", { exact: true })).toBeVisible();
@@ -57,6 +57,7 @@ test("money-flow journey: client → quotation → accepted → invoice → paid
   await expect(page).toHaveURL(/\/invoices\/[^/]+$/);
 
   await page.getByRole("button", { name: "Send invoice" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByLabel("Payment amount")).toBeVisible();
 
   await fillStable(page.getByLabel("Payment amount"), "250");

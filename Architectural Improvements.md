@@ -1,29 +1,44 @@
 # Architectural Improvements Roadmap
 
 Candidates from the architecture survey, ordered by priority and estimated
-effort. None have been implemented yet.
+effort.
 
 ---
 
+## Completed
+
+### 2. `invoices.ts` Server File Split
+**Status:** ✅ Done
+Split `invoices.ts` (1755 lines) into `invoices-gdpr.ts` (GDPR erasure/export) and `invoices-dashboard.ts` (quarterly analytics). `computePaymentStatus()` extracted as shared helper. ~22% reduction (1755 → 1360 lines).
+
+### 5. ConfirmDialog / PromptDialog extraction
+**Status:** ✅ Done
+Replaced all `window.confirm` (21 sites) and `window.prompt` (2 sites) with
+accessible `ConfirmDialog` and `PromptDialog` components. `useConfirm()` /
+`usePrompt()` hooks via context. E2E tests updated to click in-DOM buttons
+instead of native dialog handlers.
+
+### 6. Extract `shares.ts` Sub-modules
+**Status:** ✅ Done
+Split `shares.ts` (1003 lines) into `shares-core.ts`, `shares-render.ts`,
+`shares-accept.ts` with barrel re-export from `shares.ts`. Zero import path
+changes across consumers.
+
+### 7. InvoiceEditor Component Decomposition
+**Status:** ✅ Done
+Split `InvoiceEditor.tsx` (925 lines) into 4 focused modules:
+- `BillToAddress.tsx` (72 lines) — BillTo types, helpers, address component
+- `SentInvoiceView.tsx` (242 lines) — read-only sent invoice view + VoidButton
+- `DraftInvoiceEditor.tsx` (472 lines) — full draft/revise editing UI
+- `InvoiceEditor.tsx` (99 lines) — orchestrator with re-exports
+
+Zero import path changes across consumers. CreditNoteEditor uses its own separate component (not extracted in this phase).
+
 
 
 ---
 
-### 2. Extract `invoices.ts` Sub-modules
-**Effort:** 1-2 days
-**Risk:** Medium
-**Files:** `src/server/invoices.ts` (1639 lines)
-
-Split into focused modules:
-- `invoices-core.ts` — CRUD, status transitions
-- `invoices-payments.ts` — payment recording, statutory interest
-- `invoices-cis.ts` — CIS deduction logic
-- `invoices-dashboard.ts` — analytics queries (212 lines, extractable)
-- `invoices-gdpr.ts` — retention/purge operations (134 lines, extractable)
-
-Each concern becomes independently testable. ~30 import paths need updating.
-
---
+## Priority 1 — High Impact
 
 ### 6. Extract `shares.ts` Sub-modules
 **Effort:** 1 day
@@ -38,18 +53,6 @@ Split into:
 ---
 
 ## Priority 3 — Lower Impact or Higher Risk
-
-### 7. InvoiceEditor Component Decomposition
-**Effort:** 1 day
-**Risk:** Medium
-**Files:** `src/components/invoices/InvoiceEditor.tsx` (949 lines)
-
-Split into `DraftEditor`, `SentView`, `VoidButton`, `BillToAddress`, and
-`InvoiceTotals`. Share `BillToAddress` with `src/server/pdf.tsx`. The
-`CreditNoteEditor.tsx` (581 lines) is a near-duplicate and should be aligned.
-
----
-
 
 ### 10. Expand Server Component Adoption
 **Effort:** 2+ days

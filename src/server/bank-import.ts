@@ -1,6 +1,7 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { getBusinessIdForOwner } from "@/server/businesses";
+import { computePaymentStatus } from "@/server/invoices";
 import { parseBankCsv } from "@/lib/csv-bank";
 import { log } from "@/lib/log";
 import { writeAudit } from "@/server/audit";
@@ -332,13 +333,13 @@ export async function matchTransactionToInvoice(
     const grand = Number(invoice.grandTotalPence ?? 0);
     const allPayments = await tx.invoicePayment.findMany({ where: { invoiceId } });
     const totalPaid = allPayments.reduce((acc, p) => acc + Number(p.amountPence), 0);
-    const fullyPaid = grand > 0 && totalPaid >= grand;
+    const { status, paidAt } = computePaymentStatus(grand, totalPaid, bankTx.date);
 
     await tx.invoice.update({
       where: { id: invoiceId },
       data: {
-        status: fullyPaid ? "PAID" : "PARTIAL",
-        paidAt: fullyPaid ? bankTx.date : null,
+        status,
+        paidAt,
         updatedByUserId: ownerId,
       },
     });
@@ -421,13 +422,13 @@ export async function unmatchTransaction(
           const grand = Number(inv.grandTotalPence ?? 0);
           const payments = await prismaTx.invoicePayment.findMany({ where: { invoiceId: tx.matchedInvoiceId } });
           const totalPaid = payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
-          const status = totalPaid >= grand && grand > 0 ? "PAID" : totalPaid > 0 ? "PARTIAL" : "SENT";
+          const { status, paidAt } = computePaymentStatus(grand, totalPaid);
 
           await prismaTx.invoice.update({
             where: { id: tx.matchedInvoiceId },
             data: {
               status,
-              paidAt: status === "PAID" ? new Date() : null,
+              paidAt,
               updatedByUserId: ownerId,
             },
           });

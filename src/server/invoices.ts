@@ -29,6 +29,26 @@ import type { Prisma, InvoiceStatus } from "@prisma/client";
  */
 
 // ----------------------------------------------------------------------------
+// Payment status computation
+// ----------------------------------------------------------------------------
+
+/** Derive invoice status + paidAt from current payment totals. */
+export function computePaymentStatus(
+  grandTotalPence: number,
+  totalPaidPence: number,
+  paidAtDate?: Date | null,
+): { status: InvoiceStatus; paidAt: Date | null } {
+  const grand = grandTotalPence;
+  if (grand > 0 && totalPaidPence >= grand) {
+    return { status: "PAID", paidAt: paidAtDate ?? new Date() };
+  }
+  if (totalPaidPence > 0) {
+    return { status: "PARTIAL", paidAt: null };
+  }
+  return { status: "SENT", paidAt: null };
+}
+
+// ----------------------------------------------------------------------------
 // Serialization (Prisma BigInt -> plain numbers for the client)
 // ----------------------------------------------------------------------------
 
@@ -860,13 +880,13 @@ export async function allocateCreditNote(
     // Recompute target invoice status
     const updatedPayments = await tx.invoicePayment.findMany({ where: { invoiceId: targetInvoiceId } });
     const totalPaid = updatedPayments.reduce((acc, p) => acc + Number(p.amountPence), 0);
-    const fullyPaid = targetGrand > 0 && totalPaid >= targetGrand;
+    const { status, paidAt } = computePaymentStatus(targetGrand, totalPaid);
 
     const updatedTarget = await tx.invoice.update({
       where: { id: targetInvoiceId },
       data: {
-        status: fullyPaid ? "PAID" : "PARTIAL",
-        paidAt: fullyPaid ? new Date() : null,
+        status,
+        paidAt,
         updatedByUserId: ownerId,
       },
       include: INVOICE_INCLUDE,
@@ -902,11 +922,11 @@ export async function unallocatePayment(
     const grand = Number(inv.grandTotalPence ?? 0);
     const payments = await tx.invoicePayment.findMany({ where: { invoiceId } });
     const totalPaid = payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
-    const status = totalPaid >= grand && grand > 0 ? "PAID" : totalPaid > 0 ? "PARTIAL" : "SENT";
+    const { status, paidAt } = computePaymentStatus(grand, totalPaid);
 
     const updated = await tx.invoice.update({
       where: { id: invoiceId },
-      data: { status, paidAt: status === "PAID" ? new Date() : null, updatedByUserId: ownerId },
+      data: { status, paidAt, updatedByUserId: ownerId },
       include: INVOICE_INCLUDE,
     });
     return serializeInvoice(updated);
@@ -1308,18 +1328,18 @@ export async function recordInvoicePayment(
     const grand = Number(inv.grandTotalPence ?? 0);
     const payments = await tx.invoicePayment.findMany({ where: { invoiceId } });
     const totalPaid = payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
-    const fullyPaid = grand > 0 && totalPaid >= grand;
+    const { status, paidAt } = computePaymentStatus(grand, totalPaid, receivedAt);
 
     const updated = await tx.invoice.update({
       where: { id: invoiceId },
       data: {
-        status: fullyPaid ? "PAID" : "PARTIAL",
-        paidAt: fullyPaid ? receivedAt : null,
+        status,
+        paidAt,
         updatedByUserId: ownerId,
       },
       include: INVOICE_INCLUDE,
     });
-    return { invoice: serializeInvoice(updated), fullyPaid };
+    return { invoice: serializeInvoice(updated), fullyPaid: status === "PAID" };
   });
 
   // Cancel payment reminders outside the transaction to avoid timeout
@@ -1363,292 +1383,31 @@ export async function deleteInvoicePayment(ownerId: string, invoiceId: string, p
     const grand = Number(inv.grandTotalPence ?? 0);
     const payments = await tx.invoicePayment.findMany({ where: { invoiceId } });
     const totalPaid = payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
-    const status = totalPaid >= grand && grand > 0 ? "PAID" : totalPaid > 0 ? "PARTIAL" : "SENT";
+    const { status, paidAt } = computePaymentStatus(grand, totalPaid);
 
     const updated = await tx.invoice.update({
       where: { id: invoiceId },
-      data: { status, paidAt: status === "PAID" ? new Date() : null, updatedByUserId: ownerId },
+      data: { status, paidAt, updatedByUserId: ownerId },
       include: INVOICE_INCLUDE,
     });
     return serializeInvoice(updated);
   });
 }
 
-// ----------------------------------------------------------------------------
-// GDPR — erasure & subject access export
-// ----------------------------------------------------------------------------
+// Re-export GDPR functions from sub-module
+export { redactClientData, purgeRetiredInvoiceData, exportClientData } from "@/server/invoices-gdpr";
 
-/**
- * Erase a client's personal data per UK GDPR erasure request. HMRC record-keeping
- * (6 years for invoices) overrides erasure for tax documents, so invoices keep
- * their amounts/dates/numbers but lose all PII links; related email records are
- * scheduled for hard deletion after the statutory retention period.
- */
-export async function redactClientData(ownerId: string, clientId: string) {
-  const businessId = await requireBusinessId(ownerId);
-  return db.$transaction(async (tx) => {
-    const client = await tx.client.findFirst({ where: { id: clientId, businessId } });
-    if (!client) throw new ApiError("Client not found", 404);
-
-    const erasedName = `[Erased client — ${new Date().toISOString().slice(0, 10)}]`;
-    const retainUntil = retentionDate(new Date(), RETAIN_INVOICES_YEARS);
-
-    // Erasure wins over HMRC record-keeping: invoices keep amounts, dates and
-    // numbers (6-year retention) but lose every scrap of identifying text —
-    // including the client name, which previously survived inside the title.
-    await tx.invoice.updateMany({
-      where: { businessId, clientId },
-      data: { clientId: null, title: erasedName },
-    });
-    await tx.quotation.updateMany({
-      where: { businessId, clientId },
-      data: {
-        clientId: null,
-        siteContact: null,
-        siteAddressLine1: null,
-        siteAddressLine2: null,
-        siteCity: null,
-        sitePostcode: null,
-      },
-    });
-    // Only match email records when the client has a stored email — an undefined
-    // `to` would match every record in the business and redact unrelated mail.
-    // Body/subject/error can all contain the client's name or address, so they
-    // are redacted too, not just the recipient field.
-    if (client.email) {
-      await tx.emailRecord.updateMany({
-        where: { businessId, to: client.email },
-        data: { retainedUntil: retainUntil, to: "[erased]", subject: "[erased]", body: "[erased]", error: null },
-      });
-    }
-    // Null out the client row (soft-delete pattern used across the app).
-    await tx.client.update({
-      where: { id: clientId },
-      data: { deletedAt: new Date(), name: erasedName, companyName: null, addressLine1: null, addressLine2: null, city: null, county: null, postcode: null, phone: null, email: null, notes: null },
-    });
-    return { erased: true };
-  });
-}
-
-/**
- * Storage-limitation sweep (UK GDPR Art. 5(1)(e), operator-run via
- * `npm run db:purge-retired`): invoices past their statutory retention window
- * keep what HMRC still needs — number, amounts, dates, status, payments,
- * line items and revision history — but lose every piece of client PII
- * (bill-to snapshot, client link, identifying title). The source quotation's
- * client PII is detached too. Idempotent; returns the counts affected.
- */
-export async function purgeRetiredInvoiceData(now: Date = new Date()) {
-  const expired = await db.invoice.findMany({
-    where: { retainedUntil: { not: null, lte: now } },
-    select: { id: true, sourceQuotationId: true },
-  });
-  if (expired.length === 0) return { invoices: 0, quotations: 0 };
-
-  const quotationIds = [
-    ...new Set(expired.map((e) => e.sourceQuotationId).filter((q): q is string => Boolean(q))),
-  ];
-  const retiredTitle = `[Retired invoice — ${now.toISOString().slice(0, 10)}]`;
-  await db.$transaction([
-    db.invoice.updateMany({
-      where: { id: { in: expired.map((e) => e.id) } },
-      data: {
-        clientId: null,
-        title: retiredTitle,
-        billToName: null,
-        billToCompanyName: null,
-        billToAddressLine1: null,
-        billToAddressLine2: null,
-        billToCity: null,
-        billToCounty: null,
-        billToPostcode: null,
-        billToPhone: null,
-        billToEmail: null,
-      },
-    }),
-    ...(quotationIds.length > 0
-      ? [
-          db.quotation.updateMany({
-            where: { id: { in: quotationIds } },
-            data: {
-              clientId: null,
-              siteContact: null,
-              siteAddressLine1: null,
-              siteAddressLine2: null,
-              siteCity: null,
-              sitePostcode: null,
-            },
-          }),
-        ]
-      : []),
-  ]);
-  return { invoices: expired.length, quotations: quotationIds.length };
-}
-
-/** Subject Access Request export — all personal data held about a client. */
-export async function exportClientData(ownerId: string, clientId: string) {
-  const businessId = await requireBusinessId(ownerId);
-  const client = await db.client.findFirst({ where: { id: clientId, businessId } });
-  if (!client) throw new ApiError("Client not found", 404);
-
-  const [quotations, invoices, emails] = await Promise.all([
-    db.quotation.findMany({ where: { businessId, clientId }, orderBy: { createdAt: "desc" }, select: { quoteNumber: true, title: true, status: true, createdAt: true, grandTotalPence: true } }),
-    db.invoice.findMany({ where: { businessId, clientId }, orderBy: { createdAt: "desc" }, select: { invoiceNumber: true, title: true, status: true, issuedAt: true, dueAt: true, grandTotalPence: true, payments: { select: { amountPence: true, receivedAt: true } } } }),
-    client.email
-      ? db.emailRecord.findMany({ where: { businessId, to: client.email }, orderBy: { createdAt: "desc" }, select: { to: true, subject: true, status: true, sentAt: true, createdAt: true } })
-      : Promise.resolve([]),
-  ]);
-
-  return {
-    client: {
-      name: client.name,
-      companyName: client.companyName,
-      addressLine1: client.addressLine1,
-      addressLine2: client.addressLine2,
-      city: client.city,
-      county: client.county,
-      postcode: client.postcode,
-      phone: client.phone,
-      email: client.email,
-      notes: client.notes,
-      createdAt: client.createdAt,
-    },
-    quotations: quotations.map((q) => ({ ...q, grandTotalPence: q.grandTotalPence ? Number(q.grandTotalPence) : null })),
-    invoices: invoices.map((i) => ({ ...i, grandTotalPence: i.grandTotalPence ? Number(i.grandTotalPence) : null })),
-    emailRecords: emails,
-    exportedAt: new Date().toISOString(),
-  };
-}
-
-// ----------------------------------------------------------------------------
-// Dashboard receivables
-// ----------------------------------------------------------------------------
-
-// Money-in analytics for the dashboard. A quarter buckets payments by their
-// receivedAt (actual money in) — partial payments count in the quarter they
-// were received, even on invoices that later got voided (money received is
-// money received).
-export interface PaymentsDashboardDto {
-  quarterly: Array<{ label: string; totalPence: number; count: number }>;
-  thisQuarterPence: number;
-  lastQuarterPence: number;
-  /** Percentage change vs last quarter; null when last quarter was zero. */
-  pctChange: number | null;
-  recent: Array<{
-    paymentId: string;
-    invoiceId: string;
-    invoiceNumber: string;
-    clientId: string | null;
-    clientName: string;
-    amountPence: number;
-    method: string | null;
-    receivedAt: string;
-  }>;
-  topPayers: Array<{ clientId: string | null; name: string; totalPence: number; count: number }>;
-  methodSplit: Array<{ method: string; totalPence: number }>;
-}
-
-interface PaymentAggregate {
-  paymentId: string;
-  invoiceId: string;
-  invoiceNumber: string;
-  amountPence: number;
-  receivedAt: Date;
-  clientId: string | null;
-  clientName: string;
-  method: string | null;
-}
-
-export function quarterOf(date: Date): { year: number; quarter: number } {
-  return { year: date.getFullYear(), quarter: Math.floor(date.getMonth() / 3) + 1 };
-}
-
-export function quarterLabel(q: { year: number; quarter: number }): string {
-  return `Q${q.quarter} ${q.year}`;
-}
-
-/** Maps raw stored method strings to display buckets. */
-export function methodLabel(method: string | null | undefined): string {
-  switch ((method ?? "").trim().toUpperCase()) {
-    case "BANK_TRANSFER":
-    case "STANDING_ORDER":
-    case "BACS":
-      return "BACS";
-    case "CASH":
-      return "Cash";
-    case "CARD":
-      return "Card";
-    case "CHEQUE":
-      return "Cheque";
-    default:
-      return "Other";
-  }
-}
-
-/**
- * Buckets payments into the last `quarters` quarter buckets (oldest → newest),
- * ending at the quarter containing `now`. Buckets outside the window are
- * dropped.
- */
-export function bucketPaymentsByQuarter(
-  payments: Array<{ amountPence: number; receivedAt: Date }>,
-  now: Date,
-  quarters = 4,
-): Array<{ label: string; totalPence: number; count: number }> {
-  const currentIndex = quarterOf(now).year * 4 + (quarterOf(now).quarter - 1);
-  const buckets: Array<{ label: string; totalPence: number; count: number }> = [];
-  for (let i = quarters - 1; i >= 0; i--) {
-    const idx = currentIndex - i;
-    buckets.push({ label: quarterLabel({ year: Math.floor(idx / 4), quarter: (idx % 4) + 1 }), totalPence: 0, count: 0 });
-  }
-  for (const p of payments) {
-    const q = quarterOf(p.receivedAt);
-    const slot = quarters - 1 - (currentIndex - (q.year * 4 + q.quarter - 1));
-    const bucket = buckets[slot];
-    if (!bucket) continue;
-    bucket.totalPence += p.amountPence;
-    bucket.count += 1;
-  }
-  return buckets;
-}
-
-/** Top `limit` payers within the quarter containing `now`, by total received. */
-export function topPayersFor(
-  payments: Array<{ amountPence: number; receivedAt: Date; clientId?: string | null; clientName?: string }>,
-  now: Date,
-  limit = 3,
-): Array<{ clientId: string | null; name: string; totalPence: number; count: number }> {
-  const current = quarterOf(now);
-  const map = new Map<string, { clientId: string | null; name: string; totalPence: number; count: number }>();
-  for (const p of payments) {
-    const q = quarterOf(p.receivedAt);
-    if (q.year !== current.year || q.quarter !== current.quarter) continue;
-    const key = p.clientId ?? "__none__";
-    const entry = map.get(key) ?? { clientId: p.clientId ?? null, name: p.clientName ?? "No client", totalPence: 0, count: 0 };
-    entry.totalPence += p.amountPence;
-    entry.count += 1;
-    map.set(key, entry);
-  }
-  return [...map.values()].sort((a, b) => b.totalPence - a.totalPence).slice(0, limit);
-}
-
-/** Takings by method bucket within the quarter containing `now`. */
-export function methodSplitFor(
-  payments: Array<{ amountPence: number; receivedAt: Date; method?: string | null }>,
-  now: Date,
-): Array<{ method: string; totalPence: number }> {
-  const current = quarterOf(now);
-  const map = new Map<string, number>();
-  for (const p of payments) {
-    const q = quarterOf(p.receivedAt);
-    if (q.year !== current.year || q.quarter !== current.quarter) continue;
-    const label = methodLabel(p.method);
-    map.set(label, (map.get(label) ?? 0) + p.amountPence);
-  }
-  return [...map.entries()]
-    .map(([method, totalPence]) => ({ method, totalPence }))
-    .sort((a, b) => b.totalPence - a.totalPence);
-}
+// Re-export dashboard helpers from sub-module
+export type { PaymentsDashboardDto, PaymentAggregate } from "@/server/invoices-dashboard";
+export {
+  quarterOf,
+  quarterLabel,
+  methodLabel,
+  bucketPaymentsByQuarter,
+  topPayersFor,
+  methodSplitFor,
+} from "@/server/invoices-dashboard";
+import { bucketPaymentsByQuarter, topPayersFor, methodSplitFor, type PaymentAggregate, type PaymentsDashboardDto } from "@/server/invoices-dashboard";
 
 export async function getInvoiceDashboardStats(ownerId: string) {
   const businessId = await requireBusinessId(ownerId);
