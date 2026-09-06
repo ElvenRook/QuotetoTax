@@ -11,7 +11,10 @@ export const metadata: Metadata = { title: "Invoice" };
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { session } = await requireBusiness();
-  const invoice = await getInvoiceForOwner(session.user.id, id).catch(() => null);
+  const invoice = await getInvoiceForOwner(session.user.id, id).catch((e) => {
+    if (e?.code === "P2025" || e?.message?.includes("not found")) return null;
+    throw e;
+  });
   if (!invoice) notFound();
 
   return (

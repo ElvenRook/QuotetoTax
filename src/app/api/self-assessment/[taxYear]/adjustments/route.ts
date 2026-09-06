@@ -40,15 +40,15 @@ export async function GET(
     }
 
     return jsonOk({
-      employmentIncome: record.employmentIncomePence,
-      savingsIncome: record.savingsIncomePence,
-      dividendsIncome: record.dividendsIncomePence,
-      propertyIncome: record.propertyIncomePence,
-      pensionContributions: record.pensionContributionsPence,
-      marriageAllowance: record.marriageAllowancePence,
-      studentLoan: record.studentLoanPence,
-      giftAid: record.giftAidPence,
-      taxAlreadyPaid: record.taxAlreadyPaidPence,
+      employmentIncome: Number(record.employmentIncomePence),
+      savingsIncome: Number(record.savingsIncomePence),
+      dividendsIncome: Number(record.dividendsIncomePence),
+      propertyIncome: Number(record.propertyIncomePence),
+      pensionContributions: Number(record.pensionContributionsPence),
+      marriageAllowance: Number(record.marriageAllowancePence),
+      studentLoan: Number(record.studentLoanPence),
+      giftAid: Number(record.giftAidPence),
+      taxAlreadyPaid: Number(record.taxAlreadyPaidPence),
     });
   } catch (e) {
     return handleApiError(e);
@@ -85,13 +85,13 @@ export async function PUT(
       ["taxAlreadyPaid", "taxAlreadyPaidPence"],
     ];
 
-    const data: Record<string, number> = {};
+    const data: Record<string, bigint> = {};
     for (const [bodyKey, dbKey] of fields) {
       const v = body[bodyKey];
       if (v !== undefined) {
         const n = Number(v);
         if (Number.isFinite(n) && n >= 0) {
-          data[dbKey] = Math.round(n);
+          data[dbKey] = BigInt(Math.round(n));
         }
       }
     }
@@ -103,15 +103,15 @@ export async function PUT(
     });
 
     return jsonOk({
-      employmentIncome: record.employmentIncomePence,
-      savingsIncome: record.savingsIncomePence,
-      dividendsIncome: record.dividendsIncomePence,
-      propertyIncome: record.propertyIncomePence,
-      pensionContributions: record.pensionContributionsPence,
-      marriageAllowance: record.marriageAllowancePence,
-      studentLoan: record.studentLoanPence,
-      giftAid: record.giftAidPence,
-      taxAlreadyPaid: record.taxAlreadyPaidPence,
+      employmentIncome: Number(record.employmentIncomePence),
+      savingsIncome: Number(record.savingsIncomePence),
+      dividendsIncome: Number(record.dividendsIncomePence),
+      propertyIncome: Number(record.propertyIncomePence),
+      pensionContributions: Number(record.pensionContributionsPence),
+      marriageAllowance: Number(record.marriageAllowancePence),
+      studentLoan: Number(record.studentLoanPence),
+      giftAid: Number(record.giftAidPence),
+      taxAlreadyPaid: Number(record.taxAlreadyPaidPence),
     });
   } catch (e) {
     return handleApiError(e);

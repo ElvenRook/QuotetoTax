@@ -4,6 +4,7 @@ import { requireApiUser } from "@/server/session";
 import { cancelRecurringInvoice } from "@/server/recurring-invoices";
 import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 
 const cancelSchema = z.object({
@@ -14,6 +15,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     const session = await requireApiUser();
     const { id } = await params;
+
+    const rl = rateLimitHeaders(`recurring-state:${session.user.id}`, { limit: 20, windowMs: 60_000 }); if (rl) return rl;
 
     const body = await readJson(req);
     const parsed = cancelSchema.safeParse(body);

@@ -89,7 +89,7 @@ export async function acceptQuote(token: string, input: AcceptQuoteInput) {
   });
 
   // Notify business owner (best-effort, non-blocking)
-  void sendQuoteAcceptedNotification(quote.businessId, quote.quoteNumber, name).catch(() => {});
+  void sendQuoteAcceptedNotification(quote.businessId, quote.quoteNumber, name).catch((e) => log("warn", "fire_and_forget.quote_accepted_notification_failed", { error: e instanceof Error ? e.message : String(e) }));
 
   log("info", "shares.quote_accepted", {
     quoteNumber: quote.quoteNumber,
@@ -228,7 +228,7 @@ export async function signQuote(token: string, input: SignQuoteInput) {
     quote.quoteNumber,
     name,
     signedPdfBuffer,
-  ).catch(() => {});
+  ).catch((e) => log("warn", "fire_and_forget.signed_quote_email_failed", { error: e instanceof Error ? e.message : String(e) }));
 
   log("info", "shares.quote_signed", {
     quoteNumber: quote.quoteNumber,
@@ -324,7 +324,7 @@ export async function declineQuote(token: string, input: DeclineQuoteInput) {
   });
 
   // Notify business owner (best-effort, non-blocking)
-  void sendQuoteDeclinedNotification(quote.businessId, quote.quoteNumber, reason).catch(() => {});
+  void sendQuoteDeclinedNotification(quote.businessId, quote.quoteNumber, reason).catch((e) => log("warn", "fire_and_forget.quote_declined_notification_failed", { error: e instanceof Error ? e.message : String(e) }));
 
   log("info", "shares.quote_declined", {
     quoteNumber: quote.quoteNumber,

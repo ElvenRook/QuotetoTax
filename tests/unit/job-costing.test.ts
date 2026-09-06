@@ -31,6 +31,7 @@ const dbMock = vi.hoisted(() => ({
 vi.mock("@/server/db", () => ({ db: dbMock }));
 vi.mock("@/server/businesses", () => ({
   getBusinessIdForOwner: vi.fn().mockResolvedValue("biz-1"),
+  getBusinessWithSettings: vi.fn().mockResolvedValue({ id: "biz-1", settings: {} }),
 }));
 
 import {

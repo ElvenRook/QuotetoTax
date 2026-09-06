@@ -7,6 +7,7 @@ import { lineSubtotalPence, computeInvoiceTotals } from "@/lib/calc/invoice";
 export { lineSubtotalPence, computeInvoiceTotals };
 import { toNum, addDays } from "@/lib/utils";
 import { toISODate } from "@/lib/format";
+import { log } from "@/lib/log";
 import { resolveBusiness } from "@/server/businesses";
 import { retainUntilFor as retentionDate } from "@/lib/retention";
 import { scheduleRemindersForInvoice, cancelRemindersForInvoice, schedulePreDueReminder } from "@/server/reminders";
@@ -840,10 +841,23 @@ export async function allocateCreditNote(
       throw new ApiError("Cannot allocate against a draft or void invoice.", 409);
     }
 
-    // Compute credit note outstanding (grand total minus any existing allocations)
+    // Compute credit note outstanding: grand total (negative) minus any existing
+    // allocations.  Allocations are recorded as negative payments on TARGET
+    // invoices with `reference` = credit-note number and `method` = "credit-note".
     const cnGrand = Number(cn.grandTotalPence ?? 0);
-    const cnPaid = cn.payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
-    const cnOutstanding = cnGrand - cnPaid;
+    const existingAllocations = await tx.invoicePayment.findMany({
+      where: {
+        method: "credit-note",
+        reference: cn.invoiceNumber,
+        invoice: { businessId, type: "INVOICE" },
+      },
+      select: { amountPence: true },
+    });
+    const totalAllocated = existingAllocations.reduce(
+      (acc, p) => acc + Math.abs(Number(p.amountPence)),
+      0,
+    );
+    const cnOutstanding = cnGrand + totalAllocated; // cnGrand is negative; +totalAllocated moves toward 0
     if (cnOutstanding >= 0) throw new ApiError("This credit note has no remaining credit to allocate.", 409);
 
     // Compute target invoice outstanding
@@ -937,6 +951,9 @@ export async function unallocatePayment(
 // Retrieval / listing
 // ----------------------------------------------------------------------------
 
+const SWEEP_OVERDUE_MIN_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
+const lastSweepOverdue = new Map<string, number>();
+
 export async function getInvoiceForOwner(ownerId: string, invoiceId: string) {
   const businessId = await requireBusinessId(ownerId);
   await sweepOverdue(businessId);
@@ -955,7 +972,12 @@ export interface InvoiceListOptions {
 }
 
 /** Lazily mark overdue — SENT/PARTIAL invoices whose due date has fully passed. */
-export async function sweepOverdue(businessId: string) {
+export async function sweepOverdue(businessId: string): Promise<{ overdueCount: number }> {
+  const now = Date.now();
+  const last = lastSweepOverdue.get(businessId) ?? 0;
+  if (now - last < SWEEP_OVERDUE_MIN_INTERVAL_MS) return { overdueCount: 0 };
+  lastSweepOverdue.set(businessId, now);
+
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
   const result = await db.invoice.updateMany({
@@ -983,6 +1005,8 @@ export async function sweepOverdue(businessId: string) {
       await scheduleRemindersForInvoice(businessId, inv.id);
     }
   }
+
+  return { overdueCount: result.count };
 }
 
 export async function listInvoices(ownerId: string, opts: InvoiceListOptions = {}) {
@@ -1234,7 +1258,7 @@ export async function setInvoiceStatus(ownerId: string, invoiceId: string, statu
       });
 
       // Schedule pre-due reminder (3 days before dueDate) outside the transaction
-      schedulePreDueReminder(businessId, invoiceId, dueAt).catch(() => {});
+      schedulePreDueReminder(businessId, invoiceId, dueAt).catch((e) => log("warn", "fire_and_forget.schedule_reminder_failed", { error: e instanceof Error ? e.message : String(e) }));
 
       return serializeInvoice(updated);
     }
@@ -1300,6 +1324,30 @@ export async function recordInvoicePayment(
     if (inv.status === "PAID") throw new ApiError("This invoice is already fully paid.", 409);
     if (input.amountPence <= 0) throw new ApiError("Payment amount must be greater than zero.", 400);
 
+    // Guard against overpayment
+    const grand = Number(inv.grandTotalPence ?? 0);
+    const existingPaid = inv.payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+    const outstanding = grand - existingPaid;
+    if (input.amountPence > outstanding) {
+      throw new ApiError(
+        `Payment of ${(input.amountPence / 100).toFixed(2)} exceeds outstanding balance of ${(outstanding / 100).toFixed(2)}.`,
+        400,
+      );
+    }
+
+    // Detect likely duplicate: same amount + same reference recorded within the last 5 seconds
+    const fiveSecondsAgo = new Date(Date.now() - 5000);
+    const recentDuplicate = inv.payments.find(
+      (p) =>
+        Number(p.amountPence) === input.amountPence &&
+        p.reference === (input.reference?.trim() || null) &&
+        p.method === (input.method?.trim() || null) &&
+        new Date(p.receivedAt) > fiveSecondsAgo,
+    );
+    if (recentDuplicate) {
+      throw new ApiError("A payment with the same amount and reference was just recorded. Please wait a moment before trying again.", 409);
+    }
+
     const raw = input.receivedAt ?? "";
     const receivedAt = raw.includes("T") ? new Date(raw) : raw ? new Date(`${raw}T00:00:00`) : new Date();
     if (Number.isNaN(receivedAt.getTime())) throw new ApiError("Invalid payment date", 400);
@@ -1325,7 +1373,6 @@ export async function recordInvoicePayment(
       },
     });
 
-    const grand = Number(inv.grandTotalPence ?? 0);
     const payments = await tx.invoicePayment.findMany({ where: { invoiceId } });
     const totalPaid = payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
     const { status, paidAt } = computePaymentStatus(grand, totalPaid, receivedAt);
@@ -1362,7 +1409,7 @@ export async function recordInvoicePayment(
         method: input.method,
         reference: input.reference,
       },
-    ).catch(() => {});
+    ).catch((e) => log("warn", "fire_and_forget.payment_receipt_failed", { error: e instanceof Error ? e.message : String(e) }));
   }
 
   return result.invoice;
@@ -1424,7 +1471,10 @@ export async function getInvoiceDashboardStats(ownerId: string) {
     }),
     db.invoice.findMany({ where: { businessId }, orderBy: { updatedAt: "desc" }, take: 5, include: INVOICE_INCLUDE }),
     db.invoicePayment.findMany({
-      where: { invoice: { businessId } },
+      where: {
+        invoice: { businessId },
+        receivedAt: { gte: new Date(Date.now() - 2 * 365 * 24 * 60 * 60 * 1000) },
+      },
       select: {
         id: true,
         amountPence: true,

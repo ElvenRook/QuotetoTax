@@ -7,6 +7,7 @@ import { rateLimitHeaders } from "@/server/rate-limit";
 import { getQuoteForOwner } from "@/server/quotations";
 import { getInvoiceForOwner } from "@/server/invoices";
 import { db } from "@/server/db";
+import { log } from "@/lib/log";
 import { runAiAction, recordAiGeneration, sanitiseBrief, truncateInputValue, AiValidationError, aiConfiguredFlag, aiModelName, aiTypeForAction, type QuoteBrief } from "@/server/ai/service";
 import { runOfflineAction } from "@/server/ai/offline";
 import { AI_SCHEMAS, type AiAction } from "@/server/ai/schemas";
@@ -179,7 +180,7 @@ export async function POST(req: NextRequest) {
       // Online provider failed — fall back to deterministic offline generator
       // so the user always gets a result instead of an error.
       if (!privacyMode && isAiConfigured()) {
-        console.warn("[ai] provider failed, falling back to offline:", e instanceof Error ? e.message : String(e));
+        log("warn", "ai.provider_fallback_to_offline", { error: e instanceof Error ? e.message : String(e) });
 
         const { output, raw } = runOfflineAction(action, brief ?? {}, promptInput);
 

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { declineQuote } from "@/server/shares";
-import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
+import { handleApiError, jsonOk, jsonError, getClientIp, readJson } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { z } from "zod";
 
@@ -16,7 +16,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     const { token } = await params;
     const rl = rateLimitHeaders(`share-decline:${token}`, { limit: 10, windowMs: 60_000 }); if (rl) return rl;
 
-    const body = await req.json();
+    const body = await readJson(req);
     const parsed = declineSchema.safeParse(body);
     if (!parsed.success) {
       return jsonError("Invalid input", 400, parsed.error.flatten().fieldErrors);

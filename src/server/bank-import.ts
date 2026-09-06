@@ -1,6 +1,6 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { getBusinessIdForOwner } from "@/server/businesses";
+import { requireBusinessId } from "@/server/business-id";
 import { computePaymentStatus } from "@/server/invoices";
 import { parseBankCsv } from "@/lib/csv-bank";
 import { log } from "@/lib/log";
@@ -105,13 +105,17 @@ export async function importCsv(
   filename: string,
   csvText: string,
 ): Promise<BankImportDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const parsed = parseBankCsv(csvText);
 
   if (parsed.errors.length > 0 && parsed.rows.length === 0) {
     throw new ApiError(`CSV parsing failed: ${parsed.errors[0].message}`, 400);
+  }
+
+  const MAX_BANK_CSV_ROWS = 10_000;
+  if (parsed.rows.length > MAX_BANK_CSV_ROWS) {
+    throw new ApiError(`CSV too large: ${parsed.rows.length} rows (max ${MAX_BANK_CSV_ROWS})`, 400);
   }
 
   const import_ = await db.$transaction(async (tx) => {
@@ -168,8 +172,7 @@ export async function importCsv(
  * List past imports for a business.
  */
 export async function listImports(ownerId: string): Promise<BankImportDto[]> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const rows = await db.bankImport.findMany({
     where: { businessId },
@@ -186,8 +189,7 @@ export async function getImport(
   ownerId: string,
   importId: string,
 ): Promise<BankImportDto & { transactions: BankTransactionDto[] }> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const import_ = await db.bankImport.findFirst({
     where: { id: importId, businessId },
@@ -210,8 +212,7 @@ export async function listTransactions(
   ownerId: string,
   opts?: { status?: string; importId?: string },
 ): Promise<BankTransactionDto[]> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const where: Record<string, unknown> = { businessId };
   if (opts?.status) where.status = opts.status;
@@ -233,8 +234,7 @@ export async function matchTransactionToExpense(
   transactionId: string,
   expenseId: string,
 ): Promise<BankTransactionDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const tx = await db.bankTransaction.findFirst({
     where: { id: transactionId, businessId },
@@ -281,25 +281,13 @@ export async function matchTransactionToInvoice(
   transactionId: string,
   invoiceId: string,
 ): Promise<BankTransactionDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const bankTx = await db.bankTransaction.findFirst({
     where: { id: transactionId, businessId },
   });
   if (!bankTx) throw new ApiError("Bank transaction not found", 404);
   if (bankTx.status === "MATCHED") throw new ApiError("Transaction is already matched", 409);
-
-  const invoice = await db.invoice.findFirst({
-    where: { id: invoiceId, businessId },
-    include: { payments: true },
-  });
-  if (!invoice) throw new ApiError("Invoice not found", 404);
-  if (invoice.type === "CREDIT_NOTE") throw new ApiError("Cannot match to a credit note", 409);
-  if (invoice.status === "VOID" || invoice.status === "DRAFT") {
-    throw new ApiError("Cannot match to a void or draft invoice", 409);
-  }
-  if (invoice.status === "PAID") throw new ApiError("Invoice is already fully paid", 409);
 
   const amountPence = Number(bankTx.amountPence);
   if (amountPence <= 0) {
@@ -308,6 +296,22 @@ export async function matchTransactionToInvoice(
 
   // Create the InvoicePayment and update invoice status in a transaction
   await db.$transaction(async (tx) => {
+    // Re-read bank tx inside transaction to guard against concurrent matching
+    const freshBankTx = await tx.bankTransaction.findFirst({ where: { id: transactionId } });
+    if (!freshBankTx) throw new ApiError("Bank transaction not found", 404);
+    if (freshBankTx.status === "MATCHED") throw new ApiError("Transaction is already matched", 409);
+
+    // Re-read invoice inside transaction to guard against concurrent payments
+    const invoice = await tx.invoice.findFirst({
+      where: { id: invoiceId, businessId },
+    });
+    if (!invoice) throw new ApiError("Invoice not found", 404);
+    if (invoice.type === "CREDIT_NOTE") throw new ApiError("Cannot match to a credit note", 409);
+    if (invoice.status === "VOID" || invoice.status === "DRAFT") {
+      throw new ApiError("Cannot match to a void or draft invoice", 409);
+    }
+    if (invoice.status === "PAID") throw new ApiError("Invoice is already fully paid", 409);
+
     // Generate payment reference
     const business = await tx.business.findFirst({ where: { id: businessId }, select: { paymentSeq: true } });
     if (!business) throw new ApiError("Business not found", 404);
@@ -370,7 +374,8 @@ export async function matchTransactionToInvoice(
 
   // Re-fetch the updated transaction
   const updated = await db.bankTransaction.findFirst({ where: { id: transactionId, businessId } });
-  return serializeTransaction(updated!);
+  if (!updated) throw new ApiError("Bank transaction not found", 404);
+  return serializeTransaction(updated);
 }
 
 /**
@@ -381,8 +386,7 @@ export async function unmatchTransaction(
   ownerId: string,
   transactionId: string,
 ): Promise<BankTransactionDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const tx = await db.bankTransaction.findFirst({
     where: { id: transactionId, businessId },
@@ -462,15 +466,15 @@ export async function unmatchTransaction(
   });
 
   const updated = await db.bankTransaction.findFirst({ where: { id: transactionId, businessId } });
-  return serializeTransaction(updated!);
+  if (!updated) throw new ApiError("Bank transaction not found", 404);
+  return serializeTransaction(updated);
 }
 
 /**
  * Get the count of unmatched transactions for the dashboard card.
  */
 export async function getUnmatchedCount(ownerId: string): Promise<number> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) return 0;
+  const businessId = await requireBusinessId(ownerId);
 
   return db.bankTransaction.count({
     where: { businessId, status: "UNMATCHED" },
@@ -485,8 +489,7 @@ export async function suggestMatches(
   ownerId: string,
   transactionId: string,
 ): Promise<{ invoices: Array<{ id: string; invoiceNumber: string; title: string; grandTotalPence: number; clientName: string | null }>; expenses: Array<{ id: string; description: string; amountPence: number; date: string }> }> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const tx = await db.bankTransaction.findFirst({
     where: { id: transactionId, businessId },
@@ -549,8 +552,7 @@ export async function suggestMatches(
 export async function bulkMatchByAmount(
   ownerId: string,
 ): Promise<{ matched: number; skipped: number }> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const unmatched = await db.bankTransaction.findMany({
     where: { businessId, status: "UNMATCHED" },

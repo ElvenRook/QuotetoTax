@@ -1,6 +1,6 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { getBusinessIdForOwner } from "@/server/businesses";
+import { requireBusinessId } from "@/server/business-id";
 import { calculateDepreciation, accumulatedDepreciation, type DepreciableAsset } from "@/lib/depreciation";
 
 // ---------------------------------------------------------------------------
@@ -139,8 +139,7 @@ export async function createAsset(
     usefulLifeMonths?: number;
   },
 ): Promise<AssetDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const validMethods = ["STRAIGHT_LINE", "REDUCING_BALANCE"] as const;
   const method = (data.depreciationMethod ?? "STRAIGHT_LINE") as "STRAIGHT_LINE" | "REDUCING_BALANCE";
@@ -174,8 +173,7 @@ export async function listAssets(
   ownerId: string,
   filters?: { status?: string },
 ): Promise<AssetListItem[]> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const where: Record<string, unknown> = { businessId };
   if (filters?.status) {
@@ -194,8 +192,7 @@ export async function getAssetForOwner(
   ownerId: string,
   assetId: string,
 ): Promise<AssetDto & { jobHistory: JobAssetDto[] }> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const asset = await db.asset.findFirst({
     where: { id: assetId, businessId },
@@ -251,8 +248,7 @@ export async function updateAsset(
     usefulLifeMonths?: number;
   },
 ): Promise<AssetDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const existing = await db.asset.findFirst({
     where: { id: assetId, businessId },
@@ -288,8 +284,7 @@ export async function updateAsset(
 }
 
 export async function retireAsset(ownerId: string, assetId: string): Promise<AssetDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const existing = await db.asset.findFirst({
     where: { id: assetId, businessId },
@@ -314,8 +309,7 @@ export async function disposeAsset(
   assetId: string,
   _disposalDate?: Date,
 ): Promise<AssetDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const existing = await db.asset.findFirst({
     where: { id: assetId, businessId },
@@ -344,8 +338,7 @@ export async function assignAssetToJob(
   jobId: string,
   assetId: string,
 ): Promise<JobAssetDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const job = await db.jobCosting.findFirst({ where: { id: jobId, businessId } });
   if (!job) throw new ApiError("Job not found", 404);
@@ -384,8 +377,7 @@ export async function unassignAssetFromJob(
   jobId: string,
   assetId: string,
 ): Promise<void> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const jobAsset = await db.jobAsset.findFirst({
     where: { jobId, assetId, job: { businessId } },
@@ -399,8 +391,7 @@ export async function listJobAssets(
   ownerId: string,
   jobId: string,
 ): Promise<JobAssetDto[]> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const job = await db.jobCosting.findFirst({ where: { id: jobId, businessId } });
   if (!job) throw new ApiError("Job not found", 404);
@@ -432,8 +423,7 @@ export async function listAvailableAssets(
   ownerId: string,
   jobId: string,
 ): Promise<AssetListItem[]> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const assignedAssetIds = await db.jobAsset.findMany({
     where: { jobId, returnedAt: null },

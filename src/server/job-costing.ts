@@ -1,6 +1,6 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { getBusinessIdForOwner } from "@/server/businesses";
+import { requireBusinessId } from "@/server/business-id";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -161,8 +161,7 @@ export async function createJobCosting(
   ownerId: string,
   quotationId: string,
 ): Promise<JobCostingDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const quote = await db.quotation.findFirst({
     where: { id: quotationId, businessId },
@@ -204,8 +203,7 @@ export async function addCostEntry(
     assetId?: string;
   },
 ): Promise<JobCostEntryDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const job = await db.jobCosting.findFirst({
     where: { id: jobId, businessId },
@@ -236,8 +234,7 @@ export async function addCostEntry(
 }
 
 export async function removeCostEntry(ownerId: string, entryId: string) {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   // Verify the entry belongs to a job owned by this business
   const entry = await db.jobCostEntry.findFirst({
@@ -253,8 +250,7 @@ export async function getJobForOwner(
   ownerId: string,
   jobId: string,
 ): Promise<JobCostingDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const job = await db.jobCosting.findFirst({
     where: { id: jobId, businessId },
@@ -269,8 +265,7 @@ export async function listJobs(
   ownerId: string,
   filters?: { status?: string },
 ): Promise<JobCostingDto[]> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const where: Record<string, unknown> = { businessId };
   if (filters?.status) {
@@ -287,8 +282,7 @@ export async function listJobs(
 }
 
 export async function getJobSummary(ownerId: string): Promise<JobSummary> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const jobs = await db.jobCosting.findMany({
     where: { businessId },
@@ -330,8 +324,7 @@ export async function getJobSummary(ownerId: string): Promise<JobSummary> {
 }
 
 export async function getCostSummary(ownerId: string): Promise<CostSummary> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const entries = await db.jobCostEntry.findMany({
     where: { job: { businessId } },
@@ -355,8 +348,7 @@ export async function updateJobStatus(
   jobId: string,
   status: string,
 ): Promise<JobCostingDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const job = await db.jobCosting.findFirst({
     where: { id: jobId, businessId },
@@ -394,8 +386,7 @@ export async function acceptQuoteToJob(
   ownerId: string,
   quotationId: string,
 ): Promise<JobCostingDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   // Check if job already exists
   const existing = await db.jobCosting.findFirst({ where: { quotationId, businessId } });
@@ -473,8 +464,7 @@ export async function convertJobToInvoice(
   jobId: string,
   opts: { profitMarginBp?: number; paymentDueDays?: number } = {},
 ): Promise<{ jobId: string; invoiceId: string; invoiceNumber: string }> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const job = await db.jobCosting.findFirst({
     where: { id: jobId, businessId },

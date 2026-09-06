@@ -6,7 +6,6 @@
 import path from "node:path";
 
 const required: Array<[string, string]> = [["BETTER_AUTH_SECRET", "AUTH"]];
-const optional = ["DATABASE_URL", "APP_URL", "STORAGE_DIR"];
 
 const text = (name: string) => process.env[name]?.trim() ?? "";
 
@@ -80,7 +79,6 @@ export function assertEnvOk(checkMissing = true) {
       );
     }
   }
-  void optional;
 }
 
 export function isAiConfigured(): boolean {

@@ -2,6 +2,7 @@ import { requireBusinessId } from "@/server/business-id";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { env } from "@/lib/env";
+import { log } from "@/lib/log";
 import { retry } from "@/lib/retry";
 import { getQuoteForOwner } from "@/server/quotations";
 import { getInvoiceForOwner } from "@/server/invoices";
@@ -97,7 +98,7 @@ async function sendAndRecord(opts: SendAndRecordOpts): Promise<{ record: { id: s
     if (opts.throwOnFailure) {
       throw new ApiError(emailFailureMessage(e), 502);
     }
-    console.error(`[email] failed to send ${opts.logLabel ?? "email"}:`, e instanceof Error ? e.message : e);
+    log("error", "email.send_failed", { label: opts.logLabel ?? "email", error: e instanceof Error ? e.message : String(e) });
     return null;
   }
 }
@@ -135,7 +136,7 @@ export async function sendTestEmail(to: string): Promise<void> {
 export async function sendPasswordResetEmail(user: { email: string; name?: string }, token: string): Promise<void> {
   const send = getTransport();
   if (!send) {
-    console.error("[email] reset-password skipped: email not configured");
+    log("warn", "email.reset_password_skipped", { reason: "email not configured" });
     return;
   }
   try {
@@ -162,7 +163,7 @@ export async function sendPasswordResetEmail(user: { email: string; name?: strin
       emailRetryable,
     );
   } catch (e) {
-    console.error("[email] failed to send password reset:", e instanceof Error ? e.message : e);
+    log("error", "email.password_reset_failed", { error: e instanceof Error ? e.message : String(e) });
   }
 }
 
@@ -181,6 +182,13 @@ export async function sendQuoteEmail(
   if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
   if (quote.aiWarningsJson) {
     throw new ApiError("This quotation contains AI-drafted content that has not been reviewed. Review it before sending.", 409);
+  }
+  const unconfirmedAiItems = quote.lineItems.filter((li) => li.isAiSuggested && !li.isConfirmed);
+  if (unconfirmedAiItems.length > 0) {
+    throw new ApiError(
+      `This quotation has ${unconfirmedAiItems.length} AI-suggested line item${unconfirmedAiItems.length === 1 ? "" : "s"} that ${unconfirmedAiItems.length === 1 ? "has" : "have"} not been reviewed. Confirm or remove them before sending.`,
+      409,
+    );
   }
   const businessId = await requireBusinessId(ownerId);
 

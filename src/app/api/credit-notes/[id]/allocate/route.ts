@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { requireApiUser } from "@/server/session";
 import { getInvoiceForOwner, allocateCreditNote } from "@/server/invoices";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 import { requireBusinessId } from "@/server/business-id";
 
@@ -11,6 +12,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const session = await requireApiUser();
     const { id } = await params;
     const body = await readJson(req);
+
+    const rl = rateLimitHeaders(`credit-note:${session.user.id}`, { limit: 20, windowMs: 60_000 }); if (rl) return rl;
 
     const creditNote = await getInvoiceForOwner(session.user.id, id);
     if (creditNote.type !== "CREDIT_NOTE") {

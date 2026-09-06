@@ -16,7 +16,10 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
   const { id } = await params;
   const { session } = await requireBusiness();
   const [quote, business] = await Promise.all([
-    getQuoteForOwner(session.user.id, id).catch(() => null),
+    getQuoteForOwner(session.user.id, id).catch((e) => {
+      if (e?.code === "P2025" || e?.message?.includes("not found")) return null;
+      throw e;
+    }),
     getBusinessWithSettings(session.user.id),
   ]);
   if (!quote) notFound();

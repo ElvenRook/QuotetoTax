@@ -1,6 +1,6 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { getBusinessIdForOwner } from "@/server/businesses";
+import { requireBusinessId } from "@/server/business-id";
 import { parseISODate, toISODate } from "@/lib/format";
 import type { QuoteStatus } from "@prisma/client";
 
@@ -29,16 +29,10 @@ export type CalendarItem =
       completionDate?: string;
     };
 
-async function bus(ownerId: string): Promise<string> {
-  const id = await getBusinessIdForOwner(ownerId);
-  if (!id) throw new ApiError("No business profile found", 404);
-  return id;
-}
-
 const CALENDAR_JOB_STATUSES: QuoteStatus[] = ["DRAFT", "SENT", "ACCEPTED", "EXPIRED"];
 
 export async function listCalendarItems(ownerId: string, from: string, to: string): Promise<CalendarItem[]> {
-  const businessId = await bus(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const fromDate = parseISODate(from);
   const toDate = parseISODate(to);
   if (!fromDate || !toDate) throw new ApiError("Invalid date range", 400);
@@ -128,7 +122,7 @@ export interface CalendarEventInput {
 }
 
 export async function createCalendarEvent(ownerId: string, data: CalendarEventInput) {
-  const businessId = await bus(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const date = parseISODate(data.date);
   if (!date) throw new ApiError("Invalid date", 400);
   const endDate = data.endDate ? parseISODate(data.endDate) : null;
@@ -146,7 +140,7 @@ export async function createCalendarEvent(ownerId: string, data: CalendarEventIn
 }
 
 export async function updateCalendarEvent(ownerId: string, eventId: string, data: Partial<CalendarEventInput>) {
-  const businessId = await bus(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const existing = await db.calendarEvent.findFirst({ where: { id: eventId, businessId } });
   if (!existing) throw new ApiError("Event not found", 404);
 
@@ -168,7 +162,7 @@ export async function updateCalendarEvent(ownerId: string, eventId: string, data
 }
 
 export async function deleteCalendarEvent(ownerId: string, eventId: string) {
-  const businessId = await bus(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const existing = await db.calendarEvent.findFirst({ where: { id: eventId, businessId } });
   if (!existing) throw new ApiError("Event not found", 404);
   await db.calendarEvent.delete({ where: { id: eventId } });

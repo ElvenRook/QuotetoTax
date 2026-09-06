@@ -1,6 +1,6 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { getBusinessIdForOwner } from "@/server/businesses";
+import { requireBusinessId } from "@/server/business-id";
 
 // ---------------------------------------------------------------------------
 // VAT Computation
@@ -182,8 +182,7 @@ export async function computeVat(
   periodStart: Date,
   periodEnd: Date,
 ): Promise<VatComputationDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   if (periodStart >= periodEnd) {
     throw new ApiError("Period start must be before period end", 400);
@@ -308,8 +307,7 @@ export async function getVatComputation(
   ownerId: string,
   computationId: string,
 ): Promise<VatComputationDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const row = await db.vatComputation.findFirst({
     where: { id: computationId, businessId },
@@ -325,8 +323,7 @@ export async function getVatComputation(
 export async function getVatHistory(
   ownerId: string,
 ): Promise<VatComputationDto[]> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const rows = await db.vatComputation.findMany({
     where: { businessId },
@@ -345,8 +342,7 @@ export async function exportVatCsv(
   periodStart: Date,
   periodEnd: Date,
 ): Promise<string> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   // Find all transactions from computations that overlap this period
   const computations = await db.vatComputation.findMany({

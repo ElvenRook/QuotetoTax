@@ -6,6 +6,7 @@ import { writeAudit } from "@/server/audit";
 import { db } from "@/server/db";
 import type { InvoiceLineItemInput } from "@/server/invoices";
 import { requireBusinessId } from "@/server/business-id";
+import { invoicePatchSchema } from "@/lib/validators";
 
 // GET /api/credit-notes/[id]
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -37,17 +38,22 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return jsonError("Only draft credit notes can be edited", 400);
     }
 
-    const lineItems: InvoiceLineItemInput[] | undefined = Array.isArray(body.lineItems)
-      ? body.lineItems.map((li: Record<string, unknown>) => ({
-          description: String(li.description ?? ""),
-          quantity: Number(li.quantity ?? 1),
-          unit: String(li.unit ?? ""),
+    const parsed = invoicePatchSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 400, parsed.error.flatten().fieldErrors);
+    }
+
+    const lineItems: InvoiceLineItemInput[] | undefined = Array.isArray(parsed.data.lineItems)
+      ? parsed.data.lineItems.map((li) => ({
+          description: li.description ?? "",
+          quantity: li.quantity ?? 1,
+          unit: li.unit ?? "",
           unitCostPence: li.unitCostPence != null ? Number(li.unitCostPence) : null,
           labourHours: li.labourHours != null ? Number(li.labourHours) : null,
           labourRatePencePerHour: li.labourRatePencePerHour != null ? Number(li.labourRatePencePerHour) : null,
-          vatRateBp: Number(li.vatRateBp ?? 2000),
+          vatRateBp: li.vatRateBp ?? 2000,
           isManual: li.isManual !== false,
-          isAiSuggested: false,
+          isAiSuggested: li.isAiSuggested ?? false,
           isConfirmed: li.isConfirmed !== false,
         }))
       : undefined;
@@ -56,9 +62,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       session.user.id,
       id,
       {
-        title: typeof body.title === "string" ? body.title : undefined,
-        description: typeof body.description === "string" ? body.description : undefined,
-        creditNoteReason: typeof body.reason === "string" ? body.reason : undefined,
+        title: parsed.data.title,
+        description: parsed.data.description,
+        creditNoteReason: typeof parsed.data.description === "string" ? parsed.data.description : undefined,
       },
       lineItems,
     );

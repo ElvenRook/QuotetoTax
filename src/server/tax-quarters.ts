@@ -1,7 +1,8 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { getBusinessIdForOwner } from "@/server/businesses";
+import { requireBusinessId } from "@/server/business-id";
 import { saveAttachmentFile, deleteAttachmentFile } from "@/server/storage";
+import { log } from "@/lib/log";
 import { sniffMimeType } from "@/server/receipts";
 import type { TaxQuarterStatus } from "@prisma/client";
 
@@ -90,8 +91,7 @@ export async function getHmrcCategories() {
 }
 
 export async function ensureTaxQuartersForYear(ownerId: string, taxYear: number) {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const quarters = quarterDefinitions(taxYear);
   const results = [];
@@ -122,8 +122,7 @@ export async function ensureTaxQuartersForYear(ownerId: string, taxYear: number)
 }
 
 export async function listTaxQuarters(ownerId: string, taxYear?: number) {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const where: Record<string, unknown> = { businessId };
   if (taxYear) where.taxYear = taxYear;
@@ -136,8 +135,7 @@ export async function listTaxQuarters(ownerId: string, taxYear?: number) {
 }
 
 export async function updateTaxQuarterStatus(ownerId: string, quarterId: string, status: TaxQuarterStatus) {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const quarter = await db.taxQuarter.findFirst({
     where: { id: quarterId, businessId },
@@ -151,8 +149,7 @@ export async function updateTaxQuarterStatus(ownerId: string, quarterId: string,
 }
 
 export async function getCategoryMappings(ownerId: string) {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   return db.lineItemCategoryMapping.findMany({
     where: { businessId },
@@ -165,8 +162,7 @@ export async function upsertCategoryMapping(
   lineItemCategoryId: string,
   hmrcCategoryId: string,
 ) {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   // Verify the HMRC category exists
   const hmrcCat = await db.hmrcExpenseCategory.findUnique({ where: { id: hmrcCategoryId } });
@@ -180,8 +176,7 @@ export async function upsertCategoryMapping(
 }
 
 export async function deleteCategoryMapping(ownerId: string, lineItemCategoryId: string) {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const mapping = await db.lineItemCategoryMapping.findFirst({
     where: { businessId, lineItemCategoryId },
@@ -215,8 +210,7 @@ function serializeExpense(expense: {
 }
 
 export async function listExpenses(ownerId: string, quarterId: string) {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const quarter = await db.taxQuarter.findFirst({
     where: { id: quarterId, businessId },
@@ -242,8 +236,7 @@ export async function createExpense(
     receiptPath?: string;
   },
 ) {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const quarter = await db.taxQuarter.findFirst({
     where: { id: data.taxQuarterId, businessId },
@@ -288,8 +281,7 @@ export async function updateExpense(
     receiptPath?: string | null;
   },
 ) {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const expense = await db.businessExpense.findFirst({
     where: { id: expenseId, businessId },
@@ -322,8 +314,7 @@ export async function updateExpense(
 }
 
 export async function deleteExpense(ownerId: string, expenseId: string) {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const expense = await db.businessExpense.findFirst({
     where: { id: expenseId, businessId },
@@ -359,8 +350,7 @@ export async function uploadReceipt(
     throw new ApiError("Only JPG, PNG, WebP and PDF receipts are accepted", 400);
   }
 
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const expense = await db.businessExpense.findFirst({
     where: { id: expenseId, businessId },
@@ -373,7 +363,7 @@ export async function uploadReceipt(
 
   // Delete old receipt if exists
   if (expense.receiptPath) {
-    await deleteAttachmentFile(expense.receiptPath).catch(() => {});
+    await deleteAttachmentFile(expense.receiptPath).catch((e) => log("warn", "fire_and_forget.exp_receipt_file_delete_failed", { error: e instanceof Error ? e.message : String(e) }));
   }
 
   const relPath = await saveAttachmentFile(businessId, `expense-${expenseId}`, filename, buffer);

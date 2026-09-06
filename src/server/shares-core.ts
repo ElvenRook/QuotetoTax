@@ -2,6 +2,7 @@ import { randomBytes } from "crypto";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { env } from "@/lib/env";
+import { log } from "@/lib/log";
 import { requireBusinessId } from "@/server/business-id";
 import type { ShareDocumentType } from "@prisma/client";
 
@@ -94,6 +95,6 @@ export async function getShareLink(token: string) {
   if (!link || link.revokedAt || link.expiresAt < new Date()) {
     throw new ApiError("This link has expired or is no longer valid.", 404);
   }
-  void db.shareLink.update({ where: { id: link.id }, data: { lastAccessedAt: new Date() } }).catch(() => {});
+  void db.shareLink.update({ where: { id: link.id }, data: { lastAccessedAt: new Date() } }).catch((e) => log("warn", "fire_and_forget.share_link_stamp_failed", { error: e instanceof Error ? e.message : String(e) }));
   return link;
 }

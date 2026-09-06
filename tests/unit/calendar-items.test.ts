@@ -13,6 +13,7 @@ vi.mock("@/server/db", () => ({
 
 vi.mock("@/server/businesses", () => ({
   getBusinessIdForOwner: vi.fn().mockResolvedValue("biz-1"),
+  getBusinessWithSettings: vi.fn().mockResolvedValue({ id: "biz-1", settings: {} }),
 }));
 
 vi.mock("@/lib/env", () => ({

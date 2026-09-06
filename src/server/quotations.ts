@@ -6,6 +6,7 @@ import { renderQuoteNumber } from "@/lib/calc/numbering";
 import { computeBreakdown } from "@/lib/calc/quote";
 import type { CalcConfig, CalcLineItemInput } from "@/lib/calc/types";
 import { addDays } from "@/lib/utils";
+import { log } from "@/lib/log";
 import { retainUntilFor as retentionDate } from "@/lib/retention";
 import { sendQuoteAcceptedConfirmation } from "@/server/email";
 import type { Prisma, QuoteStatus } from "@prisma/client";
@@ -135,6 +136,14 @@ export async function updateQuote(
   return db.$transaction(async (tx) => {
     const quote = await tx.quotation.findFirst({ where: { id: quoteId, businessId } });
     if (!quote) throw new ApiError("Quotation not found", 404);
+
+    // Block edits on terminal-state quotations
+    if (quote.status === "ARCHIVED" || quote.status === "REJECTED" || quote.status === "EXPIRED") {
+      throw new ApiError(
+        `A ${quote.status.toLowerCase()} quotation cannot be edited — duplicate it instead.`,
+        409,
+      );
+    }
 
     // Scope creep warning: changing line items on an accepted quote
     if (lineItems !== undefined && (quote.status === "ACCEPTED" || quote.status === "SENT")) {
@@ -561,6 +570,8 @@ export async function setQuoteStatus(ownerId: string, quoteId: string, status: Q
       data.retainedUntil = retentionDate(now, RETAIN_REJECTED_QUOTES_YEARS);
     } else if (status === "EXPIRED") {
       data.expiredAt = now;
+    } else if (status === "ARCHIVED") {
+      data.archivedAt = now;
     }
     const updated = await tx.quotation.update({
       where: { id: quoteId },
@@ -577,7 +588,7 @@ export async function setQuoteStatus(ownerId: string, quoteId: string, status: Q
         result.client.email,
         result.client.companyName || result.client.name,
         result.grandTotalPence,
-      ).catch(() => {});
+      ).catch((e) => log("warn", "fire_and_forget.email_failed", { context: "quote_accepted_confirmation", error: e instanceof Error ? e.message : String(e) }));
     }
 
     return result;

@@ -8,8 +8,7 @@
  * All amounts are integer pence — no floats.
  */
 import { db } from "@/server/db";
-import { ApiError } from "@/server/errors";
-import { getBusinessIdForOwner } from "@/server/businesses";
+import { requireBusinessId } from "@/server/business-id";
 import { getTaxYearRange, getTaxYearForDate } from "@/server/mileage";
 
 // ---------------------------------------------------------------------------
@@ -456,8 +455,7 @@ export async function buildSelfAssessment(
   accountingMethod: string,
   adjustments?: Partial<TaxAdjustments>,
 ): Promise<SelfAssessmentResult> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const { start, end } = getTaxYearRange(taxYear);
   const taxYearLabel = `${taxYear - 1}/${String(taxYear).slice(2)}`;

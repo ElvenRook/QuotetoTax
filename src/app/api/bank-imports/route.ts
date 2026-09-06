@@ -24,6 +24,12 @@ export async function POST(req: NextRequest) {
       return jsonError("File must be a CSV", 400);
     }
 
+    // Check file size before reading into memory (5 MB limit)
+    const MAX_CSV_BYTES = 5 * 1024 * 1024;
+    if (file.size > MAX_CSV_BYTES) {
+      return jsonError("File too large — maximum 5 MB.", 413);
+    }
+
     const csvText = await file.text();
     const result = await importCsv(session.user.id, file.name, csvText);
 

@@ -1,6 +1,6 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { getBusinessIdForOwner } from "@/server/businesses";
+import { requireBusinessId } from "@/server/business-id";
 
 // ---------------------------------------------------------------------------
 // HMRC Approved Mileage Allowance Payments (AMAP) rates
@@ -203,8 +203,7 @@ export async function createMileageLog(
     notes?: string;
   },
 ): Promise<MileageLogDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   if (data.distanceMiles <= 0 || data.distanceMiles > 10_000) {
     throw new ApiError("Distance must be between 0 and 10,000 miles", 400);
@@ -253,8 +252,7 @@ export async function updateMileageLog(
     notes?: string | null;
   },
 ): Promise<MileageLogDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const existing = await db.mileageLog.findFirst({
     where: { id: logId, businessId },
@@ -335,8 +333,7 @@ async function getYearToDateMilesExcluding(
 }
 
 export async function deleteMileageLog(ownerId: string, logId: string) {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const existing = await db.mileageLog.findFirst({
     where: { id: logId, businessId },
@@ -355,8 +352,7 @@ export async function listMileageLogs(
     year?: number;
   },
 ): Promise<MileageLogDto[]> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const where: Record<string, unknown> = { businessId };
 
@@ -386,8 +382,7 @@ export async function getMileageSummary(
   ownerId: string,
   taxYear?: number,
 ): Promise<MileageSummary> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const year = taxYear ?? getTaxYearForDate(new Date());
   const { start, end } = getTaxYearRange(year);

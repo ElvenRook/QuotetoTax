@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { signQuote } from "@/server/shares";
-import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
+import { handleApiError, jsonOk, jsonError, getClientIp, readJson } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { z } from "zod";
 
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     const { token } = await params;
     const rl = rateLimitHeaders(`share-sign:${token}`, { limit: 10, windowMs: 60_000 }); if (rl) return rl;
 
-    const body = await req.json();
+    const body = await readJson(req);
     const parsed = signSchema.safeParse(body);
     if (!parsed.success) {
       return jsonError("Name and signature are required to sign.", 400, parsed.error.flatten().fieldErrors);

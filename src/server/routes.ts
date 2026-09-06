@@ -1,6 +1,6 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { getBusinessIdForOwner } from "@/server/businesses";
+import { requireBusinessId } from "@/server/business-id";
 import { toISODate } from "@/lib/format";
 import type { QuoteStatus } from "@prisma/client";
 
@@ -52,8 +52,7 @@ export async function getJobStops(
   ownerId: string,
   date: string,
 ): Promise<RouteStop[]> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("No business profile found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const targetDate = new Date(date + "T00:00:00.000Z");
   const nextDay = new Date(targetDate.getTime() + 86_400_000);
@@ -122,8 +121,7 @@ export async function getMonthJobDates(
   year: number,
   month: number,
 ): Promise<string[]> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("No business profile found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const startDate = new Date(Date.UTC(year, month - 1, 1));
   const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59));

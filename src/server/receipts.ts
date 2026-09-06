@@ -1,7 +1,8 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { getBusinessIdForOwner } from "@/server/businesses";
+import { requireBusinessId } from "@/server/business-id";
 import { saveAttachmentFile, deleteAttachmentFile } from "@/server/storage";
+import { log } from "@/lib/log";
 
 // ---------------------------------------------------------------------------
 // Receipt Capture & OCR
@@ -144,8 +145,7 @@ export async function uploadReceipt(
     throw new ApiError("Only JPG, PNG, WebP and PDF receipts are accepted", 400);
   }
 
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   // If linking to an expense, verify it belongs to this business
   if (expenseId) {
@@ -179,8 +179,7 @@ export async function processReceiptOcr(
   ownerId: string,
   receiptId: string,
 ): Promise<ReceiptDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const receipt = await db.receipt.findFirst({
     where: { id: receiptId, businessId },
@@ -230,8 +229,7 @@ export async function matchReceiptToExpense(
   receiptId: string,
   expenseId: string,
 ): Promise<ReceiptDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const receipt = await db.receipt.findFirst({
     where: { id: receiptId, businessId },
@@ -243,15 +241,19 @@ export async function matchReceiptToExpense(
   });
   if (!expense) throw new ApiError("Expense not found", 404);
 
-  const updated = await db.receipt.update({
-    where: { id: receiptId },
-    data: { expenseId },
-  });
+  const updated = await db.$transaction(async (tx) => {
+    const r = await tx.receipt.update({
+      where: { id: receiptId },
+      data: { expenseId },
+    });
 
-  // Also update the expense's legacy receiptPath for backwards compat
-  await db.businessExpense.update({
-    where: { id: expenseId },
-    data: { receiptPath: receipt.imagePath },
+    // Also update the expense's legacy receiptPath for backwards compat
+    await tx.businessExpense.update({
+      where: { id: expenseId },
+      data: { receiptPath: receipt.imagePath },
+    });
+
+    return r;
   });
 
   return serializeReceipt(updated);
@@ -264,8 +266,7 @@ export async function getReceipt(
   ownerId: string,
   receiptId: string,
 ): Promise<ReceiptDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const receipt = await db.receipt.findFirst({
     where: { id: receiptId, businessId },
@@ -282,8 +283,7 @@ export async function listReceipts(
   ownerId: string,
   opts?: { ocrStatus?: string },
 ): Promise<ReceiptDto[]> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const where: Record<string, unknown> = { businessId };
   if (opts?.ocrStatus) {
@@ -305,19 +305,16 @@ export async function deleteReceipt(
   ownerId: string,
   receiptId: string,
 ): Promise<void> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const receipt = await db.receipt.findFirst({
     where: { id: receiptId, businessId },
   });
   if (!receipt) throw new ApiError("Receipt not found", 404);
 
-  // Delete file from storage
-  await deleteAttachmentFile(receipt.imagePath).catch(() => {});
-
-  // Delete DB record
+  // Delete DB record first, then file — prevents orphaned DB rows if file delete fails
   await db.receipt.delete({ where: { id: receiptId } });
+  await deleteAttachmentFile(receipt.imagePath).catch((e) => log("warn", "fire_and_forget.receipt_file_delete_failed", { error: e instanceof Error ? e.message : String(e) }));
 }
 
 /**
@@ -326,8 +323,7 @@ export async function deleteReceipt(
 export async function getUnmatchedReceipts(
   ownerId: string,
 ): Promise<ReceiptDto[]> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const rows = await db.receipt.findMany({
     where: { businessId, expenseId: null },

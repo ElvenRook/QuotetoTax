@@ -20,6 +20,12 @@ export async function POST(req: NextRequest) {
       return jsonError("No receipt file provided", 400);
     }
 
+    // Check file size before buffering into memory (10 MB limit)
+    const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
+    if (file.size > MAX_RECEIPT_BYTES) {
+      return jsonError("File too large — maximum 10 MB.", 413);
+    }
+
     const expenseId = (form.get("expenseId") as string) || undefined;
     const buffer = Buffer.from(await file.arrayBuffer());
 

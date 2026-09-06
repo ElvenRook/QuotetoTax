@@ -1,6 +1,6 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { getBusinessIdForOwner } from "@/server/businesses";
+import { requireBusinessId } from "@/server/business-id";
 
 // ---------------------------------------------------------------------------
 // CIS Deduction Tracking (simplified — subcontractor-side)
@@ -106,8 +106,7 @@ export async function recordCisDeduction(
   deductionDate: Date = new Date(),
   notes?: string,
 ): Promise<CisDeductionDto> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   if (amountPence <= 0) {
     throw new ApiError("CIS deduction amount must be greater than zero", 400);
@@ -147,8 +146,7 @@ export async function getCisDeductions(
   ownerId: string,
   year?: number,
 ): Promise<CisDeductionDto[]> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const taxYear = year ?? getTaxYearForDate(new Date());
   const { start, end } = getTaxYearRange(taxYear);
@@ -172,8 +170,7 @@ export async function getCisSummary(
   ownerId: string,
   year?: number,
 ): Promise<CisSummary> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const taxYear = year ?? getTaxYearForDate(new Date());
   const { start, end } = getTaxYearRange(taxYear);
@@ -221,8 +218,7 @@ export async function exportCisCsv(
   ownerId: string,
   year?: number,
 ): Promise<string> {
-  const businessId = await getBusinessIdForOwner(ownerId);
-  if (!businessId) throw new ApiError("Business not found", 404);
+  const businessId = await requireBusinessId(ownerId);
 
   const taxYear = year ?? getTaxYearForDate(new Date());
   const { start, end } = getTaxYearRange(taxYear);

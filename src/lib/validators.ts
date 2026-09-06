@@ -367,3 +367,18 @@ export const invoicePaymentSchema = z.object({
       .optional(),
   ),
 });
+
+// ---- Recurring Invoices ---------------------------------------------------
+
+export const recurringInvoicePatchSchema = z.object({
+  title: z.string().trim().min(1).max(200).optional(),
+  description: z.string().max(10_000).optional(),
+  clientId: z.string().min(1).nullable().optional(),
+  isCisReverseCharge: z.boolean().optional(),
+  frequency: z.enum(["WEEKLY", "MONTHLY", "QUARTERLY", "ANNUALLY"]).optional(),
+  interval: z.number().int().min(1).max(100).optional(),
+  dayOfMonth: z.number().int().min(1).max(31).nullable().optional(),
+  endAfterCount: z.number().int().min(1).max(999).nullable().optional(),
+  endAt: z.string().trim().nullable().optional(),
+  remindDaysBefore: z.number().int().min(0).max(365).optional(),
+});

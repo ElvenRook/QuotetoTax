@@ -1,4 +1,5 @@
 import { db } from "@/server/db";
+import { log } from "@/lib/log";
 
 /**
  * Audit trail for important actions. Never logs PII or full request payloads —
@@ -28,7 +29,7 @@ export async function writeAudit(input: AuditInput): Promise<void> {
         ip: input.ip ?? null,
       },
     });
-  } catch {
-    // non-blocking
+  } catch (e) {
+    log("warn", "audit.write_failed", { action: input.action, error: e instanceof Error ? e.message : String(e) });
   }
 }

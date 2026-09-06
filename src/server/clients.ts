@@ -1,7 +1,7 @@
 import { db } from "@/server/db";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "@/server/errors";
-import { getBusinessIdForOwner } from "@/server/businesses";
+import { requireBusinessId } from "@/server/business-id";
 import { dedupeInFile } from "@/lib/csv-clients";
 
 /**
@@ -28,12 +28,6 @@ export interface ClientInput {
   customValues?: Record<string, string> | null;
 }
 
-async function bus(ownerId: string): Promise<string> {
-  const id = await getBusinessIdForOwner(ownerId);
-  if (!id) throw new ApiError("No business profile found", 404);
-  return id;
-}
-
 export interface ClientListOptions {
   q?: string;
   take?: number;
@@ -41,7 +35,7 @@ export interface ClientListOptions {
 }
 
 export async function listClients(ownerId: string, opts: ClientListOptions = {}) {
-  const businessId = await bus(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const take = Math.min(opts.take ?? 50, 100);
   const skip = Math.max(opts.skip ?? 0, 0);
   const where = {
@@ -86,7 +80,7 @@ export async function listClients(ownerId: string, opts: ClientListOptions = {})
 }
 
 export async function getClientForOwner(ownerId: string, clientId: string) {
-  const businessId = await bus(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const client = await db.client.findFirst({
     where: { id: clientId, businessId, deletedAt: null },
   });
@@ -95,7 +89,7 @@ export async function getClientForOwner(ownerId: string, clientId: string) {
 }
 
 export async function createClient(ownerId: string, data: ClientInput) {
-  const businessId = await bus(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const { customValues, ...rest } = data;
   return db.client.create({
     data: {
@@ -107,7 +101,7 @@ export async function createClient(ownerId: string, data: ClientInput) {
 }
 
 export async function updateClient(ownerId: string, clientId: string, data: Partial<ClientInput>) {
-  const businessId = await bus(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const existing = await db.client.findFirst({ where: { id: clientId, businessId, deletedAt: null } });
   if (!existing) throw new ApiError("Client not found", 404);
   const payload: Prisma.ClientUpdateInput = { ...(data as Prisma.ClientUpdateInput) };
@@ -123,7 +117,7 @@ export async function updateClient(ownerId: string, clientId: string, data: Part
 }
 
 export async function softDeleteClient(ownerId: string, clientId: string) {
-  const businessId = await bus(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const existing = await db.client.findFirst({ where: { id: clientId, businessId, deletedAt: null } });
   if (!existing) throw new ApiError("Client not found", 404);
   return db.client.update({
@@ -140,7 +134,7 @@ export const CUSTOM_FIELD_TYPES = ["TEXT", "LINK", "PHONE", "DATE"] as const;
 export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
 
 export async function listCustomFields(ownerId: string) {
-  const businessId = await bus(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   return db.clientCustomField.findMany({
     where: { businessId },
     orderBy: [{ name: "asc" }],
@@ -153,14 +147,14 @@ function normaliseFieldName(name: string): string {
 
 /** Find an existing custom field by case/whitespace-insensitive name. */
 export async function findCustomFieldByName(ownerId: string, name: string) {
-  const businessId = await bus(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const target = normaliseFieldName(name);
   const fields = await db.clientCustomField.findMany({ where: { businessId }, select: { id: true, name: true } });
   return fields.find((f) => normaliseFieldName(f.name) === target) ?? null;
 }
 
 export async function createCustomField(ownerId: string, name: string, type: CustomFieldType) {
-  const businessId = await bus(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const trimmed = name.trim().slice(0, 60);
   if (!trimmed) throw new ApiError("Field name is required", 400);
   const existing = await findCustomFieldByName(ownerId, trimmed);
@@ -194,7 +188,7 @@ export async function findOrCreateCustomField(ownerId: string, name: string, typ
 
 /** Delete a custom field and strip its values from every client in the business. */
 export async function deleteCustomField(ownerId: string, fieldId: string) {
-  const businessId = await bus(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const field = await db.clientCustomField.findFirst({ where: { id: fieldId, businessId } });
   if (!field) throw new ApiError("Custom field not found", 404);
 
@@ -222,7 +216,7 @@ export async function deleteCustomField(ownerId: string, fieldId: string) {
 
 /** Normalised emails of every live client in this business (dedupe lookup for imports). */
 export async function clientEmailsForBusiness(ownerId: string): Promise<Set<string>> {
-  const businessId = await bus(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const clients = await db.client.findMany({
     where: { businessId, deletedAt: null, email: { not: null } },
     select: { email: true },
@@ -241,7 +235,7 @@ export async function importClients(
   rows: ClientInput[],
   existingEmails: Set<string>,
 ): Promise<{ imported: number; skippedExisting: number; skippedInFile: number }> {
-  const businessId = await bus(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const { rows: unique, skippedInFile } = dedupeInFile(rows);
   const fresh = unique.filter((r) => {
     const key = r.email?.trim().toLowerCase();
@@ -264,7 +258,7 @@ export async function importClients(
 
 /** Client plus a summary of their quotations and invoices (incl. outstanding balance). */
 export async function getClientForOwnerWithStats(ownerId: string, clientId: string) {
-  const businessId = await bus(ownerId);
+  const businessId = await requireBusinessId(ownerId);
   const client = await db.client.findFirst({
     where: { id: clientId, businessId, deletedAt: null },
   });

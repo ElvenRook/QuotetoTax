@@ -26,13 +26,12 @@ export async function sweepAllBusinesses(): Promise<{
   for (const biz of businesses) {
     try {
       // sweepOverdue marks SENT/PARTIAL invoices as OVERDUE when due date passes
-      await sweepOverdue(biz.id);
+      const { overdueCount } = await sweepOverdue(biz.id);
+      totalOverdue += overdueCount;
 
       // sweepReminders sends due chaser emails for overdue invoices
-      await sweepReminders(biz.id);
-
-      totalOverdue++;
-      totalReminders++;
+      const { remindersSent } = await sweepReminders(biz.id);
+      totalReminders += remindersSent;
     } catch (err) {
       log("warn", "scheduler.sweep_failed", {
         businessId: biz.id,

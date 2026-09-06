@@ -1023,19 +1023,19 @@ model TaxAdjustment {
   taxYear    Int      // e.g. 2026 for tax year 2025/26
 
   // Other income sources (all in pence)
-  employmentIncomePence     Int @default(0)
-  savingsIncomePence        Int @default(0)
-  dividendsIncomePence      Int @default(0)
-  propertyIncomePence       Int @default(0)
+  employmentIncomePence     BigInt @default(0)
+  savingsIncomePence        BigInt @default(0)
+  dividendsIncomePence      BigInt @default(0)
+  propertyIncomePence       BigInt @default(0)
 
   // Tax reliefs (all in pence)
-  pensionContributionsPence Int @default(0)
-  marriageAllowancePence    Int @default(0)
-  studentLoanPence          Int @default(0)
-  giftAidPence              Int @default(0)
+  pensionContributionsPence BigInt @default(0)
+  marriageAllowancePence    BigInt @default(0)
+  studentLoanPence          BigInt @default(0)
+  giftAidPence              BigInt @default(0)
 
   // Tax already paid (pence)
-  taxAlreadyPaidPence       Int @default(0)
+  taxAlreadyPaidPence       BigInt @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

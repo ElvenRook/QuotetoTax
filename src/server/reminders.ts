@@ -193,8 +193,9 @@ export async function cancelReminder(reminderId: string, businessId: string) {
  * then send any due reminders (both pre-due and overdue chasers).
  * Called from sweepOverdue or a cron-like trigger.
  */
-export async function sweepReminders(businessId: string) {
+export async function sweepReminders(businessId: string): Promise<{ remindersSent: number }> {
   const now = new Date();
+  let remindersSent = 0;
 
   // 1. Ensure overdue invoices have active schedules
   const overdueInvoices = await db.invoice.findMany({
@@ -301,10 +302,13 @@ export async function sweepReminders(businessId: string) {
         invoiceId: schedule.invoiceId,
         metadata: { reminderId: schedule.id, isPreDue, sentCount: schedule.sentCount + 1 },
       });
+      remindersSent++;
     } catch {
       // If sending fails, leave schedule as-is — will retry on next sweep
     }
   }
+
+  return { remindersSent };
 }
 
 // ---------------------------------------------------------------------------
