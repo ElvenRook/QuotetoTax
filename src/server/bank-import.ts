@@ -338,7 +338,7 @@ export async function matchTransactionToInvoice(
     // Recalculate invoice status
     const grand = Number(invoice.grandTotalPence ?? 0);
     const allPayments = await tx.invoicePayment.findMany({ where: { invoiceId } });
-    const totalPaid = allPayments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+    const totalPaid = allPayments.filter((p) => p.status !== "BOUNCED").reduce((acc, p) => acc + Number(p.amountPence), 0);
     const { status, paidAt } = computePaymentStatus(grand, totalPaid, bankTx.date, invoice.dueAt);
 
     await tx.invoice.update({
@@ -427,7 +427,7 @@ export async function unmatchTransaction(
         if (inv) {
           const grand = Number(inv.grandTotalPence ?? 0);
           const payments = await prismaTx.invoicePayment.findMany({ where: { invoiceId: tx.matchedInvoiceId } });
-          const totalPaid = payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+          const totalPaid = payments.filter((p) => p.status !== "BOUNCED").reduce((acc, p) => acc + Number(p.amountPence), 0);
           const { status, paidAt } = computePaymentStatus(grand, totalPaid, null, inv.dueAt);
 
           await prismaTx.invoice.update({

@@ -366,7 +366,22 @@ export const invoicePaymentSchema = z.object({
       .regex(/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$/, "Use yyyy-mm-dd or yyyy-mm-ddThh:mm")
       .optional(),
   ),
+  // Cheque / card lifecycle fields
+  chequeNumber: z.string().trim().max(40).nullish(),
+  chequeDate: z.preprocess(
+    (v) => (v === null || v === undefined || v === "" ? undefined : v),
+    z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-mm-dd")
+      .optional(),
+  ),
 });
+
+export const bouncePaymentSchema = z.object({
+  bounceReason: z.string().trim().max(500).nullish(),
+});
+
+export const clearPaymentSchema = z.object({});
 
 // ---- Recurring Invoices ---------------------------------------------------
 

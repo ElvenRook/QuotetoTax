@@ -243,7 +243,10 @@ export function InvoicePdf({ invoice, business, client, bankAccountName, bankSor
                 <View key={p.id} style={styles.paymentsRow}>
                   <Text style={[styles.paymentsCell, styles.payColDate]}>{formatDate(p.receivedAt)}</Text>
                   <Text style={[styles.paymentsCell, styles.payColAmount]}>{formatPenceAsGBP(p.amountPence)}</Text>
-                  <Text style={[styles.paymentsCellDim, styles.payColMethod]}>{p.method?.replaceAll("_", " ").toLowerCase() || "—"}</Text>
+                  <Text style={[styles.paymentsCellDim, styles.payColMethod]}>
+                    {p.method?.replaceAll("_", " ").toLowerCase() || "—"}
+                    {p.chequeNumber ? ` #${p.chequeNumber}` : ""}
+                  </Text>
                   <Text style={[styles.paymentsCellDim, styles.payColRef]}>{p.paymentRef || "—"}</Text>
                 </View>
               ))}

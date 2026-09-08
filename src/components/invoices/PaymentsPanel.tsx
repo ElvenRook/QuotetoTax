@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Banknote, CheckCircle2, Plus, Trash2 } from "lucide-react";
+import { Banknote, CheckCircle2, Plus, Trash2, AlertTriangle, RotateCcw } from "lucide-react";
 import { Card, EmptyState } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
@@ -13,6 +13,18 @@ import { clientApi, errorMessage } from "@/lib/client-api";
 import type { InvoiceDto } from "@/server/invoices";
 
 const PAYMENT_METHODS = ["BANK_TRANSFER", "CARD", "CHEQUE", "CASH", "STANDING_ORDER", "OTHER"] as const;
+
+function statusBadge(status: string | null) {
+  // null = CLEARED (backwards compat)
+  if (status === "BOUNCED") {
+    return <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700">Bounced</span>;
+  }
+  if (status === "PENDING") {
+    return <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">Pending</span>;
+  }
+  // null or "CLEARED" — no badge shown (default state)
+  return null;
+}
 
 export function PaymentsPanel({
   invoice,
@@ -29,11 +41,14 @@ export function PaymentsPanel({
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   const [receivedAt, setReceivedAt] = useState(new Date().toISOString().slice(0, 16));
+  const [chequeNumber, setChequeNumber] = useState("");
+  const [chequeDate, setChequeDate] = useState(new Date().toISOString().slice(0, 10));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const outstanding = invoice.outstandingPence;
   const fullyCovered = (amountPence ?? 0) >= outstanding;
+  const isCheque = method === "CHEQUE";
 
   async function addPayment() {
     setSaving(true);
@@ -48,12 +63,15 @@ export function PaymentsPanel({
           reference: reference || undefined,
           notes: notes || undefined,
           receivedAt: receivedAt || undefined,
+          chequeNumber: isCheque ? (chequeNumber || undefined) : undefined,
+          chequeDate: isCheque ? (chequeDate || undefined) : undefined,
         }),
       });
       onUpdated(data.invoice ?? invoice);
       setAmountPence(null);
       setReference("");
       setNotes("");
+      setChequeNumber("");
     } catch (e) {
       setError(errorMessage(e, "Could not record payment"));
     } finally {
@@ -105,6 +123,18 @@ export function PaymentsPanel({
               <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. client query" />
             </Field>
           </div>
+
+          {isCheque ? (
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Cheque number (optional)">
+                <Input value={chequeNumber} onChange={(e) => setChequeNumber(e.target.value)} placeholder="e.g. 1234" />
+              </Field>
+              <Field label="Cheque date">
+                <Input type="date" value={chequeDate} onChange={(e) => setChequeDate(e.target.value)} />
+              </Field>
+            </div>
+          ) : null}
+
           <div className="mt-3 flex flex-wrap items-end gap-3">
             <Field label="Received at">
               <Input type="datetime-local" value={receivedAt} onChange={(e) => setReceivedAt(e.target.value)} aria-label="Payment received at" />
@@ -144,8 +174,10 @@ function PaymentRow({
 }) {
   const confirmAction = useConfirm();
   const [removing, setRemoving] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isCreditNoteAllocation = payment.method === "credit-note";
+  const isChequeOrCard = payment.method === "CHEQUE" || payment.method === "CARD";
 
   async function remove() {
     if (isCreditNoteAllocation) {
@@ -172,11 +204,53 @@ function PaymentRow({
     }
   }
 
+  async function bounce() {
+    if (!await confirmAction({
+      title: "Mark as bounced?",
+      message: `This will reverse ${formatPenceAsGBP(Number(payment.amountPence))} from the invoice total. The invoice status will be recalculated (may revert from PAID). HMRC requires a VAT adjustment for dishonoured cheques.`,
+      variant: "danger",
+      confirmLabel: "Mark bounced",
+    })) return;
+    setActionBusy(true);
+    setError(null);
+    try {
+      const data = await clientApi<{ invoice: InvoiceDto }>(`/api/invoices/${invoice.id}/payments/${payment.id}/bounce`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      onUpdated(data.invoice ?? invoice);
+    } catch (e) {
+      setError(errorMessage(e, "Could not mark as bounced"));
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function clear() {
+    setActionBusy(true);
+    setError(null);
+    try {
+      const data = await clientApi<{ invoice: InvoiceDto }>(`/api/invoices/${invoice.id}/payments/${payment.id}/clear`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      onUpdated(data.invoice ?? invoice);
+    } catch (e) {
+      setError(errorMessage(e, "Could not mark as cleared"));
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
   const clientLabel = invoice.client
     ? invoice.client.companyName
       ? `${invoice.client.name} — ${invoice.client.companyName}`
       : invoice.client.name
     : null;
+
+  const effectiveStatus = payment.status ?? "CLEARED";
 
   return (
     <li className="flex items-center justify-between gap-3 py-2.5">
@@ -189,23 +263,52 @@ function PaymentRow({
           ) : payment.method ? (
             <span className="ml-2 text-xs font-normal text-slate-500">via {payment.method.replaceAll("_", " ").toLowerCase()}</span>
           ) : null}
+          {statusBadge(payment.status)}
         </p>
         <p className="truncate text-xs text-slate-500">{formatDateTime(payment.receivedAt)}</p>
         {payment.reference ? <p className="mt-0.5 text-xs text-slate-500">Ref: {payment.reference}</p> : null}
         {payment.notes ? <p className="mt-0.5 text-xs text-slate-500">Note: {payment.notes}</p> : null}
+        {payment.chequeNumber ? <p className="mt-0.5 text-xs text-slate-500">Cheque #{payment.chequeNumber}</p> : null}
+        {payment.chequeDate ? <p className="mt-0.5 text-xs text-slate-500">Cheque date: {formatDate(payment.chequeDate)}</p> : null}
+        {payment.bounceReason ? <p className="mt-0.5 text-xs text-red-600">Bounce reason: {payment.bounceReason}</p> : null}
         {payment.paymentRef ? <p className="mt-0.5 text-xs font-medium text-slate-600">{payment.paymentRef}</p> : null}
         {error ? <p className="text-xs text-red-600">{error}</p> : null}
       </div>
       {readOnly ? null : (
-        <button
-          type="button"
-          onClick={() => void remove()}
-          disabled={removing}
-          className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-          aria-label={isCreditNoteAllocation ? "Remove credit note allocation" : "Delete payment"}
-        >
-          <Trash2 className="size-4" aria-hidden />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {/* Bounce / clear buttons for cheque/card payments */}
+          {isChequeOrCard && !isCreditNoteAllocation && effectiveStatus !== "BOUNCED" ? (
+            <button
+              type="button"
+              onClick={() => void bounce()}
+              disabled={actionBusy}
+              className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+              title="Mark as bounced (dishonoured)"
+            >
+              <AlertTriangle className="size-3.5" aria-hidden /> Bounce
+            </button>
+          ) : null}
+          {isChequeOrCard && effectiveStatus === "BOUNCED" ? (
+            <button
+              type="button"
+              onClick={() => void clear()}
+              disabled={actionBusy}
+              className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs text-slate-500 hover:bg-emerald-50 hover:text-emerald-600 disabled:opacity-50"
+              title="Reinstate as cleared"
+            >
+              <RotateCcw className="size-3.5" aria-hidden /> Reinstate
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => void remove()}
+            disabled={removing}
+            className="flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+            aria-label={isCreditNoteAllocation ? "Remove credit note allocation" : "Delete payment"}
+          >
+            <Trash2 className="size-4" aria-hidden />
+          </button>
+        </div>
       )}
     </li>
   );

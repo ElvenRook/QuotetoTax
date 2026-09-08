@@ -84,6 +84,13 @@ export interface InvoicePaymentDto {
   reference: string | null;
   notes: string | null;
   receivedAt: string;
+  // Cheque / card lifecycle (HMRC-compliant)
+  status: string | null;      // null = CLEARED, "PENDING", "CLEARED", "BOUNCED"
+  chequeNumber: string | null;
+  chequeDate: string | null;  // ISO date or null
+  clearedAt: string | null;
+  bouncedAt: string | null;
+  bounceReason: string | null;
 }
 
 export interface InvoiceDto {
@@ -187,7 +194,7 @@ type InvoiceRow = Prisma.InvoiceGetPayload<{ include: typeof INVOICE_INCLUDE }>;
 // resolveBusiness — imported from @/server/businesses
 
 export function serializeInvoice(inv: InvoiceRow): InvoiceDto {
-  const paid = sum(inv.payments.map((p) => Number(p.amountPence)));
+  const paid = sumPayments(inv.payments);
   const grand = toNum(inv.grandTotalPence) ?? 0;
   return {
     id: inv.id,
@@ -279,12 +286,25 @@ function serializePayment(p: Prisma.InvoicePaymentGetPayload<Record<string, neve
     reference: p.reference,
     notes: p.notes,
     receivedAt: p.receivedAt.toISOString(),
+    status: p.status,
+    chequeNumber: p.chequeNumber,
+    chequeDate: p.chequeDate?.toISOString() ?? null,
+    clearedAt: p.clearedAt?.toISOString() ?? null,
+    bouncedAt: p.bouncedAt?.toISOString() ?? null,
+    bounceReason: p.bounceReason,
   };
 }
 
 // ----------------------------------------------------------------------------
 // Helpers
 // ----------------------------------------------------------------------------
+
+/** Sum payment amounts, excluding BOUNCED payments (HMRC: bounced cheques do not count). */
+function sumPayments(payments: { amountPence: bigint | number; status?: string | null }[]): number {
+  return payments
+    .filter((p) => p.status !== "BOUNCED")
+    .reduce((acc, p) => acc + Number(p.amountPence), 0);
+}
 
 const RETAIN_INVOICES_YEARS = 6; // HMRC: keep VAT records 6 years from issue
 
@@ -387,7 +407,7 @@ export async function computeInvoiceInterest(ownerId: string, invoiceId: string)
   if (!inv.dueAt) throw new ApiError("This invoice has no due date.", 409);
 
   const payments = await db.invoicePayment.findMany({ where: { invoiceId }, orderBy: { receivedAt: "asc" } });
-  const outstanding = Math.max(0, Number(inv.grandTotalPence ?? 0) - payments.reduce((acc, p) => acc + Number(p.amountPence), 0));
+  const outstanding = Math.max(0, Number(inv.grandTotalPence ?? 0) - sumPayments(payments));
 
   return {
     ...calculateStatutoryInterest({
@@ -869,7 +889,7 @@ export async function allocateCreditNote(
 
     // Compute target invoice outstanding
     const targetGrand = Number(target.grandTotalPence ?? 0);
-    const targetPaid = target.payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+    const targetPaid = sumPayments(target.payments);
     const targetOutstanding = targetGrand - targetPaid;
     if (targetOutstanding <= 0) throw new ApiError("This invoice has no outstanding balance.", 409);
 
@@ -900,7 +920,7 @@ export async function allocateCreditNote(
 
     // Recompute target invoice status
     const updatedPayments = await tx.invoicePayment.findMany({ where: { invoiceId: targetInvoiceId } });
-    const totalPaid = updatedPayments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+    const totalPaid = sumPayments(updatedPayments);
     const { status, paidAt } = computePaymentStatus(targetGrand, totalPaid, null, target.dueAt);
 
     const updatedTarget = await tx.invoice.update({
@@ -942,7 +962,7 @@ export async function unallocatePayment(
 
     const grand = Number(inv.grandTotalPence ?? 0);
     const payments = await tx.invoicePayment.findMany({ where: { invoiceId } });
-    const totalPaid = payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+    const totalPaid = sumPayments(payments);
     const { status, paidAt } = computePaymentStatus(grand, totalPaid, null, inv.dueAt);
 
     const updated = await tx.invoice.update({
@@ -1207,7 +1227,7 @@ export async function updateInvoice(
     // A revision that brings a PARTIAL invoice down to (or below) what has
     // already been paid leaves nothing outstanding — flip it to PAID.
     if (revising && inv.status === "PARTIAL") {
-      const paid = sum(final.payments.map((p) => Number(p.amountPence)));
+      const paid = sumPayments(final.payments);
       const grand = toNum(final.grandTotalPence) ?? 0;
       if (grand > 0 && paid >= grand) {
         final = await tx.invoice.update({
@@ -1318,7 +1338,15 @@ export async function markInvoiceAiReviewed(ownerId: string, invoiceId: string) 
 export async function recordInvoicePayment(
   ownerId: string,
   invoiceId: string,
-  input: { amountPence: number; method?: string | null; reference?: string | null; notes?: string | null; receivedAt?: string },
+  input: {
+    amountPence: number;
+    method?: string | null;
+    reference?: string | null;
+    notes?: string | null;
+    receivedAt?: string;
+    chequeNumber?: string | null;
+    chequeDate?: string | null;
+  },
 ) {
   const businessId = await requireBusinessId(ownerId);
   const result = await db.$transaction(async (tx) => {
@@ -1333,7 +1361,7 @@ export async function recordInvoicePayment(
 
     // Guard against overpayment
     const grand = Number(inv.grandTotalPence ?? 0);
-    const existingPaid = inv.payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+    const existingPaid = sumPayments(inv.payments);
     const outstanding = grand - existingPaid;
     if (input.amountPence > outstanding) {
       throw new ApiError(
@@ -1377,11 +1405,13 @@ export async function recordInvoicePayment(
         notes: input.notes?.trim() || null,
         receivedAt,
         recordedById: ownerId,
+        chequeNumber: input.chequeNumber?.trim() || null,
+        chequeDate: input.chequeDate ? new Date(input.chequeDate) : null,
       },
     });
 
     const payments = await tx.invoicePayment.findMany({ where: { invoiceId } });
-    const totalPaid = payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+    const totalPaid = sumPayments(payments);
     const { status, paidAt } = computePaymentStatus(grand, totalPaid, receivedAt, inv.dueAt);
 
     const updated = await tx.invoice.update({
@@ -1436,7 +1466,85 @@ export async function deleteInvoicePayment(ownerId: string, invoiceId: string, p
 
     const grand = Number(inv.grandTotalPence ?? 0);
     const payments = await tx.invoicePayment.findMany({ where: { invoiceId } });
-    const totalPaid = payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+    const totalPaid = sumPayments(payments);
+    const { status, paidAt } = computePaymentStatus(grand, totalPaid, null, inv.dueAt);
+
+    const updated = await tx.invoice.update({
+      where: { id: invoiceId },
+      data: { status, paidAt, updatedByUserId: ownerId },
+      include: INVOICE_INCLUDE,
+    });
+    return serializeInvoice(updated);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Cheque / card lifecycle: bounce & clear (HMRC-compliant)
+// ---------------------------------------------------------------------------
+
+/** Mark a payment as bounced (dishonoured cheque / failed card). */
+export async function bouncePayment(
+  ownerId: string,
+  invoiceId: string,
+  paymentId: string,
+  bounceReason?: string | null,
+) {
+  const businessId = await requireBusinessId(ownerId);
+  return db.$transaction(async (tx) => {
+    const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId } });
+    if (!inv) throw new ApiError("Invoice not found", 404);
+    if (inv.status === "VOID") throw new ApiError("Payments on voided invoices cannot be modified.", 409);
+
+    const payment = await tx.invoicePayment.findFirst({ where: { id: paymentId, invoiceId } });
+    if (!payment) throw new ApiError("Payment not found", 404);
+    if (payment.status === "BOUNCED") throw new ApiError("This payment is already marked as bounced.", 409);
+
+    await tx.invoicePayment.update({
+      where: { id: paymentId },
+      data: {
+        status: "BOUNCED",
+        bouncedAt: new Date(),
+        bounceReason: bounceReason?.trim() || null,
+      },
+    });
+
+    const grand = Number(inv.grandTotalPence ?? 0);
+    const payments = await tx.invoicePayment.findMany({ where: { invoiceId } });
+    const totalPaid = sumPayments(payments);
+    const { status, paidAt } = computePaymentStatus(grand, totalPaid, null, inv.dueAt);
+
+    const updated = await tx.invoice.update({
+      where: { id: invoiceId },
+      data: { status, paidAt, updatedByUserId: ownerId },
+      include: INVOICE_INCLUDE,
+    });
+    return serializeInvoice(updated);
+  });
+}
+
+/** Mark a pending payment as cleared (cheque has cleared / card charge confirmed). */
+export async function clearPayment(ownerId: string, invoiceId: string, paymentId: string) {
+  const businessId = await requireBusinessId(ownerId);
+  return db.$transaction(async (tx) => {
+    const inv = await tx.invoice.findFirst({ where: { id: invoiceId, businessId } });
+    if (!inv) throw new ApiError("Invoice not found", 404);
+    if (inv.status === "VOID") throw new ApiError("Payments on voided invoices cannot be modified.", 409);
+
+    const payment = await tx.invoicePayment.findFirst({ where: { id: paymentId, invoiceId } });
+    if (!payment) throw new ApiError("Payment not found", 404);
+    if (payment.status === "CLEARED") throw new ApiError("This payment is already marked as cleared.", 409);
+
+    await tx.invoicePayment.update({
+      where: { id: paymentId },
+      data: {
+        status: "CLEARED",
+        clearedAt: new Date(),
+      },
+    });
+
+    const grand = Number(inv.grandTotalPence ?? 0);
+    const payments = await tx.invoicePayment.findMany({ where: { invoiceId } });
+    const totalPaid = sumPayments(payments);
     const { status, paidAt } = computePaymentStatus(grand, totalPaid, null, inv.dueAt);
 
     const updated = await tx.invoice.update({
@@ -1470,11 +1578,11 @@ export async function getInvoiceDashboardStats(ownerId: string) {
   const [unpaidRows, overdueRows, recent, payments] = await Promise.all([
     db.invoice.findMany({
       where: { businessId, status: { in: ["SENT", "PARTIAL", "OVERDUE"] } },
-      select: { grandTotalPence: true, status: true, payments: { select: { amountPence: true } } },
+      select: { grandTotalPence: true, status: true, payments: { select: { amountPence: true, status: true } } },
     }),
     db.invoice.findMany({
       where: { businessId, status: "OVERDUE", grandTotalPence: { not: null }, dueAt: { not: null } },
-      select: { id: true, invoiceNumber: true, client: { select: { name: true, companyName: true } }, grandTotalPence: true, dueAt: true, payments: { select: { amountPence: true } } },
+      select: { id: true, invoiceNumber: true, client: { select: { name: true, companyName: true } }, grandTotalPence: true, dueAt: true, payments: { select: { amountPence: true, status: true } } },
     }),
     db.invoice.findMany({ where: { businessId }, orderBy: { updatedAt: "desc" }, take: 5, include: INVOICE_INCLUDE }),
     db.invoicePayment.findMany({
@@ -1487,6 +1595,7 @@ export async function getInvoiceDashboardStats(ownerId: string) {
         amountPence: true,
         method: true,
         reference: true,
+        status: true,
         receivedAt: true,
         invoice: { select: { id: true, invoiceNumber: true, clientId: true, client: { select: { name: true, companyName: true } } } },
       },
@@ -1495,12 +1604,12 @@ export async function getInvoiceDashboardStats(ownerId: string) {
   ]);
 
   const outstandingPence = unpaidRows.reduce((a, i) => {
-    const paid = i.payments.reduce((p, x) => p + Number(x.amountPence), 0);
+    const paid = sumPayments(i.payments);
     return a + Math.max(Number(i.grandTotalPence ?? 0) - paid, 0);
   }, 0);
 
   const overdueInvoices = overdueRows.map((i) => {
-    const paid = i.payments.reduce((a, p) => a + Number(p.amountPence), 0);
+    const paid = sumPayments(i.payments);
     return {
       id: i.id,
       invoiceNumber: i.invoiceNumber,
@@ -1512,9 +1621,13 @@ export async function getInvoiceDashboardStats(ownerId: string) {
 
   // "Paid to date" is the true sum of every recorded payment (partial payments
   // on PARTIAL invoices included) — not just the totals of PAID invoices.
-  const paidPence = payments.reduce((a, p) => a + Number(p.amountPence), 0);
+  // Excludes bounced payments (HMRC: bounced cheques do not count as received).
+  const paidPence = sumPayments(payments);
 
-  const aggregates: Array<PaymentAggregate> = payments.map((p) => ({
+  // Exclude bounced payments from aggregates (HMRC: bounced cheques do not count)
+  const activePayments = payments.filter((p) => p.status !== "BOUNCED");
+
+  const aggregates: Array<PaymentAggregate> = activePayments.map((p) => ({
     paymentId: p.id,
     amountPence: Number(p.amountPence),
     receivedAt: p.receivedAt,

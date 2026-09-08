@@ -786,6 +786,14 @@ model InvoicePayment {
   recordedBy   User     @relation(fields: [recordedById], references: [id], onDelete: Restrict)
   createdAt    DateTime @default(now())
 
+  // Cheque / card lifecycle tracking (HMRC-compliant)
+  status       String?   // null = CLEARED (backwards compat), "PENDING", "CLEARED", "BOUNCED"
+  chequeNumber String?   // structured cheque number
+  chequeDate   DateTime? // date written on the cheque (HMRC: later of this vs receivedAt)
+  clearedAt    DateTime? // when the cheque cleared the bank
+  bouncedAt    DateTime? // when the cheque was dishonoured
+  bounceReason String?   // why it bounced (e.g. "insufficient funds")
+
   @@index([businessId])
   @@index([invoiceId, receivedAt])
   @@index([recordedById])
