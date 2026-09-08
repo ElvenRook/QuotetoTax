@@ -7,6 +7,7 @@ import { Input, Textarea } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
 import type { ClientFormValues } from "@/lib/client-form-values";
+import { useToast } from "@/lib/use-toast";
 
 export interface CustomFieldOption {
   id: string;
@@ -26,8 +27,8 @@ export function ClientForm({
   onSaved?: (id: string) => void;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [form, setForm] = useState<ClientFormValues>(initial);
-  const [error, setError] = useState<string | null>(null);
   const [fieldErr, setFieldErr] = useState<FieldErrors | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -49,10 +50,9 @@ export function ClientForm({
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    setError(null);
     setFieldErr(null);
     if (!form.name.trim()) {
-      setError("Please enter the client's name.");
+      toast.error("Please enter the client's name.");
       return;
     }
     const method = clientId ? "PATCH" : "POST";
@@ -64,6 +64,7 @@ export function ClientForm({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(form),
         });
+        toast.success("Client saved successfully");
         const savedId = clientId ?? data?.client?.id;
         if (onSaved && savedId) onSaved(savedId);
         else {
@@ -73,7 +74,7 @@ export function ClientForm({
       } catch (e) {
         const fe = fieldErrors(e);
         if (fe) setFieldErr(fe);
-        else setError(errorMessage(e, "Something went wrong saving the client."));
+        else toast.error(errorMessage(e, "Something went wrong saving the client."));
       }
     });
   }
@@ -152,12 +153,6 @@ export function ClientForm({
           </span>
         </span>
       </label>
-
-      {error ? (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 sm:col-span-2">
-          {error}
-        </p>
-      ) : null}
 
       <div className="flex gap-3 sm:col-span-2">
         <Button type="submit" loading={isPending} loadingLabel="Saving…">

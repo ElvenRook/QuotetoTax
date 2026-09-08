@@ -1,0 +1,153 @@
+import { NextRequest } from "next/server";
+import { requireApiUser } from "@/server/session";
+import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
+import { db } from "@/server/db";
+import { parseTaxYear, requireBusinessId, toPence, toBool } from "@/server/tax-helpers";
+
+const VALID_SCHEME_TYPES = ["RELIEF_AT_SOURCE", "NET_PAY", "RETIREMENT_ANNUITY", "OVERSEAS"] as const;
+
+export async function GET(
+  _req: NextRequest,
+  { params }: { params: Promise<{ taxYear: string }> },
+) {
+  try {
+    const session = await requireApiUser();
+    const businessId = await requireBusinessId(session.user.id);
+    const taxYear = parseTaxYear((await params).taxYear);
+
+    const rows = await db.pensionContribution.findMany({
+      where: { businessId, taxYear },
+      orderBy: { createdAt: "asc" },
+    });
+
+    return jsonOk(rows.map((r) => ({
+      id: r.id,
+      providerName: r.providerName,
+      schemeType: r.schemeType,
+      grossAmountPence: Number(r.grossAmountPence),
+      isOneOff: r.isOneOff,
+    })));
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ taxYear: string }> },
+) {
+  try {
+    const session = await requireApiUser();
+    const businessId = await requireBusinessId(session.user.id);
+    const taxYear = parseTaxYear((await params).taxYear);
+    const body = await req.json();
+
+    if (!body.providerName || typeof body.providerName !== "string") {
+      return jsonError("providerName is required");
+    }
+
+    const schemeType = body.schemeType ?? "RELIEF_AT_SOURCE";
+    if (!VALID_SCHEME_TYPES.includes(schemeType)) {
+      return jsonError(`schemeType must be one of: ${VALID_SCHEME_TYPES.join(", ")}`, 400);
+    }
+
+    const row = await db.pensionContribution.create({
+      data: {
+        businessId,
+        taxYear,
+        providerName: body.providerName,
+        schemeType,
+        grossAmountPence: toPence(body.grossAmountPence ?? 0, "grossAmountPence"),
+        isOneOff: toBool(body.isOneOff),
+      },
+    });
+
+    return jsonOk({
+      id: row.id,
+      providerName: row.providerName,
+      schemeType: row.schemeType,
+      grossAmountPence: Number(row.grossAmountPence),
+      isOneOff: row.isOneOff,
+    }, 201);
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+export async function PUT(
+  req: NextRequest,
+  { params }: { params: Promise<{ taxYear: string }> },
+) {
+  try {
+    const session = await requireApiUser();
+    const businessId = await requireBusinessId(session.user.id);
+    const taxYear = parseTaxYear((await params).taxYear);
+    const body = await req.json();
+
+    if (!body.id || typeof body.id !== "string") {
+      return jsonError("id is required in the request body");
+    }
+
+    const existing = await db.pensionContribution.findFirst({
+      where: { id: body.id, businessId, taxYear },
+    });
+
+    if (!existing) {
+      return jsonError("Pension contribution not found", 404);
+    }
+
+    if (body.schemeType !== undefined && !VALID_SCHEME_TYPES.includes(body.schemeType)) {
+      return jsonError(`schemeType must be one of: ${VALID_SCHEME_TYPES.join(", ")}`, 400);
+    }
+
+    const row = await db.pensionContribution.update({
+      where: { id: body.id },
+      data: {
+        ...(body.providerName !== undefined && { providerName: body.providerName }),
+        ...(body.schemeType !== undefined && { schemeType: body.schemeType }),
+        ...(body.grossAmountPence !== undefined && { grossAmountPence: toPence(body.grossAmountPence, "grossAmountPence") }),
+        ...(body.isOneOff !== undefined && { isOneOff: toBool(body.isOneOff) }),
+      },
+    });
+
+    return jsonOk({
+      id: row.id,
+      providerName: row.providerName,
+      schemeType: row.schemeType,
+      grossAmountPence: Number(row.grossAmountPence),
+      isOneOff: row.isOneOff,
+    });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ taxYear: string }> },
+) {
+  try {
+    const session = await requireApiUser();
+    const businessId = await requireBusinessId(session.user.id);
+    const taxYear = parseTaxYear((await params).taxYear);
+    const body = await req.json();
+
+    if (!body.id || typeof body.id !== "string") {
+      return jsonError("id is required in the request body");
+    }
+
+    const existing = await db.pensionContribution.findFirst({
+      where: { id: body.id, businessId, taxYear },
+    });
+
+    if (!existing) {
+      return jsonError("Pension contribution not found", 404);
+    }
+
+    await db.pensionContribution.delete({ where: { id: body.id } });
+
+    return jsonOk({ deleted: true });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}

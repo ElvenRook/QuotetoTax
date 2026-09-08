@@ -1,3 +1,5 @@
+import "server-only";
+
 import { PrismaClient } from "@prisma/client";
 
 // Singleton Prisma client — reuses the connection across hot reloads in dev.

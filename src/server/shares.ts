@@ -1,3 +1,5 @@
+import "server-only";
+
 // Barrel re-export — all consumers import from this path unchanged.
 export { SHARE_LINK_TTL_DAYS, createShareLink, getShareLink } from "./shares-core";
 export type { CreateShareLinkInput } from "./shares-core";

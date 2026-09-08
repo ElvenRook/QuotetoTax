@@ -1,3 +1,5 @@
+import "server-only";
+
 import cron, { type ScheduledTask } from "node-cron";
 import { sweepAllBusinesses } from "@/server/scheduler";
 import { log } from "@/lib/log";

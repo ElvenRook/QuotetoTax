@@ -1,3 +1,5 @@
+import "server-only";
+
 /**
  * Filesystem storage for quotation attachments.
  * All paths are scoped to STORAGE_DIR and validated against path traversal.

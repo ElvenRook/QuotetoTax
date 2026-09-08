@@ -8,7 +8,7 @@ import { Input, Textarea } from "@/components/ui/inputs";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { toE164 } from "@/lib/phone";
 import type { InvoiceDto } from "@/server/invoices";
-import { shareText } from "@/server/email-templates";
+import { shareText } from "@/lib/email-templates";
 
 export function CreditNoteEmailPanel({ creditNote }: { creditNote: InvoiceDto }) {
   const [to, setTo] = useState(creditNote.client?.email ?? "");

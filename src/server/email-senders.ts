@@ -1,3 +1,5 @@
+import "server-only";
+
 import { requireBusinessId } from "@/server/business-id";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
@@ -16,7 +18,7 @@ import {
   emailFailureMessage,
   emailRetryable,
 } from "@/server/email-transport";
-import { fillTemplate } from "@/server/email-templates";
+import { fillTemplate } from "@/lib/email-templates";
 
 // ----------------------------------------------------------------------------
 // Shared helper — eliminates 9x duplicated create → send → update pattern

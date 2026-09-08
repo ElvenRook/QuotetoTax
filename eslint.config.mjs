@@ -21,6 +21,44 @@ const eslintConfig = defineConfig([
       "react-hooks/immutability": "warn",
     },
   },
+  // ── Server/client boundary guard ──────────────────────────────────────────
+  // Prevent runtime server-only imports from leaking into client bundles.
+  //
+  // Enforcement layers:
+  //   1. ESLint (this rule) — lint-time error for runtime imports in src/components/
+  //   2. `import "server-only"` — build-time hard error if a server module
+  //      is accidentally bundled into a client entry point
+  //
+  // Type-only imports (import type { ... }) are erased by TypeScript at
+  // compile time and produce zero runtime code — they are safe in client
+  // components and allowed via allowTypeImports.
+  {
+    files: ["src/components/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@/server",
+              allowTypeImports: true,
+              message:
+                "Server modules must not be imported in client components. Use `import type` for types only, or move shared logic to src/lib/.",
+            },
+          ],
+          patterns: [
+            {
+              group: ["@/server/*"],
+              allowTypeImports: true,
+              message:
+                "Server modules must not be imported in client components. Use `import type` for types only, or move shared logic to src/lib/.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",

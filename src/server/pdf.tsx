@@ -1,3 +1,5 @@
+import "server-only";
+
 import { renderToBuffer } from "@react-pdf/renderer";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";

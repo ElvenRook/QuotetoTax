@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { clientApi, errorMessage } from "@/lib/client-api";
+import { useToast } from "@/lib/use-toast";
 
 interface Props {
   quote: QuoteDto;
@@ -36,6 +37,7 @@ const ACTION_BY_STATUS: Partial<Record<QuoteStatus, Array<{ to: QuoteStatus; lab
 export function QuoteStatusActions({ quote }: Props) {
   const router = useRouter();
   const confirm = useConfirm();
+  const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const [duplicating, setDuplicating] = useState(false);
   const [requoting, setRequoting] = useState(false);
@@ -90,7 +92,10 @@ export function QuoteStatusActions({ quote }: Props) {
   }
 
   async function requote() {
-    if (!await confirm({ title: "Create re-quote?", message: "Create a re-quote? A new draft will be created with the same content, linked to this rejected quotation.", confirmLabel: "Create" })) return;
+    const msg = quote.status === "EXPIRED"
+      ? "Create a re-quote? A new draft will be created with the same content, linked to this expired quotation."
+      : "Create a re-quote? A new draft will be created with the same content, linked to this rejected quotation.";
+    if (!await confirm({ title: "Create re-quote?", message: msg, confirmLabel: "Create" })) return;
     setRequoting(true);
     setError(null);
     try {
@@ -123,7 +128,7 @@ export function QuoteStatusActions({ quote }: Props) {
     try {
       await clientApi(`/api/quotations/${quote.id}/follow-up`, { method: "POST" });
       setError(null);
-      alert("Follow-up email sent successfully.");
+      toast.success("Follow-up email sent successfully.");
     } catch (e) {
       setError(errorMessage(e, "Could not send follow-up"));
     } finally {
@@ -198,7 +203,7 @@ export function QuoteStatusActions({ quote }: Props) {
           </p>
         </>
       ) : null}
-      {quote.status === "REJECTED" ? (
+      {quote.status === "REJECTED" || quote.status === "EXPIRED" ? (
         <>
           <Button
             variant="primary"
@@ -211,7 +216,9 @@ export function QuoteStatusActions({ quote }: Props) {
             Re-quote
           </Button>
           <p className="w-full text-xs text-slate-500">
-            Create a new draft linked to this rejected quotation — adjust price, description, or both.
+            {quote.status === "REJECTED"
+              ? "Create a new draft linked to this rejected quotation — adjust price, description, or both."
+              : "Create a new draft linked to this expired quotation — adjust price, description, or both, and resend."}
           </p>
         </>
       ) : null}

@@ -1,3 +1,5 @@
+import "server-only";
+
 import {
   type EmailAttachment,
   type EmailMessage,
@@ -8,7 +10,7 @@ import {
   emailRetryable,
   emailStatus,
 } from "@/server/email-transport";
-import { fillTemplate, shareText } from "@/server/email-templates";
+import { fillTemplate, shareText } from "@/lib/email-templates";
 
 // Re-export transport types and utilities for backward compatibility
 export type { EmailAttachment, EmailMessage, SendEmailResult, EmailTransport };

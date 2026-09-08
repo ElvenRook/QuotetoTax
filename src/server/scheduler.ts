@@ -1,3 +1,5 @@
+import "server-only";
+
 import { db } from "@/server/db";
 import { sweepOverdue } from "@/server/invoices";
 import { sweepReminders } from "@/server/reminders";

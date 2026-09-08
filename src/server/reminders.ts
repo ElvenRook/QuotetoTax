@@ -1,3 +1,5 @@
+import "server-only";
+
 import { requireBusinessId } from "@/server/business-id";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";

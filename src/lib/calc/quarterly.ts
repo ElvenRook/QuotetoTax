@@ -1,3 +1,5 @@
+import "server-only";
+
 /**
  * Quarterly aggregation engine for HMRC MTD bridging.
  *

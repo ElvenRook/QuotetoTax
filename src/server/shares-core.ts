@@ -1,3 +1,5 @@
+import "server-only";
+
 import { randomBytes } from "crypto";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fillTemplate } from "@/server/email-templates";
+import { fillTemplate } from "@/lib/email-templates";
 
 describe("fillTemplate — {TOKEN} placeholder filling", () => {
   it("replaces known tokens", () => {

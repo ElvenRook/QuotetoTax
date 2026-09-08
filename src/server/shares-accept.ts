@@ -1,3 +1,5 @@
+import "server-only";
+
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { writeAudit } from "@/server/audit";
@@ -56,7 +58,31 @@ export async function acceptQuote(token: string, input: AcceptQuoteInput) {
     throw new ApiError("Name is required to accept.", 400);
   }
 
-  // Update share link with acceptance details
+  // Atomically claim acceptance inside a transaction to prevent race conditions
+  // where two concurrent requests both pass the null-check and overwrite each other.
+  await db.$transaction(async (tx) => {
+    const q = await tx.quotation.findFirst({
+      where: { id: quote.id },
+      select: { customerAcceptedAt: true, customerDeclinedAt: true, status: true },
+    });
+    if (!q) throw new ApiError("Quotation not found", 404);
+    if (q.customerAcceptedAt) throw new ApiError("This quotation has already been accepted.", 409);
+    if (q.status === "REJECTED" || q.status === "ARCHIVED") {
+      throw new ApiError(`Cannot accept a quotation with status "${q.status}".`, 409);
+    }
+
+    const result = await tx.quotation.updateMany({
+      where: { id: quote.id, customerAcceptedAt: null },
+      data: {
+        status: "ACCEPTED",
+        customerAcceptedAt: now,
+        acceptanceToken: token,
+      },
+    });
+    if (result.count === 0) throw new ApiError("This quotation has already been accepted.", 409);
+  });
+
+  // Update share link with acceptance details (outside transaction — non-critical)
   await db.shareLink.update({
     where: { id: link.id },
     data: {
@@ -64,16 +90,6 @@ export async function acceptQuote(token: string, input: AcceptQuoteInput) {
       acceptedByName: name,
       acceptedByIp: input.ipAddress ?? null,
       acceptedByUA: input.userAgent ?? null,
-    },
-  });
-
-  // Update quotation status and acceptance fields
-  await db.quotation.update({
-    where: { id: quote.id },
-    data: {
-      status: "ACCEPTED",
-      customerAcceptedAt: now,
-      acceptanceToken: token,
     },
   });
 
@@ -185,7 +201,33 @@ export async function signQuote(token: string, input: SignQuoteInput) {
     signedPdfBuffer,
   );
 
-  // Update share link with acceptance + signed PDF details
+  // Atomically claim acceptance inside a transaction to prevent race conditions
+  await db.$transaction(async (tx) => {
+    const q = await tx.quotation.findFirst({
+      where: { id: quote.id },
+      select: { customerAcceptedAt: true, status: true },
+    });
+    if (!q) throw new ApiError("Quotation not found", 404);
+    if (q.customerAcceptedAt) throw new ApiError("This quotation has already been accepted.", 409);
+    if (q.status === "REJECTED" || q.status === "ARCHIVED") {
+      throw new ApiError(`Cannot accept a quotation with status "${q.status}".`, 409);
+    }
+
+    const result = await tx.quotation.updateMany({
+      where: { id: quote.id, customerAcceptedAt: null },
+      data: {
+        status: "ACCEPTED",
+        customerAcceptedAt: now,
+        acceptanceToken: token,
+        earlyStartConsent: input.earlyStartConsent ?? false,
+        earlyStartConsentIp: input.earlyStartConsent ? (input.ipAddress ?? null) : null,
+        earlyStartConsentAt: input.earlyStartConsent ? now : null,
+      },
+    });
+    if (result.count === 0) throw new ApiError("This quotation has already been accepted.", 409);
+  });
+
+  // Update share link with acceptance + signed PDF details (outside transaction)
   await db.shareLink.update({
     where: { id: link.id },
     data: {
@@ -194,19 +236,6 @@ export async function signQuote(token: string, input: SignQuoteInput) {
       acceptedByIp: input.ipAddress ?? null,
       acceptedByUA: input.userAgent ?? null,
       signedPdfPath,
-    },
-  });
-
-  // Update quotation status and acceptance fields
-  await db.quotation.update({
-    where: { id: quote.id },
-    data: {
-      status: "ACCEPTED",
-      customerAcceptedAt: now,
-      acceptanceToken: token,
-      earlyStartConsent: input.earlyStartConsent ?? false,
-      earlyStartConsentIp: input.earlyStartConsent ? (input.ipAddress ?? null) : null,
-      earlyStartConsentAt: input.earlyStartConsent ? now : null,
     },
   });
 
@@ -289,7 +318,32 @@ export async function declineQuote(token: string, input: DeclineQuoteInput) {
   const name = input.name?.trim() || null;
   const reason = input.reason?.trim() || null;
 
-  // Update share link
+  // Atomically claim decline inside a transaction to prevent race conditions
+  await db.$transaction(async (tx) => {
+    const q = await tx.quotation.findFirst({
+      where: { id: quote.id },
+      select: { customerAcceptedAt: true, customerDeclinedAt: true, status: true },
+    });
+    if (!q) throw new ApiError("Quotation not found", 404);
+    if (q.customerAcceptedAt) throw new ApiError("This quotation has already been accepted and cannot be declined.", 409);
+    if (q.customerDeclinedAt) throw new ApiError("This quotation has already been declined.", 409);
+    if (q.status === "REJECTED" || q.status === "ARCHIVED") {
+      throw new ApiError(`Quotation already has status "${q.status}".`, 409);
+    }
+
+    const result = await tx.quotation.updateMany({
+      where: { id: quote.id, customerDeclinedAt: null, customerAcceptedAt: null },
+      data: {
+        status: "REJECTED",
+        customerDeclinedAt: now,
+        customerDeclineReason: reason,
+      },
+    });
+    if (result.count === 0) throw new ApiError("This quotation has already been actioned.", 409);
+    return true;
+  });
+
+  // Update share link (outside transaction — non-critical)
   await db.shareLink.update({
     where: { id: link.id },
     data: {
@@ -298,16 +352,6 @@ export async function declineQuote(token: string, input: DeclineQuoteInput) {
       acceptedByName: name,
       acceptedByIp: input.ipAddress ?? null,
       acceptedByUA: input.userAgent ?? null,
-    },
-  });
-
-  // Update quotation
-  await db.quotation.update({
-    where: { id: quote.id },
-    data: {
-      status: "REJECTED",
-      customerDeclinedAt: now,
-      customerDeclineReason: reason,
     },
   });
 

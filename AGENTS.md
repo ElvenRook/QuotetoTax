@@ -43,7 +43,7 @@
 - **Error tracking:** optional Sentry-compatible (GlitchTip/Sentry) via `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN`; `src/server/error-reporting.ts`
 - **Testing:** Vitest (node env), tests in `tests/**/*.test.{ts,tsx}` — unit + the tenant-isolation integration suite
 - **Path alias:** `@/*` → `./src/*`
-- **Dev login (seed):** `owner@example.com` / `Passw0rd!x`
+- **Dev login (seed):** `owner@example.com` / `Passw0rd!2026`
 - **AI:** any OpenAI-compatible API; **without keys the routes don't error** — they fall back to deterministic offline generation (`src/server/ai/offline.ts`, `runOfflineAction`, model name `OFFLINE_MODEL`); privacy mode forces the same path. Supports multi-provider fallback chain via `AI_PROVIDERS` JSON env var (see `.env.example`). Every action is Zod-validated and audited in `AiGeneration` (`src/server/ai/service.ts`)
 - **Trade spec sheets:** trade-specific measurement fields live as JSON via `src/lib/spec.ts` — informational job notes only; **they never affect totals**, so never wire them into `src/lib/calc/`
 - **Health probe:** `/api/health` is intentionally unauthenticated (200 `{"status":"ok","db":"up"}` / 503 when DB down) — don't wrap it in auth

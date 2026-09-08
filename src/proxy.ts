@@ -106,8 +106,9 @@ const SCANNER_PATTERN =
 
 function rejectIfMalformed(request: NextRequest, requestId: string): NextResponse | null {
   const { pathname } = request.nextUrl;
+  const fullUrl = request.url;
 
-  if (pathname.length > MAX_PATH_LENGTH) return reject("URI too long.", 414, requestId);
+  if (pathname.length > MAX_PATH_LENGTH || fullUrl.length > MAX_PATH_LENGTH * 2) return reject("URI too long.", 414, requestId);
   if (pathname.includes("%00") || /[\u0000-\u001f\u007f]/.test(pathname)) return reject("Malformed request.", 400, requestId);
   if (SCANNER_PATTERN.test(pathname)) return reject("Bad request.", 400, requestId);
 

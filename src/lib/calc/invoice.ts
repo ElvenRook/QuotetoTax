@@ -11,7 +11,8 @@ export function lineSubtotalPence(li: {
   labourRatePencePerHour: number | null;
 }): number {
   if (
-    li.labourHours &&
+    li.labourHours !== null &&
+    li.labourHours !== undefined &&
     li.labourHours > 0 &&
     li.labourRatePencePerHour !== null &&
     li.labourRatePencePerHour !== undefined

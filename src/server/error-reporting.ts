@@ -1,3 +1,5 @@
+import "server-only";
+
 /**
  * Optional Sentry/GlitchTip server-side error reporting.
  *

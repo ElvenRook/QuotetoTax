@@ -1,3 +1,5 @@
+import "server-only";
+
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { resolveBusiness } from "@/server/businesses";
@@ -206,6 +208,23 @@ export async function updateQuote(
     if (patch.paymentScheduleJson !== undefined) data.paymentScheduleJson = patch.paymentScheduleJson;
 
     const updated = await tx.quotation.update({ where: { id: quoteId }, data, include: QUOTE_INCLUDE });
+
+    // Auto-bump revision when editing line items on a SENT or ACCEPTED quote
+    // so the share link view and audit trail reflect the change.
+    if (lineItems !== undefined && (quote.status === "SENT" || quote.status === "ACCEPTED")) {
+      await tx.quotationRevision.create({
+        data: {
+          quotationId: quoteId,
+          revisionNumber: quote.revision,
+          dataJson: JSON.stringify({ lineItems, patch, scopeCreepWarning }),
+          createdById: ownerId,
+        },
+      });
+      await tx.quotation.update({
+        where: { id: quoteId },
+        data: { revision: { increment: 1 }, updatedByUserId: ownerId },
+      });
+    }
 
     let finalQuote = updated;
     if (lineItems && lineItems.length >= 0) {

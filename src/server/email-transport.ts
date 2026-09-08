@@ -1,3 +1,5 @@
+import "server-only";
+
 import nodemailer, { type Transporter } from "nodemailer";
 import { env, isEmailConfigured } from "@/lib/env";
 import { CircuitBreaker, CircuitOpenError } from "@/lib/circuit-breaker";

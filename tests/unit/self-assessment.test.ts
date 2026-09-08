@@ -22,18 +22,18 @@ describe("calculateEstimatedTax", () => {
     // Personal allowance: £12,570 = 1_257_000p (full, income < £100k)
     // Taxable income: £30,000 - £12,570 = £17,430 = 1_743_000p
     // Income tax: £17,430 × 20% = £3,486 = 348_600p
-    // Class 2 NIC: £3.45/week × 52 = £179.40 (profits above threshold)
-    // Class 4 NIC: (£30,000 - £12,570) × 9% = £17,430 × 9% = £1,568.70 = 156_870p
+    // Class 2 NIC: £0 (abolished from April 2024)
+    // Class 4 NIC: (£30,000 - £12,570) × 6% = £17,430 × 6% = £1,045.80 = 104_580p
     // Student loan: (£30,000 - £27,295) × 9% = £243.45 = 24_345p (auto-calculated)
     const result = calculateEstimatedTax(3_000_000, 2026);
 
     expect(result.personalAllowancePence).toBe(1_257_000);
     expect(result.taxableIncomePence).toBe(1_743_000);
     expect(result.incomeTaxPence).toBe(348_600);
-    expect(result.class2NicPence).toBe(17_940);
-    expect(result.class4NicPence).toBe(156_870);
+    expect(result.class2NicPence).toBe(0);
+    expect(result.class4NicPence).toBe(104_580);
     expect(result.studentLoanPence).toBe(24_345);
-    expect(result.totalTaxBeforeCreditsPence).toBe(348_600 + 17_940 + 156_870 + 24_345);
+    expect(result.totalTaxBeforeCreditsPence).toBe(348_600 + 0 + 104_580 + 24_345);
   });
 
   it("calculates higher-rate tax correctly (£70,000 profit)", () => {
@@ -45,15 +45,15 @@ describe("calculateEstimatedTax", () => {
     //   Higher band: (£57,430 - £37,700) = £19,730 × 40% = £7,892
     //   Total: £7,540 + £7,892 = £15,432 = 1_543_200p
     // Class 4 NIC:
-    //   Standard: (£50,270 - £12,570) = £37,700 × 9% = £3,393
+    //   Standard: (£50,270 - £12,570) = £37,700 × 6% = £2,262
     //   Higher: (£70,000 - £50,270) = £19,730 × 2% = £394.60
-    //   Total: £3,393 + £394.60 = £3,787.60 = 378_760p
+    //   Total: £2,262 + £394.60 = £2,656.60 = 265_660p
     const result = calculateEstimatedTax(7_000_000, 2026);
 
     expect(result.personalAllowancePence).toBe(1_257_000);
     expect(result.taxableIncomePence).toBe(5_743_000);
     expect(result.incomeTaxPence).toBe(1_543_200);
-    expect(result.class4NicPence).toBe(378_760);
+    expect(result.class4NicPence).toBe(265_660);
   });
 
   it("tapers personal allowance above £100,000", () => {
@@ -81,11 +81,11 @@ describe("calculateEstimatedTax", () => {
 
   it("applies correct NIC for income just above lower threshold", () => {
     // £13,000 = 1_300_000p
-    // Class 2: profits above threshold, so £3.45 × 52 = £179.40 = 17_940p
-    // Class 4: (£13,000 - £12,570) × 9% = £430 × 9% = £38.70 = 3_870p
+    // Class 2: £0 (abolished from April 2024)
+    // Class 4: (£13,000 - £12,570) × 6% = £430 × 6% = £25.80 = 2_580p
     const result = calculateEstimatedTax(1_300_000, 2026);
-    expect(result.class2NicPence).toBe(17_940);
-    expect(result.class4NicPence).toBe(3_870);
+    expect(result.class2NicPence).toBe(0);
+    expect(result.class4NicPence).toBe(2_580);
   });
 
   it("returns zero Class 2 NIC below threshold", () => {
@@ -105,28 +105,39 @@ describe("calculateEstimatedTax", () => {
     expect(result.taxableIncomePence).toBe(3_743_000);
     expect(result.incomeTaxPence).toBe(748_600);
     // Class 4 NIC only on trading profit
-    expect(result.class4NicPence).toBe(156_870);
+    expect(result.class4NicPence).toBe(104_580);
   });
 
   it("applies pension relief", () => {
     // £30,000 profit, £10,000 pension contribution
-    // Pension relief: £10,000 × 20% = £2,000
+    // Basic rate taxpayer — provider already claimed 20% at source
+    // Additional SA relief: £0 (basic rate gets no extra)
     const result = calculateEstimatedTax(3_000_000, 2026, { pensionContributionsPence: 1_000_000 });
 
-    expect(result.pensionReliefPence).toBe(200_000);
-    expect(result.totalCreditsPence).toBe(200_000);
+    expect(result.pensionReliefPence).toBe(0);
+    expect(result.totalCreditsPence).toBe(0);
+  });
+
+  it("applies pension relief for higher-rate taxpayer", () => {
+    // £70,000 profit — higher rate taxpayer
+    // £10,000 net pension contribution → gross = £12,500
+    // Additional SA relief: 20% of gross = £2,500
+    const result = calculateEstimatedTax(7_000_000, 2026, { pensionContributionsPence: 1_000_000 });
+
+    expect(result.pensionReliefPence).toBe(250_000);
+    expect(result.totalCreditsPence).toBe(250_000);
   });
 
   it("applies Marriage Allowance", () => {
-    // £14,000 trading profit (just above threshold, no Class 2)
-    const result = calculateEstimatedTax(1_400_000, 2026, { marriageAllowancePence: 126_00 });
+    // £14,000 trading profit (just above threshold, no Class 4 NIC)
+    const result = calculateEstimatedTax(1_400_000, 2026, { marriageAllowancePence: 1260_00 });
 
-    // Marriage Allowance of £126
-    expect(result.marriageAllowancePence).toBe(126_00);
-    // Taxable: £14,000 - £12,570 - £126 = £1,304
-    expect(result.taxableIncomePence).toBe(130_400);
-    // Income tax: £1,304 × 20% = £260.80 = 26_080p
-    expect(result.incomeTaxPence).toBe(26_080);
+    // Marriage Allowance of £1,260
+    expect(result.marriageAllowancePence).toBe(1260_00);
+    // Taxable: £14,000 - £12,570 - £1,260 = £170
+    expect(result.taxableIncomePence).toBe(17_000);
+    // Income tax: £170 × 20% = £34 = 3_400p
+    expect(result.incomeTaxPence).toBe(3_400);
   });
 
   it("deducts tax already paid", () => {
@@ -135,6 +146,32 @@ describe("calculateEstimatedTax", () => {
 
     expect(result.taxAlreadyPaidPence).toBe(200_000);
     expect(result.balanceDuePence).toBe(result.totalTaxBeforeCreditsPence - 200_000);
+  });
+
+  it("applies Personal Savings Allowance for basic rate taxpayer", () => {
+    // £30,000 trading profit, £2,000 savings interest
+    // PSA: £1,000 (basic rate)
+    // Taxable savings: £2,000 - £1,000 = £1,000
+    // Savings tax: £1,000 × 20% = £200
+    const result = calculateEstimatedTax(3_000_000, 2026, { savingsIncomePence: 200_000 });
+
+    expect(result.savingsIncomePence).toBe(200_000);
+    // Total income tax: £3,486 (trading) + £200 (savings) = £3,686
+    expect(result.incomeTaxPence).toBe(368_600);
+  });
+
+  it("applies reduced Personal Savings Allowance for higher rate taxpayer", () => {
+    // £70,000 trading profit, £2,000 savings interest
+    // PSA: £500 (higher rate)
+    // Taxable savings: £2,000 - £500 = £1,500
+    // Savings fill remaining bands after non-savings income
+    // Non-savings taxable: £57,430, used: basic £37,700 + higher £19,730 = all used
+    // Savings all at higher rate: £1,500 × 40% = £600
+    const result = calculateEstimatedTax(7_000_000, 2026, { savingsIncomePence: 200_000 });
+
+    expect(result.savingsIncomePence).toBe(200_000);
+    // Total income tax: £15,432 (trading) + £600 (savings) = £16,032
+    expect(result.incomeTaxPence).toBe(1_603_200);
   });
 });
 
@@ -149,10 +186,10 @@ describe("getTaxRates", () => {
     expect(rates.basicRate).toBe(20);
     expect(rates.higherRate).toBe(40);
     expect(rates.basicThreshold).toBe(5_027_000);
-    expect(rates.class4Rate).toBe(9);
+    expect(rates.class4Rate).toBe(6);
     expect(rates.class4HigherRate).toBe(2);
-    expect(rates.class2WeeklyPence).toBe(345);
-    expect(rates.marriageAllowance).toBe(126_00);
+    expect(rates.class2WeeklyPence).toBe(0);
+    expect(rates.marriageAllowance).toBe(1260_00);
   });
 });
 
@@ -187,12 +224,14 @@ describe("exportSelfAssessmentCsv", () => {
     ],
     estimatedTax: {
       tradingProfitPence: 435_000,
-      personalAllowancePence: 125_700,
-      taxableIncomePence: 309_300,
-      incomeTaxPence: 61_860,
-      class2NicPence: 17_940,
-      class4NicPence: 27_783,
-      totalNicPence: 45_723,
+      personalAllowancePence: 0, // PA fully tapered at >£125,140
+      taxableIncomePence: 435_000,
+      // Income tax: £37,700×20% + £74,870×40% + £322,430×45% = £160,571.50
+      incomeTaxPence: 160_572,
+      class2NicPence: 0,
+      // Class 4 NIC: £37,700×6% + £384,730×2% = £10,026.60
+      class4NicPence: 10_027,
+      totalNicPence: 10_027,
       employmentIncomePence: 0,
       savingsIncomePence: 0,
       dividendsIncomePence: 0,
@@ -202,10 +241,10 @@ describe("exportSelfAssessmentCsv", () => {
       studentLoanPence: 0,
       giftAidExtendPence: 0,
       taxAlreadyPaidPence: 0,
-      totalTaxBeforeCreditsPence: 61_860 + 45_723,
+      totalTaxBeforeCreditsPence: 160_572 + 10_027,
       totalCreditsPence: 0,
-      balanceDuePence: 61_860 + 45_723,
-      rates: { personalAllowance: 1_257_000, basicRate: 20, higherRate: 40, additionalRate: 45, dividendBasicRate: 8.75, dividendHigherRate: 33.75, savingsStartRate: 0, savingsBasicRate: 20, basicThreshold: 5_027_000, higherThreshold: 12_514_000, additionalThreshold: 12_514_000, class2WeeklyPence: 345, class2ThresholdPence: 1_257_000, class4Lower: 1_257_000, class4Upper: 5_027_000, class4Rate: 9, class4HigherRate: 2, marriageAllowance: 126_00, pensionReliefRate: 20, giftAidExtendRate: 25, studentLoanRate: 9 },
+      balanceDuePence: 160_572 + 10_027,
+      rates: { personalAllowance: 1_257_000, basicRate: 20, higherRate: 40, additionalRate: 45, dividendBasicRate: 8.75, dividendHigherRate: 33.75, savingsStartRate: 0, savingsBasicRate: 20, basicThreshold: 5_027_000, higherThreshold: 12_514_000, additionalThreshold: 12_514_000, class2WeeklyPence: 0, class2ThresholdPence: 1_257_000, class4Lower: 1_257_000, class4Upper: 5_027_000, class4Rate: 6, class4HigherRate: 2, marriageAllowance: 1260_00, pensionReliefRate: 20, giftAidExtendRate: 25, studentLoanRate: 9 },
     },
     invoiceCount: 15,
     expenseCount: 8,

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ClientForm } from "@/components/clients/ClientForm";
@@ -9,6 +9,16 @@ const router = { push: vi.fn(), back: vi.fn(), refresh: vi.fn() };
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
 }));
+
+const mockToast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
+vi.mock("@/lib/use-toast", () => ({
+  useToast: () => mockToast,
+}));
+
+beforeEach(() => {
+  mockToast.success.mockClear();
+  mockToast.error.mockClear();
+});
 
 function ok(body: unknown) {
   return { ok: true, json: async () => ({ ok: true, data: body }) };
@@ -65,7 +75,7 @@ describe("ClientForm", () => {
 
     await user.click(screen.getByRole("button", { name: "Add client" }));
 
-    expect(await screen.findByText("Please enter the client's name.")).toBeTruthy();
+    await waitFor(() => expect(mockToast.error).toHaveBeenCalledWith("Please enter the client's name."));
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

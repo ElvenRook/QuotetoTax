@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { InvoiceEditor } from "@/components/invoices/InvoiceEditor";
@@ -7,6 +7,16 @@ import { InvoiceEditor } from "@/components/invoices/InvoiceEditor";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), back: vi.fn(), push: vi.fn() }),
 }));
+
+const mockToast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
+vi.mock("@/lib/use-toast", () => ({
+  useToast: () => mockToast,
+}));
+
+beforeEach(() => {
+  mockToast.success.mockClear();
+  mockToast.error.mockClear();
+});
 
 function ok(body: unknown) {
   return { ok: true, json: async () => ({ ok: true, data: body }) };
@@ -150,7 +160,7 @@ describe("InvoiceEditor revise flow", () => {
     expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/email"))).toBe(true);
     const email = calls.find((c) => c.method === "POST" && c.url.endsWith("/email"))!;
     expect(email.body).toContain("revised amount");
-    await waitFor(() => expect(screen.getByTestId("revise-email-sent")).toBeTruthy());
+    await waitFor(() => expect(mockToast.success).toHaveBeenCalledWith("Updated invoice emailed to the client."));
   });
 
   it("does not offer a revise action on a draft invoice", async () => {

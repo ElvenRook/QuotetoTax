@@ -1,13 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Calculator, Download, ChevronDown, ChevronUp, FileText, Landmark, Car, Banknote, AlertCircle } from "lucide-react";
+import { Calculator, Download, ChevronDown, ChevronUp, FileText, Landmark, Car, Banknote, AlertCircle, Package } from "lucide-react";
 import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { MoneyInput } from "@/components/ui/inputs";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { formatPenceAsGBP } from "@/lib/money";
 import { cn } from "@/lib/cn";
+import { PersonalDetailsSection } from "./PersonalDetailsSection";
+import { EmploymentSection } from "./EmploymentSection";
+import { PropertySection } from "./PropertySection";
+import { SavingsSection } from "./SavingsSection";
+import { DividendsSection } from "./DividendsSection";
+import { CapitalGainsSection } from "./CapitalGainsSection";
+import { PensionsGiftAidSection } from "./PensionsGiftAidSection";
+import { CapitalAllowancesSection } from "./CapitalAllowancesSection";
 
 // ---------------------------------------------------------------------------
 // Types matching the server response
@@ -242,6 +250,10 @@ export function SelfAssessmentPage() {
     window.open(`/api/self-assessment/${taxYear}/export?${params.toString()}`, "_blank", "noopener,noreferrer");
   }
 
+  function handleTaxPackDownload() {
+    window.open(`/api/self-assessment/${taxYear}/tax-pack?method=${accountingMethod}`, "_blank", "noopener,noreferrer");
+  }
+
   function updateAdjustment(key: keyof TaxAdjustments, value: number) {
     setAdjustments((prev) => ({ ...prev, [key]: value }));
   }
@@ -256,9 +268,14 @@ export function SelfAssessmentPage() {
         icon={<Calculator className="size-6" />}
         actions={
           result ? (
-            <Button variant="secondary" size="md" icon={<Download className="size-4" aria-hidden />} onClick={handleExport}>
-              Export CSV
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="secondary" size="md" icon={<Download className="size-4" aria-hidden />} onClick={handleExport}>
+                Export CSV
+              </Button>
+              <Button variant="primary" size="md" icon={<Package className="size-4" aria-hidden />} onClick={handleTaxPackDownload}>
+                Download Tax Pack
+              </Button>
+            </div>
           ) : undefined
         }
       />
@@ -296,6 +313,18 @@ export function SelfAssessmentPage() {
 
       {/* Tax Adjustments */}
       <TaxAdjustmentsPanel adjustments={adjustments} onUpdate={updateAdjustment} />
+
+      {/* Supplementary Data Sections */}
+      <div className="space-y-4">
+        <PersonalDetailsSection taxYear={taxYear} />
+        <EmploymentSection taxYear={taxYear} />
+        <PropertySection taxYear={taxYear} />
+        <SavingsSection taxYear={taxYear} />
+        <DividendsSection taxYear={taxYear} />
+        <CapitalGainsSection taxYear={taxYear} />
+        <PensionsGiftAidSection taxYear={taxYear} />
+        <CapitalAllowancesSection taxYear={taxYear} />
+      </div>
 
       {/* Error */}
       {error && (
@@ -676,7 +705,7 @@ function SelfAssessmentContent({
                   Exempt — profits below {formatPenceAsGBP(et.rates.class2ThresholdPence)} threshold
                 </p>
               )}
-              <TaxRow label="Class 4 NIC (9% / 2%)" value={et.class4NicPence} />
+              <TaxRow label={`Class 4 NIC (${et.rates.class4Rate}% / ${et.rates.class4HigherRate}% higher)`} value={et.class4NicPence} />
               {et.class4NicPence === 0 && et.tradingProfitPence <= et.rates.class4Lower && (
                 <p className="mb-1 text-xs text-slate-500">
                   Exempt — profits at or below {formatPenceAsGBP(et.rates.class4Lower)} lower earnings limit

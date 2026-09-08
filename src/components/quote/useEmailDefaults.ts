@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clientApi } from "@/lib/client-api";
-import { fillTemplate } from "@/server/email-templates";
+import { fillTemplate } from "@/lib/email-templates";
 
 interface EmailDefaults {
   subject: string | null;

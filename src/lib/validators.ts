@@ -310,7 +310,7 @@ export const invoiceLineItemSchema = z.object({
   description: z.string().trim().max(500),
   quantity: z.number().min(0).max(1_000_000_000).finite(),
   unit: z.string().trim().max(32).default(""),
-  unitCostPence: z.number().int().min(-1_000_000_000_000).nullish(),
+  unitCostPence: z.number().int().min(0).nullish(),
   labourHours: z.number().min(0).max(1_000_000).finite().nullish(),
   labourRatePencePerHour: z.number().int().min(0).nullish(),
   vatRateBp: z.number().int().min(0).max(100_000).default(2000),

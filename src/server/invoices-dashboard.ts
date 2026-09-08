@@ -1,3 +1,5 @@
+import "server-only";
+
 export interface PaymentsDashboardDto {
   quarterly: Array<{ label: string; totalPence: number; count: number }>;
   thisQuarterPence: number;

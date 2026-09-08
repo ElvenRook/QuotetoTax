@@ -1,3 +1,5 @@
+import "server-only";
+
 import { AI_SCHEMAS, type AiAction, type AiOutput } from "@/server/ai/schemas";
 import { sanitiseUserText, AiValidationError, type QuoteBrief } from "@/server/ai/service";
 import { formatPenceAsGBP } from "@/lib/money";

@@ -69,7 +69,7 @@ npm run db:migrate   # apply schema migrations
 npm run db:seed      # seed demo data + default business
 ```
 
-The seed creates a demo account: `owner@example.com` / `Passw0rd!x`
+The seed creates a demo account: `owner@example.com` / `Passw0rd!2026`
 
 ### Run the dev server
 

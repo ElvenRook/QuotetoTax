@@ -18,13 +18,14 @@ import { cn } from "@/lib/cn";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import type { InvoiceDto } from "@/server/invoices";
 import type { InvoiceDraftLine } from "@/lib/draft-line";
+import { useToast } from "@/lib/use-toast";
 
 type DraftLine = InvoiceDraftLine;
 
 export function DraftEditor({
   invoice,
   onUpdated,
-  onError,
+  onError: _onError,
   onVoided,
   mode = "draft",
   onExit,
@@ -38,10 +39,10 @@ export function DraftEditor({
 }) {
   const router = useRouter();
   const confirmAction = useConfirm();
+  const toast = useToast();
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
   const [emailing, setEmailing] = useState(false);
-  const [emailSent, setEmailSent] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [issuedAt, setIssuedAt] = useState(toISODate(new Date()));
   const [dirty, setDirty] = useState(false);
@@ -133,7 +134,6 @@ export function DraftEditor({
 
   async function save(): Promise<InvoiceDto | null> {
     setSaving(true);
-    onError(null);
     try {
       const data = await clientApi<{ invoice: InvoiceDto }>(`/api/invoices/${invoice.id}`, {
         method: "PATCH",
@@ -166,7 +166,7 @@ export function DraftEditor({
       setDirty(false);
       return updated;
     } catch (e) {
-      onError(errorMessage(e, "Could not save invoice"));
+      toast.error(errorMessage(e, "Could not save invoice"));
       return null;
     } finally {
       setSaving(false);
@@ -176,7 +176,6 @@ export function DraftEditor({
   async function send() {
     if (!await confirmAction({ title: "Send invoice?", message: "Send this invoice? It sets the issue date (tax point), due date and status, and is locked afterwards.", confirmLabel: "Send" })) return;
     setSending(true);
-    onError(null);
     try {
       const saved = await save();
       if (!saved) return;
@@ -188,7 +187,7 @@ export function DraftEditor({
       onUpdated(data.invoice ?? saved);
       router.refresh();
     } catch (e) {
-      onError(errorMessage(e, "Could not send invoice"));
+      toast.error(errorMessage(e, "Could not send invoice"));
     } finally {
       setSending(false);
     }
@@ -197,8 +196,6 @@ export function DraftEditor({
   async function sendUpdated() {
     if (!await confirmAction({ title: "Send updated invoice?", message: `Send the updated invoice (revision ${invoice.revision + 1}) to the client? The current PDF will be emailed.`, confirmLabel: "Send" })) return;
     setEmailing(true);
-    setEmailSent(false);
-    onError(null);
     try {
       const saved = await save();
       if (!saved) return;
@@ -211,9 +208,9 @@ export function DraftEditor({
           message: `Dear {CLIENT_NAME},\n\nPlease find attached our revised invoice {INVOICE_NUMBER} for the updated amount.\n\nKind regards,\n{BUSINESS_NAME}`,
         }),
       });
-      setEmailSent(true);
+      toast.success("Updated invoice emailed to the client.");
     } catch (e) {
-      onError(errorMessage(e, "Could not send the updated invoice"));
+      toast.error(errorMessage(e, "Could not send the updated invoice"));
     } finally {
       setEmailing(false);
     }
@@ -221,11 +218,10 @@ export function DraftEditor({
 
   async function draftAiLines() {
     if (!invoice.sourceQuotationId) {
-      onError("This invoice has no source quotation — attach line items manually.");
+      toast.error("This invoice has no source quotation — attach line items manually.");
       return;
     }
     setAiBusy(true);
-    onError(null);
     try {
       const data = await clientApi<{ output?: { lineItems?: DraftLine[] } }>("/api/ai", {
         method: "POST",
@@ -234,24 +230,23 @@ export function DraftEditor({
       });
       const items = data.output?.lineItems ?? [];
       if (items.length === 0) {
-        onError("AI returned no line items. Try again.");
+        toast.error("AI returned no line items. Try again.");
         return;
       }
       setLines(items.map((li) => ({ ...li, vatRateBp: li.vatRateBp ?? vatRateBp, isAiSuggested: true, isConfirmed: false })));
     } catch (e) {
-      onError(errorMessage(e, "AI could not draft line items"));
+      toast.error(errorMessage(e, "AI could not draft line items"));
     } finally {
       setAiBusy(false);
     }
   }
 
   async function markAiReviewed() {
-    onError(null);
     try {
       const data = await clientApi<{ invoice: InvoiceDto }>(`/api/invoices/${invoice.id}/review-ai`, { method: "POST" });
       onUpdated({ ...(data.invoice ?? invoice), aiWarningsJson: null });
     } catch (e) {
-      onError(errorMessage(e, "Could not mark AI content as reviewed"));
+      toast.error(errorMessage(e, "Could not mark AI content as reviewed"));
     }
   }
 
@@ -459,11 +454,6 @@ export function DraftEditor({
                 <Button type="button" variant="secondary" onClick={() => void save()} loading={saving} loadingLabel="Saving…" icon={<Save className="size-4" aria-hidden />} fullWidth>
                   Save revision only
                 </Button>
-                {emailSent ? (
-                  <p className="text-xs text-green-700" data-testid="revise-email-sent">
-                    Updated invoice emailed to the client.
-                  </p>
-                ) : null}
               </>
             ) : (
               <>

@@ -147,6 +147,47 @@ enum DepreciationMethod {
 }
 
 // ---------------------------------------------------------------------------
+// Tax return income types
+// ---------------------------------------------------------------------------
+
+enum SavingsAccountType {
+  TAXED_UK
+  UNTAXED_UK
+  UNTAXED_FOREIGN
+}
+
+enum PropertyType {
+  FHL
+  OTHER_UK
+  FOREIGN
+}
+
+enum PensionSchemeType {
+  RELIEF_AT_SOURCE
+  NET_PAY
+  RETIREMENT_ANNUITY
+  OVERSEAS
+}
+
+enum CapitalGainCategory {
+  RESIDENTIAL
+  OTHER
+  LISTED_SHARES
+  UNLISTED_SHARES
+  CRYPTO
+}
+
+enum CapitalAllowanceType {
+  AIA
+  WDA_18
+  WDA_6
+  ZERO_EMISSION_VEHICLE
+  ZERO_EMISSION_CAR
+  STRUCTURES
+  FIRST_YEAR
+}
+
+// ---------------------------------------------------------------------------
 // Better Auth tables (must keep these names/shapes for the Prisma adapter)
 // ---------------------------------------------------------------------------
 
@@ -291,6 +332,14 @@ model Business {
   bankImports       BankImport[]
   bankTransactions  BankTransaction[]
   taxAdjustments    TaxAdjustment[]
+  employments        EmploymentIncome[]
+  savingsIncomes     SavingsIncome[]
+  dividendIncomes    DividendIncome[]
+  propertyIncomes    PropertyIncome[]
+  pensionContributions PensionContribution[]
+  giftAidDonations   GiftAidDonation[]
+  capitalGains       CapitalGain[]
+  capitalAllowanceClaims CapitalAllowanceClaim[]
 
   @@unique([ownerId])
 }
@@ -382,6 +431,12 @@ model BusinessSettings {
   // Mileage rate config (JSON: { tiers: [{ upToKm: number, ratePence: number }], defaultRatePence: number })
   // HMRC approved rates: 45p first 10k miles, 25p thereafter (2025/26).
   mileageRateConfig          String?
+
+  // Tax identity (for SA100 header / tax pack exports)
+  utrNumber                  String?  // 10-digit Unique Taxpayer Reference
+  nin                        String?  // National Insurance Number
+  dateOfBirth                DateTime? // for SA100 personal details
+  businessDescription        String?  // trade description (e.g. "Web design consultancy")
 
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
@@ -1041,6 +1096,195 @@ model TaxAdjustment {
   updatedAt DateTime @updatedAt
 
   @@unique([businessId, taxYear])
+  @@index([businessId, taxYear])
+}
+
+// ---------------------------------------------------------------------------
+// Employment Income (SA102 supplementary page)
+// ---------------------------------------------------------------------------
+
+model EmploymentIncome {
+  id                    String   @id @default(cuid())
+  businessId            String
+  business              Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  taxYear               Int      // e.g. 2026 for tax year 2025/26
+
+  employerName          String
+  payeReference         String?
+  taxCode               String?
+  dateStarted           DateTime?
+  dateEnded             DateTime?
+  grossPayPence         BigInt   @default(0)
+  taxDeductedPence      BigInt   @default(0)
+  nicDeductedPence      BigInt   @default(0)
+  benefitsInKindPence   BigInt   @default(0)
+  expensesBenefitPence  BigInt   @default(0)
+  statutoryPaymentsPence BigInt  @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([businessId, taxYear])
+}
+
+// ---------------------------------------------------------------------------
+// Savings Income (SA100 boxes 1-3)
+// ---------------------------------------------------------------------------
+
+model SavingsIncome {
+  id                String   @id @default(cuid())
+  businessId        String
+  business          Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  taxYear           Int
+
+  sourceName        String          // e.g. "HSBC Savings Account"
+  accountType       SavingsAccountType @default(TAXED_UK)
+  grossAmountPence  BigInt          @default(0)
+  taxDeductedPence  BigInt          @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([businessId, taxYear])
+}
+
+// ---------------------------------------------------------------------------
+// Dividend Income (SA100 boxes 4-6)
+// ---------------------------------------------------------------------------
+
+model DividendIncome {
+  id               String   @id @default(cuid())
+  businessId       String
+  business         Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  taxYear          Int
+
+  companyName      String
+  shareClass       String?  // e.g. "Ordinary", "Preference"
+  amountPence      BigInt   @default(0)
+  taxCreditPence   BigInt   @default(0)
+  paymentDate      DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([businessId, taxYear])
+}
+
+// ---------------------------------------------------------------------------
+// UK Property Income (SA105 supplementary page)
+// ---------------------------------------------------------------------------
+
+model PropertyIncome {
+  id                    String   @id @default(cuid())
+  businessId            String
+  business              Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  taxYear               Int
+
+  propertyAddress       String
+  propertyType          PropertyType @default(OTHER_UK)
+  rentReceivedPence     BigInt   @default(0)
+  premiumPence          BigInt   @default(0)  // taxable premiums for lease grants
+  reversePremiumPence   BigInt   @default(0)
+  repairsPence          BigInt   @default(0)
+  agentFeesPence        BigInt   @default(0)
+  insurancePence        BigInt   @default(0)
+  legalFeesPence        BigInt   @default(0)
+  groundRentPence       BigInt   @default(0)
+  mortgageInterestPence BigInt   @default(0)  // Section 24 finance costs reducer
+  otherExpensesPence    BigInt   @default(0)
+  isJointlyLet         Boolean  @default(false)
+  rentARoomRelief       Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([businessId, taxYear])
+}
+
+// ---------------------------------------------------------------------------
+// Pension Contributions (SA100 boxes 1-4)
+// ---------------------------------------------------------------------------
+
+model PensionContribution {
+  id                String   @id @default(cuid())
+  businessId        String
+  business          Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  taxYear           Int
+
+  providerName      String             // e.g. "Aviva SIPP"
+  schemeType        PensionSchemeType  @default(RELIEF_AT_SOURCE)
+  grossAmountPence  BigInt             @default(0)
+  isOneOff          Boolean            @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([businessId, taxYear])
+}
+
+// ---------------------------------------------------------------------------
+// Gift Aid Donations (SA100 box 5)
+// ---------------------------------------------------------------------------
+
+model GiftAidDonation {
+  id               String   @id @default(cuid())
+  businessId       String
+  business         Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  taxYear          Int
+
+  charityName      String
+  amountPence      BigInt   @default(0)
+  donationDate     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([businessId, taxYear])
+}
+
+// ---------------------------------------------------------------------------
+// Capital Gains (SA108)
+// ---------------------------------------------------------------------------
+
+model CapitalGain {
+  id                    String   @id @default(cuid())
+  businessId            String
+  business              Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  taxYear               Int
+
+  assetDescription      String
+  category              CapitalGainCategory @default(OTHER)
+  acquisitionDate       DateTime?
+  acquisitionCostPence  BigInt   @default(0)
+  disposalDate          DateTime?
+  disposalProceedsPence BigInt   @default(0)
+  allowableCostsPence   BigInt   @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([businessId, taxYear])
+}
+
+// ---------------------------------------------------------------------------
+// Capital Allowances Claims (SA103F boxes 49-57)
+// ---------------------------------------------------------------------------
+
+model CapitalAllowanceClaim {
+  id               String   @id @default(cuid())
+  businessId       String
+  business         Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  taxYear          Int
+
+  assetName        String              // description of the asset/pool
+  allowanceType    CapitalAllowanceType @default(AIA)
+  originalCostPence BigInt  @default(0)
+  poolValuePence   BigInt   @default(0) // written-down value at start of period
+  claimAmountPence BigInt   @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
   @@index([businessId, taxYear])
 }
 

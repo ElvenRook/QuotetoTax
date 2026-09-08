@@ -8,7 +8,7 @@ import { Field } from "@/components/ui/Field";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { useEmailDefaults } from "@/components/quote/useEmailDefaults";
 import { toE164 } from "@/lib/phone";
-import { shareText } from "@/server/email-templates";
+import { shareText } from "@/lib/email-templates";
 
 export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; aiPending?: boolean }) {
   const [to, setTo] = useState(quote.client?.email ?? "");

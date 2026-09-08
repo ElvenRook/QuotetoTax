@@ -129,7 +129,7 @@ describe("invoicePatchSchema", () => {
     isConfirmed: true,
   };
 
-  it("accepts a negative unitCostPence balancing line (regression: invoices from quotations failed to save)", () => {
+  it("rejects a negative unitCostPence balancing line (negative costs are no longer allowed)", () => {
     const result = invoicePatchSchema.safeParse({
       title: "Extension Repair - replace damp course — invoice",
       description: "",
@@ -140,7 +140,7 @@ describe("invoicePatchSchema", () => {
       clientId: "cmsuhuwjl00eovqr0dftqgtvr",
       lineItems: [lineItem],
     });
-    expect(result.success).toBe(true);
+    expect(result.success).toBe(false);
   });
 
   it("still rejects an absurdly negative unit cost", () => {

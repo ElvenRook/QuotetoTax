@@ -1,3 +1,5 @@
+import "server-only";
+
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { requireBusinessId } from "@/server/business-id";
@@ -337,7 +339,7 @@ export async function matchTransactionToInvoice(
     const grand = Number(invoice.grandTotalPence ?? 0);
     const allPayments = await tx.invoicePayment.findMany({ where: { invoiceId } });
     const totalPaid = allPayments.reduce((acc, p) => acc + Number(p.amountPence), 0);
-    const { status, paidAt } = computePaymentStatus(grand, totalPaid, bankTx.date);
+    const { status, paidAt } = computePaymentStatus(grand, totalPaid, bankTx.date, invoice.dueAt);
 
     await tx.invoice.update({
       where: { id: invoiceId },
@@ -426,7 +428,7 @@ export async function unmatchTransaction(
           const grand = Number(inv.grandTotalPence ?? 0);
           const payments = await prismaTx.invoicePayment.findMany({ where: { invoiceId: tx.matchedInvoiceId } });
           const totalPaid = payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
-          const { status, paidAt } = computePaymentStatus(grand, totalPaid);
+          const { status, paidAt } = computePaymentStatus(grand, totalPaid, null, inv.dueAt);
 
           await prismaTx.invoice.update({
             where: { id: tx.matchedInvoiceId },

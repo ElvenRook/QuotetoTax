@@ -1,3 +1,5 @@
+import "server-only";
+
 import { z } from "zod";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";

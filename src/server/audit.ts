@@ -1,3 +1,5 @@
+import "server-only";
+
 import { db } from "@/server/db";
 import { log } from "@/lib/log";
 

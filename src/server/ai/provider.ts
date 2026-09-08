@@ -1,3 +1,5 @@
+import "server-only";
+
 import { ApiError } from "@/server/errors";
 import { retry } from "@/lib/retry";
 import { CircuitBreaker, CircuitOpenError } from "@/lib/circuit-breaker";

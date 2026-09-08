@@ -1,0 +1,137 @@
+import { NextRequest } from "next/server";
+import { requireApiUser } from "@/server/session";
+import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
+import { db } from "@/server/db";
+import { parseTaxYear, requireBusinessId, toPence, toDate } from "@/server/tax-helpers";
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ taxYear: string }> },
+) {
+  try {
+    const session = await requireApiUser();
+    const businessId = await requireBusinessId(session.user.id);
+    const taxYear = parseTaxYear((await params).taxYear);
+
+    const rows = await db.giftAidDonation.findMany({
+      where: { businessId, taxYear },
+      orderBy: { donationDate: "asc" },
+    });
+
+    return jsonOk(rows.map((r) => ({
+      id: r.id,
+      charityName: r.charityName,
+      amountPence: Number(r.amountPence),
+      donationDate: r.donationDate?.toISOString() ?? null,
+    })));
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ taxYear: string }> },
+) {
+  try {
+    const session = await requireApiUser();
+    const businessId = await requireBusinessId(session.user.id);
+    const taxYear = parseTaxYear((await params).taxYear);
+    const body = await req.json();
+
+    if (!body.charityName || typeof body.charityName !== "string") {
+      return jsonError("charityName is required");
+    }
+
+    const row = await db.giftAidDonation.create({
+      data: {
+        businessId,
+        taxYear,
+        charityName: body.charityName,
+        amountPence: toPence(body.amountPence ?? 0, "amountPence"),
+        donationDate: toDate(body.donationDate),
+      },
+    });
+
+    return jsonOk({
+      id: row.id,
+      charityName: row.charityName,
+      amountPence: Number(row.amountPence),
+      donationDate: row.donationDate?.toISOString() ?? null,
+    }, 201);
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+export async function PUT(
+  req: NextRequest,
+  { params }: { params: Promise<{ taxYear: string }> },
+) {
+  try {
+    const session = await requireApiUser();
+    const businessId = await requireBusinessId(session.user.id);
+    const taxYear = parseTaxYear((await params).taxYear);
+    const body = await req.json();
+
+    if (!body.id || typeof body.id !== "string") {
+      return jsonError("id is required in the request body");
+    }
+
+    const existing = await db.giftAidDonation.findFirst({
+      where: { id: body.id, businessId, taxYear },
+    });
+
+    if (!existing) {
+      return jsonError("Gift Aid donation not found", 404);
+    }
+
+    const row = await db.giftAidDonation.update({
+      where: { id: body.id },
+      data: {
+        ...(body.charityName !== undefined && { charityName: body.charityName }),
+        ...(body.amountPence !== undefined && { amountPence: toPence(body.amountPence, "amountPence") }),
+        ...(body.donationDate !== undefined && { donationDate: toDate(body.donationDate) }),
+      },
+    });
+
+    return jsonOk({
+      id: row.id,
+      charityName: row.charityName,
+      amountPence: Number(row.amountPence),
+      donationDate: row.donationDate?.toISOString() ?? null,
+    });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ taxYear: string }> },
+) {
+  try {
+    const session = await requireApiUser();
+    const businessId = await requireBusinessId(session.user.id);
+    const taxYear = parseTaxYear((await params).taxYear);
+    const body = await req.json();
+
+    if (!body.id || typeof body.id !== "string") {
+      return jsonError("id is required in the request body");
+    }
+
+    const existing = await db.giftAidDonation.findFirst({
+      where: { id: body.id, businessId, taxYear },
+    });
+
+    if (!existing) {
+      return jsonError("Gift Aid donation not found", 404);
+    }
+
+    await db.giftAidDonation.delete({ where: { id: body.id } });
+
+    return jsonOk({ deleted: true });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}

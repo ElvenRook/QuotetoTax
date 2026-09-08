@@ -1,3 +1,5 @@
+import "server-only";
+
 import { getBusinessWithSettings } from "@/server/businesses";
 import { ApiError } from "@/server/errors";
 

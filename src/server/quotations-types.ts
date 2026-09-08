@@ -1,3 +1,5 @@
+import "server-only";
+
 import type { LineItemCategory, Prisma, DiscountType, QuoteStatus } from "@prisma/client";
 import { toNum } from "@/lib/utils";
 import { toISODate } from "@/lib/format";

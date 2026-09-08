@@ -1,3 +1,5 @@
+import "server-only";
+
 import { db } from "@/server/db";
 import { requireBusinessId } from "@/server/business-id";
 import { toNum } from "@/lib/utils";

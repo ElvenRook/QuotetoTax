@@ -1,0 +1,151 @@
+import { NextRequest } from "next/server";
+import { requireApiUser } from "@/server/session";
+import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
+import { db } from "@/server/db";
+import { parseTaxYear, requireBusinessId, toPence, toDate } from "@/server/tax-helpers";
+
+// GET /api/self-assessment/[taxYear]/dividends — list dividend records
+export async function GET(
+  _req: NextRequest,
+  { params }: { params: Promise<{ taxYear: string }> },
+) {
+  try {
+    const session = await requireApiUser();
+    const businessId = await requireBusinessId(session.user.id);
+    const taxYear = parseTaxYear((await params).taxYear);
+
+    const rows = await db.dividendIncome.findMany({
+      where: { businessId, taxYear },
+      orderBy: { paymentDate: "asc" },
+    });
+
+    return jsonOk(rows.map((r) => ({
+      id: r.id,
+      companyName: r.companyName,
+      shareClass: r.shareClass,
+      amountPence: Number(r.amountPence),
+      taxCreditPence: Number(r.taxCreditPence),
+      paymentDate: r.paymentDate?.toISOString() ?? null,
+    })));
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+// POST /api/self-assessment/[taxYear]/dividends — create a dividend record
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ taxYear: string }> },
+) {
+  try {
+    const session = await requireApiUser();
+    const businessId = await requireBusinessId(session.user.id);
+    const taxYear = parseTaxYear((await params).taxYear);
+    const body = await req.json();
+
+    if (!body.companyName || typeof body.companyName !== "string") {
+      return jsonError("companyName is required");
+    }
+
+    const row = await db.dividendIncome.create({
+      data: {
+        businessId,
+        taxYear,
+        companyName: body.companyName,
+        shareClass: body.shareClass ?? null,
+        amountPence: toPence(body.amountPence ?? 0, "amountPence"),
+        taxCreditPence: toPence(body.taxCreditPence ?? 0, "taxCreditPence"),
+        paymentDate: toDate(body.paymentDate),
+      },
+    });
+
+    return jsonOk({
+      id: row.id,
+      companyName: row.companyName,
+      shareClass: row.shareClass,
+      amountPence: Number(row.amountPence),
+      taxCreditPence: Number(row.taxCreditPence),
+      paymentDate: row.paymentDate?.toISOString() ?? null,
+    }, 201);
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+// PUT /api/self-assessment/[taxYear]/dividends — update a dividend record (body must include { id })
+export async function PUT(
+  req: NextRequest,
+  { params }: { params: Promise<{ taxYear: string }> },
+) {
+  try {
+    const session = await requireApiUser();
+    const businessId = await requireBusinessId(session.user.id);
+    const taxYear = parseTaxYear((await params).taxYear);
+    const body = await req.json();
+
+    if (!body.id || typeof body.id !== "string") {
+      return jsonError("id is required in the request body");
+    }
+
+    const existing = await db.dividendIncome.findFirst({
+      where: { id: body.id, businessId, taxYear },
+    });
+
+    if (!existing) {
+      return jsonError("Dividend record not found", 404);
+    }
+
+    const row = await db.dividendIncome.update({
+      where: { id: body.id },
+      data: {
+        ...(body.companyName !== undefined && { companyName: body.companyName }),
+        ...(body.shareClass !== undefined && { shareClass: body.shareClass }),
+        ...(body.amountPence !== undefined && { amountPence: toPence(body.amountPence, "amountPence") }),
+        ...(body.taxCreditPence !== undefined && { taxCreditPence: toPence(body.taxCreditPence, "taxCreditPence") }),
+        ...(body.paymentDate !== undefined && { paymentDate: toDate(body.paymentDate) }),
+      },
+    });
+
+    return jsonOk({
+      id: row.id,
+      companyName: row.companyName,
+      shareClass: row.shareClass,
+      amountPence: Number(row.amountPence),
+      taxCreditPence: Number(row.taxCreditPence),
+      paymentDate: row.paymentDate?.toISOString() ?? null,
+    });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
+
+// DELETE /api/self-assessment/[taxYear]/dividends — delete a dividend record (body must include { id })
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ taxYear: string }> },
+) {
+  try {
+    const session = await requireApiUser();
+    const businessId = await requireBusinessId(session.user.id);
+    const taxYear = parseTaxYear((await params).taxYear);
+    const body = await req.json();
+
+    if (!body.id || typeof body.id !== "string") {
+      return jsonError("id is required in the request body");
+    }
+
+    const existing = await db.dividendIncome.findFirst({
+      where: { id: body.id, businessId, taxYear },
+    });
+
+    if (!existing) {
+      return jsonError("Dividend record not found", 404);
+    }
+
+    await db.dividendIncome.delete({ where: { id: body.id } });
+
+    return jsonOk({ deleted: true });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}

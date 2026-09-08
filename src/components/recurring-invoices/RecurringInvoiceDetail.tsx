@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Pause, Play, XCircle } from "lucide-react";
 import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { formatPenceAsGBP, formatBpAsPercent, mulBp } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { clientApi, errorMessage } from "@/lib/client-api";
@@ -30,6 +31,7 @@ const STATUS_STYLES: Record<string, string> = {
 
 export function RecurringInvoiceDetailPage({ recurringInvoiceId }: { recurringInvoiceId: string }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const { data: recurring, error, loading, refetch } = useAsyncData<RecurringInvoiceDto>(
     (signal) => clientApi<{ recurring: RecurringInvoiceDto }>(`/api/recurring-invoices/${recurringInvoiceId}`, { signal }).then((d) => d.recurring),
     [recurringInvoiceId],
@@ -66,7 +68,8 @@ export function RecurringInvoiceDetailPage({ recurringInvoiceId }: { recurringIn
   }
 
   async function cancel() {
-    if (!confirm("Cancel this recurring invoice? No more invoices will be generated.")) return;
+    const ok = await confirm({ title: "Cancel recurring invoice", message: "Cancel this recurring invoice? No more invoices will be generated.", confirmLabel: "Cancel invoice", variant: "danger" });
+    if (!ok) return;
     setBusy(true);
     setActionError(null);
     try {

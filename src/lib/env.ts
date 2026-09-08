@@ -1,3 +1,5 @@
+import "server-only";
+
 /**
  * Centralised, validated access to environment variables.
  * Server-only concerns never reach client components (they use NEXT_PUBLIC_*,

@@ -10,6 +10,7 @@ import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
+import { useToast } from "@/lib/use-toast";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -76,6 +77,7 @@ const STATUS_CONFIG: Record<string, { label: string; icon: typeof CheckCircle; c
 // ---------------------------------------------------------------------------
 
 export function BankImportPage() {
+  const toast = useToast();
   const [selectedImport, setSelectedImport] = useState<ImportDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -200,7 +202,7 @@ export function BankImportPage() {
       // Reload to reflect changes
       if (selectedImport) await loadImportDetail(selectedImport.id);
       await refetch();
-      alert(`Bulk match complete: ${result.matched} matched, ${result.skipped} skipped`);
+      toast.success(`Bulk match complete: ${result.matched} matched, ${result.skipped} skipped`);
     } catch (e) {
       setError(errorMessage(e, "Bulk match failed"));
     } finally {

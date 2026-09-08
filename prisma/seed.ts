@@ -6,14 +6,14 @@ import { hashPassword } from "better-auth/crypto";
  *
  *   npm run db:seed
  *
- * Creates owner@example.com / Passw0rd!x (password meets the 12-char minimum)
+ * Creates owner@example.com / Passw0rd!2026 (password meets the 12-char minimum)
  * plus a demo business + settings, matching the login documented in README.
  * Also seeds the 16 HMRC expense categories for MTD bridging (idempotent).
  */
 const db = new PrismaClient();
 
 const SEED_EMAIL = "owner@example.com";
-const SEED_PASSWORD = "Passw0rd!x";
+const SEED_PASSWORD = "Passw0rd!2026";
 const SEED_BUSINESS_NAME = "Acme Roofing Ltd";
 const SEED_BUSINESS_SLUG = "acme-roofing-ltd";
 

@@ -24,11 +24,11 @@ export default async function globalSetup(config: FullConfig) {
         const pwd = page.locator("#password");
         for (let i = 0; i < 5; i++) {
           await email.fill("owner@example.com");
-          await pwd.fill("Passw0rd!x");
+          await pwd.fill("Passw0rd!2026");
           await page.waitForTimeout(400);
           if (
             (await email.inputValue()) === "owner@example.com" &&
-            (await pwd.inputValue()) === "Passw0rd!x"
+            (await pwd.inputValue()) === "Passw0rd!2026"
           ) {
             break;
           }

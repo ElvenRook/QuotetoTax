@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 export const OWNER_EMAIL = "owner@example.com";
-export const OWNER_PASSWORD = "Passw0rd!x";
+export const OWNER_PASSWORD = "Passw0rd!2026";
 
 export function stamp() {
   return Date.now().toString(36);

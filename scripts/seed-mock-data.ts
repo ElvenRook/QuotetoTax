@@ -1778,6 +1778,274 @@ async function main() {
   }
   console.log(`  ✓ ${expenseCount} business expenses`);
 
+  // =========================================================================
+  // Self Assessment Mock Data — Tax adjustments, supplementary pages,
+  // personal details for end-to-end CSV export and Tax Pack testing.
+  // Tax year 2026: 6 Apr 2025 – 5 Apr 2026
+  // =========================================================================
+
+  const SA_TAX_YEAR = 2026;
+
+  // --- Update BusinessSettings with tax identity fields ---
+  await db.businessSettings.update({
+    where: { businessId },
+    data: {
+      utrNumber: "1234567890",
+      nin: "QQ123456C",
+      dateOfBirth: new Date(1985, 5, 15),
+      businessDescription: "Roofing contractor — flat roofs, pitched roofs, repairs and maintenance",
+      accountingMethod: "cash",
+    },
+  });
+  console.log("  ✓ Tax identity (UTR, NIN, DOB, description)");
+
+  // --- Tax Adjustment ---
+  await db.taxAdjustment.upsert({
+    where: { businessId_taxYear: { businessId, taxYear: SA_TAX_YEAR } },
+    update: {
+      employmentIncomePence: 850000n,      // £8,500 part-time PAYE
+      savingsIncomePence: 120000n,         // £1,200 bank interest
+      dividendsIncomePence: 45000n,        // £450 dividends
+      propertyIncomePence: 0n,
+      pensionContributionsPence: 24000n,   // £240 gross pension
+      marriageAllowancePence: 0n,
+      studentLoanPence: 0n,
+      giftAidPence: 20000n,               // £200 Gift Aid
+      taxAlreadyPaidPence: 170000n,        // £1,700 PAYE tax deducted
+    },
+    create: {
+      businessId,
+      taxYear: SA_TAX_YEAR,
+      employmentIncomePence: 850000n,
+      savingsIncomePence: 120000n,
+      dividendsIncomePence: 45000n,
+      propertyIncomePence: 0n,
+      pensionContributionsPence: 24000n,
+      marriageAllowancePence: 0n,
+      studentLoanPence: 0n,
+      giftAidPence: 20000n,
+      taxAlreadyPaidPence: 170000n,
+    },
+  });
+  console.log("  ✓ Tax adjustment");
+
+  // --- Employment Income (2 records) ---
+  const EMPLOYMENTS = [
+    {
+      employerName: "Leeds City Council",
+      payeReference: "123/AB12345",
+      taxCode: "1257L",
+      dateStarted: new Date(2020, 8, 1),
+      grossPayPence: 600000n,       // £6,000 gross
+      taxDeductedPence: 120000n,    // £1,200 tax
+      nicDeductedPence: 48000n,     // £480 NIC
+      benefitsInKindPence: 0n,
+      expensesBenefitPence: 0n,
+      statutoryPaymentsPence: 0n,
+    },
+    {
+      employerName: "Weekend Builders Ltd",
+      payeReference: "678/CD67890",
+      taxCode: "BR",
+      dateStarted: new Date(2023, 3, 1),
+      grossPayPence: 250000n,       // £2,500 gross
+      taxDeductedPence: 50000n,     // £500 tax
+      nicDeductedPence: 20000n,     // £200 NIC
+      benefitsInKindPence: 0n,
+      expensesBenefitPence: 0n,
+      statutoryPaymentsPence: 0n,
+    },
+  ];
+
+  for (const emp of EMPLOYMENTS) {
+    const existing = await db.employmentIncome.findFirst({
+      where: { businessId, taxYear: SA_TAX_YEAR, employerName: emp.employerName },
+    });
+    if (existing) continue;
+    await db.employmentIncome.create({
+      data: { businessId, taxYear: SA_TAX_YEAR, ...emp },
+    });
+  }
+  console.log(`  ✓ ${EMPLOYMENTS.length} employment income records`);
+
+  // --- Savings Income (3 records) ---
+  const SAVINGS = [
+    { sourceName: "HSBC Easy Access ISA", accountType: "TAXED_UK" as const, grossAmountPence: 65000n, taxDeductedPence: 13000n },
+    { sourceName: "Nationwide Bond", accountType: "UNTAXED_UK" as const, grossAmountPence: 40000n, taxDeductedPence: 0n },
+    { sourceName: "Santander Euro Deposit", accountType: "UNTAXED_FOREIGN" as const, grossAmountPence: 15000n, taxDeductedPence: 0n },
+  ];
+
+  for (const sav of SAVINGS) {
+    const existing = await db.savingsIncome.findFirst({
+      where: { businessId, taxYear: SA_TAX_YEAR, sourceName: sav.sourceName },
+    });
+    if (existing) continue;
+    await db.savingsIncome.create({
+      data: { businessId, taxYear: SA_TAX_YEAR, ...sav },
+    });
+  }
+  console.log(`  ✓ ${SAVINGS.length} savings income records`);
+
+  // --- Dividend Income (2 records) ---
+  const DIVIDENDS = [
+    { companyName: "Smith & Co Investments Ltd", shareClass: "Ordinary", amountPence: 30000n, taxCreditPence: 0n, paymentDate: new Date(2025, 10, 15) },
+    { companyName: "TechVest Holdings plc", shareClass: "Ordinary", amountPence: 15000n, taxCreditPence: 0n, paymentDate: new Date(2026, 1, 20) },
+  ];
+
+  for (const div of DIVIDENDS) {
+    const existing = await db.dividendIncome.findFirst({
+      where: { businessId, taxYear: SA_TAX_YEAR, companyName: div.companyName },
+    });
+    if (existing) continue;
+    await db.dividendIncome.create({
+      data: { businessId, taxYear: SA_TAX_YEAR, ...div },
+    });
+  }
+  console.log(`  ✓ ${DIVIDENDS.length} dividend income records`);
+
+  // --- Property Income (2 records) ---
+  const PROPERTIES = [
+    {
+      propertyAddress: "12 Elm Crescent, Leeds, LS7 4PQ",
+      propertyType: "FHL" as const,
+      rentReceivedPence: 720000n,     // £7,200/year rent
+      premiumPence: 0n,
+      reversePremiumPence: 0n,
+      repairsPence: 48000n,           // £480 repairs
+      agentFeesPence: 72000n,         // £720 agent fees (10%)
+      insurancePence: 18000n,         // £180 insurance
+      legalFeesPence: 0n,
+      groundRentPence: 12000n,        // £120 ground rent
+      mortgageInterestPence: 180000n, // £1,800 interest
+      otherExpensesPence: 6000n,      // £60 misc
+      isJointlyLet: false,
+      rentARoomRelief: false,
+    },
+    {
+      propertyAddress: "Flat 3, 45 Victoria Road, Leeds, LS6 1PF",
+      propertyType: "OTHER_UK" as const,
+      rentReceivedPence: 540000n,     // £5,400/year
+      premiumPence: 0n,
+      reversePremiumPence: 0n,
+      repairsPence: 24000n,
+      agentFeesPence: 54000n,
+      insurancePence: 12000n,
+      legalFeesPence: 0n,
+      groundRentPence: 0n,
+      mortgageInterestPence: 0n,
+      otherExpensesPence: 0n,
+      isJointlyLet: true,
+      rentARoomRelief: false,
+    },
+  ];
+
+  for (const prop of PROPERTIES) {
+    const existing = await db.propertyIncome.findFirst({
+      where: { businessId, taxYear: SA_TAX_YEAR, propertyAddress: prop.propertyAddress },
+    });
+    if (existing) continue;
+    await db.propertyIncome.create({
+      data: { businessId, taxYear: SA_TAX_YEAR, ...prop },
+    });
+  }
+  console.log(`  ✓ ${PROPERTIES.length} property income records`);
+
+  // --- Pension Contributions (2 records) ---
+  const PENSIONS = [
+    { providerName: "Aviva Personal Pension", schemeType: "RELIEF_AT_SOURCE" as const, grossAmountPence: 14400n, isOneOff: false },
+    { providerName: "Scottish Widows SIPP", schemeType: "NET_PAY" as const, grossAmountPence: 9600n, isOneOff: false },
+  ];
+
+  for (const pen of PENSIONS) {
+    const existing = await db.pensionContribution.findFirst({
+      where: { businessId, taxYear: SA_TAX_YEAR, providerName: pen.providerName },
+    });
+    if (existing) continue;
+    await db.pensionContribution.create({
+      data: { businessId, taxYear: SA_TAX_YEAR, ...pen },
+    });
+  }
+  console.log(`  ✓ ${PENSIONS.length} pension contribution records`);
+
+  // --- Gift Aid Donations (2 records) ---
+  const GIFT_AID = [
+    { charityName: "Cancer Research UK", amountPence: 12000n, donationDate: new Date(2025, 5, 10) },
+    { charityName: "WaterAid", amountPence: 8000n, donationDate: new Date(2025, 10, 22) },
+  ];
+
+  for (const ga of GIFT_AID) {
+    const existing = await db.giftAidDonation.findFirst({
+      where: { businessId, taxYear: SA_TAX_YEAR, charityName: ga.charityName },
+    });
+    if (existing) continue;
+    await db.giftAidDonation.create({
+      data: { businessId, taxYear: SA_TAX_YEAR, ...ga },
+    });
+  }
+  console.log(`  ✓ ${GIFT_AID.length} Gift Aid donation records`);
+
+  // --- Capital Gains (2 records) ---
+  const CAPITAL_GAINS = [
+    {
+      assetDescription: "Shares in Acme Technologies plc",
+      category: "LISTED_SHARES" as const,
+      acquisitionDate: new Date(2022, 3, 15),
+      acquisitionCostPence: 250000n,
+      disposalDate: new Date(2025, 8, 20),
+      disposalProceedsPence: 420000n,
+      allowableCostsPence: 1500n,  // broker fees
+    },
+    {
+      assetDescription: "Bitcoin — partial disposal",
+      category: "CRYPTO" as const,
+      acquisitionDate: new Date(2021, 0, 5),
+      acquisitionCostPence: 80000n,
+      disposalDate: new Date(2025, 11, 10),
+      disposalProceedsPence: 150000n,
+      allowableCostsPence: 0n,
+    },
+  ];
+
+  for (const cg of CAPITAL_GAINS) {
+    const existing = await db.capitalGain.findFirst({
+      where: { businessId, taxYear: SA_TAX_YEAR, assetDescription: cg.assetDescription },
+    });
+    if (existing) continue;
+    await db.capitalGain.create({
+      data: { businessId, taxYear: SA_TAX_YEAR, ...cg },
+    });
+  }
+  console.log(`  ✓ ${CAPITAL_GAINS.length} capital gain records`);
+
+  // --- Capital Allowance Claims (2 records) ---
+  const CAPITAL_ALLOWANCES = [
+    {
+      assetName: "Transit Van (2023 Ford Transit Custom)",
+      allowanceType: "ZERO_EMISSION_VEHICLE" as const,
+      originalCostPence: 3200000n,
+      poolValuePence: 2240000n,
+      claimAmountPence: 960000n,
+    },
+    {
+      assetName: "Power Tools & Equipment",
+      allowanceType: "AIA" as const,
+      originalCostPence: 450000n,
+      poolValuePence: 0n,
+      claimAmountPence: 450000n,
+    },
+  ];
+
+  for (const ca of CAPITAL_ALLOWANCES) {
+    const existing = await db.capitalAllowanceClaim.findFirst({
+      where: { businessId, taxYear: SA_TAX_YEAR, assetName: ca.assetName },
+    });
+    if (existing) continue;
+    await db.capitalAllowanceClaim.create({
+      data: { businessId, taxYear: SA_TAX_YEAR, ...ca },
+    });
+  }
+  console.log(`  ✓ ${CAPITAL_ALLOWANCES.length} capital allowance claim records`);
+
   // --- HMRC Summary ---
   const hmrcCounts = await Promise.all([
     db.lineItemCategoryMapping.count({ where: { businessId } }),
@@ -1793,6 +2061,29 @@ async function main() {
   console.log(`  Linked invoices:   ${hmrcCounts[2]}`);
   console.log(`  Credit notes:      ${hmrcCounts[3]}`);
   console.log(`  Business expenses: ${hmrcCounts[4]}`);
+
+  // --- Self Assessment Summary ---
+  const saCounts = await Promise.all([
+    db.employmentIncome.count({ where: { businessId, taxYear: SA_TAX_YEAR } }),
+    db.savingsIncome.count({ where: { businessId, taxYear: SA_TAX_YEAR } }),
+    db.dividendIncome.count({ where: { businessId, taxYear: SA_TAX_YEAR } }),
+    db.propertyIncome.count({ where: { businessId, taxYear: SA_TAX_YEAR } }),
+    db.pensionContribution.count({ where: { businessId, taxYear: SA_TAX_YEAR } }),
+    db.giftAidDonation.count({ where: { businessId, taxYear: SA_TAX_YEAR } }),
+    db.capitalGain.count({ where: { businessId, taxYear: SA_TAX_YEAR } }),
+    db.capitalAllowanceClaim.count({ where: { businessId, taxYear: SA_TAX_YEAR } }),
+  ]);
+
+  console.log("\n=== Self Assessment mock data summary ===");
+  console.log(`  Tax adjustment:        1`);
+  console.log(`  Employment income:     ${saCounts[0]}`);
+  console.log(`  Savings income:        ${saCounts[1]}`);
+  console.log(`  Dividend income:       ${saCounts[2]}`);
+  console.log(`  Property income:       ${saCounts[3]}`);
+  console.log(`  Pension contributions: ${saCounts[4]}`);
+  console.log(`  Gift Aid donations:    ${saCounts[5]}`);
+  console.log(`  Capital gains:         ${saCounts[6]}`);
+  console.log(`  Capital allowances:    ${saCounts[7]}`);
 
   // --- Summary ---
   const counts = await Promise.all([

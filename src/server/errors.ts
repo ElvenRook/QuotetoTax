@@ -1,3 +1,5 @@
+import "server-only";
+
 /**
  * Standard API error. Kept dependency-free so server modules and tests can
  * import it without pulling in the auth stack.

@@ -1,3 +1,5 @@
+import "server-only";
+
 import { db } from "@/server/db";
 import type { QuoteStatus } from "@prisma/client";
 

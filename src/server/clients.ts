@@ -1,3 +1,5 @@
+import "server-only";
+
 import { db } from "@/server/db";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "@/server/errors";

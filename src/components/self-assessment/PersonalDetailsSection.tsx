@@ -1,0 +1,134 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { User, ChevronDown, ChevronUp, Check, Loader2 } from "lucide-react";
+import { Card } from "@/components/ui/display";
+import { Button } from "@/components/ui/Button";
+import { clientApi, errorMessage } from "@/lib/client-api";
+
+interface PersonalDetails {
+  utrNumber: string;
+  nin: string;
+  dateOfBirth: string;
+  businessDescription: string;
+}
+
+const EMPTY: PersonalDetails = { utrNumber: "", nin: "", dateOfBirth: "", businessDescription: "" };
+
+export function PersonalDetailsSection({ taxYear }: { taxYear: number }) {
+  const [expanded, setExpanded] = useState(false);
+  const [details, setDetails] = useState<PersonalDetails>(EMPTY);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      try {
+        const res = await clientApi<PersonalDetails>(`/api/self-assessment/${taxYear}/tax-identity`);
+        if (cancelled) return;
+        setDetails({
+          utrNumber: res.utrNumber ?? "",
+          nin: res.nin ?? "",
+          dateOfBirth: res.dateOfBirth ?? "",
+          businessDescription: res.businessDescription ?? "",
+        });
+      } catch {
+        // First load may return empty
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void load();
+    return () => { cancelled = true; };
+  }, [taxYear]);
+
+  const save = useCallback(async () => {
+    setSaving(true);
+    setError(null);
+    setSaved(false);
+    try {
+      await clientApi(`/api/self-assessment/${taxYear}/tax-identity`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(details),
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (e) {
+      setError(errorMessage(e, "Failed to save"));
+    } finally {
+      setSaving(false);
+    }
+  }, [taxYear, details]);
+
+  const hasData = details.utrNumber || details.nin || details.dateOfBirth || details.businessDescription;
+
+  return (
+    <Card className="overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setExpanded(!expanded)}
+        className="flex w-full items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3 text-left"
+      >
+        <div className="flex items-center gap-2">
+          <User className="size-4 text-slate-500" />
+          <div>
+            <h2 className="text-sm font-semibold text-slate-800">Personal Details</h2>
+            <p className="text-xs text-slate-500">
+              {hasData ? "UTR, NIN, DOB, business description" : "Add UTR, NIN, DOB for your accountant"}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {hasData && (
+            <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-700">
+              Set
+            </span>
+          )}
+          {expanded ? <ChevronUp className="size-5 text-slate-400" /> : <ChevronDown className="size-5 text-slate-400" />}
+        </div>
+      </button>
+      {expanded && (
+        <div className="space-y-4 p-4">
+          {loading ? (
+            <div className="flex items-center justify-center py-6"><Loader2 className="size-5 animate-spin text-slate-400" /></div>
+          ) : (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="UTR Number" value={details.utrNumber} onChange={(v) => setDetails({ ...details, utrNumber: v })} placeholder="1234567890" />
+                <Field label="National Insurance Number" value={details.nin} onChange={(v) => setDetails({ ...details, nin: v })} placeholder="AB123456C" />
+                <Field label="Date of Birth" value={details.dateOfBirth} onChange={(v) => setDetails({ ...details, dateOfBirth: v })} placeholder="DD/MM/YYYY" />
+                <Field label="Business Description" value={details.businessDescription} onChange={(v) => setDetails({ ...details, businessDescription: v })} placeholder="e.g. Plumbing services" />
+              </div>
+              {error && <p className="text-xs text-red-600">{error}</p>}
+              <div className="flex items-center gap-3">
+                <Button variant="primary" size="sm" onClick={save} disabled={saving} icon={saving ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}>
+                  {saving ? "Saving..." : saved ? "Saved" : "Save"}
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function Field({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+  return (
+    <div>
+      <label className="mb-1 block text-sm font-medium text-slate-700">{label}</label>
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+      />
+    </div>
+  );
+}

@@ -13,7 +13,7 @@
 
 const BASE = "http://localhost:3000";
 const EMAIL = "owner@example.com";
-const PASSWORD = "Passw0rd!x";
+const PASSWORD = "Passw0rd!2026";
 
 let cookie = "";
 

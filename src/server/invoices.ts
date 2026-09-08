@@ -1,3 +1,5 @@
+import "server-only";
+
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { requireBusinessId } from "@/server/business-id";
@@ -38,12 +40,17 @@ export function computePaymentStatus(
   grandTotalPence: number,
   totalPaidPence: number,
   paidAtDate?: Date | null,
+  dueAt?: Date | null,
 ): { status: InvoiceStatus; paidAt: Date | null } {
   const grand = grandTotalPence;
   if (grand > 0 && totalPaidPence >= grand) {
     return { status: "PAID", paidAt: paidAtDate ?? new Date() };
   }
   if (totalPaidPence > 0) {
+    // Preserve OVERDUE status when the invoice is still past due
+    if (dueAt && dueAt < new Date()) {
+      return { status: "OVERDUE", paidAt: null };
+    }
     return { status: "PARTIAL", paidAt: null };
   }
   return { status: "SENT", paidAt: null };
@@ -558,7 +565,7 @@ export async function createInvoiceFromQuotation(
     // reproduces the accepted amount exactly.
     const acceptedNet = Math.max(Number(quote.grandTotalPence ?? 0) - Number(quote.vatAmountPence ?? 0), 0);
     const copiedNet = sum(lineItems.map((li) => lineSubtotalPence(li)));
-    const balancePence = acceptedNet - copiedNet;
+    const balancePence = Math.max(acceptedNet - copiedNet, 0);
     if (balancePence !== 0) {
       lineItems.push({
         description: "Balance of accepted quotation (overheads, contingency, discount, profit)",
@@ -894,7 +901,7 @@ export async function allocateCreditNote(
     // Recompute target invoice status
     const updatedPayments = await tx.invoicePayment.findMany({ where: { invoiceId: targetInvoiceId } });
     const totalPaid = updatedPayments.reduce((acc, p) => acc + Number(p.amountPence), 0);
-    const { status, paidAt } = computePaymentStatus(targetGrand, totalPaid);
+    const { status, paidAt } = computePaymentStatus(targetGrand, totalPaid, null, target.dueAt);
 
     const updatedTarget = await tx.invoice.update({
       where: { id: targetInvoiceId },
@@ -936,7 +943,7 @@ export async function unallocatePayment(
     const grand = Number(inv.grandTotalPence ?? 0);
     const payments = await tx.invoicePayment.findMany({ where: { invoiceId } });
     const totalPaid = payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
-    const { status, paidAt } = computePaymentStatus(grand, totalPaid);
+    const { status, paidAt } = computePaymentStatus(grand, totalPaid, null, inv.dueAt);
 
     const updated = await tx.invoice.update({
       where: { id: invoiceId },
@@ -1375,7 +1382,7 @@ export async function recordInvoicePayment(
 
     const payments = await tx.invoicePayment.findMany({ where: { invoiceId } });
     const totalPaid = payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
-    const { status, paidAt } = computePaymentStatus(grand, totalPaid, receivedAt);
+    const { status, paidAt } = computePaymentStatus(grand, totalPaid, receivedAt, inv.dueAt);
 
     const updated = await tx.invoice.update({
       where: { id: invoiceId },
@@ -1430,7 +1437,7 @@ export async function deleteInvoicePayment(ownerId: string, invoiceId: string, p
     const grand = Number(inv.grandTotalPence ?? 0);
     const payments = await tx.invoicePayment.findMany({ where: { invoiceId } });
     const totalPaid = payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
-    const { status, paidAt } = computePaymentStatus(grand, totalPaid);
+    const { status, paidAt } = computePaymentStatus(grand, totalPaid, null, inv.dueAt);
 
     const updated = await tx.invoice.update({
       where: { id: invoiceId },

@@ -21,6 +21,7 @@ import { formatPenceAsGBP } from "@/lib/money";
 import { toISODate } from "@/lib/format";
 import { parseSpecFields } from "@/lib/spec";
 import { clientApi, errorMessage } from "@/lib/client-api";
+import { useToast } from "@/lib/use-toast";
 
 type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
 
@@ -34,6 +35,7 @@ const STEPS = [
 
 export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30, priceFluctuationThresholdBp: _priceFluctuationThresholdBp = 500 }: { initial?: QuoteDto; initialClientId?: string; priceFixPeriodDays?: number; priceFluctuationThresholdBp?: number }) {
   const router = useRouter();
+  const toast = useToast();
   const [quote, setQuote] = useState<QuoteDto | null>(initial ?? null);
   const [creating, setCreating] = useState(!initial);
   // New quotes (created this session) enforce the mandatory details gate;
@@ -41,11 +43,8 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
   const startedNew = useRef(!initial).current;
   const [step, setStep] = useState<number>(0);
   const [saveState, setSaveState] = useState<SaveState>(initial ? "idle" : "dirty");
-  const [saveError, setSaveError] = useState<string | null>(null);
   const [scopeCreepWarning, setScopeCreepWarning] = useState<string | null>(null);
   const [finalising, setFinalising] = useState(false);
-  const [finalised, setFinalised] = useState(false);
-  const [finalisedRevision, setFinalisedRevision] = useState<number | null>(null);
   const [detailsError, setDetailsError] = useState<string | null>(null);
 
   // Attachments — loaded separately from the autosave flow
@@ -99,13 +98,45 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
   useEffect(() => {
     quoteRef.current = quote;
   });
+
+  // When the server pushes a terminal-status update (e.g. after QuoteStatusActions
+  // calls router.refresh()), clear any pending autosave timer.  The flushSave
+  // guard also checks `initial` directly, so even if the timer fires before this
+  // effect runs, the PATCH is suppressed.
+  const prevStatusRef = useRef(initial?.status);
+  useEffect(() => {
+    const prev = prevStatusRef.current;
+    const next = initial?.status;
+    prevStatusRef.current = next;
+    if (
+      next && next !== prev &&
+      (next === "EXPIRED" || next === "REJECTED" || next === "ARCHIVED")
+    ) {
+      if (timer.current) {
+        clearTimeout(timer.current);
+        timer.current = null;
+      }
+      setSaveState("idle");
+    }
+  }, [initial]);
+
   const saveToken = useRef(0);
 
   const flushSave = useCallback(async (): Promise<boolean> => {
     const q = quoteRef.current;
     if (!q) return true;
+    // Terminal-status quotations cannot be edited — the server returns 409.
+    // Skip autosave to avoid repeated error toasts.
+    // Check both local state AND the server-prop to catch the stale-state race:
+    // router.refresh() pushes new initial props but useState doesn't reinitialize.
+    if (
+      q.status === "EXPIRED" || q.status === "REJECTED" || q.status === "ARCHIVED" ||
+      initial?.status === "EXPIRED" || initial?.status === "REJECTED" || initial?.status === "ARCHIVED"
+    ) {
+      setSaveState("idle");
+      return true;
+    }
     setSaveState((s) => (s === "idle" || s === "dirty" ? "saving" : s));
-    setSaveError(null);
     try {
       const data = await clientApi<{ quote: QuoteDto; scopeCreepWarning?: string }>(`/api/quotations/${q.id}`, {
         method: "PATCH",
@@ -124,11 +155,11 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
       }
       return true;
     } catch (e) {
-      setSaveError(errorMessage(e, "Could not save changes"));
+      toast.error(errorMessage(e, "Could not save changes"));
       setSaveState("error");
       return false;
     }
-  }, []);
+  }, [toast, initial]);
 
   const scheduleSave = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -204,7 +235,7 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
         router.replace(`/quotations/${quote.id}`);
       } catch (e) {
         if (cancelled) return;
-        setSaveError(errorMessage(e, "Could not start a quotation"));
+        toast.error(errorMessage(e, "Could not start a quotation"));
         setSaveState("error");
       } finally {
         if (!cancelled) setCreating(false);
@@ -213,7 +244,7 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
     return () => {
       cancelled = true;
     };
-  }, [initial, router, createDraft]);
+  }, [initial, router, createDraft, toast]);
 
   // Unsaved-changes guard. Reads the latest quote/saveState directly; the
   // listener re-registers whenever saveState changes.
@@ -303,11 +334,10 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
       const q = quoteRef.current;
       if (!q) throw new Error("Could not save changes");
       const data = await clientApi<{ revision: number }>(`/api/quotations/${q.id}/revisions`, { method: "POST" });
-      setFinalised(true);
-      setFinalisedRevision(data.revision);
       setSaveState("idle");
+      toast.success(`Quotation finalised — revision ${data.revision} locked in.`);
     } catch (e) {
-      setSaveError(errorMessage(e, "Could not finalise the quotation"));
+      toast.error(errorMessage(e, "Could not finalise the quotation"));
       setSaveState("error");
     } finally {
       setFinalising(false);
@@ -324,7 +354,7 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
       await clientApi<{ quote: QuoteDto }>(`/api/quotations/${q.id}/review-ai`, { method: "POST" });
       setQuote((cur) => (cur ? { ...cur, aiWarningsJson: null } : cur));
     } catch (e) {
-      setSaveError(errorMessage(e, "Could not mark AI content as reviewed"));
+      toast.error(errorMessage(e, "Could not mark AI content as reviewed"));
     }
   }
 
@@ -339,7 +369,7 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
         ) : (
           <>
             <AlertTriangle className="size-8 text-red-500" aria-hidden />
-            <p className="max-w-sm text-sm text-slate-600">{saveError ?? "Something went wrong."}</p>
+            <p className="max-w-sm text-sm text-slate-600">Something went wrong.</p>
           </>
         )}
       </div>
@@ -350,11 +380,6 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
     <div className="space-y-6">
       <EditorHeader quote={quote} saveState={saveState} />
 
-      {saveError ? (
-        <p className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          <AlertTriangle className="size-4 shrink-0" aria-hidden /> {saveError}
-        </p>
-      ) : null}
       {scopeCreepWarning ? (
         <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
           <AlertTriangle className="size-4 shrink-0 mt-0.5" aria-hidden />
@@ -366,11 +391,6 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
           <AlertTriangle className="size-4 shrink-0 mt-0.5" aria-hidden />
           <p>{priceFixWarning}</p>
         </div>
-      ) : null}
-      {finalised ? (
-        <p className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
-          <Check className="size-4 shrink-0" aria-hidden /> Quotation finalised — revision {finalisedRevision ?? quote.revision} locked in.
-        </p>
       ) : null}
 
       <nav className="flex gap-1 overflow-x-auto pb-1" aria-label="Quotation steps">

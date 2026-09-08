@@ -1,3 +1,5 @@
+import "server-only";
+
 /**
  * Self Assessment computation engine.
  *
@@ -227,13 +229,13 @@ const TAX_RATES_2025_26 = {
   basicThreshold: 50_270 * 100, // £50,270 in pence
   higherThreshold: 125_140 * 100, // £125,140 in pence
   additionalThreshold: 125_140 * 100,
-  class2WeeklyPence: 345, // £3.45/week in pence
-  class2ThresholdPence: 12_570 * 100, // profits below this exempt
+  class2WeeklyPence: 0, // Class 2 NIC abolished from April 2024
+  class2ThresholdPence: 12_570 * 100, // Small Profits Threshold (for reference only)
   class4Lower: 12_570 * 100, // £12,570 in pence
   class4Upper: 50_270 * 100, // £50,270 in pence
-  class4Rate: 9,
+  class4Rate: 6,
   class4HigherRate: 2,
-  marriageAllowance: 126_00, // £126 in pence
+  marriageAllowance: 1260_00, // £1,260 in pence
   pensionReliefRate: 20, // basic rate relief at source
   giftAidExtendRate: 25, // basic rate band extended by 25%
   studentLoanRate: 9, // Plan 2 rate (most common)
@@ -286,14 +288,11 @@ export function calculateEstimatedTax(
   // --- Total non-savings/non-dividend income ---
   const totalNonSavingsIncome = tradingProfitPence + adj.employmentIncomePence + adj.propertyIncomePence;
 
-  // --- Pension relief: basic rate relief at source (20% of gross contribution) ---
-  const pensionReliefPence = Math.round((adj.pensionContributionsPence * rates.pensionReliefRate) / 100);
-
-  // --- Gift Aid: extends basic rate band by 25% of the gross donation ---
+  // --- Gift Aid: extends basic rate band by the full gross donation amount ---
   const giftAidGrossPence = Math.round((adj.giftAidPence * 100) / 80); // net × 100/80 = gross
-  const giftAidExtendPence = Math.round(giftAidGrossPence * rates.giftAidExtendRate / 100);
+  const giftAidExtendPence = giftAidGrossPence; // band extended by 100% of gross
 
-  // --- Extended basic rate band ---
+  // --- Extended basic rate band (includes Gift Aid extension) ---
   const extendedBasicBand = (rates.basicThreshold - rates.personalAllowance) + giftAidExtendPence;
 
   // --- Personal allowance tapers by £1 for every £2 of income above £100,000 ---
@@ -327,13 +326,18 @@ export function calculateEstimatedTax(
   }
 
   // --- Tax on savings income ---
-  // Savings allowance: £500 for basic rate, £0 for higher/additional rate
+  // Savings allowance: £1,000 for basic rate, £500 for higher rate, £0 for additional rate
   // (included within the bands above — savings sit on top of non-savings)
   let incomeTaxSavings = 0;
   if (adj.savingsIncomePence > 0) {
-    const savingsAllowance = totalNonSavingsIncome <= rates.basicThreshold
-      ? 500 * 100 // £500 for basic rate taxpayers
-      : 0; // no allowance for higher/additional
+    let savingsAllowance: number;
+    if (totalNonSavingsIncome <= rates.basicThreshold) {
+      savingsAllowance = 1_000 * 100; // £1,000 for basic rate taxpayers
+    } else if (totalNonSavingsIncome <= rates.higherThreshold) {
+      savingsAllowance = 500 * 100; // £500 for higher rate taxpayers
+    } else {
+      savingsAllowance = 0; // no allowance for additional rate
+    }
     const taxableSavings = Math.max(0, adj.savingsIncomePence - savingsAllowance);
     if (taxableSavings > 0) {
       // Savings fill the remaining bands after non-savings income
@@ -379,12 +383,33 @@ export function calculateEstimatedTax(
 
   const incomeTaxPence = incomeTaxNonSavings + incomeTaxSavings + incomeTaxDividends;
 
-  // --- Class 2 NIC: flat rate if profits above threshold ---
+  // --- Pension relief: additional relief for higher/additional rate taxpayers ---
+  // Basic rate: 20% relief claimed at source by pension provider (no SA claim)
+  // Higher rate: additional 20% of gross contribution via SA
+  // Additional rate: additional 25% of gross contribution via SA
+  let pensionReliefPence = 0;
+  if (adj.pensionContributionsPence > 0) {
+    const pensionGrossPence = Math.round((adj.pensionContributionsPence * 100) / 80);
+    // Determine marginal rate using the effectiveNonSavings (after PA + marriage allowance)
+    if (effectiveNonSavings > extendedBasicBand) {
+      // Higher or additional rate taxpayer — claim additional relief
+      if (effectiveNonSavings > rates.higherThreshold) {
+        // Additional rate: 45% - 20% = 25% of gross
+        pensionReliefPence = Math.round((pensionGrossPence * 25) / 100);
+      } else {
+        // Higher rate: 40% - 20% = 20% of gross
+        pensionReliefPence = Math.round((pensionGrossPence * 20) / 100);
+      }
+    }
+    // Basic rate: provider already claimed 20% at source, nothing to claim on SA
+  }
+
+  // --- Class 2 NIC: abolished from April 2024 ---
   const class2Nic = tradingProfitPence >= rates.class2ThresholdPence
     ? rates.class2WeeklyPence * 52 // £3.45/week × 52 weeks = £179.40/year
     : 0;
 
-  // --- Class 4 NIC: 9% between lower and upper threshold, 2% above ---
+  // --- Class 4 NIC: 6% between lower and upper threshold, 2% above ---
   let class4Nic = 0;
   if (tradingProfitPence > rates.class4Lower) {
     const nicBase = tradingProfitPence - rates.class4Lower;
@@ -735,7 +760,7 @@ export function exportSelfAssessmentCsv(sa: SelfAssessmentResult): string {
   rows.push(["", "Taxable income", penceToPounds(et.taxableIncomePence)]);
   rows.push(["", "", ""]);
   rows.push(["", "Income Tax", penceToPounds(et.incomeTaxPence)]);
-  rows.push(["", `Class 2 NIC (weekly £${(et.rates.class2WeeklyPence / 100).toFixed(2)})`, penceToPounds(et.class2NicPence)]);
+  rows.push(["", "Class 2 NIC (abolished from April 2024)", penceToPounds(0)]);
   rows.push(["", `Class 4 NIC (${et.rates.class4Rate}% / ${et.rates.class4HigherRate}% higher)`, penceToPounds(et.class4NicPence)]);
   if (et.studentLoanPence > 0) rows.push(["", "Student loan repayment", penceToPounds(et.studentLoanPence)]);
   rows.push(["", "Total tax before credits", penceToPounds(et.totalTaxBeforeCreditsPence)]);
