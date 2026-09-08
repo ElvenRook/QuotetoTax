@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Cookie } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -13,14 +13,15 @@ const STORAGE_KEY = "qm.cookie-banner-dismissed";
  * explains rather than gates. Dismissal persists in localStorage.
  */
 export function CookieBanner() {
-  const [visible, setVisible] = useState(() => {
-    if (typeof window === "undefined") return false;
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
     try {
-      return !localStorage.getItem(STORAGE_KEY);
+      setVisible(!localStorage.getItem(STORAGE_KEY));
     } catch {
-      return true;
+      setVisible(true);
     }
-  });
+  }, []);
 
   if (!visible) return null;
 
