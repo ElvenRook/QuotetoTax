@@ -178,7 +178,7 @@ export function ReceiptsPage() {
   if (loading) {
     return (
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">Receipts</h1>
+        <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Receipts</h1>
         <div className="flex justify-center py-16"><Spinner /></div>
       </div>
     );
@@ -214,8 +214,8 @@ export function ReceiptsPage() {
             <Upload className="size-6" />
           </div>
           <div>
-            <p className="text-sm font-medium text-slate-900">Upload a receipt</p>
-            <p className="text-xs text-slate-500">
+            <p className="text-sm font-medium text-slate-900 dark:text-zinc-100">Upload a receipt</p>
+            <p className="text-xs text-slate-500 dark:text-zinc-500">
               Drag and drop, take a photo, or choose a file. JPG, PNG, WebP, PDF — max 10 MB.
             </p>
           </div>
@@ -268,7 +268,7 @@ export function ReceiptsPage() {
 
       {/* Receipt list */}
       <div className="mt-6">
-        <h2 className="text-base font-semibold text-slate-900">Uploaded receipts</h2>
+        <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">Uploaded receipts</h2>
         {receipts.length === 0 ? (
           <EmptyState
             title="No receipts uploaded"
@@ -330,7 +330,7 @@ function ReceiptCard({
     <Card className="px-4 py-3">
       <div className="flex items-start gap-3">
         {/* Thumbnail */}
-        <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 sm:size-10">
+        <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 dark:bg-zinc-800 sm:size-10">
           {isImage ? (
             // eslint-disable-next-line @next/next/no-img-element -- served from our own authenticated API, not static
             <img
@@ -346,13 +346,13 @@ function ReceiptCard({
             />
           ) : null}
           <div className={cn("flex size-full items-center justify-center", isImage && "hidden")}>
-            <FileImage className="size-6 text-slate-400" />
+            <FileImage className="size-6 text-slate-400 dark:text-zinc-500" />
           </div>
         </div>
 
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-slate-900">{r.originalFilename}</p>
-          <p className="text-xs text-slate-500">
+          <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{r.originalFilename}</p>
+          <p className="text-xs text-slate-500 dark:text-zinc-500">
             {formatFileSize(r.sizeBytes)} · {new Date(r.createdAt).toLocaleDateString("en-GB")}
             {r.expenseId ? " · Linked to expense" : ""}
           </p>
@@ -361,7 +361,7 @@ function ReceiptCard({
             {statusCfg.label}
           </div>
           {r.ocrResult?.vendorName && (
-            <p className="mt-1 text-xs text-slate-600">
+            <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
               Vendor: {r.ocrResult.vendorName}
               {r.ocrResult.totalPence != null ? ` · £${(r.ocrResult.totalPence / 100).toFixed(2)}` : ""}
             </p>
@@ -462,17 +462,17 @@ function MatchModal({
     <div className="fixed inset-0 z-50 flex items-end bg-black/40 sm:items-center sm:p-4">
       <Card className="w-full max-h-[85vh] overflow-hidden rounded-t-2xl sm:rounded-2xl sm:max-w-lg">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 sm:px-6">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800 px-4 py-3 sm:px-6">
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-semibold text-slate-900">Match receipt to expense</h2>
-            <p className="truncate text-xs text-slate-500">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">Match receipt to expense</h2>
+            <p className="truncate text-xs text-slate-500 dark:text-zinc-500">
               &quot;{receipt.originalFilename}&quot;
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-400 dark:text-zinc-500 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-600 dark:hover:text-zinc-400"
             aria-label="Close"
           >
             <X className="size-5" />
@@ -487,29 +487,29 @@ function MatchModal({
           {loading ? (
             <div className="flex justify-center py-8"><Spinner /></div>
           ) : expenses.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-500">No unlinked expenses found.</p>
+            <p className="py-8 text-center text-sm text-slate-500 dark:text-zinc-500">No unlinked expenses found.</p>
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-slate-100 dark:divide-zinc-800">
               {expenses.map((exp) => (
                 <button
                   key={exp.id}
                   type="button"
                   disabled={matching !== null}
                   onClick={() => void handleMatch(exp.id)}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 disabled:opacity-50 sm:px-6"
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800 disabled:opacity-50 sm:px-6"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-800">{exp.description}</p>
-                    <p className="text-xs text-slate-500">{new Date(exp.date).toLocaleDateString("en-GB")}</p>
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-zinc-200">{exp.description}</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-500">{new Date(exp.date).toLocaleDateString("en-GB")}</p>
                   </div>
-                  <span className="text-sm font-medium text-slate-900">£{(exp.amountPence / 100).toFixed(2)}</span>
+                  <span className="text-sm font-medium text-slate-900 dark:text-zinc-100">£{(exp.amountPence / 100).toFixed(2)}</span>
                 </button>
               ))}
             </div>
           )}
         </div>
 
-        <div className="border-t border-slate-100 px-4 py-3 sm:px-6">
+        <div className="border-t border-slate-100 dark:border-zinc-800 px-4 py-3 sm:px-6">
           <Button variant="secondary" size="md" fullWidth onClick={onClose}>Cancel</Button>
         </div>
       </Card>

@@ -13,7 +13,10 @@ const baseField =
   "placeholder:text-slate-400 shadow-sm transition-colors " +
   "border-slate-300 hover:border-slate-400 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600/20 " +
   "disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed " +
-  "aria-invalid:border-red-500 aria-invalid:focus:ring-red-500/20";
+  "aria-invalid:border-red-500 aria-invalid:focus:ring-red-500/20 " +
+  "dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500 " +
+  "dark:border-zinc-700 dark:hover:border-zinc-600 dark:focus:border-primary-500 dark:focus:ring-primary-500/20 " +
+  "dark:disabled:bg-zinc-800 dark:disabled:text-zinc-600";
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   invalid?: boolean;

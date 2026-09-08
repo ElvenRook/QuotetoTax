@@ -30,6 +30,10 @@
 # misc
 .DS_Store
 *.pem
+roots.sst
+
+# local dev certificates
+/certificates/
 
 # debug
 npm-debug.log*

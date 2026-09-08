@@ -28,7 +28,7 @@ interface JobCosting {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  PLANNING: "bg-slate-100 text-slate-700",
+  PLANNING: "bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300",
   IN_PROGRESS: "bg-blue-100 text-blue-700",
   COMPLETED: "bg-green-100 text-green-700",
   INVOICED: "bg-purple-100 text-purple-700",
@@ -78,7 +78,7 @@ export function JobsPage() {
   if (loading) {
     return (
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">Jobs</h1>
+        <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Jobs</h1>
         <div className="flex justify-center py-16"><Spinner /></div>
       </div>
     );
@@ -101,20 +101,20 @@ export function JobsPage() {
       {stats && stats.total > 0 && (
         <div className="mt-4 grid gap-3 sm:grid-cols-4">
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500">Total jobs</p>
-            <p className="mt-1 text-lg font-semibold text-slate-900">{stats.total}</p>
+            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Total jobs</p>
+            <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{stats.total}</p>
           </Card>
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500">Revenue</p>
-            <p className="mt-1 text-lg font-semibold text-slate-900">{formatPenceAsGBP(stats.totalRevenue)}</p>
+            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Revenue</p>
+            <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(stats.totalRevenue)}</p>
           </Card>
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500">Costs</p>
-            <p className="mt-1 text-lg font-semibold text-slate-900">{formatPenceAsGBP(stats.totalCosts)}</p>
+            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Costs</p>
+            <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(stats.totalCosts)}</p>
           </Card>
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500">Avg margin</p>
-            <p className="mt-1 text-lg font-semibold text-slate-900">{(stats.avgMargin / 100).toFixed(1)}%</p>
+            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Avg margin</p>
+            <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{(stats.avgMargin / 100).toFixed(1)}%</p>
           </Card>
         </div>
       )}
@@ -123,7 +123,7 @@ export function JobsPage() {
       {jobs && jobs.some((j) => j.invoiceTotalPence !== null) && (
         <div className="mt-4">
           <Card className="p-4">
-            <h2 className="text-sm font-semibold text-slate-900">Revenue vs Costs</h2>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Revenue vs Costs</h2>
             <RevenueVsCostBar jobs={jobs} />
           </Card>
         </div>
@@ -133,7 +133,7 @@ export function JobsPage() {
       {costSummary && Object.keys(costSummary.costByType).length > 0 && (
         <div className="mt-4">
           <Card className="p-4">
-            <h2 className="text-sm font-semibold text-slate-900">Cost distribution across all jobs</h2>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Cost distribution across all jobs</h2>
             <CostDistributionStack costByType={costSummary.costByType} />
           </Card>
         </div>
@@ -167,28 +167,28 @@ export function JobsPage() {
           />
         ) : (
           <Card>
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-slate-100 dark:divide-zinc-800">
               {jobs.map((job) => (
                 <Link
                   key={job.id}
                   href={`/jobs/${job.id}`}
-                  className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-slate-50"
+                  className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-800">{job.title}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-zinc-200">{job.title}</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-500">
                       {job.quotationNumber} · {job.clientName ?? "No client"}
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-medium text-slate-900">{formatPenceAsGBP(job.totalCostsPence)} cost</p>
+                    <p className="text-sm font-medium text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(job.totalCostsPence)} cost</p>
                     {job.profitPence !== null && (
                       <p className={`text-xs font-medium ${job.profitPence >= 0 ? "text-green-600" : "text-red-600"}`}>
                         {job.profitPence >= 0 ? "+" : ""}{formatPenceAsGBP(job.profitPence)} profit
                       </p>
                     )}
                   </div>
-                  <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[job.status] ?? "bg-slate-100 text-slate-700"}`}>
+                  <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[job.status] ?? "bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300"}`}>
                     {job.status.replace("_", " ")}
                   </span>
                 </Link>

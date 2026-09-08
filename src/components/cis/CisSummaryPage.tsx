@@ -71,7 +71,7 @@ export function CisSummaryPage() {
   if (loading) {
     return (
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">CIS Deductions</h1>
+        <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">CIS Deductions</h1>
         <div className="flex justify-center py-16"><Spinner /></div>
       </div>
     );
@@ -94,16 +94,16 @@ export function CisSummaryPage() {
       {summary && (
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500">Total deductions</p>
-            <p className="mt-1 text-lg font-semibold text-slate-900">{formatPenceAsGBP(summary.totalDeductionsPence)}</p>
+            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Total deductions</p>
+            <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(summary.totalDeductionsPence)}</p>
           </Card>
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500">Number of deductions</p>
-            <p className="mt-1 text-lg font-semibold text-slate-900">{summary.totalDeductionsCount}</p>
+            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Number of deductions</p>
+            <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{summary.totalDeductionsCount}</p>
           </Card>
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500">By rate</p>
-            <p className="mt-1 text-lg font-semibold text-slate-900">
+            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">By rate</p>
+            <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">
               {Object.keys(summary.byRate).length > 0
                 ? Object.entries(summary.byRate)
                     .map(([rate, data]) => `${(Number(rate) / 100).toFixed(1)}%: ${formatPenceAsGBP(data.amountPence)}`)
@@ -140,19 +140,19 @@ export function CisSummaryPage() {
           />
         ) : (
           <Card>
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-slate-100 dark:divide-zinc-800">
               {deductions.map((d) => (
                 <div key={d.id} className="flex items-center justify-between gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-800">
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-zinc-200">
                       Invoice deduction
                     </p>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-500 dark:text-zinc-500">
                       {new Date(d.deductionDate).toLocaleDateString("en-GB")} · {(d.rate / 100).toFixed(1)}% rate
                       {d.notes ? ` · ${d.notes}` : ""}
                     </p>
                   </div>
-                  <span className="whitespace-nowrap text-sm font-medium text-slate-900">
+                  <span className="whitespace-nowrap text-sm font-medium text-slate-900 dark:text-zinc-100">
                     {formatPenceAsGBP(d.amountPence)}
                   </span>
                 </div>

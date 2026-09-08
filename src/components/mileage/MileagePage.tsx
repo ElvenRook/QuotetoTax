@@ -129,7 +129,7 @@ export function MileagePage() {
   if (loading) {
     return (
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">Mileage</h1>
+        <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Mileage</h1>
         <div className="flex justify-center py-16"><Spinner /></div>
       </div>
     );
@@ -157,16 +157,16 @@ export function MileagePage() {
       {summary && (
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500">Total miles</p>
-            <p className="mt-1 text-lg font-semibold text-slate-900">{summary.totalMiles.toFixed(1)}</p>
+            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Total miles</p>
+            <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{summary.totalMiles.toFixed(1)}</p>
           </Card>
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500">Total claimed</p>
-            <p className="mt-1 text-lg font-semibold text-slate-900">{formatPenceAsGBP(summary.totalAmountPence)}</p>
+            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Total claimed</p>
+            <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(summary.totalAmountPence)}</p>
           </Card>
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500">HMRC rate</p>
-            <p className="mt-1 text-lg font-semibold text-slate-900">
+            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">HMRC rate</p>
+            <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">
               {Object.entries(summary.byVehicleType).length > 0
                 ? Object.entries(summary.byVehicleType)
                     .map(([vt, v]) => `${VEHICLE_LABELS[vt] ?? vt}: ${v.miles.toFixed(1)} mi`)
@@ -196,7 +196,7 @@ export function MileagePage() {
         </Field>
         <Field label="Search" htmlFor="filterSearch">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" aria-hidden />
             <Input
               id="filterSearch"
               placeholder="Filter by route or purpose…"
@@ -224,22 +224,22 @@ export function MileagePage() {
           />
         ) : (
           <Card>
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-slate-100 dark:divide-zinc-800">
               {filteredLogs.map((log) => (
                 <div key={log.id} className="flex items-center justify-between gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-800">
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-zinc-200">
                       {log.fromAddress} → {log.toAddress}
                     </p>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-500 dark:text-zinc-500">
                       {new Date(log.date).toLocaleDateString("en-GB")} · {log.purpose} · {VEHICLE_LABELS[log.vehicleType] ?? log.vehicleType}
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="whitespace-nowrap text-sm font-medium text-slate-900">
+                    <p className="whitespace-nowrap text-sm font-medium text-slate-900 dark:text-zinc-100">
                       {log.distanceMiles.toFixed(1)} mi
                     </p>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-500 dark:text-zinc-500">
                       {formatPenceAsGBP(log.amountPence)} ({(log.ratePerMilePence / 100).toFixed(0)}p/mi)
                     </p>
                   </div>
@@ -247,7 +247,7 @@ export function MileagePage() {
                     <button
                       type="button"
                       onClick={() => setEditingLog(log)}
-                      className="flex size-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      className="flex size-11 items-center justify-center rounded-lg text-slate-400 dark:text-zinc-500 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-700 dark:hover:text-zinc-300"
                       aria-label={`Edit journey to ${log.toAddress}`}
                     >
                       <Pencil className="size-4" />
@@ -255,7 +255,7 @@ export function MileagePage() {
                     <button
                       type="button"
                       onClick={() => void handleDelete(log)}
-                      className="flex size-11 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      className="flex size-11 items-center justify-center rounded-lg text-slate-400 dark:text-zinc-500 hover:bg-red-50 hover:text-red-600"
                       aria-label={`Delete journey to ${log.toAddress}`}
                     >
                       <Trash2 className="size-4" />

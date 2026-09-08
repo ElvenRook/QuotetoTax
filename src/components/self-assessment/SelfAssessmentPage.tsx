@@ -284,11 +284,11 @@ export function SelfAssessmentPage() {
       <Card className="p-4">
         <div className="flex flex-wrap items-center gap-4">
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-slate-500">Tax Year</span>
+            <span className="text-xs font-medium text-slate-500 dark:text-zinc-500">Tax Year</span>
             <select
               value={taxYear}
               onChange={(e) => setTaxYear(Number(e.target.value))}
-              className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="h-10 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 text-sm text-slate-900 dark:text-zinc-100 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
             >
               {taxYearOptions().map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -298,11 +298,11 @@ export function SelfAssessmentPage() {
             </select>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-slate-500">Accounting</span>
+            <span className="text-xs font-medium text-slate-500 dark:text-zinc-500">Accounting</span>
             <select
               value={accountingMethod}
               onChange={(e) => setAccountingMethod(e.target.value as "cash" | "accruals")}
-              className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="h-10 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 text-sm text-slate-900 dark:text-zinc-100 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
             >
               <option value="cash">Cash basis</option>
               <option value="accruals">Accruals basis</option>
@@ -374,13 +374,13 @@ function TaxAdjustmentsPanel({
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
-        className="flex w-full items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3 text-left"
+        className="flex w-full items-center justify-between border-b border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900/50 px-4 py-3 text-left"
       >
         <div className="flex items-center gap-2">
-          <Banknote className="size-4 text-slate-500" />
+          <Banknote className="size-4 text-slate-500 dark:text-zinc-500" />
           <div>
-            <h2 className="text-sm font-semibold text-slate-800">Tax Adjustments</h2>
-            <p className="text-xs text-slate-500">
+            <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Tax Adjustments</h2>
+            <p className="text-xs text-slate-500 dark:text-zinc-500">
               {hasAny ? "Adjustments applied" : "Add other income, pension, payments, etc."}
             </p>
           </div>
@@ -391,18 +391,18 @@ function TaxAdjustmentsPanel({
               Active
             </span>
           )}
-          {expanded ? <ChevronUp className="size-5 text-slate-400" /> : <ChevronDown className="size-5 text-slate-400" />}
+          {expanded ? <ChevronUp className="size-5 text-slate-400 dark:text-zinc-500" /> : <ChevronDown className="size-5 text-slate-400 dark:text-zinc-500" />}
         </div>
       </button>
       {expanded && (
         <div className="space-y-4 p-4">
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-zinc-500">
             Enter additional information to get a more accurate tax estimate. All fields are optional.
           </p>
 
           {/* Other Income */}
           <div>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Other Income</h3>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">Other Income</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <AdjustmentField label="Employment income (PAYE)" value={adjustments.employmentIncome} onChange={(v) => onUpdate("employmentIncome", v)} hint="From your P60" />
               <AdjustmentField label="Savings interest" value={adjustments.savingsIncome} onChange={(v) => onUpdate("savingsIncome", v)} hint="Bank interest received" />
@@ -413,7 +413,7 @@ function TaxAdjustmentsPanel({
 
           {/* Tax Reliefs */}
           <div>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Tax Reliefs</h3>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">Tax Reliefs</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <AdjustmentField label="Personal pension contributions" value={adjustments.pensionContributions} onChange={(v) => onUpdate("pensionContributions", v)} hint="Amount you paid into a personal pension" />
               <AdjustmentField label="Marriage Allowance" value={adjustments.marriageAllowance} onChange={(v) => onUpdate("marriageAllowance", v)} hint="Tick if claiming £126 from spouse" isToggle />
@@ -424,16 +424,16 @@ function TaxAdjustmentsPanel({
 
           {/* Tax Already Paid */}
           <div>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Tax Already Paid</h3>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">Tax Already Paid</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <AdjustmentField label="PAYE tax deducted" value={adjustments.taxAlreadyPaid} onChange={(v) => onUpdate("taxAlreadyPaid", v)} hint="Total tax already paid via employment" />
             </div>
           </div>
 
-          <div className="rounded-lg bg-amber-50 border border-amber-200 p-3">
+          <div className="rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3">
             <div className="flex items-start gap-2">
               <AlertCircle className="size-4 shrink-0 text-amber-600 mt-0.5" />
-              <p className="text-xs text-amber-700">
+              <p className="text-xs text-amber-700 dark:text-amber-300">
                 This is an estimate based on HMRC standard rates. Your actual tax bill may differ due to
                 capital gains, overseas income, benefits in kind, or other factors. Always consult your accountant.
               </p>
@@ -460,24 +460,24 @@ function AdjustmentField({
 }) {
   if (isToggle) {
     return (
-      <label className="flex items-center gap-3 rounded-lg border border-slate-200 p-3">
+      <label className="flex items-center gap-3 rounded-lg border border-slate-200 dark:border-zinc-700 p-3">
         <input
           type="checkbox"
           checked={value > 0}
           onChange={(e) => onChange(e.target.checked ? 126_00 : 0)}
-          className="size-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+          className="size-4 rounded border-slate-300 dark:border-zinc-700 text-primary-600 focus:ring-primary-500"
         />
         <div>
-          <span className="text-sm font-medium text-slate-700">{label}</span>
-          {hint && <p className="text-xs text-slate-500">{hint}</p>}
+          <span className="text-sm font-medium text-slate-700 dark:text-zinc-300">{label}</span>
+          {hint && <p className="text-xs text-slate-500 dark:text-zinc-500">{hint}</p>}
         </div>
       </label>
     );
   }
   return (
     <div>
-      <label className="mb-1 block text-sm font-medium text-slate-700">{label}</label>
-      {hint && <p className="mb-1 text-xs text-slate-500">{hint}</p>}
+      <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-zinc-300">{label}</label>
+      {hint && <p className="mb-1 text-xs text-slate-500 dark:text-zinc-500">{hint}</p>}
       <MoneyInput valuePence={value} onChange={(v) => onChange(v ?? 0)} />
     </div>
   );
@@ -518,24 +518,24 @@ function SelfAssessmentContent({
 
       {/* SA103 Box Summary */}
       <Card className="overflow-hidden">
-        <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
-          <h2 className="text-sm font-semibold text-slate-800">SA103 Short — Box Values</h2>
-          <p className="text-xs text-slate-500">
+        <div className="border-b border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900/50 px-4 py-3">
+          <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">SA103 Short — Box Values</h2>
+          <p className="text-xs text-slate-500 dark:text-zinc-500">
             {result.taxYearLabel} ({result.startDate.split("T")[0]} to {result.endDate.split("T")[0]})
           </p>
         </div>
-        <div className="divide-y divide-slate-100">
+        <div className="divide-y divide-slate-100 dark:divide-zinc-800">
           {result.sa103Boxes.map((box) => (
             <div key={box.boxNumber} className="flex items-center justify-between px-4 py-3">
               <div className="min-w-0 flex-1">
                 <span className="mr-2 inline-flex size-6 shrink-0 items-center justify-center rounded bg-primary-100 text-xs font-bold text-primary-700">
                   {box.boxNumber}
                 </span>
-                <span className="text-sm text-slate-700">{box.description}</span>
+                <span className="text-sm text-slate-700 dark:text-zinc-300">{box.description}</span>
               </div>
               <span className={cn(
                 "shrink-0 text-sm font-medium tabular-nums",
-                box.amountPence < 0 ? "text-red-600" : "text-slate-900",
+                box.amountPence < 0 ? "text-red-600" : "text-slate-900 dark:text-zinc-100",
               )}>
                 {formatPenceAsGBP(box.amountPence)}
               </span>
@@ -550,26 +550,26 @@ function SelfAssessmentContent({
           <button
             type="button"
             onClick={() => setShowExpenses(!showExpenses)}
-            className="flex w-full items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3 text-left"
+            className="flex w-full items-center justify-between border-b border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900/50 px-4 py-3 text-left"
           >
             <div>
-              <h2 className="text-sm font-semibold text-slate-800">
+              <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">
                 Expense Breakdown by HMRC Category
               </h2>
-              <p className="text-xs text-slate-500">{result.expenseCount} expense item(s)</p>
+              <p className="text-xs text-slate-500 dark:text-zinc-500">{result.expenseCount} expense item(s)</p>
             </div>
-            {showExpenses ? <ChevronUp className="size-5 text-slate-400" /> : <ChevronDown className="size-5 text-slate-400" />}
+            {showExpenses ? <ChevronUp className="size-5 text-slate-400 dark:text-zinc-500" /> : <ChevronDown className="size-5 text-slate-400 dark:text-zinc-500" />}
           </button>
           {showExpenses && (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-slate-100 dark:divide-zinc-800">
               {result.expenseCategories.map((cat) => (
                 <div key={cat.hmrcCategoryId} className="flex items-center justify-between px-4 py-3">
                   <div className="min-w-0 flex-1">
-                    <span className="text-sm text-slate-700">{cat.hmrcCategoryName}</span>
+                    <span className="text-sm text-slate-700 dark:text-zinc-300">{cat.hmrcCategoryName}</span>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-xs text-slate-500">{pct(cat.amountPence, result.totalExpensesPence)}</span>
-                    <span className="text-sm font-medium tabular-nums text-slate-900">{formatPenceAsGBP(cat.amountPence)}</span>
+                    <span className="text-xs text-slate-500 dark:text-zinc-500">{pct(cat.amountPence, result.totalExpensesPence)}</span>
+                    <span className="text-sm font-medium tabular-nums text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(cat.amountPence)}</span>
                   </div>
                 </div>
               ))}
@@ -584,29 +584,29 @@ function SelfAssessmentContent({
           <button
             type="button"
             onClick={() => setShowMileage(!showMileage)}
-            className="flex w-full items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3 text-left"
+            className="flex w-full items-center justify-between border-b border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900/50 px-4 py-3 text-left"
           >
             <div>
-              <h2 className="text-sm font-semibold text-slate-800">
+              <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">
                 Mileage (HMRC AMAP)
               </h2>
-              <p className="text-xs text-slate-500">{result.mileage.totalMiles.toFixed(1)} total miles</p>
+              <p className="text-xs text-slate-500 dark:text-zinc-500">{result.mileage.totalMiles.toFixed(1)} total miles</p>
             </div>
-            {showMileage ? <ChevronUp className="size-5 text-slate-400" /> : <ChevronDown className="size-5 text-slate-400" />}
+            {showMileage ? <ChevronUp className="size-5 text-slate-400 dark:text-zinc-500" /> : <ChevronDown className="size-5 text-slate-400 dark:text-zinc-500" />}
           </button>
           {showMileage && (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-slate-100 dark:divide-zinc-800">
               {Object.entries(result.mileage.byVehicleType).map(([vt, data]) => (
                 <div key={vt} className="flex items-center justify-between px-4 py-3">
                   <div className="min-w-0 flex-1">
-                    <span className="inline-flex items-center gap-2 text-sm text-slate-700">
-                      <Car className="size-4 text-slate-400" />
+                    <span className="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-zinc-300">
+                      <Car className="size-4 text-slate-400 dark:text-zinc-500" />
                       {vt.charAt(0).toUpperCase() + vt.slice(1)}
                     </span>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-xs text-slate-500">{data.miles.toFixed(1)} miles</span>
-                    <span className="text-sm font-medium tabular-nums text-slate-900">{formatPenceAsGBP(data.amountPence)}</span>
+                    <span className="text-xs text-slate-500 dark:text-zinc-500">{data.miles.toFixed(1)} miles</span>
+                    <span className="text-sm font-medium tabular-nums text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(data.amountPence)}</span>
                   </div>
                 </div>
               ))}
@@ -619,14 +619,14 @@ function SelfAssessmentContent({
       {result.cis.count > 0 && (
         <Card className="p-4">
           <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300">
               <Landmark className="size-5" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-slate-800">CIS Deductions</p>
-              <p className="text-xs text-slate-500">{result.cis.count} deduction(s) recorded</p>
+              <p className="text-sm font-medium text-slate-800 dark:text-zinc-200">CIS Deductions</p>
+              <p className="text-xs text-slate-500 dark:text-zinc-500">{result.cis.count} deduction(s) recorded</p>
             </div>
-            <span className="text-sm font-semibold tabular-nums text-slate-900">
+            <span className="text-sm font-semibold tabular-nums text-slate-900 dark:text-zinc-100">
               {formatPenceAsGBP(result.cis.totalDeductionsPence)}
             </span>
           </div>
@@ -638,21 +638,21 @@ function SelfAssessmentContent({
         <button
           type="button"
           onClick={() => setShowTax(!showTax)}
-          className="flex w-full items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3 text-left"
+          className="flex w-full items-center justify-between border-b border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900/50 px-4 py-3 text-left"
         >
           <div>
-            <h2 className="text-sm font-semibold text-slate-800">
+            <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">
               Tax Estimate
             </h2>
-            <p className="text-xs text-slate-500">Income tax + National Insurance</p>
+            <p className="text-xs text-slate-500 dark:text-zinc-500">Income tax + National Insurance</p>
           </div>
-          {showTax ? <ChevronUp className="size-5 text-slate-400" /> : <ChevronDown className="size-5 text-slate-400" />}
+          {showTax ? <ChevronUp className="size-5 text-slate-400 dark:text-zinc-500" /> : <ChevronDown className="size-5 text-slate-400 dark:text-zinc-500" />}
         </button>
         {showTax && (
           <div className="space-y-4 p-4">
             {/* Income breakdown */}
             <div>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Income</h3>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">Income</h3>
               <TaxRow label="Trading profit (self-employment)" value={et.tradingProfitPence} />
               {hasOtherIncome && (
                 <>
@@ -665,7 +665,7 @@ function SelfAssessmentContent({
             </div>
 
             {/* Personal Allowance */}
-            <div className="border-t border-slate-200" />
+            <div className="border-t border-slate-200 dark:border-zinc-700" />
             <div>
               <TaxRow label="Personal allowance" value={-et.personalAllowancePence} />
               {et.marriageAllowancePence > 0 && <TaxRow label="Marriage Allowance" value={-et.marriageAllowancePence} />}
@@ -687,27 +687,27 @@ function SelfAssessmentContent({
             {/* Income Tax */}
             {et.taxableIncomePence > 0 && (
               <>
-                <div className="border-t border-slate-200" />
+                <div className="border-t border-slate-200 dark:border-zinc-700" />
                 <div>
-                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Income Tax</h3>
+                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">Income Tax</h3>
                   <TaxRow label="Income tax (20% / 40% / 45%)" value={et.incomeTaxPence} />
                 </div>
               </>
             )}
 
             {/* National Insurance */}
-            <div className="border-t border-slate-200" />
+            <div className="border-t border-slate-200 dark:border-zinc-700" />
             <div>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">National Insurance</h3>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">National Insurance</h3>
               <TaxRow label={`Class 2 NIC (£${(et.rates.class2WeeklyPence / 100).toFixed(2)}/week)`} value={et.class2NicPence} />
               {et.class2NicPence === 0 && et.tradingProfitPence < et.rates.class2ThresholdPence && (
-                <p className="mb-1 text-xs text-slate-500">
+                <p className="mb-1 text-xs text-slate-500 dark:text-zinc-500">
                   Exempt — profits below {formatPenceAsGBP(et.rates.class2ThresholdPence)} threshold
                 </p>
               )}
               <TaxRow label={`Class 4 NIC (${et.rates.class4Rate}% / ${et.rates.class4HigherRate}% higher)`} value={et.class4NicPence} />
               {et.class4NicPence === 0 && et.tradingProfitPence <= et.rates.class4Lower && (
-                <p className="mb-1 text-xs text-slate-500">
+                <p className="mb-1 text-xs text-slate-500 dark:text-zinc-500">
                   Exempt — profits at or below {formatPenceAsGBP(et.rates.class4Lower)} lower earnings limit
                 </p>
               )}
@@ -717,7 +717,7 @@ function SelfAssessmentContent({
             {/* Student Loan */}
             {et.studentLoanPence > 0 && (
               <>
-                <div className="border-t border-slate-200" />
+                <div className="border-t border-slate-200 dark:border-zinc-700" />
                 <div>
                   <TaxRow label="Student loan repayment (Plan 2: 9%)" value={et.studentLoanPence} />
                 </div>
@@ -725,7 +725,7 @@ function SelfAssessmentContent({
             )}
 
             {/* Tax before credits */}
-            <div className="border-t border-slate-200" />
+            <div className="border-t border-slate-200 dark:border-zinc-700" />
             <div>
               <TaxRow label="Total tax before credits" value={et.totalTaxBeforeCreditsPence} bold />
             </div>
@@ -733,9 +733,9 @@ function SelfAssessmentContent({
             {/* Credits */}
             {et.totalCreditsPence > 0 && (
               <>
-                <div className="border-t border-slate-200" />
+                <div className="border-t border-slate-200 dark:border-zinc-700" />
                 <div>
-                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Credits &amp; Payments</h3>
+                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">Credits &amp; Payments</h3>
                   {et.pensionReliefPence > 0 && <TaxRow label={`Pension relief (${et.rates.pensionReliefRate}%)`} value={-et.pensionReliefPence} />}
                   {et.giftAidExtendPence > 0 && <TaxRow label="Gift Aid rate relief" value={-et.giftAidExtendPence} />}
                   {et.taxAlreadyPaidPence > 0 && <TaxRow label="Tax already paid (PAYE etc.)" value={-et.taxAlreadyPaidPence} />}
@@ -745,15 +745,15 @@ function SelfAssessmentContent({
             )}
 
             {/* Balance due */}
-            <div className="border-t border-slate-200" />
+            <div className="border-t border-slate-200 dark:border-zinc-700" />
             <div className={cn(
               "rounded-lg p-3",
-              et.balanceDuePence > 0 ? "bg-primary-50" : et.balanceDuePence < 0 ? "bg-green-50" : "bg-slate-50",
+              et.balanceDuePence > 0 ? "bg-primary-50" : et.balanceDuePence < 0 ? "bg-green-50" : "bg-slate-50 dark:bg-zinc-900/50",
             )}>
               <div className="flex items-center justify-between">
                 <span className={cn(
                   "text-sm font-semibold",
-                  et.balanceDuePence > 0 ? "text-primary-800" : et.balanceDuePence < 0 ? "text-green-800" : "text-slate-700",
+                  et.balanceDuePence > 0 ? "text-primary-800" : et.balanceDuePence < 0 ? "text-green-800" : "text-slate-700 dark:text-zinc-300",
                 )}>
                   {et.balanceDuePence > 0 ? "Amount you owe HMRC" : et.balanceDuePence < 0 ? "Overpayment (refund due)" : "No tax to pay"}
                 </span>
@@ -768,7 +768,7 @@ function SelfAssessmentContent({
               </div>
             </div>
 
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-zinc-500">
               This estimate uses HMRC 2025/26 standard rates. Your actual tax bill may differ due to
               capital gains, overseas income, benefits in kind, or other factors. Consult your accountant.
             </p>
@@ -777,7 +777,7 @@ function SelfAssessmentContent({
       </Card>
 
       {/* Metadata */}
-      <p className="text-xs text-slate-400">
+      <p className="text-xs text-slate-400 dark:text-zinc-500">
         {result.invoiceCount} invoice(s) · {result.expenseCount} expense(s) · {result.mileageEntryCount} mileage entries
         {result.cis.count > 0 && ` · ${result.cis.count} CIS deduction(s)`}
       </p>
@@ -803,19 +803,19 @@ function SummaryCard({
   negative?: boolean;
 }) {
   return (
-    <Card className={cn("p-4", highlight && "border-amber-200 bg-amber-50", negative && "border-green-200 bg-green-50")}>
+    <Card className={cn("p-4", highlight && "border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30", negative && "border-green-200 bg-green-50")}>
       <div className="flex items-start justify-between">
         <div className={cn(
           "flex size-9 shrink-0 items-center justify-center rounded-lg",
-          highlight ? "bg-amber-100 text-amber-700" : negative ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-500",
+          highlight ? "bg-amber-100 text-amber-700 dark:text-amber-300" : negative ? "bg-green-100 text-green-700" : "bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-500",
         )}>
           {icon}
         </div>
       </div>
-      <p className="mt-3 text-xs font-medium text-slate-500">{label}</p>
+      <p className="mt-3 text-xs font-medium text-slate-500 dark:text-zinc-500">{label}</p>
       <p className={cn(
         "mt-1 text-lg font-semibold tabular-nums",
-        highlight ? "text-amber-800" : negative ? "text-green-700" : "text-slate-900",
+        highlight ? "text-amber-800" : negative ? "text-green-700" : "text-slate-900 dark:text-zinc-100",
       )}>
         {negative && value < 0 ? "-" : ""}{formatPenceAsGBP(Math.abs(value))}
       </p>
@@ -826,8 +826,8 @@ function SummaryCard({
 function TaxRow({ label, value, bold }: { label: string; value: number; bold?: boolean }) {
   return (
     <div className="flex items-center justify-between py-1">
-      <span className={cn("text-sm", bold ? "font-semibold text-slate-800" : "text-slate-600")}>{label}</span>
-      <span className={cn("text-sm tabular-nums", bold ? "font-semibold text-slate-900" : "text-slate-700")}>
+      <span className={cn("text-sm", bold ? "font-semibold text-slate-800 dark:text-zinc-200" : "text-slate-600 dark:text-zinc-400")}>{label}</span>
+      <span className={cn("text-sm tabular-nums", bold ? "font-semibold text-slate-900 dark:text-zinc-100" : "text-slate-700 dark:text-zinc-300")}>
         {value < 0 ? "-" : ""}{formatPenceAsGBP(Math.abs(value))}
       </span>
     </div>

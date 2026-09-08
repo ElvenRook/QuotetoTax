@@ -6,8 +6,8 @@ export function Card({ className, children, hoverable, ...rest }: HTMLAttributes
   return (
     <div
       className={cn(
-        "rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow",
-        hoverable && "hover:border-slate-300 hover:shadow-md",
+        "rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow dark:border-zinc-800 dark:bg-zinc-900",
+        hoverable && "hover:border-slate-300 hover:shadow-md dark:hover:border-zinc-700",
         className,
       )}
       {...rest}
@@ -32,13 +32,13 @@ export function PageHeader({
     <div className="flex flex-wrap items-start justify-between gap-3 print-hidden">
       <div className="flex items-start gap-3">
         {icon ? (
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-700">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-700 dark:bg-primary-900/40 dark:text-primary-400">
             {icon}
           </div>
         ) : null}
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">{title}</h1>
-          {description ? <p className="mt-1 text-sm text-slate-500">{description}</p> : null}
+          <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100 sm:text-2xl">{title}</h1>
+          {description ? <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">{description}</p> : null}
         </div>
       </div>
       {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
@@ -47,12 +47,12 @@ export function PageHeader({
 }
 
 const statusStyles: Record<QuoteStatus, string> = {
-  DRAFT: "bg-slate-100 text-slate-700 border-slate-200",
-  SENT: "bg-blue-50 text-blue-700 border-blue-200",
-  ACCEPTED: "bg-green-50 text-green-700 border-green-200",
-  REJECTED: "bg-red-50 text-red-700 border-red-200",
-  EXPIRED: "bg-amber-50 text-amber-700 border-amber-200",
-  ARCHIVED: "bg-slate-100 text-slate-500 border-slate-200",
+  DRAFT: "bg-slate-100 text-slate-700 border-slate-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700",
+  SENT: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950 dark:text-blue-400 dark:border-blue-800",
+  ACCEPTED: "bg-green-50 text-green-700 border-green-200 dark:bg-green-950 dark:text-green-400 dark:border-green-800",
+  REJECTED: "bg-red-50 text-red-700 border-red-200 dark:bg-red-950 dark:text-red-400 dark:border-red-800",
+  EXPIRED: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950 dark:text-amber-400 dark:border-amber-800",
+  ARCHIVED: "bg-slate-100 text-slate-500 border-slate-200 dark:bg-zinc-800 dark:text-zinc-500 dark:border-zinc-700",
 };
 
 export const QUOTE_STATUS_LABELS: Record<QuoteStatus, string> = {
@@ -78,13 +78,13 @@ export function StatusBadge({ status }: { status: QuoteStatus }) {
 }
 
 const invoiceStatusStyles: Record<InvoiceStatus, string> = {
-  DRAFT: "bg-slate-100 text-slate-700 border-slate-200",
-  SENT: "bg-blue-50 text-blue-700 border-blue-200",
-  PARTIAL: "bg-violet-50 text-violet-700 border-violet-200",
-  PAID: "bg-green-50 text-green-700 border-green-200",
-  OVERDUE: "bg-red-600 text-white border-red-700",
-  VOID: "bg-slate-100 text-slate-500 border-slate-200",
-  ISSUED: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  DRAFT: "bg-slate-100 text-slate-700 border-slate-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700",
+  SENT: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950 dark:text-blue-400 dark:border-blue-800",
+  PARTIAL: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950 dark:text-violet-400 dark:border-violet-800",
+  PAID: "bg-green-50 text-green-700 border-green-200 dark:bg-green-950 dark:text-green-400 dark:border-green-800",
+  OVERDUE: "bg-red-600 text-white border-red-700 dark:bg-red-700 dark:text-red-100 dark:border-red-600",
+  VOID: "bg-slate-100 text-slate-500 border-slate-200 dark:bg-zinc-800 dark:text-zinc-500 dark:border-zinc-700",
+  ISSUED: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-800",
 };
 
 export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
@@ -111,13 +111,13 @@ export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {
 }
 
 const emailStatusStyles: Record<EmailStatus, string> = {
-  PENDING: "bg-slate-100 text-slate-600",
-  SENDING: "bg-blue-50 text-blue-600",
-  SENT: "bg-blue-50 text-blue-700",
-  DELIVERED: "bg-green-50 text-green-700",
-  OPENED: "bg-green-50 text-green-700",
-  BOUNCED: "bg-red-50 text-red-700",
-  FAILED: "bg-red-50 text-red-700",
+  PENDING: "bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400",
+  SENDING: "bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400",
+  SENT: "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-400",
+  DELIVERED: "bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-400",
+  OPENED: "bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-400",
+  BOUNCED: "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-400",
+  FAILED: "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-400",
 };
 
 export const EMAIL_STATUS_LABELS: Record<EmailStatus, string> = {
@@ -145,7 +145,7 @@ export function EmailStateBadge({ status }: { status: EmailStatus }) {
 
 export function Spinner({ className }: { className?: string }) {
   return (
-    <span role="status" aria-label="Loading" className={cn("inline-block size-5 animate-spin rounded-full border-2 border-slate-300 border-t-primary-700", className)} />
+    <span role="status" aria-label="Loading" className={cn("inline-block size-5 animate-spin rounded-full border-2 border-slate-300 border-t-primary-700 dark:border-zinc-600 dark:border-t-primary-400", className)} />
   );
 }
 
@@ -161,14 +161,14 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-12 text-center">
+    <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-12 text-center dark:border-zinc-700 dark:bg-zinc-900/50">
       {icon ? (
-        <div className="flex size-12 items-center justify-center rounded-full bg-white text-slate-400 shadow-sm [&>svg]:size-6">
+        <div className="flex size-12 items-center justify-center rounded-full bg-white text-slate-400 shadow-sm dark:bg-zinc-800 dark:text-zinc-500 [&>svg]:size-6">
           {icon}
         </div>
       ) : null}
-      <h3 className="text-base font-semibold text-slate-800">{title}</h3>
-      {description ? <p className="max-w-md text-sm text-slate-500">{description}</p> : null}
+      <h3 className="text-base font-semibold text-slate-800 dark:text-zinc-200">{title}</h3>
+      {description ? <p className="max-w-md text-sm text-slate-500 dark:text-zinc-400">{description}</p> : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>
   );

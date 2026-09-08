@@ -180,7 +180,7 @@ export function Calendar() {
                 type="button"
                 onClick={goToday}
                 aria-label="Go to today"
-                className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-semibold text-primary-700 shadow-sm transition hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-white dark:bg-zinc-900 px-4 text-sm font-semibold text-primary-700 shadow-sm transition hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 <Sun className="size-4" aria-hidden />
                 Today
@@ -199,7 +199,7 @@ export function Calendar() {
 
         {/* Legend — solid colour pills */}
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Legend</span>
+          <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">Legend</span>
           <LegendChip className="bg-violet-500" label="Event" />
           <LegendChip className="bg-slate-500" label="Draft" />
           <LegendChip className="bg-sky-500" label="Sent" />
@@ -236,7 +236,7 @@ export function Calendar() {
                       key={w}
                       className={cn(
                         "pb-1.5 text-center text-xs font-bold uppercase tracking-wide sm:text-[13px]",
-                        i >= 5 ? "text-violet-600" : "text-slate-500",
+                        i >= 5 ? "text-violet-600" : "text-slate-500 dark:text-zinc-500",
                       )}
                     >
                       <span className="hidden sm:inline">{w}</span>
@@ -246,7 +246,7 @@ export function Calendar() {
                 </div>
 
                 {/* Month grid */}
-                <div className="grid min-w-[20.75rem] grid-cols-7 border-l border-t border-slate-300 sm:min-w-[21.5rem]">
+                <div className="grid min-w-[20.75rem] grid-cols-7 border-l border-t border-slate-300 dark:border-zinc-700 sm:min-w-[21.5rem]">
                   {grid.map((day) => {
                     const dayItems = itemsByDay.get(day.date) ?? [];
                     const visible = dayItems.slice(0, 3);
@@ -261,13 +261,13 @@ export function Calendar() {
                         aria-pressed={isSelected}
                         aria-label={day.date}
 className={cn(
-                          "flex min-h-11 min-w-11 flex-col gap-1 border-b border-r border-slate-300 p-1 text-left transition-all sm:min-h-20 sm:p-1.5",
+                          "flex min-h-11 min-w-11 flex-col gap-1 border-b border-r border-slate-300 dark:border-zinc-700 p-1 text-left transition-all sm:min-h-20 sm:p-1.5",
                           "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-600",
                           day.inCurrentMonth
                             ? weekend
                               ? "bg-violet-50/40"
-                              : "bg-white"
-                            : "bg-slate-50",
+                              : "bg-white dark:bg-zinc-900"
+                            : "bg-slate-50 dark:bg-zinc-900/50",
                           isSelected
                             ? "border-primary-500 bg-primary-50/70 shadow-md ring-2 ring-primary-500/40"
                             : "hover:border-primary-400 hover:shadow-sm",
@@ -281,8 +281,8 @@ className={cn(
                             : day.inCurrentMonth
                               ? weekend
                                 ? "text-violet-700"
-                                : "text-slate-800"
-                              : "text-slate-400",
+                                : "text-slate-800 dark:text-zinc-200"
+                              : "text-slate-400 dark:text-zinc-500",
                         )}
                       >
                         {day.dayOfMonth}
@@ -433,9 +433,9 @@ function DayPanel({
   return (
     <div className="w-full lg:w-80 lg:shrink-0">
       <Card className="overflow-hidden">
-        <div className="border-b border-slate-100 bg-gradient-to-r from-violet-50 to-primary-50 px-4 py-3">
+        <div className="border-b border-slate-100 dark:border-zinc-800 bg-gradient-to-r from-violet-50 to-primary-50 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="min-w-0 truncate text-sm font-bold text-slate-900">{dayLabel}</h3>
+            <h3 className="min-w-0 truncate text-sm font-bold text-slate-900 dark:text-zinc-100">{dayLabel}</h3>
             {!formOpen ? (
               <Button
                 variant="secondary"
@@ -453,7 +453,7 @@ function DayPanel({
           {formOpen ? (
             <div className="space-y-3">
               <div>
-                <label htmlFor="ev-title" className="mb-1 block text-xs font-semibold text-slate-700">
+                <label htmlFor="ev-title" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-zinc-300">
                   Title
                 </label>
                 <Input
@@ -465,7 +465,7 @@ function DayPanel({
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                 <div>
-                  <label htmlFor="ev-date" className="mb-1 block text-xs font-semibold text-slate-700">
+                  <label htmlFor="ev-date" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-zinc-300">
                     Date
                   </label>
                   <Input
@@ -476,8 +476,8 @@ function DayPanel({
                   />
                 </div>
                 <div>
-                  <label htmlFor="ev-end" className="mb-1 block text-xs font-semibold text-slate-700">
-                    End date <span className="font-normal text-slate-400">(optional)</span>
+                  <label htmlFor="ev-end" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                    End date <span className="font-normal text-slate-400 dark:text-zinc-500">(optional)</span>
                   </label>
                   <Input
                     id="ev-end"
@@ -488,8 +488,8 @@ function DayPanel({
                 </div>
               </div>
               <div>
-                <label htmlFor="ev-notes" className="mb-1 block text-xs font-semibold text-slate-700">
-                  Notes <span className="font-normal text-slate-400">(optional)</span>
+                <label htmlFor="ev-notes" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                  Notes <span className="font-normal text-slate-400 dark:text-zinc-500">(optional)</span>
                 </label>
                 <Textarea
                   id="ev-notes"
@@ -530,14 +530,14 @@ function DayPanel({
                 <li
                   key={`${item.kind}-${item.kind === "event" ? item.id : item.quotationId}-${idx}`}
                   className={cn(
-                    "rounded-xl border border-slate-200 border-l-4 bg-white p-3 shadow-sm",
+                    "rounded-xl border border-slate-200 dark:border-zinc-800 border-l-4 bg-white dark:bg-zinc-900 p-3 shadow-sm",
                     borderClass(item),
                   )}
                 >
                   <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <p className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">{item.title}</p>
+                        <p className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900 dark:text-zinc-100">{item.title}</p>
                         {item.kind === "event" ? (
                           <span className="rounded-full bg-violet-500 px-2 py-0.5 text-[10px] font-bold text-white">
                             Event
@@ -549,8 +549,8 @@ function DayPanel({
                         )}
                       </div>
                       {item.kind === "job" ? (
-                        <div className="mt-0.5 space-y-0.5 text-xs text-slate-500">
-                          <p className="truncate font-medium text-slate-600">
+                        <div className="mt-0.5 space-y-0.5 text-xs text-slate-500 dark:text-zinc-500">
+                          <p className="truncate font-medium text-slate-600 dark:text-zinc-400">
                             {item.quoteNumber}
                             {item.clientName ? ` · ${item.clientName}` : ""}
                           </p>
@@ -563,11 +563,11 @@ function DayPanel({
                           ) : null}
                         </div>
                       ) : item.notes ? (
-                        <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{item.notes}</p>
+                        <p className="mt-0.5 line-clamp-2 text-xs text-slate-500 dark:text-zinc-500">{item.notes}</p>
                       ) : null}
                     </div>
                   </div>
-                  <div className="mt-2 flex items-center justify-end gap-1 border-t border-slate-100 pt-2">
+                  <div className="mt-2 flex items-center justify-end gap-1 border-t border-slate-100 dark:border-zinc-800 pt-2">
                     {item.kind === "job" ? (
                       <Link
                         href={`/quotations/${item.quotationId}`}
@@ -581,7 +581,7 @@ function DayPanel({
                           type="button"
                           onClick={() => openEdit(item)}
                           aria-label="Edit event"
-                          className="inline-flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                          className="inline-flex size-11 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-500 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
                         >
                           <Pencil className="size-4" aria-hidden />
                         </button>
@@ -589,7 +589,7 @@ function DayPanel({
                           type="button"
                           onClick={() => remove(item)}
                           aria-label="Delete event"
-                          className="inline-flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600"
+                          className="inline-flex size-11 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-500 hover:bg-red-50 hover:text-red-600"
                         >
                           {deletingId === item.id ? <Spinner className="size-4" /> : <Trash2 className="size-4" aria-hidden />}
                         </button>

@@ -24,7 +24,7 @@ interface RecurringInvoiceSummary {
 const STATUS_STYLES: Record<RecurringInvoiceStatus, string> = {
   ACTIVE: "bg-emerald-50 text-emerald-700",
   PAUSED: "bg-amber-50 text-amber-700",
-  COMPLETED: "bg-slate-100 text-slate-600",
+  COMPLETED: "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400",
   CANCELLED: "bg-red-50 text-red-600",
 };
 
@@ -79,22 +79,22 @@ export function RecurringInvoiceListPage() {
         </div>
       ) : (
         <div className="mt-6">
-          <Card className="divide-y divide-slate-100">
+          <Card className="divide-y divide-slate-100 dark:divide-zinc-800">
             {items.map((item) => (
-              <Link key={item.id} href={`/recurring-invoices/${item.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors hover:bg-slate-50">
+              <Link key={item.id} href={`/recurring-invoices/${item.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-slate-900">
+                  <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">
                     {item.title}
                     {item.client?.companyName || item.client?.name ? (
-                      <span className="font-normal text-slate-500"> — {item.client?.companyName || item.client?.name}</span>
+                      <span className="font-normal text-slate-500 dark:text-zinc-500"> — {item.client?.companyName || item.client?.name}</span>
                     ) : null}
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-zinc-500">
                     {FREQ_LABELS[item.frequency]}
                     {` · ${item.generatedCount} generated`}
                   </p>
                 </div>
-                <span className="text-xs text-slate-500">{formatDate(item.nextRunAt)}</span>
+                <span className="text-xs text-slate-500 dark:text-zinc-500">{formatDate(item.nextRunAt)}</span>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_STYLES[item.status]}`}>
                   {item.status}
                 </span>

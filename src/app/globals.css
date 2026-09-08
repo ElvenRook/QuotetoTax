@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Class-based dark mode (next-themes toggles .dark on <html>) */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /*
  * Quotation Master design tokens.
  * Visual language: Trust, speed, accuracy, professionalism.
@@ -10,31 +13,81 @@
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
-  --color-background: #ffffff;
-  --color-foreground: #0f172a;
+  --color-background: var(--color-background-base);
+  --color-foreground: var(--color-foreground-base);
 
-  --color-primary-50: #eff6ff;
-  --color-primary-100: #dbeafe;
-  --color-primary-200: #bfdbfe;
-  --color-primary-500: #3b82f6;
-  --color-primary-600: #2563eb;
-  --color-primary-700: #1d4ed8;
-  --color-primary-800: #1e40af;
-  --color-primary-900: #1e3a8a;
+  --color-primary-50: var(--color-primary-50-base);
+  --color-primary-100: var(--color-primary-100-base);
+  --color-primary-200: var(--color-primary-200-base);
+  --color-primary-500: var(--color-primary-500-base);
+  --color-primary-600: var(--color-primary-600-base);
+  --color-primary-700: var(--color-primary-700-base);
+  --color-primary-800: var(--color-primary-800-base);
+  --color-primary-900: var(--color-primary-900-base);
 
-  --color-surface: #ffffff;
-  --color-surface-muted: #f8fafc;
-  --color-border-muted: #e2e8f0;
-  --color-text-muted: #64748b;
-  --color-text-faint: #94a3b8;
+  --color-surface: var(--color-surface-base);
+  --color-surface-muted: var(--color-surface-muted-base);
+  --color-border-muted: var(--color-border-muted-base);
+  --color-text-muted: var(--color-text-muted-base);
+  --color-text-faint: var(--color-text-faint-base);
 
-  --color-success: #16a34a;
-  --color-warning: #d97706;
-  --color-danger: #dc2626;
+  --color-success: var(--color-success-base);
+  --color-warning: var(--color-warning-base);
+  --color-danger: var(--color-danger-base);
 
   --radius-lg2: 0.75rem;
 
   --animate-fade-in: fadeIn 160ms ease-out;
+}
+
+/* ── Light theme (default) ────────────────────────────────────── */
+:root {
+  --color-background-base: #ffffff;
+  --color-foreground-base: #0f172a;
+
+  --color-primary-50-base: #eff6ff;
+  --color-primary-100-base: #dbeafe;
+  --color-primary-200-base: #bfdbfe;
+  --color-primary-500-base: #3b82f6;
+  --color-primary-600-base: #2563eb;
+  --color-primary-700-base: #1d4ed8;
+  --color-primary-800-base: #1e40af;
+  --color-primary-900-base: #1e3a8a;
+
+  --color-surface-base: #ffffff;
+  --color-surface-muted-base: #f8fafc;
+  --color-border-muted-base: #e2e8f0;
+  --color-text-muted-base: #64748b;
+  --color-text-faint-base: #94a3b8;
+
+  --color-success-base: #16a34a;
+  --color-warning-base: #d97706;
+  --color-danger-base: #dc2626;
+}
+
+/* ── Dark theme ───────────────────────────────────────────────── */
+.dark {
+  --color-background-base: #09090b;
+  --color-foreground-base: #fafafa;
+
+  --color-primary-50-base: #172554;
+  --color-primary-100-base: #1e3a5f;
+  --color-primary-200-base: #1e40af;
+  --color-primary-500-base: #60a5fa;
+  --color-primary-600-base: #3b82f6;
+  --color-primary-700-base: #2563eb;
+  --color-primary-800-base: #1d4ed8;
+  --color-primary-900-base: #1e40af;
+
+  --color-surface-base: #18181b;
+  --color-surface-muted-base: #0f0f12;
+  --color-border-muted-base: #27272a;
+  --color-text-muted-base: #a1a1aa;
+  --color-text-faint-base: #71717a;
+
+  --color-success-base: #22c55e;
+  --color-warning-base: #fbbf24;
+  --color-danger-base: #ef4444;
 }
 
 @keyframes fadeIn {
@@ -73,6 +126,18 @@ body {
   body {
     background: #fff;
   }
+}
+
+/* Keyboard shortcut indicators */
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  line-height: 1;
+  padding: 0.1em 0.35em;
+  border-radius: 0.25rem;
+  border: 1px solid var(--color-border-muted);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
 }
 
 /* A11y helper */

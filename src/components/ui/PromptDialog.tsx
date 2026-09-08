@@ -184,7 +184,7 @@ function PromptDialogInner({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 animate-in fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 animate-in fade-in dark:bg-black/60"
       onClick={onCancel}
     >
       <div
@@ -193,18 +193,18 @@ function PromptDialogInner({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={msgId}
-        className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl animate-in zoom-in-95 duration-150"
+        className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl animate-in zoom-in-95 duration-150 dark:bg-zinc-900"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id={titleId} className="text-base font-semibold text-slate-900">
+        <h2 id={titleId} className="text-base font-semibold text-slate-900 dark:text-zinc-100">
           {title}
         </h2>
-        <p id={msgId} className="mt-2 text-sm text-slate-600">
+        <p id={msgId} className="mt-2 text-sm text-slate-600 dark:text-zinc-400">
           {message}
         </p>
         <div className="mt-4">
           {inputLabel ? (
-            <label htmlFor="prompt-dialog-input" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="prompt-dialog-input" className="block text-sm font-medium text-slate-700 dark:text-zinc-300">
               {inputLabel}
             </label>
           ) : null}
@@ -217,7 +217,7 @@ function PromptDialogInner({
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
             required={required}
-            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-primary-400 dark:focus:ring-primary-400"
           />
         </div>
         <div className="mt-5 flex items-center justify-end gap-3">

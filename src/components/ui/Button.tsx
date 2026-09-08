@@ -13,11 +13,11 @@ const sizes: Record<Size, string> = {
 
 const variants: Record<Variant, string> = {
   primary:
-    "bg-primary-700 text-white shadow-sm hover:bg-primary-800 hover:shadow active:bg-primary-900 active:shadow-none disabled:bg-primary-200 disabled:shadow-none",
+    "bg-primary-700 text-white shadow-sm hover:bg-primary-800 hover:shadow active:bg-primary-900 active:shadow-none disabled:bg-primary-200 disabled:shadow-none dark:bg-primary-600 dark:hover:bg-primary-700 dark:active:bg-primary-800 dark:disabled:bg-primary-900/50",
   secondary:
-    "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 active:bg-slate-100 disabled:text-slate-400",
-  ghost: "bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:text-slate-400",
-  danger: "bg-red-600 text-white hover:bg-red-700 active:bg-red-800 disabled:bg-red-200",
+    "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 active:bg-slate-100 disabled:text-slate-400 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700 dark:hover:bg-zinc-700 dark:active:bg-zinc-600 dark:disabled:text-zinc-600",
+  ghost: "bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:text-slate-400 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 dark:disabled:text-zinc-600",
+  danger: "bg-red-600 text-white hover:bg-red-700 active:bg-red-800 disabled:bg-red-200 dark:bg-red-600 dark:hover:bg-red-700 dark:disabled:bg-red-900/50",
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

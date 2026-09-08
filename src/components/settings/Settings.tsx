@@ -162,7 +162,7 @@ export function Settings() {
   if (!data) {
     return (
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">Settings</h1>
+        <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Settings</h1>
         {error ? (
           <div className="mt-6 rounded-lg bg-red-50 px-4 py-8 text-center">
             <p role="alert" className="text-sm text-red-700">
@@ -282,8 +282,8 @@ export function Settings() {
 
   return (
     <div>
-      <h1 className="text-xl font-semibold text-slate-900">Settings</h1>
-      <p className="mt-1 text-sm text-slate-500">
+      <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Settings</h1>
+      <p className="mt-1 text-sm text-slate-500 dark:text-zinc-500">
         These appear on your quotations and emails. Changes apply to new quotations.
       </p>
 
@@ -307,7 +307,7 @@ export function Settings() {
                 "flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
                 section === key
                   ? "bg-primary-50 text-primary-800"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+                  : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100",
               )}
             >
               <Icon className="size-4" aria-hidden />
@@ -316,14 +316,14 @@ export function Settings() {
           ))}
           <Link
             href="/settings/security"
-            className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 dark:text-zinc-400 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
           >
             <ShieldCheck className="size-4" aria-hidden />
             Account security
           </Link>
           <Link
             href="/onboarding"
-            className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 dark:text-zinc-400 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
           >
             <Sparkles className="size-4" aria-hidden />
             First-run setup

@@ -135,15 +135,15 @@ export default function OnboardingPage() {
       <Card className="p-6 sm:p-8">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-xl font-semibold text-slate-900">Add your first client</h1>
-            <p className="mt-1 text-sm text-slate-500">
+            <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Add your first client</h1>
+            <p className="mt-1 text-sm text-slate-500 dark:text-zinc-500">
               Optional — you can add clients any time. A phone number lets you share quotations on WhatsApp.
             </p>
           </div>
           <button
             type="button"
             onClick={() => setStep("details")}
-            className="flex h-11 items-center gap-1 rounded-lg px-3 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            className="flex h-11 items-center gap-1 rounded-lg px-3 text-sm font-medium text-slate-500 dark:text-zinc-500 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
           >
             <ChevronDown className="size-4 rotate-90" aria-hidden /> Back
           </button>
@@ -190,23 +190,23 @@ export default function OnboardingPage() {
             </svg>
           </div>
           <div>
-            <h1 className="text-xl font-semibold text-slate-900">Welcome to Quotation Master</h1>
-            <p className="text-sm text-slate-500">Quotations, invoices and reminders in one place.</p>
+            <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Welcome to Quotation Master</h1>
+            <p className="text-sm text-slate-500 dark:text-zinc-500">Quotations, invoices and reminders in one place.</p>
           </div>
         </div>
 
         <ol className="mt-6 space-y-3">
           {START_STEPS.map((s, i) => (
-            <li key={s.title} className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <li key={s.title} className="flex items-start gap-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 p-4">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700">
                 <s.icon className="size-4.5" aria-hidden />
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-800">
-                  <span className="mr-1.5 text-slate-400">{i + 1}.</span>
+                <p className="text-sm font-medium text-slate-800 dark:text-zinc-200">
+                  <span className="mr-1.5 text-slate-400 dark:text-zinc-500">{i + 1}.</span>
                   {s.title}
                 </p>
-                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{s.text}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-zinc-500">{s.text}</p>
               </div>
             </li>
           ))}
@@ -233,15 +233,15 @@ export default function OnboardingPage() {
     <Card className="p-6 sm:p-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Your business details</h1>
-          <p className="mt-1 text-sm text-slate-500">
+            <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Your business details</h1>
+            <p className="mt-1 text-sm text-slate-500 dark:text-zinc-500">
             These appear on your quotations. You can change them any time in Settings.
           </p>
         </div>
         <button
           type="button"
           onClick={() => setStep("welcome")}
-          className="flex h-11 items-center gap-1 rounded-lg px-3 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          className="flex h-11 items-center gap-1 rounded-lg px-3 text-sm font-medium text-slate-500 dark:text-zinc-500 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
         >
           <ChevronDown className="size-4 rotate-90" aria-hidden /> Back
         </button>
@@ -278,7 +278,7 @@ export default function OnboardingPage() {
             type="button"
             onClick={() => setExpandDefaults((v) => !v)}
             aria-expanded={expandDefaults}
-            className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            className="flex w-full items-center justify-between rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 px-4 py-3 text-sm font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800"
           >
             Quotation defaults
             <ChevronDown className={cn("size-4 transition-transform", expandDefaults && "rotate-180")} aria-hidden />

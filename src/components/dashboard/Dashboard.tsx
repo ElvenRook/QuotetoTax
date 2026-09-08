@@ -159,17 +159,17 @@ export function Dashboard() {
       <PipelineStrip counts={stats.counts} className="mt-6" />
 
       <div className="mt-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <StatusPill label="Drafts" count={stats.counts.DRAFT} color="bg-slate-100 text-slate-700" href="/quotations?status=DRAFT" />
+        <StatusPill label="Drafts" count={stats.counts.DRAFT} color="bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300" href="/quotations?status=DRAFT" />
         <StatusPill label="Sent" count={stats.counts.SENT} color="bg-blue-50 text-blue-700" href="/quotations?status=SENT" />
         <StatusPill label="Accepted" count={stats.counts.ACCEPTED} color="bg-green-50 text-green-700" href="/quotations?status=ACCEPTED" />
         <StatusPill label="Rejected" count={stats.counts.REJECTED} color="bg-red-50 text-red-700" href="/quotations?status=REJECTED" />
         <StatusPill label="Expired" count={stats.counts.EXPIRED} color="bg-amber-50 text-amber-700" href="/quotations?status=EXPIRED" />
-        <StatusPill label="Archived" count={stats.counts.ARCHIVED} color="bg-slate-100 text-slate-500" href="/quotations?status=ARCHIVED" />
+        <StatusPill label="Archived" count={stats.counts.ARCHIVED} color="bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-500" href="/quotations?status=ARCHIVED" />
       </div>
 
       <div className="mt-8">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-slate-900">Recent quotations</h2>
+          <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">Recent quotations</h2>
           <Link href="/quotations" className="text-sm font-medium text-primary-700 hover:text-primary-800">
             View all
           </Link>
@@ -187,17 +187,17 @@ export function Dashboard() {
               }
             />
           ) : (
-            <Card className="divide-y divide-slate-100">
+            <Card className="divide-y divide-slate-100 dark:divide-zinc-800">
               {stats.recent.map((q) => (
-                <Link key={q.id} href={`/quotations/${q.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-slate-50">
+                <Link key={q.id} href={`/quotations/${q.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-900">{q.title || q.quoteNumber}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{q.title || q.quoteNumber}</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-500">
                       {q.quoteNumber} · {q.client ? q.client.companyName || q.client.name : "No client"} · {formatDate(q.createdAt)}
                     </p>
                   </div>
                   {q.grandTotalPence !== null ? (
-                    <span className="text-sm font-semibold text-slate-900">{formatPenceAsGBP(q.grandTotalPence)}</span>
+                    <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(q.grandTotalPence)}</span>
                   ) : null}
                   <StatusBadge status={q.status} />
                 </Link>
@@ -302,7 +302,7 @@ function ReceivablesCard({ receivables, className }: { receivables: NonNullable<
   return (
     <Card className={cn("p-4 sm:p-6", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+        <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-zinc-100">
           <ReceiptText className="size-5 text-primary-600" aria-hidden /> Receivables
         </h2>
         <div className="flex items-center gap-2">
@@ -316,17 +316,17 @@ function ReceivablesCard({ receivables, className }: { receivables: NonNullable<
       </div>
 
       {summary ? (
-        <p className="mt-4 rounded-lg bg-indigo-50/70 p-3 text-sm text-slate-700">{summary}</p>
+        <p className="mt-4 rounded-lg bg-indigo-50/70 p-3 text-sm text-slate-700 dark:text-zinc-300">{summary}</p>
       ) : null}
       {aiError ? (
         <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">{aiError}</p>
       ) : null}
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <MiniStat label="Outstanding" value={formatPenceAsGBP(receivables.outstandingPence)} className="text-slate-900" />
+        <MiniStat label="Outstanding" value={formatPenceAsGBP(receivables.outstandingPence)} className="text-slate-900 dark:text-zinc-100" />
         <MiniStat label="Paid (all time)" value={formatPenceAsGBP(receivables.paidPence)} className="text-emerald-600" />
-        <MiniStat label="Overdue" value={formatPenceAsGBP(receivables.overduePence)} className={receivables.overduePence > 0 ? "text-red-600" : "text-slate-900"} />
-        <MiniStat label="Overdue count" value={String(receivables.overdueCount)} className={receivables.overdueCount > 0 ? "text-red-600" : "text-slate-900"} />
+        <MiniStat label="Overdue" value={formatPenceAsGBP(receivables.overduePence)} className={receivables.overduePence > 0 ? "text-red-600" : "text-slate-900 dark:text-zinc-100"} />
+        <MiniStat label="Overdue count" value={String(receivables.overdueCount)} className={receivables.overdueCount > 0 ? "text-red-600" : "text-slate-900 dark:text-zinc-100"} />
       </div>
 
       {overdue.length > 0 ? (
@@ -353,22 +353,22 @@ function ReceivablesCard({ receivables, className }: { receivables: NonNullable<
         </div>
       ) : receivables.recent.length > 0 ? (
         <div className="mt-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Recent invoices</p>
-          <div className="mt-2 divide-y divide-slate-100">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">Recent invoices</p>
+          <div className="mt-2 divide-y divide-slate-100 dark:divide-zinc-800">
             {receivables.recent.slice(0, 3).map((inv) => (
-              <Link key={inv.id} href={`/invoices/${inv.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 transition-colors hover:bg-slate-50">
+              <Link key={inv.id} href={`/invoices/${inv.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-slate-900">{inv.title || inv.invoiceNumber}</p>
-                  <p className="text-xs text-slate-500">{inv.invoiceNumber}</p>
+                  <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{inv.title || inv.invoiceNumber}</p>
+                  <p className="text-xs text-slate-500 dark:text-zinc-500">{inv.invoiceNumber}</p>
                 </div>
-                <span className="text-sm font-semibold text-slate-900">{formatPenceAsGBP(inv.grandTotalPence)}</span>
+                <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(inv.grandTotalPence)}</span>
                 <InvoiceStatusBadge status={inv.status} />
               </Link>
             ))}
           </div>
         </div>
       ) : (
-        <p className="mt-4 text-sm text-slate-500">No invoices yet — invoice an accepted quotation to start tracking receivables.</p>
+        <p className="mt-4 text-sm text-slate-500 dark:text-zinc-500">No invoices yet — invoice an accepted quotation to start tracking receivables.</p>
       )}
     </Card>
   );
@@ -376,8 +376,8 @@ function ReceivablesCard({ receivables, className }: { receivables: NonNullable<
 
 function MiniStat({ label, value, className }: { label: string; value: string; className?: string }) {
   return (
-    <div className="rounded-lg bg-slate-50 p-3">
-      <p className="text-xs font-medium text-slate-500">{label}</p>
+    <div className="rounded-lg bg-slate-50 p-3 dark:bg-zinc-900/50">
+      <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">{label}</p>
       <p className={cn("mt-0.5 text-lg font-bold tracking-tight", className)}>{value}</p>
     </div>
   );

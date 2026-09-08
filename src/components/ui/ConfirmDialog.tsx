@@ -147,7 +147,7 @@ function ConfirmDialogInner({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 animate-in fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 animate-in fade-in dark:bg-black/60"
       onClick={onCancel}
     >
       <div
@@ -156,13 +156,13 @@ function ConfirmDialogInner({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={msgId}
-        className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl animate-in zoom-in-95 duration-150"
+        className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl animate-in zoom-in-95 duration-150 dark:bg-zinc-900"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id={titleId} className="text-base font-semibold text-slate-900">
+        <h2 id={titleId} className="text-base font-semibold text-slate-900 dark:text-zinc-100">
           {title}
         </h2>
-        <p id={msgId} className="mt-2 text-sm text-slate-600">
+        <p id={msgId} className="mt-2 text-sm text-slate-600 dark:text-zinc-400">
           {message}
         </p>
         <div className="mt-5 flex items-center justify-end gap-3">

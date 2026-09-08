@@ -122,7 +122,7 @@ export function VatComputationPage() {
   if (loading) {
     return (
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">VAT Computation</h1>
+        <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">VAT Computation</h1>
         <div className="flex justify-center py-16"><Spinner /></div>
       </div>
     );
@@ -147,7 +147,7 @@ export function VatComputationPage() {
 
       {/* Compute form */}
       <Card className="mt-4 p-4 sm:p-6">
-        <h2 className="text-sm font-semibold text-slate-900">Compute VAT for a period</h2>
+        <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Compute VAT for a period</h2>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           <Field label="Period start" htmlFor="periodStart">
             <input
@@ -155,7 +155,7 @@ export function VatComputationPage() {
               type="date"
               value={periodStart}
               onChange={(e) => setPeriodStart(e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="block w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
             />
           </Field>
           <Field label="Period end" htmlFor="periodEnd">
@@ -164,7 +164,7 @@ export function VatComputationPage() {
               type="date"
               value={periodEnd}
               onChange={(e) => setPeriodEnd(e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="block w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
             />
           </Field>
           <div className="flex items-end">
@@ -188,7 +188,7 @@ export function VatComputationPage() {
                 "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
                 periodStart === qp.start && periodEnd === qp.end
                   ? "border-primary-300 bg-primary-50 text-primary-700"
-                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
+                  : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-800",
               )}
             >
               {qp.label}
@@ -202,7 +202,7 @@ export function VatComputationPage() {
 
       {/* History */}
       <div className="mt-6">
-        <h2 className="text-base font-semibold text-slate-900">Past computations</h2>
+        <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">Past computations</h2>
         {history.length === 0 ? (
           <EmptyState
             title="No VAT computations yet"
@@ -215,26 +215,26 @@ export function VatComputationPage() {
                 <button
                   type="button"
                   onClick={() => void handleViewDetail(comp.id)}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50"
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-slate-900">
+                    <p className="text-sm font-medium text-slate-900 dark:text-zinc-100">
                       {new Date(comp.periodStart).toLocaleDateString("en-GB")} – {new Date(comp.periodEnd).toLocaleDateString("en-GB")}
                     </p>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-500 dark:text-zinc-500">
                       Computed {new Date(comp.computedAt).toLocaleDateString("en-GB")} · Net due: {formatPenceAsGBP(comp.netVatDuePence)}
                     </p>
                   </div>
                   <span className={cn(
                     "text-sm font-semibold",
-                    comp.netVatDuePence > 0 ? "text-red-600" : comp.netVatDuePence < 0 ? "text-emerald-600" : "text-slate-900",
+                    comp.netVatDuePence > 0 ? "text-red-600" : comp.netVatDuePence < 0 ? "text-emerald-600" : "text-slate-900 dark:text-zinc-100",
                   )}>
                     {formatPenceAsGBP(comp.netVatDuePence)}
                   </span>
-                  {expandedId === comp.id ? <ChevronUp className="size-4 shrink-0 text-slate-400" /> : <ChevronDown className="size-4 shrink-0 text-slate-400" />}
+                  {expandedId === comp.id ? <ChevronUp className="size-4 shrink-0 text-slate-400 dark:text-zinc-500" /> : <ChevronDown className="size-4 shrink-0 text-slate-400 dark:text-zinc-500" />}
                 </button>
                 {expandedId === comp.id && detail && detail.id === comp.id && (
-                  <div className="border-t border-slate-100 px-4 py-4">
+                  <div className="border-t border-slate-100 dark:border-zinc-800 px-4 py-4">
                     <ComputationBreakdown computation={detail} />
                   </div>
                 )}
@@ -250,22 +250,22 @@ export function VatComputationPage() {
 function ComputationDetail({ computation: c }: { computation: VatComputation }) {
   return (
     <Card className="mt-4 p-4 sm:p-6">
-      <h2 className="text-sm font-semibold text-slate-900">Computation result</h2>
+      <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Computation result</h2>
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Total sales (net)" value={formatPenceAsGBP(c.totalSalesPence)} />
         <StatCard label="VAT on sales" value={formatPenceAsGBP(c.vatDuePence)} />
         <StatCard label="Total purchases (net)" value={formatPenceAsGBP(c.totalPurchasesPence)} />
         <StatCard label="VAT reclaimed" value={formatPenceAsGBP(c.vatReclaimedPence)} />
       </div>
-      <div className="mt-3 rounded-lg bg-slate-50 p-4">
-        <p className="text-xs font-medium text-slate-500">Net VAT due</p>
+      <div className="mt-3 rounded-lg bg-slate-50 dark:bg-zinc-900/50 p-4">
+        <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Net VAT due</p>
         <p className={cn(
           "mt-1 text-2xl font-bold",
-          c.netVatDuePence > 0 ? "text-red-600" : c.netVatDuePence < 0 ? "text-emerald-600" : "text-slate-900",
+          c.netVatDuePence > 0 ? "text-red-600" : c.netVatDuePence < 0 ? "text-emerald-600" : "text-slate-900 dark:text-zinc-100",
         )}>
           {formatPenceAsGBP(c.netVatDuePence)}
         </p>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-500 dark:text-zinc-500">
           {c.netVatDuePence > 0 ? "You owe this to HMRC" : c.netVatDuePence < 0 ? "HMRC owes you this" : "No VAT due"}
         </p>
       </div>
@@ -278,20 +278,20 @@ function ComputationBreakdown({ computation: c }: { computation: VatComputation 
   return (
     <div className="mt-4 grid gap-4 sm:grid-cols-2">
       <div>
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Sales by VAT rate</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">Sales by VAT rate</h3>
         {c.salesBreakdown.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500">No sales in this period</p>
+          <p className="mt-2 text-sm text-slate-500 dark:text-zinc-500">No sales in this period</p>
         ) : (
-          <div className="mt-2 divide-y divide-slate-100">
+          <div className="mt-2 divide-y divide-slate-100 dark:divide-zinc-800">
             {c.salesBreakdown.map((b) => (
               <div key={b.vatRateBp} className="flex items-center justify-between py-2">
                 <div>
-                  <span className="text-sm font-medium text-slate-800">{(b.vatRateBp / 100).toFixed(1)}% VAT</span>
-                  <span className="ml-2 text-xs text-slate-500">({b.transactionCount} item{b.transactionCount === 1 ? "" : "s"})</span>
+                  <span className="text-sm font-medium text-slate-800 dark:text-zinc-200">{(b.vatRateBp / 100).toFixed(1)}% VAT</span>
+                  <span className="ml-2 text-xs text-slate-500 dark:text-zinc-500">({b.transactionCount} item{b.transactionCount === 1 ? "" : "s"})</span>
                 </div>
                 <div className="text-right text-sm">
-                  <span className="text-slate-600">{formatPenceAsGBP(b.totalNetPence)} net</span>
-                  <span className="ml-2 font-medium text-slate-900">{formatPenceAsGBP(b.totalVatPence)} VAT</span>
+                  <span className="text-slate-600 dark:text-zinc-400">{formatPenceAsGBP(b.totalNetPence)} net</span>
+                  <span className="ml-2 font-medium text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(b.totalVatPence)} VAT</span>
                 </div>
               </div>
             ))}
@@ -299,20 +299,20 @@ function ComputationBreakdown({ computation: c }: { computation: VatComputation 
         )}
       </div>
       <div>
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Purchases by VAT rate</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">Purchases by VAT rate</h3>
         {c.purchasesBreakdown.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500">No purchases in this period</p>
+          <p className="mt-2 text-sm text-slate-500 dark:text-zinc-500">No purchases in this period</p>
         ) : (
-          <div className="mt-2 divide-y divide-slate-100">
+          <div className="mt-2 divide-y divide-slate-100 dark:divide-zinc-800">
             {c.purchasesBreakdown.map((b) => (
               <div key={b.vatRateBp} className="flex items-center justify-between py-2">
                 <div>
-                  <span className="text-sm font-medium text-slate-800">{(b.vatRateBp / 100).toFixed(1)}% VAT</span>
-                  <span className="ml-2 text-xs text-slate-500">({b.transactionCount} item{b.transactionCount === 1 ? "" : "s"})</span>
+                  <span className="text-sm font-medium text-slate-800 dark:text-zinc-200">{(b.vatRateBp / 100).toFixed(1)}% VAT</span>
+                  <span className="ml-2 text-xs text-slate-500 dark:text-zinc-500">({b.transactionCount} item{b.transactionCount === 1 ? "" : "s"})</span>
                 </div>
                 <div className="text-right text-sm">
-                  <span className="text-slate-600">{formatPenceAsGBP(b.totalNetPence)} net</span>
-                  <span className="ml-2 font-medium text-slate-900">{formatPenceAsGBP(b.totalVatPence)} VAT</span>
+                  <span className="text-slate-600 dark:text-zinc-400">{formatPenceAsGBP(b.totalNetPence)} net</span>
+                  <span className="ml-2 font-medium text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(b.totalVatPence)} VAT</span>
                 </div>
               </div>
             ))}
@@ -325,9 +325,9 @@ function ComputationBreakdown({ computation: c }: { computation: VatComputation 
 
 function StatCard({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg bg-slate-50 p-3">
-      <p className="text-xs font-medium text-slate-500">{label}</p>
-      <p className="mt-0.5 text-lg font-bold text-slate-900">{value}</p>
+    <div className="rounded-lg bg-slate-50 dark:bg-zinc-900/50 p-3">
+      <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">{label}</p>
+      <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-zinc-100">{value}</p>
     </div>
   );
 }

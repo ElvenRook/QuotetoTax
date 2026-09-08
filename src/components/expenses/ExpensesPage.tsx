@@ -148,7 +148,7 @@ export function ExpensesPage() {
   if (loadingQuarters) {
     return (
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">Expenses</h1>
+        <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Expenses</h1>
         <div className="flex justify-center py-16"><Spinner /></div>
       </div>
     );
@@ -212,7 +212,7 @@ export function ExpensesPage() {
         </Field>
         <Field label="Search" htmlFor="filterSearch">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" aria-hidden />
             <Input
               id="filterSearch"
               placeholder="Filter by description…"
@@ -226,7 +226,7 @@ export function ExpensesPage() {
 
       {/* Quarter info */}
       {selectedQuarter && (
-        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-500">
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-500 dark:text-zinc-500">
           <span>
             {new Date(selectedQuarter.startDate).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} –{" "}
             {new Date(selectedQuarter.endDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
@@ -234,7 +234,7 @@ export function ExpensesPage() {
           <span>·</span>
           <span>Deadline: {new Date(selectedQuarter.deadline).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>
           <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", {
-            "bg-slate-100 text-slate-700": selectedQuarter.status === "OPEN",
+            "bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300": selectedQuarter.status === "OPEN",
             "bg-blue-100 text-blue-700": selectedQuarter.status === "CURRENT",
             "bg-green-100 text-green-700": selectedQuarter.status === "CLOSED",
             "bg-purple-100 text-purple-700": selectedQuarter.status === "SUBMITTED",
@@ -260,24 +260,24 @@ export function ExpensesPage() {
           />
         ) : (
           <Card>
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-slate-100 dark:divide-zinc-800">
               {filteredExpenses.map((expense) => (
                 <div key={expense.id} className="flex items-center justify-between gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-800">{expense.description}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-zinc-200">{expense.description}</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-500">
                       {new Date(expense.date).toLocaleDateString("en-GB")} · {expense.hmrcCategory.name}
                       {expense.receiptPath ? " · 📎" : ""}
                     </p>
                   </div>
-                  <p className="whitespace-nowrap text-sm font-medium text-slate-900">
+                  <p className="whitespace-nowrap text-sm font-medium text-slate-900 dark:text-zinc-100">
                     {formatPenceAsGBP(Number(expense.amountPence))}
                   </p>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => setEditingExpense(expense)}
-                      className="flex size-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      className="flex size-11 items-center justify-center rounded-lg text-slate-400 dark:text-zinc-500 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-700 dark:hover:text-zinc-300"
                       aria-label={`Edit ${expense.description}`}
                     >
                       <Pencil className="size-4" />
@@ -285,7 +285,7 @@ export function ExpensesPage() {
                     <button
                       type="button"
                       onClick={() => void handleDelete(expense)}
-                      className="flex size-11 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      className="flex size-11 items-center justify-center rounded-lg text-slate-400 dark:text-zinc-500 hover:bg-red-50 hover:text-red-600"
                       aria-label={`Delete ${expense.description}`}
                     >
                       <Trash2 className="size-4" />

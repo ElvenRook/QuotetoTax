@@ -85,7 +85,7 @@ export function InvoiceList() {
 
       <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto]">
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" aria-hidden />
           <Input
             aria-label="Search invoices"
             placeholder="Search by number, title, client…"
@@ -183,19 +183,19 @@ export function InvoiceList() {
           />
         ) : (
           <>
-            <Card className="animate-fade-in divide-y divide-slate-100">
+            <Card className="animate-fade-in divide-y divide-slate-100 dark:divide-zinc-800">
               {data.items.map((inv) => {
                 const isCn = inv.type === "CREDIT_NOTE";
                 const detailHref = isCn ? `/credit-notes/${inv.id}` : `/invoices/${inv.id}`;
                 return (
-                <div key={inv.id} className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 border-l-4 px-4 py-3 transition-colors hover:bg-slate-50", rowAccent[inv.status])}>
+                <div key={inv.id} className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 border-l-4 px-4 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800", rowAccent[inv.status])}>
                   <Link href={detailHref} className="min-w-0 flex-1 transition-colors hover:opacity-80">
-                    <p className="truncate text-sm font-medium text-slate-900">{inv.title || inv.invoiceNumber}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{inv.title || inv.invoiceNumber}</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-500">
                       {inv.invoiceNumber} · {inv.client ? inv.client.companyName || inv.client.name : "No client"} · {isCn ? `issued ${formatDate(inv.issuedAt)}` : `due ${formatDate(inv.dueAt)}`}
                     </p>
                   </Link>
-                  <span className="text-sm font-semibold text-slate-900">{formatPenceAsGBP(inv.grandTotalPence)}</span>
+                  <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(inv.grandTotalPence)}</span>
                   {inv.status !== "DRAFT" && inv.status !== "VOID" && inv.outstandingPence > 0 ? (
                     <span className="text-xs font-medium text-red-600">{formatPenceAsGBP(inv.outstandingPence)} outstanding</span>
                   ) : null}
@@ -209,11 +209,11 @@ export function InvoiceList() {
                     </span>
                   ) : null}
                   {isCn && inv.creditNoteOfNumber ? (
-                    <span className="text-[10px] text-slate-400">vs {inv.creditNoteOfNumber}</span>
+                    <span className="text-[10px] text-slate-400 dark:text-zinc-500">vs {inv.creditNoteOfNumber}</span>
                   ) : null}
                   <Link
                     href={detailHref}
-                    className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                    className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                     aria-label={`Open ${inv.title || inv.invoiceNumber}`}
                   >
                     <Pencil className="size-4" aria-hidden />
@@ -228,7 +228,7 @@ export function InvoiceList() {
                 <Button variant="secondary" size="md" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
                   Previous
                 </Button>
-                <span className="text-sm text-slate-500">
+                <span className="text-sm text-slate-500 dark:text-zinc-500">
                   Page {page} of {totalPages}
                 </span>
                 <Button variant="secondary" size="md" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>

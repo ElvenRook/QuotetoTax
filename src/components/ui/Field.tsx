@@ -25,9 +25,9 @@ export function Field({
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       <div className="flex items-center gap-1">
-        <label htmlFor={htmlFor} className="text-sm font-medium text-slate-800">
+        <label htmlFor={htmlFor} className="text-sm font-medium text-slate-800 dark:text-zinc-200">
           {label}
-          {optional && <span className="ml-1 text-xs font-normal text-slate-400">(optional)</span>}
+          {optional && <span className="ml-1 text-xs font-normal text-slate-400 dark:text-zinc-500">(optional)</span>}
         </label>
         {tooltip ? <Tooltip label={tooltip} /> : null}
       </div>
@@ -37,7 +37,7 @@ export function Field({
           {error}
         </p>
       ) : hint ? (
-        <p className="text-xs text-slate-500">{hint}</p>
+        <p className="text-xs text-slate-500 dark:text-zinc-500">{hint}</p>
       ) : null}
     </div>
   );

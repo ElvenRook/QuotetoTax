@@ -3,9 +3,10 @@
 import { useMemo } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp, Wallet, Car, Briefcase, Landmark, Calculator, FileImage, FileSpreadsheet, ClipboardList, Package } from "lucide-react";
+import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp, Wallet, Car, Briefcase, Landmark, Calculator, FileImage, FileSpreadsheet, ClipboardList, Package, Search } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { signOut } from "@/lib/auth-client";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -49,20 +50,20 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen supports-[min-height:100dvh]:min-h-dvh bg-slate-50">
+    <div className="min-h-screen supports-[min-height:100dvh]:min-h-dvh bg-slate-50 dark:bg-zinc-950">
       {/* Desktop sidebar */}
-      <aside className="print-hidden fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-slate-200 bg-white lg:flex">
+      <aside className="print-hidden fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 lg:flex">
         <div className="flex items-center gap-2 px-5 py-5">
           <div className="flex size-9 items-center justify-center rounded-lg bg-primary-700 text-white">
             <Mark />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-900">Quotation Master</p>
-            <p className="truncate text-xs text-slate-400">UK quotations, fast</p>
+            <p className="truncate text-sm font-semibold text-slate-900 dark:text-zinc-100">Quotation Master</p>
+            <p className="truncate text-xs text-slate-400 dark:text-zinc-500">UK quotations, fast</p>
           </div>
         </div>
 
-        <nav className="flex-1 px-3 py-2" aria-label="Main navigation">
+        <nav className="flex-1 overflow-y-auto px-3 py-2" aria-label="Main navigation">
           <Link
             href="/quotations/new"
             className="mb-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary-700 text-sm font-medium text-white hover:bg-primary-800"
@@ -81,8 +82,8 @@ export function AppShell({
                     className={cn(
                       "flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors",
                       isActive
-                        ? "bg-primary-50 text-primary-800"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+                        ? "bg-primary-50 text-primary-800 dark:bg-primary-900/40 dark:text-primary-300"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
                     )}
                   >
                     <Icon className="size-5" aria-hidden />
@@ -94,41 +95,53 @@ export function AppShell({
           </ul>
         </nav>
 
-        <div className="border-t border-slate-200 px-4 py-4">
-          <p className="truncate text-xs font-medium text-slate-500">{businessName}</p>
-          <nav className="mt-2 flex items-center gap-3 text-xs text-slate-400">
-            <Link href="/terms" className="hover:text-slate-600">Terms</Link>
-            <Link href="/privacy" className="hover:text-slate-600">Privacy</Link>
+        <div className="border-t border-slate-200 px-4 py-4 dark:border-zinc-800">
+          <p className="truncate text-xs font-medium text-slate-500 dark:text-zinc-400">{businessName}</p>
+          <nav className="mt-2 flex items-center gap-3 text-xs text-slate-400 dark:text-zinc-500">
+            <Link href="/terms" className="hover:text-slate-600 dark:hover:text-zinc-300">Terms</Link>
+            <Link href="/privacy" className="hover:text-slate-600 dark:hover:text-zinc-300">Privacy</Link>
           </nav>
-          <button
-            onClick={handleSignOut}
-            className="mt-2 flex h-9 items-center gap-2 text-sm text-slate-500 hover:text-slate-900"
-            type="button"
-          >
-            <LogOut className="size-4" aria-hidden /> Sign out
-          </button>
+          <div className="mt-2 flex items-center gap-2">
+            <ThemeToggle />
+            <button
+              onClick={() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))}
+              className="flex h-9 items-center gap-2 text-sm text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+              type="button"
+              title="Command palette (Ctrl+K)"
+            >
+              <Search className="size-4" aria-hidden /> <kbd className="hidden rounded border border-slate-200 px-1 py-0.5 text-[10px] font-medium text-slate-400 dark:border-zinc-700 dark:text-zinc-500 lg:inline">Ctrl K</kbd>
+            </button>
+            <button
+              onClick={handleSignOut}
+              className="flex h-9 items-center gap-2 text-sm text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+              type="button"
+            >
+              <LogOut className="size-4" aria-hidden /> Sign out
+            </button>
+          </div>
         </div>
       </aside>
 
       {/* Mobile top bar */}
-      <header className="print-hidden sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-slate-200 bg-white px-4 pt-[env(safe-area-inset-top)] lg:hidden">
+      <header className="print-hidden sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-slate-200 bg-white px-4 pt-[env(safe-area-inset-top)] dark:border-zinc-800 dark:bg-zinc-900 lg:hidden">
         <Link href="/dashboard" className="flex items-center gap-2">
           <div className="flex size-8 items-center justify-center rounded-lg bg-primary-700 text-white">
             <Mark />
           </div>
-          <span className="text-sm font-semibold text-slate-900">Quotation Master</span>
+          <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Quotation Master</span>
         </Link>
         <div className="flex items-center gap-1">
+          <ThemeToggle />
           <Link
             href="/help"
             aria-label="Help"
-            className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+            className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
           >
             <CircleHelp className="size-5" aria-hidden />
           </Link>
           <button
             onClick={handleSignOut}
-            className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+            className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
             aria-label="Sign out"
           >
             <LogOut className="size-5" aria-hidden />
@@ -144,7 +157,7 @@ export function AppShell({
       {/* Mobile bottom tab bar */}
       <nav
         aria-label="Quick navigation"
-        className="print-hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white lg:hidden"
+        className="print-hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 lg:hidden"
       >
         <div className="flex items-stretch justify-around pb-[env(safe-area-inset-bottom)]">
           <BottomLink href="/dashboard" label="Home" icon={LayoutDashboard} active={active("/dashboard")} />
@@ -186,7 +199,7 @@ function BottomLink({
       aria-current={active ? "page" : undefined}
       className={cn(
         "flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium",
-        active ? "text-primary-700" : "text-slate-500",
+        active ? "text-primary-700 dark:text-primary-400" : "text-slate-500 dark:text-zinc-500",
       )}
     >
       <Icon className="size-5" aria-hidden />

@@ -69,7 +69,7 @@ interface SuggestResult {
 const STATUS_CONFIG: Record<string, { label: string; icon: typeof CheckCircle; color: string }> = {
   UNMATCHED: { label: "Unmatched", icon: Search, color: "text-amber-700 bg-amber-50 border-amber-200" },
   MATCHED: { label: "Matched", icon: CheckCircle, color: "text-emerald-700 bg-emerald-50 border-emerald-200" },
-  IGNORED: { label: "Ignored", icon: XCircle, color: "text-slate-500 bg-slate-50 border-slate-200" },
+  IGNORED: { label: "Ignored", icon: XCircle, color: "text-slate-500 dark:text-zinc-500 bg-slate-50 dark:bg-zinc-900/50 border-slate-200 dark:border-zinc-800" },
 };
 
 // ---------------------------------------------------------------------------
@@ -306,8 +306,8 @@ export function BankImportPage() {
           <Card className="p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold text-slate-900">{selectedImport.originalFilename}</h2>
-                <p className="text-xs text-slate-500">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">{selectedImport.originalFilename}</h2>
+                <p className="text-xs text-slate-500 dark:text-zinc-500">
                   {selectedImport.transactionCount} transactions · {selectedImport.matchedCount} matched · {formatDate(selectedImport.createdAt)}
                 </p>
               </div>
@@ -331,11 +331,11 @@ export function BankImportPage() {
                   "flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors",
                   statusFilter === s
                     ? "bg-primary-50 text-primary-800 ring-1 ring-primary-200"
-                    : "bg-white text-slate-600 hover:bg-slate-50 border border-slate-200",
+                    : "bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-800",
                 )}
               >
                 {s === "ALL" ? "All" : STATUS_CONFIG[s]?.label ?? s}
-                <span className="ml-1 rounded-full bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500">
+                <span className="ml-1 rounded-full bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 text-xs text-slate-500 dark:text-zinc-500">
                   {s === "ALL"
                     ? selectedImport.transactions.length
                     : selectedImport.transactions.filter((t) => t.status === s).length}
@@ -352,7 +352,7 @@ export function BankImportPage() {
               description="All transactions in this import have been processed."
             />
           ) : (
-            <Card className="divide-y divide-slate-100 overflow-hidden">
+            <Card className="divide-y divide-slate-100 dark:divide-zinc-800 overflow-hidden">
               {filteredTransactions.map((tx) => (
                 <TransactionRow
                   key={tx.id}
@@ -378,8 +378,8 @@ export function BankImportPage() {
               <Card className="p-4 transition-all hover:border-primary-200 hover:shadow-md">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-900">{imp.originalFilename}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{imp.originalFilename}</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-500">
                       {imp.transactionCount} transactions · {imp.matchedCount} matched · {formatDate(imp.createdAt)}
                     </p>
                   </div>
@@ -389,7 +389,7 @@ export function BankImportPage() {
                         {imp.transactionCount - imp.matchedCount} unmatched
                       </span>
                     )}
-                    <ArrowRight className="size-4 text-slate-400" aria-hidden />
+                    <ArrowRight className="size-4 text-slate-400 dark:text-zinc-500" aria-hidden />
                   </div>
                 </div>
               </Card>
@@ -435,15 +435,15 @@ function TransactionRow({
   const isCredit = tx.amountPence > 0;
 
   return (
-    <div className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50">
+    <div className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <p className="truncate text-sm font-medium text-slate-900">{tx.description}</p>
+          <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{tx.description}</p>
           {tx.reference && (
-            <span className="hidden truncate text-xs text-slate-400 sm:inline">Ref: {tx.reference}</span>
+            <span className="hidden truncate text-xs text-slate-400 dark:text-zinc-500 sm:inline">Ref: {tx.reference}</span>
           )}
         </div>
-        <p className="text-xs text-slate-500">{formatDate(tx.date)}</p>
+        <p className="text-xs text-slate-500 dark:text-zinc-500">{formatDate(tx.date)}</p>
       </div>
 
       <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium", statusInfo.color)}>
@@ -492,13 +492,13 @@ function MatchModal({
 }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Match transaction">
-      <div className="w-full max-w-lg rounded-xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+      <div className="w-full max-w-lg rounded-xl bg-white dark:bg-zinc-900 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 px-5 py-4">
           <div>
-            <h3 className="text-base font-semibold text-slate-900">Match Transaction</h3>
-            <p className="text-sm text-slate-500">{tx.description} · {formatPenceAsGBP(tx.amountPence)}</p>
+            <h3 className="text-base font-semibold text-slate-900 dark:text-zinc-100">Match Transaction</h3>
+            <p className="text-sm text-slate-500 dark:text-zinc-500">{tx.description} · {formatPenceAsGBP(tx.amountPence)}</p>
           </div>
-          <button onClick={onClose} className="flex size-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label="Close">
+          <button onClick={onClose} className="flex size-11 items-center justify-center rounded-lg text-slate-400 dark:text-zinc-500 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-600 dark:hover:text-zinc-400" aria-label="Close">
             <X className="size-5" aria-hidden />
           </button>
         </div>
@@ -508,13 +508,13 @@ function MatchModal({
             <div className="flex justify-center py-8"><Spinner /></div>
           ) : suggestions && suggestions.invoices.length > 0 ? (
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Matching invoices</p>
-              <ul className="mt-2 divide-y divide-slate-100">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">Matching invoices</p>
+              <ul className="mt-2 divide-y divide-slate-100 dark:divide-zinc-800">
                 {suggestions.invoices.map((inv) => (
                   <li key={inv.id} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-slate-900">{inv.invoiceNumber} — {inv.title}</p>
-                      <p className="text-xs text-slate-500">
+                      <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{inv.invoiceNumber} — {inv.title}</p>
+                      <p className="text-xs text-slate-500 dark:text-zinc-500">
                         {inv.clientName ?? "No client"} · {formatPenceAsGBP(inv.grandTotalPence)}
                       </p>
                     </div>

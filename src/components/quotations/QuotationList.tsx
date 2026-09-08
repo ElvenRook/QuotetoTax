@@ -130,7 +130,7 @@ export function QuotationList() {
         <div
           role="tablist"
           aria-label="Quotation view"
-          className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5"
+          className="inline-flex rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-800 p-0.5"
           onKeyDown={(e) => {
             if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
             e.preventDefault();
@@ -148,7 +148,7 @@ export function QuotationList() {
             onClick={() => setView("list")}
             className={cn(
               "flex h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors",
-              view === "list" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700",
+              view === "list" ? "bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 shadow-sm" : "text-slate-500 dark:text-zinc-500 hover:text-slate-700 dark:hover:text-zinc-300",
             )}
           >
             <LayoutList className="size-4" aria-hidden /> List
@@ -162,7 +162,7 @@ export function QuotationList() {
             onClick={() => setView("board")}
             className={cn(
               "flex h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors",
-              view === "board" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700",
+              view === "board" ? "bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 shadow-sm" : "text-slate-500 dark:text-zinc-500 hover:text-slate-700 dark:hover:text-zinc-300",
             )}
           >
             <LayoutGrid className="size-4" aria-hidden /> Board
@@ -178,7 +178,7 @@ export function QuotationList() {
         <>
           <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto_auto]">
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" aria-hidden />
           <Input
             aria-label="Search quotations"
             placeholder="Search by title, number, client…"
@@ -221,7 +221,7 @@ export function QuotationList() {
         </Select>
       </div>
 
-      <button type="button" onClick={syncUrl} className="mt-2 inline-flex items-center gap-1.5 text-xs text-slate-400 underline-offset-2 hover:underline">
+      <button type="button" onClick={syncUrl} className="mt-2 inline-flex items-center gap-1.5 text-xs text-slate-400 dark:text-zinc-500 underline-offset-2 hover:underline">
         {copied ? (
           <>
             <Check className="size-3.5 text-green-600" aria-hidden /> Link copied
@@ -271,21 +271,21 @@ export function QuotationList() {
           />
         ) : (
           <>
-            <Card className="animate-fade-in divide-y divide-slate-100">
+            <Card className="animate-fade-in divide-y divide-slate-100 dark:divide-zinc-800">
               {data.items.map((quote) => (
-                <div key={quote.id} className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 border-l-4 px-4 py-3 transition-colors hover:bg-slate-50", rowAccent[quote.status])}>
+                <div key={quote.id} className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 border-l-4 px-4 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800", rowAccent[quote.status])}>
                   <Link href={`/quotations/${quote.id}`} className="min-w-0 flex-1 transition-colors hover:opacity-80">
-                    <p className="truncate text-sm font-medium text-slate-900">{quote.title || quote.quoteNumber}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{quote.title || quote.quoteNumber}</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-500">
                       {quote.quoteNumber}
                       {quote.sourceQuotationId ? (
-                        <span className="ml-1 inline-flex items-center gap-0.5 text-slate-400"><RefreshCw className="size-2.5" aria-hidden /> re-quote</span>
+                        <span className="ml-1 inline-flex items-center gap-0.5 text-slate-400 dark:text-zinc-500"><RefreshCw className="size-2.5" aria-hidden /> re-quote</span>
                       ) : null}
                       {" · "}{quote.client ? quote.client.companyName || quote.client.name : "No client"} · updated {formatDate(quote.updatedAt)}
                     </p>
                   </Link>
                   {quote.grandTotalPence !== null ? (
-                    <span className="text-sm font-semibold text-slate-900">{formatPenceAsGBP(quote.grandTotalPence)}</span>
+                    <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(quote.grandTotalPence)}</span>
                   ) : null}
                   {(() => {
                     const fixStatus = priceFixStatus(quote);
@@ -302,14 +302,14 @@ export function QuotationList() {
                   <div className="flex items-center gap-1">
                     <Link
                       href={`/quotations/${quote.id}`}
-                      className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                      className="flex size-11 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-500 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
                       aria-label={`Edit ${quote.title || quote.quoteNumber}`}
                     >
                       <Pencil className="size-4" aria-hidden />
                     </Link>
                     <button
                       onClick={() => archive(quote.id, quote.title || quote.quoteNumber)}
-                      className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600"
+                      className="flex size-11 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-500 hover:bg-red-50 hover:text-red-600"
                       aria-label={`Archive ${quote.title || quote.quoteNumber}`}
                     >
                       <Trash2 className="size-4" aria-hidden />
@@ -324,7 +324,7 @@ export function QuotationList() {
                 <Button variant="secondary" size="md" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
                   Previous
                 </Button>
-                <span className="text-sm text-slate-500">
+                <span className="text-sm text-slate-500 dark:text-zinc-500">
                   Page {page} of {totalPages}
                 </span>
                 <Button variant="secondary" size="md" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>

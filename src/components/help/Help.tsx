@@ -82,12 +82,12 @@ export function Help() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {ARTICLES.map((a) => (
           <Card key={a.id} className="p-5">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-zinc-100">
               <a.icon className="size-4 text-primary-600" aria-hidden /> {a.title}
             </h2>
             <ul className="mt-3 space-y-2">
               {a.body.map((p, i) => (
-                <li key={i} className="text-sm leading-relaxed text-slate-600">
+                <li key={i} className="text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
                   {p}
                 </li>
               ))}
@@ -97,8 +97,8 @@ export function Help() {
       </div>
 
       <Card className="p-5">
-        <h2 className="text-sm font-semibold text-slate-900">Need more help?</h2>
-        <p className="mt-1 text-sm text-slate-500">
+        <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Need more help?</h2>
+        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-500">
           For anything else, check the tooltip (the info icon) on the field you&apos;re unsure about, or review the{" "}
           <a href="/terms" className="font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800">
             Terms

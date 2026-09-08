@@ -41,15 +41,15 @@ function DotGrid({ className, color }: { className?: string; color: string }) {
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <main className="relative min-h-screen supports-[min-height:100dvh]:min-h-dvh overflow-hidden bg-gradient-to-br from-slate-50 via-white to-indigo-50/70">
+    <main className="relative min-h-screen supports-[min-height:100dvh]:min-h-dvh overflow-hidden bg-gradient-to-br from-slate-50 via-white to-indigo-50/70 dark:from-zinc-950 dark:via-zinc-900 dark:to-indigo-950/30">
       {/* Decorative backdrop for the light (form) side */}
       <div
         aria-hidden
-        className="pointer-events-none absolute -right-40 -top-40 size-[30rem] rounded-full bg-primary-200/40 blur-3xl"
+        className="pointer-events-none absolute -right-40 -top-40 size-[30rem] rounded-full bg-primary-200/40 blur-3xl dark:bg-primary-800/20"
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute -bottom-48 -left-32 size-[32rem] rounded-full bg-indigo-200/40 blur-3xl"
+        className="pointer-events-none absolute -bottom-48 -left-32 size-[32rem] rounded-full bg-indigo-200/40 blur-3xl dark:bg-indigo-800/20"
       />
       <DotGrid color="#cbd5e1" className="opacity-40" />
 
@@ -97,13 +97,13 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           <div className="w-full max-w-md animate-fade-in motion-reduce:animate-none">
             <div className="mb-6 flex items-center justify-center gap-2.5 lg:hidden">
               <LogoMark />
-              <span className="text-lg font-semibold tracking-tight text-slate-900">Quotation Master</span>
+              <span className="text-lg font-semibold tracking-tight text-slate-900 dark:text-zinc-100">Quotation Master</span>
             </div>
             {children}
-            <p className="mt-8 text-center text-xs text-slate-400">
-              <Link href="/terms" className="hover:text-slate-600">Terms of Service</Link>
+            <p className="mt-8 text-center text-xs text-slate-400 dark:text-zinc-500">
+              <Link href="/terms" className="hover:text-slate-600 dark:hover:text-zinc-300">Terms of Service</Link>
               {" · "}
-              <Link href="/privacy" className="hover:text-slate-600">Privacy Policy</Link>
+              <Link href="/privacy" className="hover:text-slate-600 dark:hover:text-zinc-300">Privacy Policy</Link>
             </p>
           </div>
         </section>
