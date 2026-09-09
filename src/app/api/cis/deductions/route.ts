@@ -1,12 +1,14 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { getCisDeductions } from "@/server/cis";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 
 // GET /api/cis/deductions?year=2026
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "cis:read");
     const url = new URL(req.url);
     const yearParam = url.searchParams.get("year");
 
@@ -18,7 +20,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const deductions = await getCisDeductions(session.user.id, year);
+    const deductions = await getCisDeductions(session.user.id, businessId, year);
     return jsonOk({ deductions });
   } catch (e) {
     return handleApiError(e);

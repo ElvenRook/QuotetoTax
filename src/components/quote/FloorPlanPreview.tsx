@@ -1,0 +1,105 @@
+"use client";
+
+import { useState } from "react";
+import { Maximize2, Minimize2, Info } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { cn } from "@/lib/cn";
+import type { DetectedRoom } from "./FloorPlanRoomList";
+
+interface FloorPlanPreviewProps {
+  imageUrl: string;
+  rooms: DetectedRoom[];
+  filename: string;
+  calibrated: boolean;
+}
+
+const ROOM_BADGE_COLORS: Record<string, string> = {
+  bedroom: "bg-blue-500",
+  bathroom: "bg-cyan-500",
+  kitchen: "bg-orange-500",
+  living_room: "bg-green-500",
+  dining_room: "bg-yellow-500",
+  hallway: "bg-slate-500",
+  utility: "bg-purple-500",
+  garage: "bg-zinc-500",
+  office: "bg-indigo-500",
+  loft: "bg-amber-500",
+  conservatory: "bg-lime-500",
+  other: "bg-gray-500",
+};
+
+export function FloorPlanPreview({ imageUrl, rooms, filename, calibrated }: FloorPlanPreviewProps) {
+  const [expanded, setExpanded] = useState(false);
+  const [hoveredRoom, setHoveredRoom] = useState<string | null>(null);
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <h4 className="text-sm font-medium text-slate-900 dark:text-zinc-100">
+          Floor Plan Preview
+        </h4>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setExpanded(!expanded)}
+          icon={expanded ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+        >
+          {expanded ? "Collapse" : "Expand"}
+        </Button>
+      </div>
+
+      <div
+        className={cn(
+          "relative overflow-hidden rounded-lg border border-slate-200 bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900",
+          expanded ? "max-h-[80vh]" : "max-h-64",
+          "transition-all duration-300",
+        )}
+      >
+        {/* Image */}
+        <img
+          src={imageUrl}
+          alt={filename}
+          className="h-full w-full object-contain"
+          loading="lazy"
+        />
+
+        {/* Room badges overlay — bottom-left */}
+        {rooms.length > 0 && (
+          <div className="absolute bottom-2 left-2 flex flex-wrap gap-1">
+            {rooms.map((room) => (
+              <span
+                key={room.id}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium text-white shadow-sm transition-opacity",
+                  ROOM_BADGE_COLORS[room.type] ?? ROOM_BADGE_COLORS.other,
+                  hoveredRoom && hoveredRoom !== room.id && "opacity-40",
+                )}
+                onMouseEnter={() => setHoveredRoom(room.id)}
+                onMouseLeave={() => setHoveredRoom(null)}
+              >
+                {room.name}
+                <span className="opacity-70">{room.areaM2.toFixed(0)}m²</span>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Calibrated badge — top-right */}
+        {calibrated && (
+          <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-green-500 px-2 py-0.5 text-[10px] font-medium text-white shadow-sm">
+            <svg className="size-2.5" viewBox="0 0 10 10" fill="currentColor">
+              <circle cx="5" cy="5" r="5" />
+            </svg>
+            Calibrated
+          </span>
+        )}
+
+        {/* Room count — top-left */}
+        <div className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
+          <Info className="size-2.5" />
+          {rooms.length} room{rooms.length !== 1 ? "s" : ""}
+        </div>
+      </div>
+    </div>
+  );
+}

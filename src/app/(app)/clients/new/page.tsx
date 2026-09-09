@@ -8,8 +8,8 @@ import { listCustomFields } from "@/server/clients";
 export const metadata: Metadata = { title: "New client" };
 
 export default async function NewClientPage() {
-  const { session } = await requireBusiness();
-  const fields = await listCustomFields(session.user.id);
+  const { session: _session, business } = await requireBusiness();
+  const fields = await listCustomFields(business.id);
   return (
     <div>
       <PageHeader title="New client" description="Capture the details once — reuse them on every quotation." />

@@ -1,16 +1,16 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { db } from "@/server/db";
-import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk } from "@/server/api-utils";
 import { intParam } from "@/lib/query";
-import { serializeInvoice } from "@/server/invoices";
+import { serializeInvoice, INVOICE_INCLUDE } from "@/server/invoices";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { businessId, role } = await requireOrg();
+    authorize(role, "invoice:read");
     const { id } = await params;
-    const businessId = await requireBusinessId(session.user.id);
 
     // Verify the recurring invoice exists and belongs to this business
     const recurring = await db.recurringInvoice.findFirst({ where: { id, businessId } });
@@ -28,14 +28,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         orderBy: { createdAt: "desc" },
         skip: (page - 1) * limit,
         take: limit,
-        include: {
-          client: { select: { id: true, name: true, companyName: true, email: true, phone: true, addressLine1: true, addressLine2: true, city: true, county: true, postcode: true } },
-          sourceQuotation: { select: { id: true, quoteNumber: true, title: true } },
-          creditNoteOf: { select: { id: true, invoiceNumber: true } },
-          creditNotes: { select: { id: true, invoiceNumber: true, grandTotalPence: true, status: true, issuedAt: true }, where: { status: { not: "VOID" } } },
-          lineItems: { orderBy: { sortOrder: "asc" } },
-          payments: { orderBy: { receivedAt: "asc" } },
-        },
+        include: INVOICE_INCLUDE,
       }),
       db.invoice.count({ where: { generatedFromRecurringId: id } }),
     ]);

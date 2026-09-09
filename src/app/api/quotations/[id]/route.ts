@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { getQuoteForOwner, updateQuote, type QuoteLineItemInput, type QuotePatch } from "@/server/quotations";
 import { quotationPatchSchema, lineItemsSchema } from "@/lib/validators";
 import { handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
@@ -11,9 +12,10 @@ import { rateLimitHeaders } from "@/server/rate-limit";
 // GET /api/quotations/[id]
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, role, businessId } = await requireOrg();
+    authorize(role, "quotation:read");
     const { id } = await params;
-    const quote = await getQuoteForOwner(session.user.id, id);
+    const quote = await getQuoteForOwner(session.user.id, businessId, id);
     return jsonOk({ quote });
   } catch (e) {
     return handleApiError(e);
@@ -23,7 +25,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 // PATCH /api/quotations/[id] — autosave: fields and/or lineItems, recomputes totals
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, role, businessId } = await requireOrg();
+    authorize(role, "quotation:update");
     const { id } = await params;
 
     const bucketKey = `quotation:${session.user.id}`;
@@ -49,7 +52,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const patch = toPatch(fields, session.user.id);
-    const result = await updateQuote(session.user.id, id, patch, lineItems?.data?.map(normalizeLineItem));
+    const result = await updateQuote(businessId, id, patch, lineItems?.data?.map(normalizeLineItem), session.user.id);
 
     await writeAudit({
       action: "quotation.update",
@@ -67,10 +70,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 // DELETE /api/quotations/[id] — soft-archive (status ARCHIVED). Real history is kept.
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, role, businessId } = await requireOrg();
+    authorize(role, "quotation:delete");
     const { id } = await params;
     const { setQuoteStatus } = await import("@/server/quotations");
-    const quote = await setQuoteStatus(session.user.id, id, "ARCHIVED");
+    const quote = await setQuoteStatus(businessId, id, "ARCHIVED", session.user.id);
     await writeAudit({ action: "quotation.archive", userId: session.user.id, businessId: quote.businessId, metadata: { quotationId: quote.id, quoteNumber: quote.quoteNumber } });
     return jsonOk({ quote });
   } catch (e) {

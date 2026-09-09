@@ -1,6 +1,5 @@
 import "server-only";
 
-import { requireBusinessId } from "@/server/business-id";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { env } from "@/lib/env";
@@ -54,9 +53,12 @@ async function sendAndRecord(opts: SendAndRecordOpts): Promise<{ record: { id: s
     return null;
   }
 
+  const biz = await db.business.findUnique({ where: { id: opts.businessId }, select: { organizationId: true } });
+
   const record = await db.emailRecord.create({
     data: {
       businessId: opts.businessId,
+      organizationId: biz?.organizationId ?? "",
       quotationId: opts.quotationId,
       invoiceId: opts.invoiceId,
       to: opts.to,
@@ -176,10 +178,11 @@ export async function sendPasswordResetEmail(user: { email: string; name?: strin
  */
 export async function sendQuoteEmail(
   ownerId: string,
+  businessId: string,
   quotationId: string,
   opts: { to?: string; subject?: string; message?: string } = {},
 ) {
-  const quote = await getQuoteForOwner(ownerId, quotationId);
+  const quote = await getQuoteForOwner(ownerId, businessId, quotationId);
   const send = getTransport();
   if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
   if (quote.aiWarningsJson) {
@@ -192,7 +195,6 @@ export async function sendQuoteEmail(
       409,
     );
   }
-  const businessId = await requireBusinessId(ownerId);
 
   const business = await db.business.findFirst({
     where: { id: businessId },
@@ -218,7 +220,7 @@ export async function sendQuoteEmail(
     vars,
   );
 
-  const pdf = await renderQuotePdf(ownerId, quotationId);
+  const pdf = await renderQuotePdf(ownerId, businessId, quotationId);
 
   const photos = await db.attachment.findMany({
     where: { quotationId: quote.id, kind: "QUOTATION_PHOTO" },
@@ -255,16 +257,16 @@ export async function sendQuoteEmail(
  */
 export async function sendInvoiceEmail(
   ownerId: string,
+  businessId: string,
   invoiceId: string,
   opts: { to?: string; subject?: string; message?: string; isChaser?: boolean } = {},
 ) {
-  const invoice = await getInvoiceForOwner(ownerId, invoiceId);
+  const invoice = await getInvoiceForOwner(ownerId, businessId, invoiceId);
   const send = getTransport();
   if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
   if (invoice.aiWarningsJson) {
     throw new ApiError("This invoice contains AI-drafted content that has not been reviewed. Review it before sending.", 409);
   }
-  const businessId = await requireBusinessId(ownerId);
 
   if (opts.isChaser && invoice.clientId) {
     const client = await db.client.findFirst({ where: { id: invoice.clientId, businessId }, select: { emailChaserOptOut: true } });
@@ -319,7 +321,7 @@ export async function sendInvoiceEmail(
     vars,
   );
 
-  const pdf = await renderInvoicePdf(ownerId, invoiceId);
+  const pdf = await renderInvoicePdf(ownerId, businessId, invoiceId);
 
   return sendAndRecord({
     businessId,
@@ -562,15 +564,15 @@ export async function sendPreDueReminder(
 /** Send a follow-up email for a sent quotation. Returns the created EmailRecord. */
 export async function sendQuoteFollowUp(
   ownerId: string,
+  businessId: string,
   quotationId: string,
   opts: { to?: string; message?: string } = {},
 ) {
-  const quote = await getQuoteForOwner(ownerId, quotationId);
+  const quote = await getQuoteForOwner(ownerId, businessId, quotationId);
   const send = getTransport();
   if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
   if (quote.status !== "SENT") throw new ApiError("Follow-up can only be sent for quotations with SENT status.", 409);
 
-  const businessId = await requireBusinessId(ownerId);
   const business = await db.business.findFirst({
     where: { id: businessId },
     select: { name: true, email: true },
@@ -605,4 +607,48 @@ export async function sendQuoteFollowUp(
     throwOnFailure: true,
     logLabel: "quote follow-up",
   });
+}
+
+// ----------------------------------------------------------------------------
+// Team invitation email — fire-and-forget, no EmailRecord (org-level)
+// ----------------------------------------------------------------------------
+
+export async function sendTeamInvitationEmail(
+  to: string,
+  orgName: string,
+  role: string,
+  acceptUrl: string,
+  expiresAt: Date,
+) {
+  const send = getTransport();
+  if (!send) return;
+
+  const expiresStr = expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const roleLabel = role === "owner" ? "Owner" : role === "admin" ? "Admin" : "Member";
+
+  const subject = `You've been invited to join ${orgName} on Quotation Master`;
+  const message = [
+    `Hi,`,
+    ``,
+    `You've been invited to join ${orgName} on Quotation Master as a ${roleLabel}.`,
+    ``,
+    `Click the link below to accept (expires ${expiresStr}):`,
+    acceptUrl,
+    ``,
+    `If you weren't expecting this, you can safely ignore this email.`,
+  ].join("\n");
+
+  try {
+    await emailBreaker.call(
+      () =>
+        retry(
+          () => send.send({ to, subject, text: message }),
+          { attempts: 3, baseDelayMs: 300, maxDelayMs: 2000, isRetryable: emailRetryable },
+        ),
+      emailRetryable,
+    );
+    log("info", `Invitation email sent to ${to}`);
+  } catch (e) {
+    log("warn", `Failed to send invitation email to ${to}: ${emailFailureMessage(e)}`);
+  }
 }

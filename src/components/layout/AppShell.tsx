@@ -7,6 +7,8 @@ import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, S
 import { cn } from "@/lib/cn";
 import { signOut } from "@/lib/auth-client";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { OrgSwitcher, OrgSwitcherMobile } from "@/components/org/OrgSwitcher";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -63,6 +65,10 @@ export function AppShell({
           </div>
         </div>
 
+        <div className="px-3 pb-2">
+          <OrgSwitcher />
+        </div>
+
         <nav className="flex-1 overflow-y-auto px-3 py-2" aria-label="Main navigation">
           <Link
             href="/quotations/new"
@@ -102,6 +108,7 @@ export function AppShell({
             <Link href="/privacy" className="hover:text-slate-600 dark:hover:text-zinc-300">Privacy</Link>
           </nav>
           <div className="mt-2 flex items-center gap-2">
+            <NotificationBell />
             <ThemeToggle />
             <button
               onClick={() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))}
@@ -131,6 +138,8 @@ export function AppShell({
           <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Quotation Master</span>
         </Link>
         <div className="flex items-center gap-1">
+          <OrgSwitcherMobile />
+          <NotificationBell />
           <ThemeToggle />
           <Link
             href="/help"

@@ -3,7 +3,7 @@ import "server-only";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { resolveBusiness } from "@/server/businesses";
-import { requireBusinessId } from "@/server/business-id";
+import { createNotification, NOTIFICATION_TYPES } from "@/server/notifications";
 import { renderQuoteNumber } from "@/lib/calc/numbering";
 import { computeBreakdown } from "@/lib/calc/quote";
 import type { CalcConfig, CalcLineItemInput } from "@/lib/calc/types";
@@ -24,7 +24,7 @@ import { RETAIN_REJECTED_QUOTES_YEARS } from "@/server/quotations-gdpr";
 // Re-export for external consumers
 export type { QuoteDto, QuotePatch, QuoteLineItemInput, QuoteListOptions, LineItemDto } from "@/server/quotations-types";
 export { serializeQuote } from "@/server/quotations-types";
-export { listQuotations, getDashboardStats, listAcceptedQuotations } from "@/server/quotations-dashboard";
+export { listQuotations, getDashboardStats, getUserMetrics, listAcceptedQuotations, getInvoiceUserMetrics } from "@/server/quotations-dashboard";
 export { RETAIN_REJECTED_QUOTES_YEARS, rejectedQuotePastRetention, purgeRetiredQuoteData } from "@/server/quotations-gdpr";
 
 /**
@@ -43,8 +43,7 @@ export { RETAIN_REJECTED_QUOTES_YEARS, rejectedQuotePastRetention, purgeRetiredQ
  * Look up just the quote number of a source quotation (for re-quote indicator).
  * Returns null if the source doesn't exist or isn't accessible.
  */
-export async function getSourceQuoteNumber(ownerId: string, sourceId: string): Promise<string | null> {
-  const businessId = await requireBusinessId(ownerId);
+export async function getSourceQuoteNumber(businessId: string, sourceId: string): Promise<string | null> {
   const row = await db.quotation.findFirst({
     where: { id: sourceId, businessId },
     select: { quoteNumber: true },
@@ -76,6 +75,7 @@ export async function createQuoteDraft(ownerId: string, opts: { clientId?: strin
     const quote = await tx.quotation.create({
       data: {
         businessId,
+        organizationId: null,
         clientId: opts.clientId || null,
         quoteNumber,
         title: opts.title?.trim() || "New quotation",
@@ -101,8 +101,7 @@ export async function createQuoteDraft(ownerId: string, opts: { clientId?: strin
   });
 }
 
-export async function getQuoteForOwner(ownerId: string, quoteId: string) {
-  const businessId = await requireBusinessId(ownerId);
+export async function getQuoteForOwner(ownerId: string, businessId: string, quoteId: string) {
   const quote = await db.quotation.findFirst({
     where: { id: quoteId, businessId },
     include: QUOTE_INCLUDE,
@@ -128,14 +127,14 @@ const PRICING_FIELDS = [
 ] as const satisfies ReadonlyArray<keyof QuotePatch>;
 
 export async function updateQuote(
-  ownerId: string,
+  businessId: string,
   quoteId: string,
   patch: QuotePatch,
-  lineItems?: QuoteLineItemInput[],
+  lineItems: QuoteLineItemInput[] | undefined,
+  ownerId: string,
 ) {
-  const businessId = await requireBusinessId(ownerId);
   let scopeCreepWarning: string | null = null;
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     const quote = await tx.quotation.findFirst({ where: { id: quoteId, businessId } });
     if (!quote) throw new ApiError("Quotation not found", 404);
 
@@ -152,7 +151,7 @@ export async function updateQuote(
       scopeCreepWarning = "This quotation has been accepted. Adding or modifying items should be done via a Variation Order to maintain a clear audit trail and comply with consumer contract regulations.";
     }
 
-    const data: Prisma.QuotationUpdateInput = { updatedByUserId: ownerId };
+    const data: Prisma.QuotationUpdateInput = { updatedByUser: { connect: { id: ownerId } } };
     if (patch.clientId !== undefined) {
       if (patch.clientId) {
         const ok = await tx.client.findFirst({
@@ -206,6 +205,13 @@ export async function updateQuote(
     }
     if (patch.depositPercentBp !== undefined) data.depositPercentBp = patch.depositPercentBp;
     if (patch.paymentScheduleJson !== undefined) data.paymentScheduleJson = patch.paymentScheduleJson;
+    if (patch.assignedToId !== undefined) {
+      if (patch.assignedToId) {
+        data.assignedTo = { connect: { id: patch.assignedToId } };
+      } else {
+        data.assignedTo = { disconnect: true };
+      }
+    }
 
     const updated = await tx.quotation.update({ where: { id: quoteId }, data, include: QUOTE_INCLUDE });
 
@@ -222,7 +228,7 @@ export async function updateQuote(
       });
       await tx.quotation.update({
         where: { id: quoteId },
-        data: { revision: { increment: 1 }, updatedByUserId: ownerId },
+        data: { revision: { increment: 1 }, updatedByUser: { connect: { id: ownerId } } },
       });
     }
 
@@ -270,6 +276,26 @@ export async function updateQuote(
 
     return { ...serializeQuote(finalQuote), scopeCreepWarning };
   });
+
+  // Emit notification for assignment change (best-effort, after transaction commits)
+  if (patch.assignedToId !== undefined && patch.assignedToId) {
+    const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true, name: true } });
+    if (biz?.organizationId) {
+      createNotification({
+        userId: patch.assignedToId,
+        organizationId: biz.organizationId,
+        businessId,
+        actorId: ownerId,
+        type: NOTIFICATION_TYPES.QUOTATION_ASSIGNED,
+        title: `Quotation assigned to you`,
+        body: `You have been assigned to a quotation by ${biz.name}.`,
+        resourceType: "quotation",
+        resourceId: quoteId,
+      });
+    }
+  }
+
+  return result;
 }
 
 async function applyTotals(
@@ -359,8 +385,7 @@ async function applyTotals(
 // Revisions
 // ----------------------------------------------------------------------------
 
-export async function snapshotRevision(ownerId: string, quoteId: string, createdById: string, dataJson: unknown) {
-  const businessId = await requireBusinessId(ownerId);
+export async function snapshotRevision(businessId: string, quoteId: string, createdById: string, dataJson: unknown) {
   await db.$transaction(async (tx) => {
     const quote = await tx.quotation.findFirst({ where: { id: quoteId, businessId } });
     if (!quote) throw new ApiError("Quotation not found", 404);
@@ -374,13 +399,12 @@ export async function snapshotRevision(ownerId: string, quoteId: string, created
     });
     await tx.quotation.update({
       where: { id: quoteId },
-      data: { revision: { increment: 1 }, updatedByUserId: createdById },
+        data: { revision: { increment: 1 }, updatedByUser: { connect: { id: createdById } } },
     });
   });
 }
 
-export async function listRevisionSnapshots(ownerId: string, quoteId: string) {
-  const businessId = await requireBusinessId(ownerId);
+export async function listRevisionSnapshots(ownerId: string, businessId: string, quoteId: string) {
   const quote = await db.quotation.findFirst({ where: { id: quoteId, businessId }, select: { id: true } });
   if (!quote) throw new ApiError("Quotation not found", 404);
   return db.quotationRevision.findMany({
@@ -422,6 +446,7 @@ async function copyQuoteToDraft(
     const copy = await tx.quotation.create({
       data: {
         businessId,
+        organizationId: null,
         clientId: source.clientId,
         quoteNumber,
         status: "DRAFT",
@@ -525,8 +550,7 @@ export async function requoteQuote(ownerId: string, quoteId: string) {
 // Status
 // ----------------------------------------------------------------------------
 
-export async function setQuoteStatus(ownerId: string, quoteId: string, status: QuoteStatus) {
-  const businessId = await requireBusinessId(ownerId);
+export async function setQuoteStatus(businessId: string, quoteId: string, status: QuoteStatus, ownerId: string) {
   return db.$transaction(async (tx) => {
     const quote = await tx.quotation.findFirst({ where: { id: quoteId, businessId } });
     if (!quote) throw new ApiError("Quotation not found", 404);
@@ -571,7 +595,7 @@ export async function setQuoteStatus(ownerId: string, quoteId: string, status: Q
     }
 
     const now = new Date();
-    const data: Prisma.QuotationUpdateInput = { status, updatedByUserId: ownerId };
+    const data: Prisma.QuotationUpdateInput = { status, updatedByUser: { connect: { id: ownerId } } };
 
     // Sending also records the issue date if not yet set, and starts the
     // validity window (expires `validityDays` after the quote is issued).
@@ -619,8 +643,7 @@ export async function setQuoteStatus(ownerId: string, quoteId: string, status: Q
  * stamps the audit trail. Idempotent — a document with no pending warnings is
  * returned unchanged.
  */
-export async function markQuoteAiReviewed(ownerId: string, quoteId: string) {
-  const businessId = await requireBusinessId(ownerId);
+export async function markQuoteAiReviewed(businessId: string, quoteId: string, ownerId: string) {
   return db.$transaction(async (tx) => {
     const quote = await tx.quotation.findFirst({ where: { id: quoteId, businessId } });
     if (!quote) throw new ApiError("Quotation not found", 404);
@@ -633,7 +656,7 @@ export async function markQuoteAiReviewed(ownerId: string, quoteId: string) {
 
     const updated = await tx.quotation.update({
       where: { id: quoteId },
-      data: { aiWarningsJson: null, aiReviewedAt: new Date(), aiReviewedBy: ownerId, updatedByUserId: ownerId },
+      data: { aiWarningsJson: null, aiReviewedAt: new Date(), aiReviewedBy: ownerId, updatedByUser: { connect: { id: ownerId } } },
       include: QUOTE_INCLUDE,
     });
     return serializeQuote(updated);

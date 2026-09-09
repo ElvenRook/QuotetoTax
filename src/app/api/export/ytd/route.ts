@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { getBusinessWithSettings } from "@/server/businesses";
 import { buildYearToDateSummary } from "@/lib/calc/quarterly";
 import { exportCsv, type ExportFormat } from "@/lib/export/csv-export";
@@ -9,7 +10,8 @@ import { currentTaxYearAndQuarter } from "@/server/tax-quarters";
 // GET /api/export/ytd?taxYear=X&format=flonancial|generic
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "tax:read");
     const url = new URL(req.url);
 
     const taxYearParam = url.searchParams.get("taxYear");
@@ -23,7 +25,7 @@ export async function GET(req: NextRequest) {
 
     const format: ExportFormat = formatParam === "generic" ? "generic" : "flonancial";
 
-    const business = await getBusinessWithSettings(session.user.id);
+    const business = await getBusinessWithSettings(session.user.id, businessId);
     if (!business) return jsonError("Business not found", 404);
 
     const { taxYear: currentYear } = currentTaxYearAndQuarter();

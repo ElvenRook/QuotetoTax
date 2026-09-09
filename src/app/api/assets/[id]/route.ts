@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { getAssetForOwner, updateAsset, retireAsset } from "@/server/assets";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
-import { requireBusinessId } from "@/server/business-id";
 import { z } from "zod";
 
 const updateAssetSchema = z.object({
@@ -18,9 +18,10 @@ const updateAssetSchema = z.object({
 // GET /api/assets/[id]
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "asset:read");
     const { id } = await params;
-    const asset = await getAssetForOwner(session.user.id, id);
+    const asset = await getAssetForOwner(session.user.id, businessId, id);
     return jsonOk({ asset });
   } catch (e) {
     return handleApiError(e);
@@ -30,7 +31,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 // PATCH /api/assets/[id]
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "asset:update");
     const { id } = await params;
 
     const body = await readJson(req);
@@ -40,7 +42,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const data = parsed.data;
-    const asset = await updateAsset(session.user.id, id, {
+    const asset = await updateAsset(session.user.id, businessId, id, {
       name: data.name,
       description: data.description,
       purchaseDate: data.purchaseDate !== undefined ? (data.purchaseDate ? new Date(data.purchaseDate) : null) : undefined,
@@ -49,7 +51,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       usefulLifeMonths: data.usefulLifeMonths,
     });
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "asset.update",
       userId: session.user.id,
@@ -67,12 +68,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 // DELETE /api/assets/[id] — retire (soft-delete)
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "asset:delete");
     const { id } = await params;
 
-    const asset = await retireAsset(session.user.id, id);
+    const asset = await retireAsset(session.user.id, businessId, id);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "asset.retire",
       userId: session.user.id,

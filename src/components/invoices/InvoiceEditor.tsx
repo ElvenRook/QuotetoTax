@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Spinner, InvoiceStatusBadge, INVOICE_STATUS_LABELS } from "@/components/ui/display";
+import { Spinner, InvoiceStatusBadge, INVOICE_STATUS_LABELS, UserAttribution } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { RevisionHistory } from "@/components/ui/RevisionHistory";
 import { useAsyncData } from "@/components/ui/useAsyncData";
@@ -65,6 +65,12 @@ export function InvoiceEditor({ invoiceId }: { invoiceId: string }) {
               {invoice.invoiceNumber} · {INVOICE_STATUS_LABELS[invoice.status]} · Revision {invoice.revision}
               {invoice.sourceQuotation ? ` · from ${invoice.sourceQuotation.quoteNumber}` : ""}
             </p>
+            <UserAttribution
+              createdBy={invoice.createdBy}
+              updatedBy={invoice.updatedByUser}
+              createdAt={invoice.createdAt}
+              updatedAt={invoice.updatedAt}
+            />
           </div>
           <InvoiceStatusBadge status={invoice.status} />
         </div>

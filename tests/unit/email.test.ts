@@ -36,7 +36,7 @@ import { sendQuoteEmail, handleEmailWebhook } from "@/server/email";
 
 describe("Email service — config gate", () => {
   it("throws 503 when SMTP is not configured", async () => {
-    await expect(sendQuoteEmail("user-1", "q-1", {})).rejects.toMatchObject({ status: 503 });
+    await expect(sendQuoteEmail("user-1", "biz-1", "q-1", {})).rejects.toMatchObject({ status: 503 });
   });
 });
 

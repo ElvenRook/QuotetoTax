@@ -7,20 +7,13 @@ import { Button } from "@/components/ui/Button";
 
 const STORAGE_KEY = "qm.cookie-banner-dismissed";
 
-/**
- * Informational cookie notice — the app only sets essential sign-in cookies
- * (qm.* session, 30-day), which need no consent under PECR, so this banner
- * explains rather than gates. Dismissal persists in localStorage.
- */
 export function CookieBanner() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     try {
-      setVisible(!localStorage.getItem(STORAGE_KEY));
-    } catch {
-      setVisible(true);
-    }
+      if (!localStorage.getItem(STORAGE_KEY)) setVisible(true);
+    } catch {}
   }, []);
 
   if (!visible) return null;
@@ -28,9 +21,7 @@ export function CookieBanner() {
   function dismiss() {
     try {
       localStorage.setItem(STORAGE_KEY, "1");
-    } catch {
-      // Storage unavailable — banner reappears next load; harmless.
-    }
+    } catch {}
     setVisible(false);
   }
 

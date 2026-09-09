@@ -14,15 +14,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     const link = await getShareLink(token);
     const business = await db.business.findFirst({
       where: { id: link.businessId },
-      select: { ownerId: true },
+      select: { ownerId: true, id: true },
     });
     if (!business) return jsonError("Document not found", 404);
 
     const pdf =
       link.documentType === "QUOTATION" && link.quotationId
-        ? await renderQuotePdf(business.ownerId, link.quotationId)
+        ? await renderQuotePdf(business.ownerId, business.id, link.quotationId)
         : link.invoiceId
-          ? await renderInvoicePdf(business.ownerId, link.invoiceId)
+          ? await renderInvoicePdf(business.ownerId, business.id, link.invoiceId)
           : null;
     if (!pdf) return jsonError("Document not found", 404);
 

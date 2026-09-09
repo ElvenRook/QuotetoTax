@@ -28,10 +28,11 @@ describe("importClients — dedupe + bulk create", () => {
 
   it("skips rows whose email already exists in the business and imports the rest", async () => {
     findMany.mockResolvedValue([{ email: "a@x.com" }] as never);
-    const existing = await clientEmailsForBusiness("owner-1");
+    const existing = await clientEmailsForBusiness("biz-1");
 
     const result = await importClients(
-      "owner-1",
+      "biz-1",
+      "org-1",
       [
         { name: "A", email: "a@x.com" },
         { name: "B", email: "b@x.com" },
@@ -47,10 +48,10 @@ describe("importClients — dedupe + bulk create", () => {
 
   it("normalises email comparison (case + surrounding spaces)", async () => {
     findMany.mockResolvedValue([{ email: "A@X.com " }] as never);
-    const existing = await clientEmailsForBusiness("owner-1");
+    const existing = await clientEmailsForBusiness("biz-1");
     expect(existing.has("a@x.com")).toBe(true);
 
-    const result = await importClients("owner-1", [{ name: "A", email: "a@x.com" }], existing);
+    const result = await importClients("biz-1", "org-1", [{ name: "A", email: "a@x.com" }], existing);
     expect(result.imported).toBe(0);
     expect(result.skippedExisting).toBe(1);
     expect(createMany).not.toHaveBeenCalled();
@@ -58,10 +59,11 @@ describe("importClients — dedupe + bulk create", () => {
 
   it("drops in-file duplicates and reports them", async () => {
     findMany.mockResolvedValue([] as never);
-    const existing = await clientEmailsForBusiness("owner-1");
+    const existing = await clientEmailsForBusiness("biz-1");
 
     const result = await importClients(
-      "owner-1",
+      "biz-1",
+      "org-1",
       [
         { name: "A", email: "a@x.com" },
         { name: "A again", email: "A@X.COM" },
@@ -77,18 +79,18 @@ describe("importClients — dedupe + bulk create", () => {
 
   it("never dedupes rows without an email", async () => {
     findMany.mockResolvedValue([] as never);
-    const existing = await clientEmailsForBusiness("owner-1");
+    const existing = await clientEmailsForBusiness("biz-1");
 
-    const result = await importClients("owner-1", [{ name: "A" }, { name: "A (no email)" }], existing);
+    const result = await importClients("biz-1", "org-1", [{ name: "A" }, { name: "A (no email)" }], existing);
 
     expect(result).toEqual({ imported: 2, skippedExisting: 0, skippedInFile: 0 });
   });
 
   it("returns zeroed counts and skips the write when everything is a duplicate", async () => {
     findMany.mockResolvedValue([{ email: "a@x.com" }] as never);
-    const existing = await clientEmailsForBusiness("owner-1");
+    const existing = await clientEmailsForBusiness("biz-1");
 
-    const result = await importClients("owner-1", [{ name: "A", email: "a@x.com" }], existing);
+    const result = await importClients("biz-1", "org-1", [{ name: "A", email: "a@x.com" }], existing);
 
     expect(result).toEqual({ imported: 0, skippedExisting: 1, skippedInFile: 0 });
     expect(createMany).not.toHaveBeenCalled();
@@ -96,10 +98,11 @@ describe("importClients — dedupe + bulk create", () => {
 
   it("stamps the caller's own businessId on every inserted row", async () => {
     findMany.mockResolvedValue([] as never);
-    const existing = await clientEmailsForBusiness("owner-1");
+    const existing = await clientEmailsForBusiness("biz-1");
 
-    await importClients(
-      "owner-1",
+    const _result = await importClients(
+      "biz-1",
+      "org-1",
       [
         { name: "A", email: "a@x.com" },
         { name: "B", email: "b@x.com" },

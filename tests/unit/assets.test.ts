@@ -56,7 +56,7 @@ describe("asset server functions", () => {
     it("creates an asset with valid data", async () => {
       vi.mocked(dbMock.asset.create).mockResolvedValue(mockAssetRow as never);
 
-      const result = await createAsset("owner-1", {
+      const result = await createAsset("owner-1", "biz-1", {
         name: "Power Drill",
         purchaseCostPence: 15000,
         purchaseDate: new Date("2024-01-15"),
@@ -70,13 +70,13 @@ describe("asset server functions", () => {
 
     it("rejects zero cost", async () => {
       await expect(
-        createAsset("owner-1", { name: "Test", purchaseCostPence: 0 }),
+        createAsset("owner-1", "biz-1", { name: "Test", purchaseCostPence: 0 }),
       ).rejects.toThrow("Purchase cost must be positive");
     });
 
     it("rejects invalid depreciation method", async () => {
       await expect(
-        createAsset("owner-1", {
+        createAsset("owner-1", "biz-1", {
           name: "Test",
           purchaseCostPence: 1000,
           depreciationMethod: "INVALID",
@@ -89,7 +89,7 @@ describe("asset server functions", () => {
     it("returns all assets for a business", async () => {
       vi.mocked(dbMock.asset.findMany).mockResolvedValue([mockAssetRow] as never);
 
-      const result = await listAssets("owner-1");
+      const result = await listAssets("owner-1", "biz-1");
 
       expect(result).toHaveLength(1);
       expect(result[0].name).toBe("Power Drill");
@@ -98,7 +98,7 @@ describe("asset server functions", () => {
     it("filters by status", async () => {
       vi.mocked(dbMock.asset.findMany).mockResolvedValue([] as never);
 
-      await listAssets("owner-1", { status: "RETIRED" });
+      await listAssets("owner-1", "biz-1", { status: "RETIRED" });
 
       const where = dbMock.asset.findMany.mock.calls[0][0].where;
       expect(where.status).toBe("RETIRED");
@@ -116,7 +116,7 @@ describe("asset server functions", () => {
         status: "RETIRED",
       } as never);
 
-      const result = await retireAsset("owner-1", "asset-1");
+      const result = await retireAsset("owner-1", "biz-1", "asset-1");
 
       expect(result.status).toBe("RETIRED");
       expect(dbMock.asset.update).toHaveBeenCalledOnce();
@@ -128,7 +128,7 @@ describe("asset server functions", () => {
         jobAssets: [{ id: "ja-1" }],
       } as never);
 
-      await expect(retireAsset("owner-1", "asset-1")).rejects.toThrow(
+      await expect(retireAsset("owner-1", "biz-1", "asset-1")).rejects.toThrow(
         "Cannot retire an asset that is assigned to an active job",
       );
     });
@@ -148,7 +148,7 @@ describe("asset server functions", () => {
         asset: mockAssetRow,
       } as never);
 
-      const result = await assignAssetToJob("owner-1", "job-1", "asset-1");
+      const result = await assignAssetToJob("owner-1", "biz-1", "job-1", "asset-1");
 
       expect(result.jobId).toBe("job-1");
       expect(result.assetId).toBe("asset-1");
@@ -161,7 +161,7 @@ describe("asset server functions", () => {
       vi.mocked(dbMock.jobAsset.findFirst).mockResolvedValue({ id: "existing" } as never);
 
       await expect(
-        assignAssetToJob("owner-1", "job-1", "asset-1"),
+        assignAssetToJob("owner-1", "biz-1", "job-1", "asset-1"),
       ).rejects.toThrow("Asset is already assigned to this job");
     });
 
@@ -173,7 +173,7 @@ describe("asset server functions", () => {
       } as never);
 
       await expect(
-        assignAssetToJob("owner-1", "job-1", "asset-1"),
+        assignAssetToJob("owner-1", "biz-1", "job-1", "asset-1"),
       ).rejects.toThrow("Can only assign active assets");
     });
   });
@@ -183,7 +183,7 @@ describe("asset server functions", () => {
       vi.mocked(dbMock.jobAsset.findFirst).mockResolvedValue({ id: "ja-1" } as never);
       vi.mocked(dbMock.jobAsset.delete).mockResolvedValue({ id: "ja-1" } as never);
 
-      await unassignAssetFromJob("owner-1", "job-1", "asset-1");
+      await unassignAssetFromJob("owner-1", "biz-1", "job-1", "asset-1");
 
       expect(dbMock.jobAsset.delete).toHaveBeenCalledOnce();
     });
@@ -192,7 +192,7 @@ describe("asset server functions", () => {
       vi.mocked(dbMock.jobAsset.findFirst).mockResolvedValue(null as never);
 
       await expect(
-        unassignAssetFromJob("owner-1", "job-1", "asset-1"),
+        unassignAssetFromJob("owner-1", "biz-1", "job-1", "asset-1"),
       ).rejects.toThrow("Asset assignment not found");
     });
   });
@@ -204,7 +204,7 @@ describe("asset server functions", () => {
         { ...mockAssetRow, id: "asset-2" },
       ] as never);
 
-      const result = await listAvailableAssets("owner-1", "job-1");
+      const result = await listAvailableAssets("owner-1", "biz-1", "job-1");
 
       expect(result).toHaveLength(1);
       expect(result[0].id).toBe("asset-2");
@@ -214,7 +214,7 @@ describe("asset server functions", () => {
       vi.mocked(dbMock.jobAsset.findMany).mockResolvedValue([] as never);
       vi.mocked(dbMock.asset.findMany).mockResolvedValue([mockAssetRow] as never);
 
-      const result = await listAvailableAssets("owner-1", "job-1");
+      const result = await listAvailableAssets("owner-1", "biz-1", "job-1");
 
       expect(result).toHaveLength(1);
     });

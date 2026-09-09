@@ -10,8 +10,8 @@ export const metadata: Metadata = { title: "Credit Note" };
 
 export default async function CreditNotePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { session } = await requireBusiness();
-  const creditNote = await getInvoiceForOwner(session.user.id, id).catch((e) => {
+  const { session, business } = await requireBusiness();
+  const creditNote = await getInvoiceForOwner(session.user.id, business.id, id).catch((e) => {
     if (e?.code === "P2025" || e?.message?.includes("not found")) return null;
     throw e;
   });

@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { updateMileageLog, deleteMileageLog } from "@/server/mileage";
-import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -20,7 +20,8 @@ const updateMileageSchema = z.object({
 // PATCH /api/mileage/[id]
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "mileage:update");
     const { id } = await params;
 
     const bucketKey = `mileage:${session.user.id}`;
@@ -32,7 +33,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return jsonError("Invalid mileage entry", 400, parsed.error.flatten().fieldErrors);
     }
 
-    const updateData: Parameters<typeof updateMileageLog>[2] = {};
+    const updateData: Parameters<typeof updateMileageLog>[3] = {};
     if (parsed.data.date) updateData.date = new Date(parsed.data.date);
     if (parsed.data.fromAddress) updateData.fromAddress = parsed.data.fromAddress;
     if (parsed.data.toAddress) updateData.toAddress = parsed.data.toAddress;
@@ -41,9 +42,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (parsed.data.vehicleType) updateData.vehicleType = parsed.data.vehicleType;
     if (parsed.data.notes !== undefined) updateData.notes = parsed.data.notes;
 
-    const log = await updateMileageLog(session.user.id, id, updateData);
+    const log = await updateMileageLog(session.user.id, businessId, id, updateData);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "mileage.update",
       userId: session.user.id,
@@ -61,15 +61,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 // DELETE /api/mileage/[id]
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "mileage:delete");
     const { id } = await params;
 
     const bucketKey = `mileage:${session.user.id}`;
     const rl = rateLimitHeaders(bucketKey, { limit: 30, windowMs: 60_000 }); if (rl) return rl;
 
-    await deleteMileageLog(session.user.id, id);
+    await deleteMileageLog(session.user.id, businessId, id);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "mileage.delete",
       userId: session.user.id,

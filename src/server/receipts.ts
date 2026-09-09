@@ -2,7 +2,6 @@ import "server-only";
 
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { requireBusinessId } from "@/server/business-id";
 import { saveAttachmentFile, deleteAttachmentFile } from "@/server/storage";
 import { log } from "@/lib/log";
 
@@ -132,6 +131,7 @@ async function processOcrInternal(
  */
 export async function uploadReceipt(
   ownerId: string,
+  businessId: string,
   filename: string,
   contentType: string,
   buffer: Buffer,
@@ -147,7 +147,7 @@ export async function uploadReceipt(
     throw new ApiError("Only JPG, PNG, WebP and PDF receipts are accepted", 400);
   }
 
-  const businessId = await requireBusinessId(ownerId);
+  const _business = await db.business.findFirst({ where: { id: businessId, deletedAt: null } });
 
   // If linking to an expense, verify it belongs to this business
   if (expenseId) {
@@ -159,9 +159,12 @@ export async function uploadReceipt(
 
   const relPath = await saveAttachmentFile(businessId, "receipts", filename, buffer);
 
+  const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true } });
+
   const receipt = await db.receipt.create({
     data: {
       businessId,
+      organizationId: biz?.organizationId ?? "",
       expenseId: expenseId ?? null,
       imagePath: relPath,
       originalFilename: filename,
@@ -178,11 +181,9 @@ export async function uploadReceipt(
  * Process OCR for a receipt. Extracts text/data from the stored image.
  */
 export async function processReceiptOcr(
-  ownerId: string,
+  businessId: string,
   receiptId: string,
 ): Promise<ReceiptDto> {
-  const businessId = await requireBusinessId(ownerId);
-
   const receipt = await db.receipt.findFirst({
     where: { id: receiptId, businessId },
   });
@@ -227,12 +228,10 @@ export async function processReceiptOcr(
  * copies the receipt path to the expense record.
  */
 export async function matchReceiptToExpense(
-  ownerId: string,
+  businessId: string,
   receiptId: string,
   expenseId: string,
 ): Promise<ReceiptDto> {
-  const businessId = await requireBusinessId(ownerId);
-
   const receipt = await db.receipt.findFirst({
     where: { id: receiptId, businessId },
   });
@@ -266,9 +265,9 @@ export async function matchReceiptToExpense(
  */
 export async function getReceipt(
   ownerId: string,
+  businessId: string,
   receiptId: string,
 ): Promise<ReceiptDto> {
-  const businessId = await requireBusinessId(ownerId);
 
   const receipt = await db.receipt.findFirst({
     where: { id: receiptId, businessId },
@@ -283,9 +282,9 @@ export async function getReceipt(
  */
 export async function listReceipts(
   ownerId: string,
+  businessId: string,
   opts?: { ocrStatus?: string },
 ): Promise<ReceiptDto[]> {
-  const businessId = await requireBusinessId(ownerId);
 
   const where: Record<string, unknown> = { businessId };
   if (opts?.ocrStatus) {
@@ -305,9 +304,9 @@ export async function listReceipts(
  */
 export async function deleteReceipt(
   ownerId: string,
+  businessId: string,
   receiptId: string,
 ): Promise<void> {
-  const businessId = await requireBusinessId(ownerId);
 
   const receipt = await db.receipt.findFirst({
     where: { id: receiptId, businessId },
@@ -323,10 +322,8 @@ export async function deleteReceipt(
  * Get unmatched receipts (not linked to any expense).
  */
 export async function getUnmatchedReceipts(
-  ownerId: string,
+  businessId: string,
 ): Promise<ReceiptDto[]> {
-  const businessId = await requireBusinessId(ownerId);
-
   const rows = await db.receipt.findMany({
     where: { businessId, expenseId: null },
     orderBy: { createdAt: "desc" },

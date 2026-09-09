@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { createShareLink } from "@/server/shares";
-import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
@@ -10,13 +10,13 @@ import { writeAudit } from "@/server/audit";
 // (used by the WhatsApp / copy-to-clipboard channel in the send panel).
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "quotation:update");
     const { id } = await params;
 
     const rl = rateLimitHeaders(`share:${session.user.id}`, { limit: 20, windowMs: 60_000 }); if (rl) return rl;
 
     const share = await createShareLink(session.user.id, { quotationId: id });
-    const businessId = await requireBusinessId(session.user.id);
 
     await writeAudit({
       action: "quotation.share.created",

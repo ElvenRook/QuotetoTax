@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import Link from "next/link";
 import {
   CalendarDays,
@@ -15,8 +15,9 @@ import {
 import { cn } from "@/lib/cn";
 import { Card, PageHeader, Spinner, EmptyState, QUOTE_STATUS_LABELS } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
-import { Input, Textarea } from "@/components/ui/inputs";
+import { Input, Textarea, Select } from "@/components/ui/inputs";
 import { clientApi, errorMessage } from "@/lib/client-api";
+import { authClient } from "@/lib/auth-client";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 import {
@@ -35,6 +36,8 @@ type CalendarItem =
       date: string;
       endDate?: string;
       notes?: string;
+      assignedToId?: string | null;
+      assignedTo?: { id: string; name: string } | null;
     }
   | {
       kind: "job";
@@ -69,6 +72,21 @@ const STATUS_BORDER: Record<QuoteStatus, string> = {
 };
 
 const EVENT_BORDER = "border-l-violet-500";
+
+const ASSIGNEE_COLORS = [
+  "bg-blue-500", "bg-emerald-500", "bg-amber-500", "bg-rose-500",
+  "bg-violet-500", "bg-cyan-500", "bg-pink-500", "bg-teal-500",
+];
+
+function assigneeColor(id: string): string {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
+  return ASSIGNEE_COLORS[Math.abs(hash) % ASSIGNEE_COLORS.length];
+}
+
+function initials(name: string): string {
+  return name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+}
 
 function chipClass(item: CalendarItem): string {
   return item.kind === "event" ? EVENT_CHIP : STATUS_CHIP[item.status];
@@ -335,6 +353,7 @@ interface EventFormValues {
   date: string;
   endDate: string;
   notes: string;
+  assignedToId: string;
 }
 
 type EventItem = Extract<CalendarItem, { kind: "event" }>;
@@ -354,6 +373,22 @@ function DayPanel({
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [members, setMembers] = useState<Array<{ id: string; user: { name: string } }>>([]);
+
+  // Load members for assignee dropdown when form opens
+  useEffect(() => {
+    if (!formOpen || members.length > 0) return;
+    const run = async () => {
+      try {
+        const res = await authClient.organization.listMembers();
+        if (!res.error) {
+          const data = res.data as unknown as { members: Array<{ id: string; user: { name: string } }> };
+          setMembers(data.members ?? []);
+        }
+      } catch { /* ignore */ }
+    };
+    void run();
+  }, [formOpen, members.length]);
 
   // Close/reset the form when the selected day changes. Documented "adjust
   // state when props change" render-phase pattern.
@@ -368,7 +403,7 @@ function DayPanel({
 
   function openCreate() {
     setEditing(null);
-    setValues({ title: "", date: selected, endDate: "", notes: "" });
+    setValues({ title: "", date: selected, endDate: "", notes: "", assignedToId: "" });
     setFormOpen(true);
   }
 
@@ -380,6 +415,7 @@ function DayPanel({
       date: item.date,
       endDate: item.endDate ?? "",
       notes: item.notes ?? "",
+      assignedToId: item.assignedToId ?? "",
     });
     setFormOpen(true);
   }
@@ -394,6 +430,7 @@ function DayPanel({
         date: values.date,
         endDate: values.endDate || null,
         notes: values.notes.trim() || null,
+        assignedToId: values.assignedToId || null,
       };
       await clientApi(editing ? `/api/calendar/${editing.id}` : "/api/calendar", {
         method: editing ? "PATCH" : "POST",
@@ -498,6 +535,23 @@ function DayPanel({
                   onChange={(e) => setValues((v) => (v ? { ...v, notes: e.target.value } : v))}
                 />
               </div>
+              {members.length > 0 ? (
+                <div>
+                  <label htmlFor="ev-assignee" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                    Assign to <span className="font-normal text-slate-400 dark:text-zinc-500">(optional)</span>
+                  </label>
+                  <Select
+                    id="ev-assignee"
+                    value={values?.assignedToId ?? ""}
+                    onChange={(e) => setValues((v) => (v ? { ...v, assignedToId: e.target.value } : v))}
+                  >
+                    <option value="">Unassigned</option>
+                    {members.map((m) => (
+                      <option key={m.id} value={m.id}>{m.user.name}</option>
+                    ))}
+                  </Select>
+                </div>
+              ) : null}
               {formError ? <p className="text-sm text-red-600">{formError}</p> : null}
               <div className="flex gap-2">
                 <Button onClick={save} loading={saving} loadingLabel="Saving…">
@@ -564,6 +618,14 @@ function DayPanel({
                         </div>
                       ) : item.notes ? (
                         <p className="mt-0.5 line-clamp-2 text-xs text-slate-500 dark:text-zinc-500">{item.notes}</p>
+                      ) : null}
+                      {item.kind === "event" && item.assignedTo ? (
+                        <div className="mt-1.5 flex items-center gap-1.5">
+                          <span className={cn("inline-flex size-5 items-center justify-center rounded-full text-[9px] font-bold text-white", assigneeColor(item.assignedTo.id))}>
+                            {initials(item.assignedTo.name)}
+                          </span>
+                          <span className="text-xs text-slate-500 dark:text-zinc-400">{item.assignedTo.name}</span>
+                        </div>
                       ) : null}
                     </div>
                   </div>

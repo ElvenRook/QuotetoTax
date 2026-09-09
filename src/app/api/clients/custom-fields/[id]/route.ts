@@ -1,17 +1,17 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { getClientIp, handleApiError, jsonOk } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { deleteCustomField } from "@/server/clients";
-import { requireBusinessId } from "@/server/business-id";
 
 // DELETE /api/clients/custom-fields/[id]
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "client:delete");
     const { id } = await params;
-    const field = await deleteCustomField(session.user.id, id);
-    const businessId = await requireBusinessId(session.user.id);
+    const field = await deleteCustomField(businessId, id);
     await writeAudit({
       action: "client.field.delete",
       userId: session.user.id,

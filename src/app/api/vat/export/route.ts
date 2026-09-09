@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { exportVatCsv } from "@/server/vat";
 import { handleApiError, jsonError } from "@/server/api-utils";
 
 // GET /api/vat/export?periodStart=...&periodEnd=...
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "vat:read");
     const url = new URL(req.url);
     const startParam = url.searchParams.get("periodStart");
     const endParam = url.searchParams.get("periodEnd");
@@ -21,7 +23,7 @@ export async function GET(req: NextRequest) {
       return jsonError("Invalid date format", 400);
     }
 
-    const csv = await exportVatCsv(session.user.id, periodStart, periodEnd);
+    const csv = await exportVatCsv(session.user.id, businessId, periodStart, periodEnd);
 
     return new NextResponse(csv, {
       status: 200,

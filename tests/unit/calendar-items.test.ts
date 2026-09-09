@@ -43,7 +43,7 @@ describe("listCalendarItems — dedupes same-day quotations", () => {
       },
     ]);
 
-    const items = await listCalendarItems("owner-1", "2026-08-01", "2026-08-31");
+    const items = await listCalendarItems("owner-1", "biz-1", "2026-08-01", "2026-08-31");
 
     const jobs = items.filter((i) => i.kind === "job");
     expect(jobs).toHaveLength(1);
@@ -64,7 +64,7 @@ describe("listCalendarItems — dedupes same-day quotations", () => {
       },
     ]);
 
-    const items = await listCalendarItems("owner-1", "2026-08-01", "2026-08-31");
+    const items = await listCalendarItems("owner-1", "biz-1", "2026-08-01", "2026-08-31");
 
     const jobs = items.filter((i) => i.kind === "job");
     expect(jobs).toHaveLength(1);
@@ -86,7 +86,7 @@ describe("listCalendarItems — dedupes same-day quotations", () => {
       },
     ]);
 
-    const items = await listCalendarItems("owner-1", "2026-08-01", "2026-08-31");
+    const items = await listCalendarItems("owner-1", "biz-1", "2026-08-01", "2026-08-31");
 
     const jobs = items.filter((i) => i.kind === "job");
     expect(jobs).toHaveLength(1);
@@ -107,7 +107,7 @@ describe("listCalendarItems — dedupes same-day quotations", () => {
       },
     ]);
 
-    const items = await listCalendarItems("owner-1", "2026-08-01", "2026-08-31");
+    const items = await listCalendarItems("owner-1", "biz-1", "2026-08-01", "2026-08-31");
 
     const jobs = items.filter((i) => i.kind === "job");
     expect(jobs).toHaveLength(1);
@@ -130,7 +130,7 @@ describe("listCalendarItems — dedupes same-day quotations", () => {
       },
     ]);
 
-    const items = await listCalendarItems("owner-1", "2026-08-01", "2026-08-31");
+    const items = await listCalendarItems("owner-1", "biz-1", "2026-08-01", "2026-08-31");
 
     const jobs = items.filter((i) => i.kind === "job");
     expect(jobs).toHaveLength(1);
@@ -142,7 +142,7 @@ describe("listCalendarItems — dedupes same-day quotations", () => {
     // Real Prisma would filter by OR clause; mock returns empty to simulate that
     mockDb.quotation.findMany.mockResolvedValue([]);
 
-    const items = await listCalendarItems("owner-1", "2026-08-01", "2026-08-31");
+    const items = await listCalendarItems("owner-1", "biz-1", "2026-08-01", "2026-08-31");
 
     const jobs = items.filter((i) => i.kind === "job");
     expect(jobs).toHaveLength(0);

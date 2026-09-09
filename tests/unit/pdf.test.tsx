@@ -82,6 +82,12 @@ function sampleQuote(): QuoteDto {
     archivedAt: null,
     createdAt: "2026-08-13",
     updatedAt: "2026-08-13",
+    createdById: "u1",
+    createdBy: { id: "u1", name: "Test User", email: "test@example.com" },
+    updatedByUserId: null,
+    updatedByUser: null,
+    assignedToId: null,
+    assignedTo: null,
     client: { id: "c-1", name: "Jane Doe", companyName: "Doe Properties Ltd", email: "jane@example.com", phone: "020 7946 0958" },
     lineItems: [
       {
@@ -250,6 +256,12 @@ describe("InvoicePdf", () => {
       revision: 1,
       createdAt: "2026-08-13T10:00:00.000Z",
       updatedAt: "2026-08-13T10:00:00.000Z",
+      createdById: "u1",
+      createdBy: { id: "u1", name: "Test User", email: "test@example.com" },
+      updatedByUserId: null,
+      updatedByUser: null,
+      assignedToId: null,
+      assignedTo: null,
       paidPence: 0,
       outstandingPence: 240000,
 client: {
@@ -370,6 +382,12 @@ describe("CreditNotePdf", () => {
       revision: 1,
       createdAt: "2026-08-20T10:00:00.000Z",
       updatedAt: "2026-08-20T10:00:00.000Z",
+      createdById: "u1",
+      createdBy: { id: "u1", name: "Test User", email: "test@example.com" },
+      updatedByUserId: null,
+      updatedByUser: null,
+      assignedToId: null,
+      assignedTo: null,
       paidPence: 0,
       outstandingPence: 0,
       client: {

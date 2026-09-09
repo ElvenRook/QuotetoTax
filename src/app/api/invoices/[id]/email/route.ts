@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { sendInvoiceEmail } from "@/server/email";
-import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
@@ -17,7 +17,8 @@ const emailRequestSchema = z.object({
 // POST /api/invoices/[id]/email — send the invoice PDF to a client
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:update");
     const { id } = await params;
 
     const bucketKey = `email:${session.user.id}`;
@@ -35,9 +36,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       message: parsed.data.message ?? undefined,
       isChaser: parsed.data.isChaser,
     };
-    const { record } = await sendInvoiceEmail(session.user.id, id, opts);
+    const { record } = await sendInvoiceEmail(session.user.id, businessId, id, opts);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "invoice.email.sent",
       userId: session.user.id,

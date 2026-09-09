@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { listClients, createClient, listCustomFields } from "@/server/clients";
-import { requireBusinessId } from "@/server/business-id";
 import { clientSchema } from "@/lib/validators";
 import { intParam } from "@/lib/query";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
@@ -14,9 +14,9 @@ const createSchema = clientSchema.extend({
 });
 
 /** Reject customValues keys that don't belong to this business's fields. */
-async function customFieldKeysAreValid(ownerId: string, customValues: Record<string, string> | undefined): Promise<boolean> {
+async function customFieldKeysAreValid(businessId: string, customValues: Record<string, string> | undefined): Promise<boolean> {
   if (!customValues || Object.keys(customValues).length === 0) return true;
-  const fields = await listCustomFields(ownerId);
+  const fields = await listCustomFields(businessId);
   const allowed = new Set(fields.map((f) => f.id));
   return Object.keys(customValues).every((k) => allowed.has(k));
 }
@@ -24,12 +24,13 @@ async function customFieldKeysAreValid(ownerId: string, customValues: Record<str
 // GET /api/clients?q=&take=&skip=
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session: _session, businessId, orgId: _orgId, role } = await requireOrg();
+    authorize(role, "client:read");
     const url = new URL(req.url);
     const q = url.searchParams.get("q") ?? "";
     const take = intParam(url.searchParams.get("take"), 50);
     const skip = intParam(url.searchParams.get("skip"), 0);
-    const result = await listClients(session.user.id, { q, take, skip });
+    const result = await listClients(businessId, { q, take, skip });
     return jsonOk(result);
   } catch (e) {
     return handleApiError(e);
@@ -39,7 +40,8 @@ export async function GET(req: NextRequest) {
 // POST /api/clients
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, orgId, role } = await requireOrg();
+    authorize(role, "client:create");
     const limited = rateLimitHeaders(`create-client:${getClientIp(req)}`, { limit: 30, windowMs: 60_000 });
     if (limited) return limited;
     const body = await readJson(req);
@@ -47,12 +49,11 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) {
       return jsonError("Please check the client details", 400, parsed.error.flatten().fieldErrors);
     }
-    const ok = await customFieldKeysAreValid(session.user.id, parsed.data.customValues);
+    const ok = await customFieldKeysAreValid(businessId, parsed.data.customValues);
     if (!ok) return jsonError("Unknown custom field", 400);
     const customValues =
       parsed.data.customValues && Object.keys(parsed.data.customValues).length > 0 ? parsed.data.customValues : undefined;
-    const client = await createClient(session.user.id, { ...parsed.data, customValues });
-    const businessId = await requireBusinessId(session.user.id);
+    const client = await createClient(businessId, orgId, { ...parsed.data, customValues });
     await writeAudit({
       action: "client.create",
       userId: session.user.id,

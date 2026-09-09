@@ -1,19 +1,20 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { getInvoiceForOwner, updateInvoice } from "@/server/invoices";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { db } from "@/server/db";
 import type { InvoiceLineItemInput } from "@/server/invoices";
-import { requireBusinessId } from "@/server/business-id";
 import { invoicePatchSchema } from "@/lib/validators";
 
 // GET /api/credit-notes/[id]
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, role, businessId } = await requireOrg();
+    authorize(role, "invoice:read");
     const { id } = await params;
-    const creditNote = await getInvoiceForOwner(session.user.id, id);
+    const creditNote = await getInvoiceForOwner(session.user.id, businessId, id);
     if (creditNote.type !== "CREDIT_NOTE") {
       return jsonError("Not a credit note", 404);
     }
@@ -26,11 +27,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 // PATCH /api/credit-notes/[id] — update a draft credit note
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:update");
     const { id } = await params;
     const body = await readJson(req);
 
-    const creditNote = await getInvoiceForOwner(session.user.id, id);
+    const creditNote = await getInvoiceForOwner(session.user.id, businessId, id);
     if (creditNote.type !== "CREDIT_NOTE") {
       return jsonError("Not a credit note", 404);
     }
@@ -59,17 +61,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       : undefined;
 
     const updated = await updateInvoice(
-      session.user.id,
+      businessId,
       id,
       {
         title: parsed.data.title,
         description: parsed.data.description,
         creditNoteReason: typeof parsed.data.description === "string" ? parsed.data.description : undefined,
       },
+      session.user.id,
       lineItems,
     );
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "credit-note.update",
       userId: session.user.id,
@@ -87,18 +89,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 // DELETE /api/credit-notes/[id] — delete a draft credit note
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:delete");
     const { id } = await params;
 
-    const creditNote = await getInvoiceForOwner(session.user.id, id);
+    const creditNote = await getInvoiceForOwner(session.user.id, businessId, id);
     if (creditNote.type !== "CREDIT_NOTE") {
       return jsonError("Not a credit note", 404);
     }
     if (creditNote.status !== "DRAFT") {
       return jsonError("Only draft credit notes can be deleted", 400);
     }
-
-    const businessId = await requireBusinessId(session.user.id);
 
     // Cascade deletes line items via Prisma relation
     await db.invoice.delete({ where: { id } });

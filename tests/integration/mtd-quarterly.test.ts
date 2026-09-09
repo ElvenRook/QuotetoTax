@@ -24,6 +24,7 @@ let csvExport: typeof import("@/lib/export/csv-export");
 // Fixtures — created once in beforeAll
 let businessId: string;
 let ownerId: string;
+let orgId: string;
 let hmrcOffice: string;
 let hmrcTravel: string;
 let q1Id: string;
@@ -51,14 +52,19 @@ beforeAll(async () => {
     import("@/lib/export/csv-export"),
   ]);
 
-  // Seed: owner, business, settings, HMRC categories
+  // Seed: owner, organization, business, settings, HMRC categories
   const owner = await db.user.create({
     data: { name: "MTD Owner", email: "mtd-owner@test.local", emailVerified: true },
   });
   ownerId = owner.id;
 
+  const org = await db.organization.create({
+    data: { id: `org-mtd-${process.pid}`, name: "MTD Org", slug: `mtd-org-${process.pid}` },
+  });
+  orgId = org.id;
+
   const biz = await db.business.create({
-    data: { ownerId: owner.id, name: "MTD Test Business", slug: `mtd-test-${process.pid}` },
+    data: { ownerId: owner.id, organizationId: orgId, name: "MTD Test Business", slug: `mtd-test-${process.pid}` },
   });
   businessId = biz.id;
 
@@ -87,7 +93,7 @@ beforeAll(async () => {
   hmrcTravel = cats.find((c) => c.code === "travel")!.id;
 
   // Create tax quarters for the test year
-  const quarters = await taxQ.ensureTaxQuartersForYear(ownerId, TAX_YEAR);
+  const quarters = await taxQ.ensureTaxQuartersForYear(ownerId, businessId, TAX_YEAR);
   expect(quarters).toHaveLength(4);
   q1Id = quarters[0].id;
   q2Id = quarters[1].id;
@@ -142,8 +148,8 @@ describe("tax quarter DAO", () => {
   });
 
   it("ensureTaxQuartersForYear is idempotent", async () => {
-    const first = await taxQ.ensureTaxQuartersForYear(ownerId, TAX_YEAR);
-    const second = await taxQ.ensureTaxQuartersForYear(ownerId, TAX_YEAR);
+    const first = await taxQ.ensureTaxQuartersForYear(ownerId, businessId, TAX_YEAR);
+    const second = await taxQ.ensureTaxQuartersForYear(ownerId, businessId, TAX_YEAR);
     expect(first.map((q) => q.id)).toEqual(second.map((q) => q.id));
   });
 
@@ -159,18 +165,18 @@ describe("tax quarter DAO", () => {
   });
 
   it("updateTaxQuarterStatus changes status", async () => {
-    const updated = await taxQ.updateTaxQuarterStatus(ownerId, q2Id, "CLOSED");
+    const updated = await taxQ.updateTaxQuarterStatus(ownerId, businessId, q2Id, "CLOSED");
     expect(updated.status).toBe("CLOSED");
     // Restore for later tests
-    await taxQ.updateTaxQuarterStatus(ownerId, q2Id, "OPEN");
+    await taxQ.updateTaxQuarterStatus(ownerId, businessId, q2Id, "OPEN");
   });
 
   it("updateTaxQuarterStatus rejects 404 for missing quarter", async () => {
-    await rejectsWith(taxQ.updateTaxQuarterStatus(ownerId, "nonexistent-id", "CLOSED"), 404);
+    await rejectsWith(taxQ.updateTaxQuarterStatus(ownerId, businessId, "nonexistent-id", "CLOSED"), 404);
   });
 
   it("listTaxQuarters returns quarters with expense counts", async () => {
-    const list = await taxQ.listTaxQuarters(ownerId, TAX_YEAR);
+    const list = await taxQ.listTaxQuarters(ownerId, businessId, TAX_YEAR);
     expect(list).toHaveLength(4);
     expect(list[0]).toHaveProperty("_count");
     expect(typeof list[0]._count.expenses).toBe("number");
@@ -183,20 +189,20 @@ describe("tax quarter DAO", () => {
 
 describe("category mapping", () => {
   it("upsertCategoryMapping creates a mapping", async () => {
-    const mapping = await taxQ.upsertCategoryMapping(ownerId, "LABOUR", hmrcOffice);
+    const mapping = await taxQ.upsertCategoryMapping(ownerId, businessId, "LABOUR", hmrcOffice);
     expect(mapping.lineItemCategoryId).toBe("LABOUR");
     expect(mapping.hmrcCategoryId).toBe(hmrcOffice);
   });
 
   it("upsertCategoryMapping updates existing mapping", async () => {
-    const updated = await taxQ.upsertCategoryMapping(ownerId, "LABOUR", hmrcTravel);
+    const updated = await taxQ.upsertCategoryMapping(ownerId, businessId, "LABOUR", hmrcTravel);
     expect(updated.hmrcCategoryId).toBe(hmrcTravel);
     // Restore
-    await taxQ.upsertCategoryMapping(ownerId, "LABOUR", hmrcOffice);
+    await taxQ.upsertCategoryMapping(ownerId, businessId, "LABOUR", hmrcOffice);
   });
 
   it("getCategoryMappings returns mappings with HMRC category", async () => {
-    const mappings = await taxQ.getCategoryMappings(ownerId);
+    const mappings = await taxQ.getCategoryMappings(ownerId, businessId);
     expect(mappings.length).toBeGreaterThanOrEqual(1);
     const labour = mappings.find((m) => m.lineItemCategoryId === "LABOUR");
     expect(labour).toBeDefined();
@@ -204,19 +210,19 @@ describe("category mapping", () => {
   });
 
   it("upsertCategoryMapping rejects invalid HMRC category", async () => {
-    await rejectsWith(taxQ.upsertCategoryMapping(ownerId, "MATERIAL", "nonexistent-id"), 404);
+    await rejectsWith(taxQ.upsertCategoryMapping(ownerId, businessId, "MATERIAL", "nonexistent-id"), 404);
   });
 
   it("deleteCategoryMapping removes mapping", async () => {
     // Create a temporary mapping
-    await taxQ.upsertCategoryMapping(ownerId, "SUBCONTRACTOR", hmrcTravel);
-    await taxQ.deleteCategoryMapping(ownerId, "SUBCONTRACTOR");
-    const mappings = await taxQ.getCategoryMappings(ownerId);
+    await taxQ.upsertCategoryMapping(ownerId, businessId, "SUBCONTRACTOR", hmrcTravel);
+    await taxQ.deleteCategoryMapping(ownerId, businessId, "SUBCONTRACTOR");
+    const mappings = await taxQ.getCategoryMappings(ownerId, businessId);
     expect(mappings.find((m) => m.lineItemCategoryId === "SUBCONTRACTOR")).toBeUndefined();
   });
 
   it("deleteCategoryMapping rejects 404 for missing mapping", async () => {
-    await rejectsWith(taxQ.deleteCategoryMapping(ownerId, "NONEXISTENT"), 404);
+    await rejectsWith(taxQ.deleteCategoryMapping(ownerId, businessId, "NONEXISTENT"), 404);
   });
 });
 
@@ -228,7 +234,7 @@ describe("expense CRUD", () => {
   let expenseId: string;
 
   it("createExpense creates an expense in Q1", async () => {
-    const expense = await taxQ.createExpense(ownerId, {
+    const expense = await taxQ.createExpense(ownerId, businessId, {
       taxQuarterId: q1Id,
       hmrcCategoryId: hmrcOffice,
       date: new Date("2025-05-15"),
@@ -242,7 +248,7 @@ describe("expense CRUD", () => {
   });
 
   it("listExpenses returns expenses for quarter", async () => {
-    const list = await taxQ.listExpenses(ownerId, q1Id);
+    const list = await taxQ.listExpenses(ownerId, businessId, q1Id);
     expect(list).toHaveLength(1);
     expect(list[0].id).toBe(expenseId);
   });
@@ -258,7 +264,7 @@ describe("expense CRUD", () => {
 
   it("createExpense rejects date outside quarter range", async () => {
     await rejectsWith(
-      taxQ.createExpense(ownerId, {
+      taxQ.createExpense(ownerId, businessId, {
         taxQuarterId: q1Id,
         hmrcCategoryId: hmrcOffice,
         date: new Date("2025-08-01"), // Q2 date
@@ -271,7 +277,7 @@ describe("expense CRUD", () => {
 
   it("createExpense rejects invalid HMRC category", async () => {
     await rejectsWith(
-      taxQ.createExpense(ownerId, {
+      taxQ.createExpense(ownerId, businessId, {
         taxQuarterId: q1Id,
         hmrcCategoryId: "nonexistent",
         date: new Date("2025-05-01"),
@@ -283,9 +289,9 @@ describe("expense CRUD", () => {
   });
 
   it("createExpense rejects CLOSED quarter", async () => {
-    await taxQ.updateTaxQuarterStatus(ownerId, q2Id, "CLOSED");
+    await taxQ.updateTaxQuarterStatus(ownerId, businessId, q2Id, "CLOSED");
     await rejectsWith(
-      taxQ.createExpense(ownerId, {
+      taxQ.createExpense(ownerId, businessId, {
         taxQuarterId: q2Id,
         hmrcCategoryId: hmrcOffice,
         date: new Date("2025-08-01"),
@@ -294,13 +300,13 @@ describe("expense CRUD", () => {
       }),
       400,
     );
-    await taxQ.updateTaxQuarterStatus(ownerId, q2Id, "OPEN");
+    await taxQ.updateTaxQuarterStatus(ownerId, businessId, q2Id, "OPEN");
   });
 
   it("createExpense rejects SUBMITTED quarter", async () => {
-    await taxQ.updateTaxQuarterStatus(ownerId, q3Id, "SUBMITTED");
+    await taxQ.updateTaxQuarterStatus(ownerId, businessId, q3Id, "SUBMITTED");
     await rejectsWith(
-      taxQ.createExpense(ownerId, {
+      taxQ.createExpense(ownerId, businessId, {
         taxQuarterId: q3Id,
         hmrcCategoryId: hmrcOffice,
         date: new Date("2025-11-01"),
@@ -309,26 +315,26 @@ describe("expense CRUD", () => {
       }),
       400,
     );
-    await taxQ.updateTaxQuarterStatus(ownerId, q3Id, "OPEN");
+    await taxQ.updateTaxQuarterStatus(ownerId, businessId, q3Id, "OPEN");
   });
 
   it("deleteExpense removes expense", async () => {
     await taxQ.deleteExpense(ownerId, expenseId);
-    const list = await taxQ.listExpenses(ownerId, q1Id);
+    const list = await taxQ.listExpenses(ownerId, businessId, q1Id);
     expect(list).toHaveLength(0);
   });
 
   it("deleteExpense rejects CLOSED quarter", async () => {
-    const temp = await taxQ.createExpense(ownerId, {
+    const temp = await taxQ.createExpense(ownerId, businessId, {
       taxQuarterId: q1Id,
       hmrcCategoryId: hmrcOffice,
       date: new Date("2025-06-01"),
       description: "Temp expense",
       amountPence: 5000n,
     });
-    await taxQ.updateTaxQuarterStatus(ownerId, q1Id, "CLOSED");
+    await taxQ.updateTaxQuarterStatus(ownerId, businessId, q1Id, "CLOSED");
     await rejectsWith(taxQ.deleteExpense(ownerId, temp.id), 400);
-    await taxQ.updateTaxQuarterStatus(ownerId, q1Id, "CURRENT");
+    await taxQ.updateTaxQuarterStatus(ownerId, businessId, q1Id, "CURRENT");
     // Clean up
     await db.businessExpense.delete({ where: { id: temp.id } });
   });
@@ -342,13 +348,14 @@ describe("quarterly aggregation", () => {
   beforeAll(async () => {
     // Create a client
     const client = await db.client.create({
-      data: { businessId, name: "Aggregation Test Client", email: "agg@test.local" },
+      data: { businessId, organizationId: orgId, name: "Aggregation Test Client", email: "agg@test.local" },
     });
 
     // Create a quotation with LABOUR and MATERIAL line items
     const quote = await db.quotation.create({
       data: {
         businessId,
+        organizationId: orgId,
         clientId: client.id,
         quoteNumber: "QT-AGG-001",
         title: "Aggregation Test Quote",
@@ -382,6 +389,7 @@ describe("quarterly aggregation", () => {
     await db.invoice.create({
       data: {
         businessId,
+        organizationId: orgId,
         clientId: client.id,
         sourceQuotationId: quote.id,
         invoiceNumber: "INV-AGG-001",
@@ -399,6 +407,7 @@ describe("quarterly aggregation", () => {
     await db.invoice.create({
       data: {
         businessId,
+        organizationId: orgId,
         clientId: client.id,
         invoiceNumber: "INV-AGG-002",
         title: "Invoice B",
@@ -415,6 +424,7 @@ describe("quarterly aggregation", () => {
     await db.invoice.create({
       data: {
         businessId,
+        organizationId: orgId,
         clientId: client.id,
         invoiceNumber: "CN-AGG-001",
         type: "CREDIT_NOTE",
@@ -431,6 +441,7 @@ describe("quarterly aggregation", () => {
     await db.businessExpense.create({
       data: {
         businessId,
+        organizationId: orgId,
         taxQuarterId: q1Id,
         hmrcCategoryId: hmrcOffice,
         date: new Date("2025-04-15"),
@@ -441,6 +452,7 @@ describe("quarterly aggregation", () => {
     await db.businessExpense.create({
       data: {
         businessId,
+        organizationId: orgId,
         taxQuarterId: q1Id,
         hmrcCategoryId: hmrcTravel,
         date: new Date("2025-05-10"),
@@ -453,6 +465,7 @@ describe("quarterly aggregation", () => {
     await db.invoice.create({
       data: {
         businessId,
+        organizationId: orgId,
         clientId: client.id,
         invoiceNumber: "INV-AGG-Q2",
         title: "Invoice Q2",

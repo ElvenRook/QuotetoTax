@@ -144,7 +144,7 @@ const lineItems = [
 
 describe("updateInvoice — revising sent invoices", () => {
   it("snapshots the previous state and bumps the revision when revising a SENT invoice", async () => {
-    const result = await updateInvoice("owner-1", "i1", { title: "Reduced amount" }, lineItems, { revise: true });
+    const result = await updateInvoice("biz-1", "i1", { title: "Reduced amount" }, "owner-1", lineItems, { revise: true });
 
     expect(mockTx.invoiceRevision.create).toHaveBeenCalledTimes(1);
     const snapshot = mockTx.invoiceRevision.create.mock.calls[0][0].data;
@@ -156,25 +156,25 @@ describe("updateInvoice — revising sent invoices", () => {
   });
 
   it("rejects editing a SENT invoice without the explicit revise flag", async () => {
-    await expect(updateInvoice("owner-1", "i1", { title: "Oops" }, lineItems)).rejects.toMatchObject({ status: 409 });
-    await expect(updateInvoice("owner-1", "i1", { title: "Oops" }, lineItems)).rejects.toThrow(/revise it explicitly/);
+    await expect(updateInvoice("biz-1", "i1", { title: "Oops" }, "owner-1", lineItems)).rejects.toMatchObject({ status: 409 });
+    await expect(updateInvoice("biz-1", "i1", { title: "Oops" }, "owner-1", lineItems)).rejects.toThrow(/revise it explicitly/);
     expect(mockTx.invoiceRevision.create).not.toHaveBeenCalled();
   });
 
   it("rejects revising a VOID invoice", async () => {
     row = makeRow({ status: "VOID" });
-    await expect(updateInvoice("owner-1", "i1", { title: "X" }, lineItems, { revise: true })).rejects.toMatchObject({ status: 409 });
+    await expect(updateInvoice("biz-1", "i1", { title: "X" }, "owner-1", lineItems, { revise: true })).rejects.toMatchObject({ status: 409 });
   });
 
   it("rejects revising a PAID invoice — credit note is the correct path", async () => {
     row = makeRow({ status: "PAID" });
-    await expect(updateInvoice("owner-1", "i1", { title: "X" }, lineItems, { revise: true })).rejects.toMatchObject({ status: 409 });
-    await expect(updateInvoice("owner-1", "i1", { title: "X" }, lineItems, { revise: true })).rejects.toThrow(/credit note/);
+    await expect(updateInvoice("biz-1", "i1", { title: "X" }, "owner-1", lineItems, { revise: true })).rejects.toMatchObject({ status: 409 });
+    await expect(updateInvoice("biz-1", "i1", { title: "X" }, "owner-1", lineItems, { revise: true })).rejects.toThrow(/credit note/);
   });
 
   it("leaves DRAFT edits alone — no snapshot, no revision bump", async () => {
     row = makeRow({ status: "DRAFT", revision: 1 });
-    const result = await updateInvoice("owner-1", "i1", { title: "Draft edit" }, lineItems);
+    const result = await updateInvoice("biz-1", "i1", { title: "Draft edit" }, "owner-1", lineItems);
     expect(mockTx.invoiceRevision.create).not.toHaveBeenCalled();
     expect(result.revision).toBe(1);
   });
@@ -188,7 +188,7 @@ describe("updateInvoice — revising sent invoices", () => {
     });
     // Recompute uses the passed line items: net £900 + VAT £180 = £1,080 grand,
     // well below the £1,500 already paid.
-    const result = await updateInvoice("owner-1", "i1", { title: "Reduced" }, lineItems, { revise: true });
+    const result = await updateInvoice("biz-1", "i1", { title: "Reduced" }, "owner-1", lineItems, { revise: true });
     expect(result.status).toBe("PAID");
     const paidCall = mockTx.invoice.update.mock.calls.find((c) => (c[0] as { data?: Record<string, unknown> }).data?.status === "PAID");
     expect(paidCall).toBeTruthy();
@@ -203,7 +203,7 @@ describe("listInvoiceRevisions", () => {
       { revisionNumber: 2, createdAt: new Date("2026-01-02"), createdById: "u1" },
       { revisionNumber: 1, createdAt: new Date("2026-01-01"), createdById: "u1" },
     ]);
-    const list = await listInvoiceRevisions("owner-1", "i1");
+    const list = await listInvoiceRevisions("biz-1", "i1");
     expect(list.map((r) => r.revisionNumber)).toEqual([2, 1]);
     const where = (db.invoiceRevision.findMany as ReturnType<typeof vi.fn>).mock.calls[0][0].where;
     expect(where.invoice.businessId).toBe("biz-1");

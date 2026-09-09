@@ -10,7 +10,6 @@ import "server-only";
  * All amounts are integer pence — no floats.
  */
 import { db } from "@/server/db";
-import { requireBusinessId } from "@/server/business-id";
 import { getTaxYearRange, getTaxYearForDate } from "@/server/mileage";
 
 // ---------------------------------------------------------------------------
@@ -475,13 +474,11 @@ export function calculateEstimatedTax(
  * @param adjustments - Optional tax adjustments (other income, pension, payments, etc.)
  */
 export async function buildSelfAssessment(
-  ownerId: string,
+  businessId: string,
   taxYear: number,
   accountingMethod: string,
   adjustments?: Partial<TaxAdjustments>,
 ): Promise<SelfAssessmentResult> {
-  const businessId = await requireBusinessId(ownerId);
-
   const { start, end } = getTaxYearRange(taxYear);
   const taxYearLabel = `${taxYear - 1}/${String(taxYear).slice(2)}`;
 

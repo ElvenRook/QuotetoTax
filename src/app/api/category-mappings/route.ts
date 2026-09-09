@@ -1,13 +1,15 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { getCategoryMappings, upsertCategoryMapping } from "@/server/tax-quarters";
 import { handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 
 // GET /api/category-mappings — list current business's category mappings
 export async function GET(_req: NextRequest) {
   try {
-    const session = await requireApiUser();
-    const mappings = await getCategoryMappings(session.user.id);
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "tax:read");
+    const mappings = await getCategoryMappings(session.user.id, businessId);
     return jsonOk(mappings);
   } catch (e) {
     return handleApiError(e);
@@ -17,7 +19,8 @@ export async function GET(_req: NextRequest) {
 // POST /api/category-mappings — upsert a mapping
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "tax:create");
     const body = await readJson(req);
 
     if (!body.lineItemCategoryId || typeof body.lineItemCategoryId !== "string") {
@@ -29,6 +32,7 @@ export async function POST(req: NextRequest) {
 
     const mapping = await upsertCategoryMapping(
       session.user.id,
+      businessId,
       body.lineItemCategoryId,
       body.hmrcCategoryId,
     );

@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { matchReceiptToExpense } from "@/server/receipts";
-import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, jsonError, readJson, getClientIp } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
@@ -14,7 +14,8 @@ const matchSchema = z.object({
 // POST /api/receipts/[id]/match — match receipt to an expense
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:update");
     const { id } = await params;
 
     const bucketKey = `receipt-match:${session.user.id}`;
@@ -26,9 +27,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return jsonError("Invalid input", 400, parsed.error.flatten().fieldErrors);
     }
 
-    const receipt = await matchReceiptToExpense(session.user.id, id, parsed.data.expenseId);
+    const receipt = await matchReceiptToExpense(businessId, id, parsed.data.expenseId);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "receipt.match",
       userId: session.user.id,

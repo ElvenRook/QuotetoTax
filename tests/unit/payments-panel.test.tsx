@@ -56,6 +56,12 @@ function serverInvoice(overrides: Record<string, unknown> = {}): InvoiceDto {
     revision: 1,
     createdAt: "2026-01-05T10:00:00.000Z",
     updatedAt: "2026-01-05T10:00:00.000Z",
+    createdById: "u1",
+    createdBy: { id: "u1", name: "Test User", email: "test@example.com" },
+    updatedByUserId: null,
+    updatedByUser: null,
+    assignedToId: null,
+    assignedTo: null,
     paidPence: 0,
     outstandingPence: 48000,
     client: {

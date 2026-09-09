@@ -14,13 +14,13 @@ export const metadata: Metadata = { title: "Edit quotation" };
 
 export default async function EditQuotationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { session } = await requireBusiness();
-  const [quote, business] = await Promise.all([
-    getQuoteForOwner(session.user.id, id).catch((e) => {
+  const { session, business } = await requireBusiness();
+  const [quote, businessSettings] = await Promise.all([
+    getQuoteForOwner(session.user.id, business.id, id).catch((e) => {
       if (e?.code === "P2025" || e?.message?.includes("not found")) return null;
       throw e;
     }),
-    getBusinessWithSettings(session.user.id),
+    getBusinessWithSettings(session.user.id, business.id),
   ]);
   if (!quote) notFound();
 
@@ -52,8 +52,8 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
       <Card className="mt-6 p-4 sm:p-6">
         <QuoteEditor
           initial={quote}
-          priceFixPeriodDays={business?.settings?.priceFixPeriodDays ?? 30}
-          priceFluctuationThresholdBp={business?.settings?.priceFluctuationThresholdBp ?? 500}
+          priceFixPeriodDays={businessSettings?.settings?.priceFixPeriodDays ?? 30}
+          priceFluctuationThresholdBp={businessSettings?.settings?.priceFluctuationThresholdBp ?? 500}
         />
       </Card>
     </div>

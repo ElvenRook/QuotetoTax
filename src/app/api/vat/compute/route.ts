@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { computeVat } from "@/server/vat";
-import { requireBusinessId } from "@/server/business-id";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
@@ -15,7 +15,8 @@ const computeVatSchema = z.object({
 // POST /api/vat/compute — compute VAT for a period
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "vat:create");
 
     const bucketKey = `vat-compute:${session.user.id}`;
     const rl = rateLimitHeaders(bucketKey, { limit: 10, windowMs: 60_000 }); if (rl) return rl;
@@ -32,9 +33,8 @@ export async function POST(req: NextRequest) {
       return jsonError("Invalid date format", 400);
     }
 
-    const computation = await computeVat(session.user.id, periodStart, periodEnd);
+    const computation = await computeVat(session.user.id, businessId, periodStart, periodEnd);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "vat.compute",
       userId: session.user.id,

@@ -1,10 +1,10 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { listJobAssets, assignAssetToJob, listAvailableAssets } from "@/server/assets";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { rateLimitHeaders } from "@/server/rate-limit";
-import { requireBusinessId } from "@/server/business-id";
 import { z } from "zod";
 
 const assignSchema = z.object({
@@ -14,11 +14,12 @@ const assignSchema = z.object({
 // GET /api/jobs/[id]/assets
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "asset:read");
     const { id } = await params;
     const [assigned, available] = await Promise.all([
-      listJobAssets(session.user.id, id),
-      listAvailableAssets(session.user.id, id),
+      listJobAssets(session.user.id, businessId, id),
+      listAvailableAssets(session.user.id, businessId, id),
     ]);
     return jsonOk({ assigned, available });
   } catch (e) {
@@ -29,7 +30,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 // POST /api/jobs/[id]/assets — assign asset
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "job:update");
     const { id } = await params;
 
     const bucketKey = `job-asset:${session.user.id}`;
@@ -41,9 +43,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return jsonError("Invalid request", 400, parsed.error.flatten().fieldErrors);
     }
 
-    const jobAsset = await assignAssetToJob(session.user.id, id, parsed.data.assetId);
+    const jobAsset = await assignAssetToJob(session.user.id, businessId, id, parsed.data.assetId);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "job.asset.assign",
       userId: session.user.id,

@@ -21,12 +21,10 @@ export async function getBusinessIdForOwner(ownerId: string): Promise<string | n
   return business?.id ?? null;
 }
 
-export async function getBusinessWithSettings(ownerId: string) {
-  const business = await db.business.findFirst({
-    where: { ownerId, deletedAt: null },
-    include: { settings: true },
-    orderBy: { createdAt: "asc" },
-  });
+export async function getBusinessWithSettings(ownerId: string, businessId?: string) {
+  const business = businessId
+    ? await db.business.findFirst({ where: { id: businessId, deletedAt: null }, include: { settings: true } })
+    : await db.business.findFirst({ where: { ownerId, deletedAt: null }, include: { settings: true }, orderBy: { createdAt: "asc" } });
   if (!business) return null;
   // every business is created with settings, but guard for safety
   const settings = business.settings ?? (await createDefaultSettings(business.id));
@@ -36,7 +34,7 @@ export async function getBusinessWithSettings(ownerId: string) {
 export type BusinessCreateInput = Omit<Prisma.BusinessUncheckedCreateInput, "ownerId" | "slug"> &
   Partial<Prisma.BusinessSettingsUncheckedCreateInput>;
 
-export async function createBusiness(ownerId: string, input: BusinessCreateInput) {
+export async function createBusiness(ownerId: string, input: BusinessCreateInput, _businessId?: string) {
   const existing = await db.business.findFirst({ where: { ownerId } });
   if (existing) throw new ApiError("A business profile already exists for this account.", 409);
   const slug = makeSlug(input.name, ownerId);
@@ -85,8 +83,11 @@ function createDefaultSettingsData(
 export async function updateBusiness(
   ownerId: string,
   data: JsonPatch,
+  businessId?: string,
 ): Promise<Business> {
-  const existing = await getBusinessByOwnerIdOrDefault(ownerId);
+  const existing = businessId
+    ? await db.business.findFirst({ where: { id: businessId, deletedAt: null } })
+    : await getBusinessByOwnerIdOrDefault(ownerId);
   if (!existing) throw new ApiError("Business not found", 404);
 
   const allowed = pick(data, [
@@ -109,8 +110,10 @@ export async function updateBusiness(
   });
 }
 
-export async function updateBusinessSettings(ownerId: string, data: JsonPatch) {
-  const existing = await getBusinessByOwnerIdOrDefault(ownerId);
+export async function updateBusinessSettings(ownerId: string, data: JsonPatch, businessId?: string) {
+  const existing = businessId
+    ? await db.business.findFirst({ where: { id: businessId, deletedAt: null } })
+    : await getBusinessByOwnerIdOrDefault(ownerId);
   if (!existing) throw new ApiError("Business not found", 404);
   const allowed = pick(data, [
     "currency",
@@ -177,8 +180,10 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch) {
   });
 }
 
-export async function setBusinessLogo(ownerId: string, data: Buffer, mimeType: string, sizeBytes: number) {
-  const existing = await getBusinessByOwnerIdOrDefault(ownerId);
+export async function setBusinessLogo(ownerId: string, data: Buffer, mimeType: string, sizeBytes: number, businessId?: string) {
+  const existing = businessId
+    ? await db.business.findFirst({ where: { id: businessId, deletedAt: null } })
+    : await getBusinessByOwnerIdOrDefault(ownerId);
   if (!existing) throw new ApiError("Business not found", 404);
   return db.business.update({
     where: { id: existing.id },
@@ -186,8 +191,10 @@ export async function setBusinessLogo(ownerId: string, data: Buffer, mimeType: s
   });
 }
 
-export async function getBusinessLogo(ownerId: string) {
-  const existing = await getBusinessByOwnerIdOrDefault(ownerId);
+export async function getBusinessLogo(ownerId: string, businessId?: string) {
+  const existing = businessId
+    ? await db.business.findFirst({ where: { id: businessId, deletedAt: null } })
+    : await getBusinessByOwnerIdOrDefault(ownerId);
   if (!existing?.logoData) return null;
   return {
     data: existing.logoData,
@@ -196,8 +203,10 @@ export async function getBusinessLogo(ownerId: string) {
   };
 }
 
-export async function clearBusinessLogo(ownerId: string) {
-  const existing = await getBusinessByOwnerIdOrDefault(ownerId);
+export async function clearBusinessLogo(ownerId: string, businessId?: string) {
+  const existing = businessId
+    ? await db.business.findFirst({ where: { id: businessId, deletedAt: null } })
+    : await getBusinessByOwnerIdOrDefault(ownerId);
   if (!existing) throw new ApiError("Business not found", 404);
   return db.business.update({
     where: { id: existing.id },
@@ -215,7 +224,7 @@ export async function clearBusinessLogo(ownerId: string) {
 export async function resolveBusiness(ownerId: string) {
   const biz = await getBusinessWithSettings(ownerId);
   if (!biz || !biz.settings) throw new ApiError("No business profile found", 404);
-  return { businessId: biz.id, vatNumber: biz.vatNumber ?? null, settings: biz.settings };
+  return { businessId: biz.id, organizationId: biz.organizationId ?? "", vatNumber: biz.vatNumber ?? null, settings: biz.settings };
 }
 
 async function createDefaultSettings(businessId: string) {

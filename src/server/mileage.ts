@@ -2,7 +2,6 @@ import "server-only";
 
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { requireBusinessId } from "@/server/business-id";
 
 // ---------------------------------------------------------------------------
 // HMRC Approved Mileage Allowance Payments (AMAP) rates
@@ -195,6 +194,7 @@ async function getYearToDateMiles(
 
 export async function createMileageLog(
   ownerId: string,
+  businessId: string,
   data: {
     date: Date;
     fromAddress: string;
@@ -205,7 +205,6 @@ export async function createMileageLog(
     notes?: string;
   },
 ): Promise<MileageLogDto> {
-  const businessId = await requireBusinessId(ownerId);
 
   if (data.distanceMiles <= 0 || data.distanceMiles > 10_000) {
     throw new ApiError("Distance must be between 0 and 10,000 miles", 400);
@@ -223,9 +222,12 @@ export async function createMileageLog(
     config,
   );
 
+  const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true } });
+
   const created = await db.mileageLog.create({
     data: {
       businessId,
+      organizationId: biz?.organizationId ?? "",
       date: data.date,
       fromAddress: data.fromAddress.trim(),
       toAddress: data.toAddress.trim(),
@@ -243,6 +245,7 @@ export async function createMileageLog(
 
 export async function updateMileageLog(
   ownerId: string,
+  businessId: string,
   logId: string,
   data: {
     date?: Date;
@@ -254,7 +257,6 @@ export async function updateMileageLog(
     notes?: string | null;
   },
 ): Promise<MileageLogDto> {
-  const businessId = await requireBusinessId(ownerId);
 
   const existing = await db.mileageLog.findFirst({
     where: { id: logId, businessId },
@@ -334,8 +336,7 @@ async function getYearToDateMilesExcluding(
   return result._sum.distanceMiles ?? 0;
 }
 
-export async function deleteMileageLog(ownerId: string, logId: string) {
-  const businessId = await requireBusinessId(ownerId);
+export async function deleteMileageLog(ownerId: string, businessId: string, logId: string) {
 
   const existing = await db.mileageLog.findFirst({
     where: { id: logId, businessId },
@@ -347,6 +348,7 @@ export async function deleteMileageLog(ownerId: string, logId: string) {
 
 export async function listMileageLogs(
   ownerId: string,
+  businessId: string,
   filters?: {
     startDate?: Date;
     endDate?: Date;
@@ -354,7 +356,6 @@ export async function listMileageLogs(
     year?: number;
   },
 ): Promise<MileageLogDto[]> {
-  const businessId = await requireBusinessId(ownerId);
 
   const where: Record<string, unknown> = { businessId };
 
@@ -382,9 +383,9 @@ export async function listMileageLogs(
 
 export async function getMileageSummary(
   ownerId: string,
+  businessId: string,
   taxYear?: number,
 ): Promise<MileageSummary> {
-  const businessId = await requireBusinessId(ownerId);
 
   const year = taxYear ?? getTaxYearForDate(new Date());
   const { start, end } = getTaxYearRange(year);
@@ -428,16 +429,17 @@ export async function getMileageSummary(
   };
 }
 
-export async function getMileageYtd(ownerId: string): Promise<MileageSummary> {
+export async function getMileageYtd(ownerId: string, businessId: string): Promise<MileageSummary> {
   const currentTaxYear = getTaxYearForDate(new Date());
-  return getMileageSummary(ownerId, currentTaxYear);
+  return getMileageSummary(ownerId, businessId, currentTaxYear);
 }
 
 export async function exportMileageCsv(
   ownerId: string,
+  businessId: string,
   taxYear: number,
 ): Promise<string> {
-  const logs = await listMileageLogs(ownerId, { year: taxYear });
+  const logs = await listMileageLogs(ownerId, businessId, { year: taxYear });
 
   const header = "Date,From,To,Purpose,Distance (miles),Rate (p/mile),Amount (£),Vehicle,Notes";
   const rows = logs.map((log) => {

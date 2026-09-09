@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { getBusinessLogo, setBusinessLogo, clearBusinessLogo } from "@/server/businesses";
 import { getClientIp, handleApiError, jsonError, jsonOk } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -9,7 +10,8 @@ const ALLOWED = ["image/png", "image/jpeg", "image/webp"];
 // POST /api/business/logo — upload logo (≤ 2 MB, content sniffed)
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "business:update");
 
     // Reject oversized bodies before buffering the multipart form — the
     // server would otherwise parse the whole request before we ever look at
@@ -33,7 +35,7 @@ export async function POST(req: NextRequest) {
       return jsonError("Logo must be a valid PNG, JPEG or WebP image", 400);
     }
 
-    const business = await setBusinessLogo(session.user.id, buffer, type, file.size);
+    const business = await setBusinessLogo(session.user.id, buffer, type, file.size, businessId);
     await writeAudit({
       action: "business.logo_update",
       businessId: business.id,
@@ -49,8 +51,9 @@ export async function POST(req: NextRequest) {
 // GET /api/business/logo — serve the logo (authenticated, nosniff)
 export async function GET(_req: NextRequest) {
   try {
-    const session = await requireApiUser();
-    const logo = await getBusinessLogo(session.user.id);
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "business:read");
+    const logo = await getBusinessLogo(session.user.id, businessId);
     if (!logo) return jsonError("No logo uploaded", 404);
     const blob = new Blob([logo.data as unknown as ArrayBuffer], { type: logo.mimeType });
     return new NextResponse(blob, {
@@ -70,8 +73,9 @@ export async function GET(_req: NextRequest) {
 // DELETE /api/business/logo — remove the logo
 export async function DELETE(req: NextRequest) {
   try {
-    const session = await requireApiUser();
-    const business = await clearBusinessLogo(session.user.id);
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "business:update");
+    const business = await clearBusinessLogo(session.user.id, businessId);
     await writeAudit({
       action: "business.logo_remove",
       businessId: business.id,

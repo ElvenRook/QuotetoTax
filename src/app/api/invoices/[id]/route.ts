@@ -1,18 +1,19 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { getInvoiceForOwner, updateInvoice } from "@/server/invoices";
 import { invoicePatchSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
-import { requireBusinessId } from "@/server/business-id";
 
 // GET /api/invoices/[id]
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, role, businessId } = await requireOrg();
+    authorize(role, "invoice:read");
     const { id } = await params;
-    const invoice = await getInvoiceForOwner(session.user.id, id);
+    const invoice = await getInvoiceForOwner(session.user.id, businessId, id);
     return jsonOk({ invoice });
   } catch (e) {
     return handleApiError(e);
@@ -22,7 +23,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 // PATCH /api/invoices/[id] — edit a DRAFT invoice (fields + line items)
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:update");
     const { id } = await params;
 
     const bucketKey = `invoice:${session.user.id}`;
@@ -47,8 +49,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       isManual: li.isManual,
     }));
 
-    const invoice = await updateInvoice(session.user.id, id, parsed.data, lineItems, { revise: parsed.data.revise ?? false });
-    const businessId = await requireBusinessId(session.user.id);
+    const invoice = await updateInvoice(businessId, id, parsed.data, session.user.id, lineItems, { revise: parsed.data.revise ?? false });
     await writeAudit({
       action: "invoice.update",
       userId: session.user.id,

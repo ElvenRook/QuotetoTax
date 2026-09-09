@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { getJobForOwner, updateJobStatus } from "@/server/job-costing";
-import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { z } from "zod";
@@ -13,9 +13,10 @@ const updateStatusSchema = z.object({
 // GET /api/jobs/[id]
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { businessId, role } = await requireOrg();
+    authorize(role, "job:read");
     const { id } = await params;
-    const job = await getJobForOwner(session.user.id, id);
+    const job = await getJobForOwner(businessId, id);
     return jsonOk({ job });
   } catch (e) {
     return handleApiError(e);
@@ -25,7 +26,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 // PATCH /api/jobs/[id] — update status
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "job:update");
     const { id } = await params;
 
     const body = await readJson(req);
@@ -34,9 +36,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return jsonError("Invalid status", 400, parsed.error.flatten().fieldErrors);
     }
 
-    const job = await updateJobStatus(session.user.id, id, parsed.data.status);
+    const job = await updateJobStatus(session.user.id, businessId, id, parsed.data.status);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "job.status",
       userId: session.user.id,

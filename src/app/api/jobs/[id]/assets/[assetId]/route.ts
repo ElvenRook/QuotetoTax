@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { unassignAssetFromJob } from "@/server/assets";
 import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
-import { requireBusinessId } from "@/server/business-id";
 
 // DELETE /api/jobs/[id]/assets/[assetId] — unassign asset
 export async function DELETE(
@@ -11,12 +11,12 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; assetId: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "job:update");
     const { id, assetId } = await params;
 
-    await unassignAssetFromJob(session.user.id, id, assetId);
+    await unassignAssetFromJob(session.user.id, businessId, id, assetId);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "job.asset.unassign",
       userId: session.user.id,

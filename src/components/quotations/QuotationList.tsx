@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Search, FileText, Pencil, Trash2, LayoutGrid, LayoutList, Check, Clock, RefreshCw } from "lucide-react";
+import { Plus, Search, FileText, Pencil, Trash2, LayoutGrid, LayoutList, Check, Clock, RefreshCw, User } from "lucide-react";
 import { Card, EmptyState, Spinner, PageHeader, StatusBadge, QUOTE_STATUS_LABELS } from "@/components/ui/display";
 import { Input, Select } from "@/components/ui/inputs";
 import { Button } from "@/components/ui/Button";
@@ -13,6 +13,7 @@ import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { clientApi } from "@/lib/client-api";
+import { authClient } from "@/lib/auth-client";
 import type { QuoteDto } from "@/server/quotations";
 import type { QuoteStatus } from "@prisma/client";
 import { useAsyncData } from "@/components/ui/useAsyncData";
@@ -50,7 +51,10 @@ export function QuotationList() {
   const [sort, setSort] = useState<string>(searchParams.get("sort") ?? "updated");
   const [page, setPage] = useState(parseInt(searchParams.get("page") ?? "1", 10));
   const [view, setView] = useState<"list" | "board">(searchParams.get("view") === "board" ? "board" : "list");
+  const [mineOnly, setMineOnly] = useState(searchParams.get("mine") === "1");
   const [priceFixDays, setPriceFixDays] = useState(30);
+  const { data: session } = authClient.useSession();
+  const currentUserId = session?.user?.id;
 
   useEffect(() => {
     clientApi<{ settings: { priceFixPeriodDays: number } }>("/api/business")
@@ -66,11 +70,12 @@ export function QuotationList() {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
       if (q) params.set("q", q);
       if (status) params.set("status", status);
+      if (mineOnly && currentUserId) params.set("createdById", currentUserId);
       params.set("sort", sort);
       params.set("page", String(page));
       return clientApi<ListResult>(`/api/quotations?${params.toString()}`, { signal });
     },
-    [q, status, sort, page],
+    [q, status, sort, page, mineOnly, currentUserId],
   );
   useRefreshOnFocus(refetch);
 
@@ -81,6 +86,7 @@ export function QuotationList() {
     if (sort !== "updated") params.set("sort", sort);
     if (page > 1) params.set("page", String(page));
     if (view !== "list") params.set("view", view);
+    if (mineOnly) params.set("mine", "1");
     const qs = params.toString();
     const href = qs ? `/quotations?${qs}` : "/quotations";
     router.replace(href, { scroll: false });
@@ -219,6 +225,18 @@ export function QuotationList() {
           <option value="created">Newest</option>
           <option value="value">Highest value</option>
         </Select>
+        {currentUserId ? (
+          <Button
+            type="button"
+            variant={mineOnly ? "primary" : "secondary"}
+            size="sm"
+            onClick={() => { setMineOnly(!mineOnly); setPage(1); }}
+            className="gap-1.5"
+          >
+            <User className="size-3.5" aria-hidden />
+            Mine
+          </Button>
+        ) : null}
       </div>
 
       <button type="button" onClick={syncUrl} className="mt-2 inline-flex items-center gap-1.5 text-xs text-slate-400 dark:text-zinc-500 underline-offset-2 hover:underline">

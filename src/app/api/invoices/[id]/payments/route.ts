@@ -1,16 +1,17 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { recordInvoicePayment, deleteInvoicePayment } from "@/server/invoices";
 import { invoicePaymentSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
-import { requireBusinessId } from "@/server/business-id";
 
 // POST /api/invoices/[id]/payments — record a payment (PARTIAL → PAID)
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:update");
     const { id } = await params;
 
     const bucketKey = `payment:${session.user.id}`;
@@ -22,9 +23,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return jsonError("Invalid payment", 400, parsed.error.flatten().fieldErrors);
     }
 
-    const invoice = await recordInvoicePayment(session.user.id, id, parsed.data);
+    const invoice = await recordInvoicePayment(businessId, id, session.user.id, parsed.data);
     const lastPayment = invoice.payments[invoice.payments.length - 1];
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "invoice.payment.recorded",
       userId: session.user.id,
@@ -47,7 +47,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 // DELETE /api/invoices/[id]/payments — remove a mis-recorded payment
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:update");
     const { id } = await params;
 
     const bucketKey = `payment-del:${session.user.id}`;
@@ -57,8 +58,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     const paymentId = (body?.paymentId ?? "") as string;
     if (!paymentId) return jsonError("paymentId is required", 400);
 
-    const invoice = await deleteInvoicePayment(session.user.id, id, paymentId);
-    const businessId = await requireBusinessId(session.user.id);
+    const invoice = await deleteInvoicePayment(businessId, id, paymentId, session.user.id);
     await writeAudit({
       action: "invoice.payment.deleted",
       userId: session.user.id,

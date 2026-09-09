@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
 import { renderQuotePdf } from "@/server/pdf";
 import { handleApiError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -7,11 +7,11 @@ import { rateLimitHeaders } from "@/server/rate-limit";
 // GET /api/quotations/[id]/pdf — stream a generated PDF for the owner's quote
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId } = await requireOrg();
     const { id } = await params;
     const bucketKey = `quotation-pdf:${session.user.id}`;
     const rl = rateLimitHeaders(bucketKey, { limit: 30, windowMs: 60_000 }); if (rl) return rl;
-    const pdf = await renderQuotePdf(session.user.id, id);
+    const pdf = await renderQuotePdf(session.user.id, businessId, id);
     return new NextResponse(new Uint8Array(pdf), {
       headers: {
         "Content-Type": "application/pdf",

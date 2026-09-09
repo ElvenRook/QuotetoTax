@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { listInvoiceRevisions } from "@/server/invoices";
 import { handleApiError, jsonOk } from "@/server/api-utils";
 
@@ -7,7 +8,8 @@ import { handleApiError, jsonOk } from "@/server/api-utils";
 // invoice is revised. The latest revision is always the current state.
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, role } = await requireOrg();
+    authorize(role, "invoice:read");
     const { id } = await params;
     const revisions = await listInvoiceRevisions(session.user.id, id);
     return jsonOk({ revisions });

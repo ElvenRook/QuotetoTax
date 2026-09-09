@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { addCostEntry } from "@/server/job-costing";
-import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -20,7 +20,8 @@ const addCostSchema = z.object({
 // POST /api/jobs/[id]/costs — add cost entry
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "job:update");
     const { id } = await params;
 
     const bucketKey = `job-cost:${session.user.id}`;
@@ -32,12 +33,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return jsonError("Invalid cost entry", 400, parsed.error.flatten().fieldErrors);
     }
 
-    const entry = await addCostEntry(session.user.id, id, {
+    const entry = await addCostEntry(session.user.id, businessId, id, {
       ...parsed.data,
       date: parsed.data.date ? new Date(parsed.data.date) : undefined,
     });
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "job-cost.create",
       userId: session.user.id,

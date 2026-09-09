@@ -1,6 +1,6 @@
-import { requireBusinessId } from "@/server/business-id";
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { createInvoiceFromQuotation, createManualInvoice, listInvoices, type InvoiceListOptions } from "@/server/invoices";
 import { invoiceCreateSchema } from "@/lib/validators";
 import { intParam } from "@/lib/query";
@@ -14,7 +14,8 @@ const VALID_STATUSES: InvoiceStatus[] = ["DRAFT", "SENT", "PARTIAL", "PAID", "OV
 // POST /api/invoices — create a manual invoice, or invoice an ACCEPTED quotation
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:create");
     const limited = rateLimitHeaders(`create-invoice:${getClientIp(req)}`, { limit: 30, windowMs: 60_000 });
     if (limited) return limited;
     const body = await readJson(req);
@@ -48,7 +49,6 @@ export async function POST(req: NextRequest) {
       ? await createInvoiceFromQuotation(session.user.id, parsed.data.sourceQuotationId, opts)
       : await createManualInvoice(session.user.id, opts);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "invoice.create",
       userId: session.user.id,
@@ -69,7 +69,8 @@ export async function POST(req: NextRequest) {
 // GET /api/invoices?q=&status=&type=&page=&limit=&sort=
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session: _session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:read");
     const url = new URL(req.url);
     const status = (url.searchParams.get("status") as InvoiceStatus | null) ?? undefined;
     const typeParam = url.searchParams.get("type");
@@ -77,11 +78,13 @@ export async function GET(req: NextRequest) {
       q: url.searchParams.get("q") ?? undefined,
       status: status && VALID_STATUSES.includes(status) ? status : undefined,
       type: typeParam === "CREDIT_NOTE" ? "CREDIT_NOTE" : typeParam === "INVOICE" ? "INVOICE" : undefined,
+      createdById: url.searchParams.get("createdById") ?? undefined,
+      assignedToId: url.searchParams.get("assignedToId") ?? undefined,
       page: intParam(url.searchParams.get("page"), 1, { min: 1 }),
       limit: intParam(url.searchParams.get("limit"), 20, { min: 1 }),
       sort: (url.searchParams.get("sort") as InvoiceListOptions["sort"]) ?? "updated",
     };
-    const result = await listInvoices(session.user.id, opts);
+    const result = await listInvoices(businessId, opts);
     return jsonOk(result);
   } catch (e) {
     return handleApiError(e);

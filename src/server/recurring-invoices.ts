@@ -3,7 +3,6 @@ import "server-only";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { resolveBusiness } from "@/server/businesses";
-import { requireBusinessId } from "@/server/business-id";
 import { billToSnapshot, type BillToClientSource, nextInvoiceNumber } from "@/server/invoices";
 import { toISODate } from "@/lib/format";
 import { retainUntilFor } from "@/lib/retention";
@@ -190,6 +189,7 @@ export function computeNextRunAt(frequency: RecurringFrequency, interval: number
 
 export async function createRecurringInvoice(
   ownerId: string,
+  businessId: string,
   input: {
     clientId?: string | null;
     title: string;
@@ -206,7 +206,8 @@ export async function createRecurringInvoice(
     lineItems?: RecurringInvoiceLineItemInput[];
   },
 ): Promise<RecurringInvoiceDto> {
-  const { businessId, settings } = await resolveBusiness(ownerId);
+  const settings = await db.businessSettings.findUnique({ where: { businessId } });
+  if (!settings) throw new ApiError("Business settings not found", 404);
   return db.$transaction(async (tx) => {
     const clientId = input.clientId ?? null;
     if (clientId) {
@@ -225,6 +226,7 @@ export async function createRecurringInvoice(
     const recurring = await tx.recurringInvoice.create({
       data: {
         businessId,
+        organizationId: null,
         clientId,
         title: input.title.trim(),
         description: input.description ?? "",
@@ -265,6 +267,7 @@ export async function createRecurringInvoice(
 
 export async function updateRecurringInvoice(
   ownerId: string,
+  businessId: string,
   id: string,
   patch: {
     title?: string;
@@ -280,7 +283,6 @@ export async function updateRecurringInvoice(
     remindDaysBefore?: number;
   },
 ): Promise<RecurringInvoiceDto> {
-  const businessId = await requireBusinessId(ownerId);
   return db.$transaction(async (tx) => {
     const existing = await tx.recurringInvoice.findFirst({ where: { id, businessId } });
     if (!existing) throw new ApiError("Recurring invoice not found", 404);
@@ -325,8 +327,7 @@ export async function updateRecurringInvoice(
   });
 }
 
-export async function pauseRecurringInvoice(ownerId: string, id: string): Promise<RecurringInvoiceDto> {
-  const businessId = await requireBusinessId(ownerId);
+export async function pauseRecurringInvoice(businessId: string, id: string): Promise<RecurringInvoiceDto> {
   const existing = await db.recurringInvoice.findFirst({ where: { id, businessId } });
   if (!existing) throw new ApiError("Recurring invoice not found", 404);
   if (existing.status !== "ACTIVE") throw new ApiError("Only active recurring invoices can be paused.", 409);
@@ -339,8 +340,7 @@ export async function pauseRecurringInvoice(ownerId: string, id: string): Promis
   return serializeRecurringInvoice(updated);
 }
 
-export async function resumeRecurringInvoice(ownerId: string, id: string): Promise<RecurringInvoiceDto> {
-  const businessId = await requireBusinessId(ownerId);
+export async function resumeRecurringInvoice(businessId: string, id: string): Promise<RecurringInvoiceDto> {
   const existing = await db.recurringInvoice.findFirst({ where: { id, businessId } });
   if (!existing) throw new ApiError("Recurring invoice not found", 404);
   if (existing.status !== "PAUSED") throw new ApiError("Only paused recurring invoices can be resumed.", 409);
@@ -357,11 +357,10 @@ export async function resumeRecurringInvoice(ownerId: string, id: string): Promi
 }
 
 export async function cancelRecurringInvoice(
-  ownerId: string,
+  businessId: string,
   id: string,
   reason?: string,
 ): Promise<RecurringInvoiceDto> {
-  const businessId = await requireBusinessId(ownerId);
   const existing = await db.recurringInvoice.findFirst({ where: { id, businessId } });
   if (!existing) throw new ApiError("Recurring invoice not found", 404);
   if (existing.status === "CANCELLED") throw new ApiError("Already cancelled.", 409);
@@ -382,8 +381,7 @@ export async function cancelRecurringInvoice(
 // Retrieval / listing
 // ----------------------------------------------------------------------------
 
-export async function getRecurringInvoice(ownerId: string, id: string): Promise<RecurringInvoiceDto> {
-  const businessId = await requireBusinessId(ownerId);
+export async function getRecurringInvoice(ownerId: string, businessId: string, id: string): Promise<RecurringInvoiceDto> {
   const row = await db.recurringInvoice.findFirst({ where: { id, businessId }, include: RECURRING_INCLUDE });
   if (!row) throw new ApiError("Recurring invoice not found", 404);
   return serializeRecurringInvoice(row);
@@ -391,9 +389,9 @@ export async function getRecurringInvoice(ownerId: string, id: string): Promise<
 
 export async function listRecurringInvoices(
   ownerId: string,
+  businessId: string,
   opts: RecurringInvoiceListOptions = {},
 ): Promise<{ items: RecurringInvoiceDto[]; total: number; page: number; limit: number }> {
-  const businessId = await requireBusinessId(ownerId);
   const page = Math.max(opts.page ?? 1, 1);
   const limit = Math.min(opts.limit ?? 20, 100);
 
@@ -445,8 +443,7 @@ export interface UpcomingRecurring {
  * 2. Returns ACTIVE recurrings that are due for generation (nextRunAt <= now).
  * 3. Returns recurrings in the reminder window (nextRunAt within remindDaysBefore).
  */
-export async function sweepRecurringInvoices(ownerId: string) {
-  const businessId = await requireBusinessId(ownerId);
+export async function sweepRecurringInvoices(businessId: string) {
   const now = new Date();
 
   // Find recurrings that need a reminder (nextRunAt within remindDaysBefore, but not yet due)
@@ -490,6 +487,7 @@ export async function sweepRecurringInvoices(ownerId: string) {
         await db.calendarEvent.create({
           data: {
             businessId,
+            organizationId: undefined,
             title: `[Recurring] ${r.title}`,
             date: localMidnight,
             notes: `Upcoming recurring invoice for ${r.client?.companyName || r.client?.name || "client"}. Review or cancel before generation.`,
@@ -535,7 +533,7 @@ export async function generateInvoiceFromRecurring(
   ownerId: string,
   recurringId: string,
 ): Promise<{ invoiceId: string; invoiceNumber: string }> {
-  const { businessId, settings } = await resolveBusiness(ownerId);
+    const { businessId, organizationId, settings } = await resolveBusiness(ownerId);
   return db.$transaction(async (tx) => {
     const recurring = await tx.recurringInvoice.findFirst({
       where: { id: recurringId, businessId },
@@ -558,6 +556,7 @@ export async function generateInvoiceFromRecurring(
     const invoice = await tx.invoice.create({
       data: {
         businessId,
+        organizationId,
         clientId: recurring.clientId,
         generatedFromRecurringId: recurring.id,
         invoiceNumber,

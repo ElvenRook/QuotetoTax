@@ -173,3 +173,44 @@ export function EmptyState({
     </div>
   );
 }
+
+type UserRef = { id: string; name: string; email?: string } | null;
+
+function fmtShortDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+export function UserAttribution({
+  createdBy,
+  updatedBy,
+  createdAt,
+  updatedAt,
+}: {
+  createdBy: UserRef;
+  updatedBy: UserRef;
+  createdAt: string;
+  updatedAt: string;
+}) {
+  const createdName = createdBy?.name || createdBy?.email || "Unknown";
+  const updatedName = updatedBy?.name || "Unknown";
+  const showUpdated = updatedBy && updatedBy.id !== createdBy?.id && updatedAt !== createdAt;
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-zinc-400">
+      <span>
+        Created by <span className="font-medium text-slate-700 dark:text-zinc-300">{createdName}</span>
+        {" · "}
+        {fmtShortDate(createdAt)}
+      </span>
+      {showUpdated ? (
+        <span>
+          Last edited by <span className="font-medium text-slate-700 dark:text-zinc-300">{updatedName}</span>
+          {" · "}
+          {fmtShortDate(updatedAt)}
+        </span>
+      ) : null}
+    </div>
+  );
+}

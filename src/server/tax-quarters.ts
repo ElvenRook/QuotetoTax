@@ -2,7 +2,6 @@ import "server-only";
 
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { requireBusinessId } from "@/server/business-id";
 import { saveAttachmentFile, deleteAttachmentFile } from "@/server/storage";
 import { log } from "@/lib/log";
 import { sniffMimeType } from "@/server/receipts";
@@ -92,8 +91,7 @@ export async function getHmrcCategories() {
   return db.hmrcExpenseCategory.findMany({ orderBy: { name: "asc" } });
 }
 
-export async function ensureTaxQuartersForYear(ownerId: string, taxYear: number) {
-  const businessId = await requireBusinessId(ownerId);
+export async function ensureTaxQuartersForYear(ownerId: string, businessId: string, taxYear: number) {
 
   const quarters = quarterDefinitions(taxYear);
   const results = [];
@@ -123,8 +121,7 @@ export async function ensureTaxQuartersForYear(ownerId: string, taxYear: number)
   return results;
 }
 
-export async function listTaxQuarters(ownerId: string, taxYear?: number) {
-  const businessId = await requireBusinessId(ownerId);
+export async function listTaxQuarters(ownerId: string, businessId: string, taxYear?: number) {
 
   const where: Record<string, unknown> = { businessId };
   if (taxYear) where.taxYear = taxYear;
@@ -136,8 +133,7 @@ export async function listTaxQuarters(ownerId: string, taxYear?: number) {
   });
 }
 
-export async function updateTaxQuarterStatus(ownerId: string, quarterId: string, status: TaxQuarterStatus) {
-  const businessId = await requireBusinessId(ownerId);
+export async function updateTaxQuarterStatus(ownerId: string, businessId: string, quarterId: string, status: TaxQuarterStatus) {
 
   const quarter = await db.taxQuarter.findFirst({
     where: { id: quarterId, businessId },
@@ -150,8 +146,7 @@ export async function updateTaxQuarterStatus(ownerId: string, quarterId: string,
   });
 }
 
-export async function getCategoryMappings(ownerId: string) {
-  const businessId = await requireBusinessId(ownerId);
+export async function getCategoryMappings(ownerId: string, businessId: string) {
 
   return db.lineItemCategoryMapping.findMany({
     where: { businessId },
@@ -161,24 +156,25 @@ export async function getCategoryMappings(ownerId: string) {
 
 export async function upsertCategoryMapping(
   ownerId: string,
+  businessId: string,
   lineItemCategoryId: string,
   hmrcCategoryId: string,
 ) {
-  const businessId = await requireBusinessId(ownerId);
 
   // Verify the HMRC category exists
   const hmrcCat = await db.hmrcExpenseCategory.findUnique({ where: { id: hmrcCategoryId } });
   if (!hmrcCat) throw new ApiError("HMRC category not found", 404);
 
+  const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true } });
+
   return db.lineItemCategoryMapping.upsert({
     where: { businessId_lineItemCategoryId: { businessId, lineItemCategoryId } },
-    create: { businessId, lineItemCategoryId, hmrcCategoryId },
+    create: { businessId, organizationId: biz?.organizationId ?? "", lineItemCategoryId, hmrcCategoryId },
     update: { hmrcCategoryId },
   });
 }
 
-export async function deleteCategoryMapping(ownerId: string, lineItemCategoryId: string) {
-  const businessId = await requireBusinessId(ownerId);
+export async function deleteCategoryMapping(ownerId: string, businessId: string, lineItemCategoryId: string) {
 
   const mapping = await db.lineItemCategoryMapping.findFirst({
     where: { businessId, lineItemCategoryId },
@@ -211,8 +207,7 @@ function serializeExpense(expense: {
   };
 }
 
-export async function listExpenses(ownerId: string, quarterId: string) {
-  const businessId = await requireBusinessId(ownerId);
+export async function listExpenses(ownerId: string, businessId: string, quarterId: string) {
 
   const quarter = await db.taxQuarter.findFirst({
     where: { id: quarterId, businessId },
@@ -229,6 +224,7 @@ export async function listExpenses(ownerId: string, quarterId: string) {
 
 export async function createExpense(
   ownerId: string,
+  businessId: string,
   data: {
     taxQuarterId: string;
     hmrcCategoryId: string;
@@ -238,7 +234,6 @@ export async function createExpense(
     receiptPath?: string;
   },
 ) {
-  const businessId = await requireBusinessId(ownerId);
 
   const quarter = await db.taxQuarter.findFirst({
     where: { id: data.taxQuarterId, businessId },
@@ -273,7 +268,7 @@ export async function createExpense(
 }
 
 export async function updateExpense(
-  ownerId: string,
+  businessId: string,
   expenseId: string,
   data: {
     hmrcCategoryId?: string;
@@ -283,8 +278,6 @@ export async function updateExpense(
     receiptPath?: string | null;
   },
 ) {
-  const businessId = await requireBusinessId(ownerId);
-
   const expense = await db.businessExpense.findFirst({
     where: { id: expenseId, businessId },
     include: { taxQuarter: true },
@@ -315,9 +308,7 @@ export async function updateExpense(
   return serializeExpense(updated);
 }
 
-export async function deleteExpense(ownerId: string, expenseId: string) {
-  const businessId = await requireBusinessId(ownerId);
-
+export async function deleteExpense(businessId: string, expenseId: string) {
   const expense = await db.businessExpense.findFirst({
     where: { id: expenseId, businessId },
     include: { taxQuarter: true },
@@ -338,7 +329,7 @@ const MAX_RECEIPT_BYTES = 10 * 1024 * 1024; // 10 MB
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 
 export async function uploadReceipt(
-  ownerId: string,
+  businessId: string,
   expenseId: string,
   filename: string,
   _contentType: string,
@@ -351,8 +342,6 @@ export async function uploadReceipt(
   if (!detectedType || !ALLOWED_TYPES.has(detectedType)) {
     throw new ApiError("Only JPG, PNG, WebP and PDF receipts are accepted", 400);
   }
-
-  const businessId = await requireBusinessId(ownerId);
 
   const expense = await db.businessExpense.findFirst({
     where: { id: expenseId, businessId },

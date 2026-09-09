@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { listJobs, createJobCosting } from "@/server/job-costing";
-import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -14,7 +14,8 @@ const createJobSchema = z.object({
 // GET /api/jobs?status=PLANNING
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "job:read");
     const url = new URL(req.url);
     const status = url.searchParams.get("status") ?? undefined;
 
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest) {
       return jsonError("Invalid status filter", 400);
     }
 
-    const jobs = await listJobs(session.user.id, { status });
+    const jobs = await listJobs(session.user.id, businessId, { status });
     return jsonOk({ jobs });
   } catch (e) {
     return handleApiError(e);
@@ -32,7 +33,8 @@ export async function GET(req: NextRequest) {
 // POST /api/jobs — create from accepted quotation
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "job:create");
 
     const bucketKey = `job:${session.user.id}`;
     const rl = rateLimitHeaders(bucketKey, { limit: 30, windowMs: 60_000 }); if (rl) return rl;
@@ -43,9 +45,8 @@ export async function POST(req: NextRequest) {
       return jsonError("Invalid request", 400, parsed.error.flatten().fieldErrors);
     }
 
-    const job = await createJobCosting(session.user.id, parsed.data.quotationId);
+    const job = await createJobCosting(session.user.id, businessId, parsed.data.quotationId);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "job.create",
       userId: session.user.id,

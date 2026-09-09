@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { getBusinessWithSettings } from "@/server/businesses";
 import { buildQuarterSummary, buildYearToDateSummary } from "@/lib/calc/quarterly";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
@@ -9,7 +10,8 @@ import { currentTaxYearAndQuarter } from "@/server/tax-quarters";
 // GET /api/export/preview?taxYear=X — full year-to-date summary
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "tax:read");
     const url = new URL(req.url);
 
     const taxYearParam = url.searchParams.get("taxYear");
@@ -25,7 +27,7 @@ export async function GET(req: NextRequest) {
       return jsonError("Invalid quarter (must be 1-4)", 400);
     }
 
-    const business = await getBusinessWithSettings(session.user.id);
+    const business = await getBusinessWithSettings(session.user.id, businessId);
     if (!business) return jsonError("Business not found", 404);
 
     const { taxYear: currentYear } = currentTaxYearAndQuarter();

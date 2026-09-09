@@ -5,7 +5,6 @@ import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { env } from "@/lib/env";
 import { log } from "@/lib/log";
-import { requireBusinessId } from "@/server/business-id";
 import type { ShareDocumentType } from "@prisma/client";
 
 /** How long a share link stays live before it 404s (client re-quote/dispute
@@ -24,8 +23,7 @@ export interface CreateShareLinkInput {
 
 /** Create a share link for one document (tenant-scoped). The returned URL is
  *  the capability — it renders a read-only client view + PDF download. */
-export async function createShareLink(ownerId: string, opts: CreateShareLinkInput) {
-  const businessId = await requireBusinessId(ownerId);
+export async function createShareLink(businessId: string, opts: CreateShareLinkInput) {
   const quotationId = opts.quotationId ?? null;
   const invoiceId = opts.invoiceId ?? null;
   const creditNoteId = opts.creditNoteId ?? null;

@@ -1,11 +1,11 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { voidCreditNote } from "@/server/invoices";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
-import { requireBusinessId } from "@/server/business-id";
 
 const voidSchema = z.object({
   reason: z.string().max(500).optional(),
@@ -14,7 +14,8 @@ const voidSchema = z.object({
 // POST /api/credit-notes/[id]/void — void an issued credit note
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:update");
     const { id } = await params;
 
     const rl = rateLimitHeaders(`credit-note:${session.user.id}`, { limit: 20, windowMs: 60_000 }); if (rl) return rl;
@@ -25,9 +26,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return jsonError("Invalid request", 400, parsed.error.flatten().fieldErrors);
     }
 
-    const creditNote = await voidCreditNote(session.user.id, id, parsed.data.reason);
+    const creditNote = await voidCreditNote(businessId, id, session.user.id, parsed.data.reason);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "credit-note.void",
       userId: session.user.id,

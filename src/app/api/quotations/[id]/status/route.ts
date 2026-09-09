@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { setQuoteStatus, snapshotRevision } from "@/server/quotations";
 import { quotationStatusSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
@@ -9,7 +10,8 @@ import { writeAudit } from "@/server/audit";
 // POST /api/quotations/[id]/status — transition status, snapshot a revision
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, role, businessId } = await requireOrg();
+    authorize(role, "quotation:update");
     const { id } = await params;
 
     const bucketKey = `status:${session.user.id}`;
@@ -19,8 +21,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const parsed = quotationStatusSchema.safeParse(body);
     if (!parsed.success) return jsonError("Invalid status", 400, parsed.error.flatten().fieldErrors);
 
-    const quote = await setQuoteStatus(session.user.id, id, parsed.data.status);
-    await snapshotRevision(session.user.id, id, session.user.id, quote);
+    const quote = await setQuoteStatus(businessId, id, parsed.data.status, session.user.id);
+    await snapshotRevision(businessId, id, session.user.id, quote);
 
     await writeAudit({
       action: `quotation.status.${quote.status.toLowerCase()}`,

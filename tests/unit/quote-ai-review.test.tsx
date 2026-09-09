@@ -111,7 +111,7 @@ describe("QuoteEditor AI review gate", () => {
 
     expect(await screen.findByLabelText("Job title")).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "5. Review" }));
+    await user.click(screen.getByRole("button", { name: "6. Review" }));
 
     const banner = await screen.findByTestId("ai-review-banner");
     expect(banner.textContent).toMatch(/needs your review/);
@@ -137,7 +137,7 @@ describe("QuoteEditor AI review gate", () => {
     render(<QuoteEditor initial={serverQuote() as never} />);
 
     expect(await screen.findByLabelText("Job title")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "5. Review" }));
+    await user.click(screen.getByRole("button", { name: "6. Review" }));
 
     expect(screen.queryByTestId("ai-review-banner")).toBeNull();
   });

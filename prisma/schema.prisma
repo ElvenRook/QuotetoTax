@@ -86,6 +86,8 @@ enum AiGenerationType {
   DRAFT_INVOICE
   DRAFT_CHASER
   SUMMARIZE_RECEIVABLES
+  DETECT_FLOOR_PLAN
+  GENERATE_TRADE_ITEMS
 }
 
 enum TemplateKind {
@@ -98,6 +100,14 @@ enum AttachmentKind {
   QUOTATION_PDF
   LOGO
   QUOTATION_PHOTO
+}
+
+enum FloorPlanStatus {
+  UPLOADING
+  CALIBRATING
+  DETECTING
+  READY
+  FAILED
 }
 
 enum ReminderStatus {
@@ -201,28 +211,41 @@ model User {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  sessions     Session[]   @relation("user_sessions")
-  accounts     Account[]   @relation("user_accounts")
-  businesses   Business[]
-  quotations   Quotation[] @relation("quotation_creator")
-  invoices     Invoice[]   @relation("invoice_creator")
-  revisions    QuotationRevision[]
+  sessions         Session[]           @relation("user_sessions")
+  accounts         Account[]           @relation("user_accounts")
+  businesses       Business[]
+  quotations       Quotation[]         @relation("quotation_creator")
+  quotationUpdates Quotation[]         @relation("quotation_updater")
+  quotationAssigns Quotation[]         @relation("quotation_assignee")
+  invoices         Invoice[]           @relation("invoice_creator")
+  invoiceUpdates   Invoice[]           @relation("invoice_updater")
+  invoiceAssigns   Invoice[]           @relation("invoice_assignee")
+  calendarEvents   CalendarEvent[]     @relation("calendar_assignee")
+  calendarCreated  CalendarEvent[]     @relation("calendar_creator")
+  revisions        QuotationRevision[]
   invoiceRevisions InvoiceRevision[]
-  invoicePayments InvoicePayment[]
-  auditEvents  AuditEvent[]
-  twoFactor    TwoFactor?
+  invoicePayments  InvoicePayment[]
+  auditEvents      AuditEvent[]
+  twoFactor        TwoFactor?
+  members          Member[]
+  invitationsSent  Invitation[]        @relation("invitation_inviter")
+  teamMemberships  TeamMember[]
+  notifications    Notification[]
+  notificationsAsActor Notification[] @relation("NotificationActor")
 }
 
 model Session {
-  id        String   @id @default(cuid())
-  expiresAt DateTime
-  token     String   @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  ipAddress String?
-  userAgent String?
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, name: "user_sessions")
+  id                     String    @id @default(cuid())
+  expiresAt              DateTime
+  token                  String    @unique
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+  ipAddress              String?
+  userAgent              String?
+  userId                 String
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade, name: "user_sessions")
+  activeOrganizationId   String?
+  activeTeamId           String?
 
   @@index([userId])
 }
@@ -274,15 +297,144 @@ model TwoFactor {
 }
 
 // ---------------------------------------------------------------------------
+// Better Auth organization plugin — managed by the adapter.
+// We define the shape so Prisma knows about FK relations.
+// ---------------------------------------------------------------------------
+
+model Member {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String       @default("member")
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, userId])
+  @@index([organizationId])
+  @@index([userId])
+}
+
+model Invitation {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           String
+  teamId         String?
+  status         String       @default("pending")
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  inviterId      String
+  inviter        User         @relation(fields: [inviterId], references: [id], onDelete: Cascade, name: "invitation_inviter")
+
+  @@index([organizationId])
+  @@index([email])
+}
+
+model Team {
+  id             String       @id @default(cuid())
+  name           String
+  memberCount    Int          @default(0)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime?
+  teamMembers    TeamMember[] @relation("team_members")
+
+  @@index([organizationId])
+}
+
+model TeamMember {
+  id               String                 @id @default(cuid())
+  teamId           String
+  team             Team                   @relation(fields: [teamId], references: [id], onDelete: Cascade, name: "team_members")
+  userId           String
+  user             User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  membershipKey    String?                @unique
+  role             String                 @default("member")
+  createdAt        DateTime?
+  permissions      TeamMemberPermission[]
+
+  @@index([teamId])
+  @@index([userId])
+}
+
+model TeamMemberPermission {
+  id             String      @id @default(cuid())
+  teamMemberId   String
+  teamMember     TeamMember  @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
+  permission     String
+  grantedAt      DateTime    @default(now())
+
+  @@unique([teamMemberId, permission])
+  @@index([teamMemberId])
+}
+
+model Organization {
+  id        String   @id
+  name      String
+  slug      String   @unique
+  logo      String?
+  metadata  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  businesses               Business[]
+  clients                  Client[]
+  quotations               Quotation[]
+  invoices                 Invoice[]
+  invoicePayments          InvoicePayment[]
+  aiGenerations            AiGeneration[]
+  emailRecords             EmailRecord[]
+  shareLinks               ShareLink[]
+  calendarEvents           CalendarEvent[]
+  templates                Template[]
+  attachments              Attachment[]
+  floorPlans               FloorPlan[]
+  recurringInvoices        RecurringInvoice[]
+  auditEvents              AuditEvent[]
+  taxQuarters              TaxQuarter[]
+  taxAdjustments           TaxAdjustment[]
+  employments              EmploymentIncome[]
+  savingsIncomes           SavingsIncome[]
+  dividendIncomes          DividendIncome[]
+  propertyIncomes          PropertyIncome[]
+  pensionContributions     PensionContribution[]
+  giftAidDonations         GiftAidDonation[]
+  capitalGains             CapitalGain[]
+  capitalAllowanceClaims   CapitalAllowanceClaim[]
+  businessExpenses         BusinessExpense[]
+  lineItemCategoryMappings LineItemCategoryMapping[]
+  reminderSchedules        ReminderSchedule[]
+  mileageLogs              MileageLog[]
+  jobCostings              JobCosting[]
+  assets                   Asset[]
+  cisDeductions            CisDeduction[]
+  vatComputations          VatComputation[]
+  receipts                 Receipt[]
+  bankImports              BankImport[]
+  bankTransactions         BankTransaction[]
+  clientCustomFields       ClientCustomField[]
+  members                  Member[]
+  invitations              Invitation[]
+  teams                    Team[]
+  businessSettings         BusinessSettings[]
+  notifications            Notification[]
+}
+
+// ---------------------------------------------------------------------------
 // Domain models
 // ---------------------------------------------------------------------------
 
 model Business {
-  id             String   @id @default(cuid())
+  id             String        @id @default(cuid())
   ownerId        String
-  owner          User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  owner          User          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   name           String
-  slug           String   @unique
+  slug           String        @unique
   logoData       Bytes?
   logoMimeType   String?
   logoSizeBytes  Int?
@@ -297,226 +449,241 @@ model Business {
   website        String?
   registrationNo String?
   vatNumber      String?
-  quoteSeq       Int      @default(0)
-  invoiceSeq     Int      @default(0)
-  creditNoteSeq  Int      @default(0)
-  paymentSeq     Int      @default(0)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  quoteSeq       Int           @default(0)
+  invoiceSeq     Int           @default(0)
+  creditNoteSeq  Int           @default(0)
+  paymentSeq     Int           @default(0)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
   deletedAt      DateTime?
 
-  settings      BusinessSettings?
-  clients       Client[]
-  quotations    Quotation[]
-  invoices      Invoice[]
-  calendarEvents CalendarEvent[]
-  templates     Template[]
-  attachments   Attachment[]
-  emailRecords  EmailRecord[]
-  shareLinks    ShareLink[]
-  aiGenerations AiGeneration[]
-  auditEvents   AuditEvent[]
-  clientCustomFields ClientCustomField[]
-  recurringInvoices RecurringInvoice[]
-  taxQuarters       TaxQuarter[]
-  businessExpenses  BusinessExpense[]
+  settings                 BusinessSettings?
+  clients                  Client[]
+  quotations               Quotation[]
+  invoices                 Invoice[]
+  calendarEvents           CalendarEvent[]
+  templates                Template[]
+  attachments              Attachment[]
+  emailRecords             EmailRecord[]
+  shareLinks               ShareLink[]
+  aiGenerations            AiGeneration[]
+  auditEvents              AuditEvent[]
+  clientCustomFields       ClientCustomField[]
+  recurringInvoices        RecurringInvoice[]
+  taxQuarters              TaxQuarter[]
+  businessExpenses         BusinessExpense[]
   lineItemCategoryMappings LineItemCategoryMapping[]
-  reminderSchedules ReminderSchedule[]
-  mileageLogs       MileageLog[]
-  jobCostings       JobCosting[]
-  assets            Asset[]
-  cisDeductions     CisDeduction[]
-  vatComputations   VatComputation[]
-  receipts          Receipt[]
-  invoicePayments   InvoicePayment[]
-  bankImports       BankImport[]
-  bankTransactions  BankTransaction[]
-  taxAdjustments    TaxAdjustment[]
-  employments        EmploymentIncome[]
-  savingsIncomes     SavingsIncome[]
-  dividendIncomes    DividendIncome[]
-  propertyIncomes    PropertyIncome[]
-  pensionContributions PensionContribution[]
-  giftAidDonations   GiftAidDonation[]
-  capitalGains       CapitalGain[]
-  capitalAllowanceClaims CapitalAllowanceClaim[]
+  reminderSchedules        ReminderSchedule[]
+  mileageLogs              MileageLog[]
+  jobCostings              JobCosting[]
+  assets                   Asset[]
+  cisDeductions            CisDeduction[]
+  vatComputations          VatComputation[]
+  receipts                 Receipt[]
+  floorPlans               FloorPlan[]
+  invoicePayments          InvoicePayment[]
+  bankImports              BankImport[]
+  bankTransactions         BankTransaction[]
+  taxAdjustments           TaxAdjustment[]
+  employments              EmploymentIncome[]
+  savingsIncomes           SavingsIncome[]
+  dividendIncomes          DividendIncome[]
+  propertyIncomes          PropertyIncome[]
+  pensionContributions     PensionContribution[]
+  giftAidDonations         GiftAidDonation[]
+  capitalGains             CapitalGain[]
+  capitalAllowanceClaims   CapitalAllowanceClaim[]
+  notifications            Notification[]
 
-  @@unique([ownerId])
+  @@index([ownerId])
+  @@index([organizationId])
 }
 
 model ClientCustomField {
-  id         String   @id @default(cuid())
-  businessId String
-  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  id             String       @id @default(cuid())
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   // TEXT | LINK | PHONE | DATE — a display hint for the form and import.
-  type       String   @default("TEXT")
-  name       String
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  type           String       @default("TEXT")
+  name           String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
-  @@index([businessId])
   @@unique([businessId, name])
+  @@index([businessId])
+  @@index([organizationId])
 }
 
 model BusinessSettings {
-  id                       String  @id @default(cuid())
-  businessId               String  @unique
-  business                 Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  id             String       @id @default(cuid())
+  businessId     String       @unique
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
 
-  currency                 String  @default("GBP")
+  currency String @default("GBP")
 
   // VAT / tax (basis points — 20% VAT = 2000)
-  vatRateBp                Int     @default(2000)
-  vatNumber                String?
+  vatRateBp Int     @default(2000)
+  vatNumber String?
 
   // Invoicing: whether this business issues VAT invoices, default invoice
   // number format, payment terms and the Bank of England base rate snapshot
   // used for statutory interest (Late Payment Act 1998) on overdue invoices.
-  isVatRegistered          Boolean @default(false)
-  invoiceNumberFormat      String  @default("INV-{SEQ:5}-{YYYY}")
-  creditNoteNumberFormat   String  @default("CN-{SEQ:5}-{YYYY}")
-  defaultInvoicePaymentTerms String @default("Payment due within 30 days of the invoice date.")
-  defaultInvoicePaymentDays Int    @default(30)
-  statutoryInterestBaseRateBp Int  @default(500)
+  isVatRegistered             Boolean @default(false)
+  invoiceNumberFormat         String  @default("INV-{SEQ:5}-{YYYY}")
+  creditNoteNumberFormat      String  @default("CN-{SEQ:5}-{YYYY}")
+  defaultInvoicePaymentTerms  String  @default("Payment due within 30 days of the invoice date.")
+  defaultInvoicePaymentDays   Int     @default(30)
+  statutoryInterestBaseRateBp Int     @default(500)
   // GDPR: when enabled, no data ever leaves this machine — AI features run in
   // the keyless offline starter mode even if an external provider is configured.
-  aiPrivacyMode             Boolean @default(false)
+  aiPrivacyMode               Boolean @default(false)
 
   // HMRC MTD: cash basis (default) or accruals
-  accountingMethod          String  @default("cash")
+  accountingMethod String @default("cash")
 
   // Payment & validity
-  paymentTerms             String  @default("Payment due within 14 days of the quotation issue date.")
-  validityDays             Int     @default(30)
+  paymentTerms String @default("Payment due within 14 days of the quotation issue date.")
+  validityDays Int    @default(30)
 
   // Defaults that populate new quotations
-  defaultLabourMarkupBp    Int     @default(0)
-  defaultMaterialMarkupBp  Int     @default(0)
-  defaultOverheadPctBp     Int     @default(0)
-  defaultProfitPctBp       Int     @default(0)
-  defaultContingencyPctBp  Int     @default(0)
-  defaultDiscountType      DiscountType @default(PERCENT)
-  defaultDiscountValueBp   Int     @default(0)
-  defaultLabourRatePence   BigInt?
-  defaultTermsAndConditions String  @default("Standard terms and conditions apply.")
+  defaultLabourMarkupBp       Int          @default(0)
+  defaultMaterialMarkupBp     Int          @default(0)
+  defaultOverheadPctBp        Int          @default(0)
+  defaultProfitPctBp          Int          @default(0)
+  defaultContingencyPctBp     Int          @default(0)
+  defaultDiscountType         DiscountType @default(PERCENT)
+  defaultDiscountValueBp      Int          @default(0)
+  defaultLabourRatePence      BigInt?
+  defaultTermsAndConditions   String       @default("Standard terms and conditions apply.")
   // UK Consumer Contracts Regulations 2013: show cancellation notice on quotes
-  includeCancellationNotice Boolean @default(true)
+  includeCancellationNotice   Boolean      @default(true)
   // Variation clause: rendered on quotes and invoices
-  defaultVariationClause   String  @default("Any variations to the agreed scope of £200 or more will be quoted separately and require written approval before work commences. Variations under £200 will be agreed verbally on-site and added to the final invoice as a separate line.")
+  defaultVariationClause      String       @default("Any variations to the agreed scope of £200 or more will be quoted separately and require written approval before work commences. Variations under £200 will be agreed verbally on-site and added to the final invoice as a separate line.")
   // Standard rates for variation work
-  defaultDayRatePence      BigInt?
-  defaultCalloutRatePence  BigInt?
+  defaultDayRatePence         BigInt?
+  defaultCalloutRatePence     BigInt?
   // Material cost fluctuation: threshold (basis points, e.g. 500 = 5%) and price fix period (days)
-  priceFluctuationThresholdBp Int @default(500)
-  priceFixPeriodDays          Int @default(30)
+  priceFluctuationThresholdBp Int          @default(500)
+  priceFixPeriodDays          Int          @default(30)
   // Deposit & payment schedule defaults
-  defaultDepositPercentBp   Int?    // null = no deposit, 2500 = 25%
-  requireDeposit            Boolean @default(false)
-  bankAccountName          String?
-  bankSortCode             String?
-  bankAccountNumber        String?
-  bankName                 String?
-  quoteNumberFormat        String  @default("QT-{SEQ:5}-{YYYY}")
+  defaultDepositPercentBp     Int? // null = no deposit, 2500 = 25%
+  requireDeposit              Boolean      @default(false)
+  bankAccountName             String?
+  bankSortCode                String?
+  bankAccountNumber           String?
+  bankName                    String?
+  quoteNumberFormat           String       @default("QT-{SEQ:5}-{YYYY}")
   // Business hours displayed on quotations (e.g. "Mon–Fri 9am–5pm")
-  businessHours            String?
-  defaultEmailSubject      String  @default("Your quotation {QUOTE_NUMBER}")
-  defaultEmailMessage      String  @default("Dear {CLIENT_NAME},\n\nPlease find attached our quotation {QUOTE_NUMBER} for your consideration.\n\nTo accept this quotation, reply to this email with \"I accept quotation {QUOTE_NUMBER}\".\n\nPlease note you have the right to cancel this contract within 14 days of acceptance. For full details, see the cancellation notice in the attached quotation.\n\nIf you have any questions, please do not hesitate to contact us.\n\nKind regards,\n{BUSINESS_NAME}\n\nSite photos are attached separately where available.")
+  businessHours               String?
+  defaultEmailSubject         String       @default("Your quotation {QUOTE_NUMBER}")
+  defaultEmailMessage         String       @default("Dear {CLIENT_NAME},\n\nPlease find attached our quotation {QUOTE_NUMBER} for your consideration.\n\nTo accept this quotation, reply to this email with \"I accept quotation {QUOTE_NUMBER}\".\n\nPlease note you have the right to cancel this contract within 14 days of acceptance. For full details, see the cancellation notice in the attached quotation.\n\nIf you have any questions, please do not hesitate to contact us.\n\nKind regards,\n{BUSINESS_NAME}\n\nSite photos are attached separately where available.")
 
   // Recurring invoices
-  recurringInvoiceRemindDays Int   @default(3)
+  recurringInvoiceRemindDays Int @default(3)
 
   // Automated payment reminder config (JSON: { intervalDays: number[], maxReminders: number })
-  reminderConfigJson         String?
+  reminderConfigJson String?
 
   // Mileage rate config (JSON: { tiers: [{ upToKm: number, ratePence: number }], defaultRatePence: number })
   // HMRC approved rates: 45p first 10k miles, 25p thereafter (2025/26).
-  mileageRateConfig          String?
+  mileageRateConfig String?
 
   // Tax identity (for SA100 header / tax pack exports)
-  utrNumber                  String?  // 10-digit Unique Taxpayer Reference
-  nin                        String?  // National Insurance Number
-  dateOfBirth                DateTime? // for SA100 personal details
-  businessDescription        String?  // trade description (e.g. "Web design consultancy")
+  utrNumber           String? // 10-digit Unique Taxpayer Reference
+  nin                 String? // National Insurance Number
+  dateOfBirth         DateTime? // for SA100 personal details
+  businessDescription String? // trade description (e.g. "Web design consultancy")
 
-  createdAt                DateTime @default(now())
-  updatedAt                DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([organizationId])
 }
 
 model Client {
-  id           String   @id @default(cuid())
-  businessId   String
-  business     Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  name         String
-  companyName  String?
-  addressLine1 String?
-  addressLine2 String?
-  city         String?
-  county       String?
-  postcode     String?
-  phone        String?
-  mobile       String?
-  email        String?
-  website      String?
-  vatNumber    String?
-  notes        String?
+  id                String       @id @default(cuid())
+  businessId        String
+  business          Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name              String
+  companyName       String?
+  addressLine1      String?
+  addressLine2      String?
+  city              String?
+  county            String?
+  postcode          String?
+  phone             String?
+  mobile            String?
+  email             String?
+  website           String?
+  vatNumber         String?
+  notes             String?
   // Custom field values keyed by ClientCustomField id (Json = object map).
-  customValues Json?
+  customValues      Json?
   // PECR/UK GDPR: client opted out of AI-generated payment chaser emails.
-  emailChaserOptOut Boolean @default(false)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  deletedAt    DateTime?
+  emailChaserOptOut Boolean      @default(false)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  deletedAt         DateTime?
 
-  quotations   Quotation[]
-  invoices     Invoice[]
+  quotations        Quotation[]
+  invoices          Invoice[]
   recurringInvoices RecurringInvoice[]
 
   @@index([businessId, name])
   @@index([businessId, deletedAt])
+  @@index([organizationId])
 }
 
 model Quotation {
   id             String       @id @default(cuid())
   businessId     String
   business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   clientId       String?
-  client         Client?     @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  client         Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
   quoteNumber    String
   status         QuoteStatus  @default(DRAFT)
 
   sourceQuotationId String?
-  sourceQuotation   Quotation? @relation("duplicates", fields: [sourceQuotationId], references: [id])
-  duplicates       Quotation[] @relation("duplicates")
+  sourceQuotation   Quotation?  @relation("duplicates", fields: [sourceQuotationId], references: [id])
+  duplicates        Quotation[] @relation("duplicates")
 
   // Job information
-  title           String
-  description     String   @default("")
-  tradeType       String?
-  siteAddressLine1 String?
-  siteAddressLine2 String?
-  siteCity        String?
-  sitePostcode    String?
-  siteContact     String?
-  startDate       DateTime?
-  completionDate  DateTime?
-  numWorkers      Int?
+  title             String
+  description       String    @default("")
+  tradeType         String?
+  siteAddressLine1  String?
+  siteAddressLine2  String?
+  siteCity          String?
+  sitePostcode      String?
+  siteContact       String?
+  startDate         DateTime?
+  completionDate    DateTime?
+  numWorkers        Int?
   estimatedManHours Int?
-  workingHours    String?
-  scheduleNotes   String?
+  workingHours      String?
+  scheduleNotes     String?
 
   // Costing configuration (snapshot of business defaults at creation, editable)
-  currency        String   @default("GBP")
-  vatRateBp       Int      @default(2000)
-  labourMarkupBp  Int      @default(0)
-  materialMarkupBp Int     @default(0)
-  overheadPctBp   Int      @default(0)
-  profitPctBp     Int      @default(0)
-  contingencyPctBp Int     @default(0)
-  discountType    DiscountType @default(PERCENT)
-  discountValueBp Int      @default(0)
-  paymentTerms    String   @default("Payment due within 14 days of the quotation issue date.")
-  validityDays    Int      @default(30)
-  validUntil      DateTime?
+  currency         String       @default("GBP")
+  vatRateBp        Int          @default(2000)
+  labourMarkupBp   Int          @default(0)
+  materialMarkupBp Int          @default(0)
+  overheadPctBp    Int          @default(0)
+  profitPctBp      Int          @default(0)
+  contingencyPctBp Int          @default(0)
+  discountType     DiscountType @default(PERCENT)
+  discountValueBp  Int          @default(0)
+  paymentTerms     String       @default("Payment due within 14 days of the quotation issue date.")
+  validityDays     Int          @default(30)
+  validUntil       DateTime?
 
   // AI-drafted content — always requires business owner review before sending
   summary            String?
@@ -536,65 +703,69 @@ model Quotation {
   customerAcceptedAt    DateTime?
   customerDeclinedAt    DateTime?
   customerDeclineReason String?
-  acceptanceToken       String?     @unique
+  acceptanceToken       String?   @unique
 
   // UK Consumer Contracts Regulations 2013: express request to start work early
-  earlyStartConsent    Boolean @default(false)
-  earlyStartConsentIp  String?
-  earlyStartConsentAt  DateTime?
+  earlyStartConsent   Boolean   @default(false)
+  earlyStartConsentIp String?
+  earlyStartConsentAt DateTime?
 
   // Deposit & payment schedule
-  depositPercentBp     Int?    // null = use business default; 2500 = 25%
-  paymentScheduleJson  String? // JSON array of { label: string, percentBp: number }
+  depositPercentBp    Int? // null = use business default; 2500 = 25%
+  paymentScheduleJson String? // JSON array of { label: string, percentBp: number }
 
   // Dynamic trade-specific spec sheet (JSON array of SpecField) — informational
   // only, never affects totals. Extensible without schema changes.
-  specJson           String?
+  specJson String?
 
   // Total computation snapshot (pence integers, computed by the engine only)
-  labourSubtotalPence      BigInt?
-  materialSubtotalPence    BigInt?
-  equipmentSubtotalPence   BigInt?
+  labourSubtotalPence        BigInt?
+  materialSubtotalPence      BigInt?
+  equipmentSubtotalPence     BigInt?
   subcontractorSubtotalPence BigInt?
-  travelSubtotalPence      BigInt?
-  disposalSubtotalPence    BigInt?
-  otherSubtotalPence       BigInt?
-  markupTotalPence         BigInt?
-  overheadPence            BigInt?
-  contingencyPence         BigInt?
-  discountPence            BigInt?
-  netSubtotalPence         BigInt?
-  vatAmountPence           BigInt?
-  grandTotalPence          BigInt?
-  estimatedProfitPence     BigInt?
-  estimateProfitMarginBp   Int?
-  isComputed               Boolean @default(false)
+  travelSubtotalPence        BigInt?
+  disposalSubtotalPence      BigInt?
+  otherSubtotalPence         BigInt?
+  markupTotalPence           BigInt?
+  overheadPence              BigInt?
+  contingencyPence           BigInt?
+  discountPence              BigInt?
+  netSubtotalPence           BigInt?
+  vatAmountPence             BigInt?
+  grandTotalPence            BigInt?
+  estimatedProfitPence       BigInt?
+  estimateProfitMarginBp     Int?
+  isComputed                 Boolean @default(false)
 
   // Lifecycle timestamps
-  issuedAt     DateTime?
-  sentAt       DateTime?
-  acceptedAt   DateTime?
-  rejectedAt   DateTime?
-  expiredAt    DateTime?
-  archivedAt   DateTime?
+  issuedAt      DateTime?
+  sentAt        DateTime?
+  acceptedAt    DateTime?
+  rejectedAt    DateTime?
+  expiredAt     DateTime?
+  archivedAt    DateTime?
   // UK GDPR storage limitation: rejected quotations keep their client data for
   // 12 months from rejection (re-quote / dispute window), then the operator
   // purge (`npm run db:purge-retired`) anonymises them.
   retainedUntil DateTime?
 
-  revision        Int      @default(1)
+  revision        Int     @default(1)
   createdById     String
-  createdBy       User     @relation(fields: [createdById], references: [id], onDelete: Restrict, name: "quotation_creator")
+  createdBy       User    @relation(fields: [createdById], references: [id], onDelete: Restrict, name: "quotation_creator")
   updatedByUserId String?
+  updatedByUser   User?   @relation("quotation_updater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  assignedToId    String?
+  assignedTo      User?   @relation("quotation_assignee", fields: [assignedToId], references: [id], onDelete: SetNull)
 
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   lineItems     QuotationLineItem[]
   revisions     QuotationRevision[]
   emailRecords  EmailRecord[]
   aiGenerations AiGeneration[]
   attachments   Attachment[]
+  floorPlans    FloorPlan[]
   auditEvents   AuditEvent[]
   invoices      Invoice[]
   shareLinks    ShareLink[]
@@ -605,138 +776,145 @@ model Quotation {
   @@index([businessId, createdAt])
   @@index([clientId])
   @@index([createdById])
+  @@index([organizationId])
+  @@index([assignedToId])
 }
 
 model QuotationLineItem {
-  id                 String            @id @default(cuid())
-  quotationId        String
-  quotation          Quotation         @relation(fields: [quotationId], references: [id], onDelete: Cascade)
-  category           LineItemCategory
-  description        String
-  quantity           Float             @default(1)
-  unit               String            @default("")
-  unitCostPence      BigInt?
-  labourHours        Float?
+  id                     String           @id @default(cuid())
+  quotationId            String
+  quotation              Quotation        @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  category               LineItemCategory
+  description            String
+  quantity               Float            @default(1)
+  unit                   String           @default("")
+  unitCostPence          BigInt?
+  labourHours            Float?
   labourRatePencePerHour BigInt?
-  markupBp           Int?
-  sortOrder          Int               @default(0)
-  isManual           Boolean           @default(true)
-  isAiSuggested      Boolean           @default(false)
-  isConfirmed        Boolean           @default(true)
+  markupBp               Int?
+  sortOrder              Int              @default(0)
+  isManual               Boolean          @default(true)
+  isAiSuggested          Boolean          @default(false)
+  isConfirmed            Boolean          @default(true)
   // Small trade-specific label/value pairs shown on the item (JSON array of
   // { label, value }) — informational only, never affects totals.
-  attributesJson     String?
-  subtotalPence      BigInt?
-  totalPence         BigInt?
-  createdAt          DateTime          @default(now())
-  updatedAt          DateTime          @updatedAt
+  attributesJson         String?
+  subtotalPence          BigInt?
+  totalPence             BigInt?
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
 
   @@index([quotationId, sortOrder])
 }
 
 model QuotationRevision {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   quotationId    String
   quotation      Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
   revisionNumber Int
   dataJson       String
   createdById    String?
-  createdBy      User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt      DateTime @default(now())
+  createdBy      User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime  @default(now())
 
   @@unique([quotationId, revisionNumber])
   @@index([quotationId, createdAt])
 }
 
 model Invoice {
-  id             String        @id @default(cuid())
-  businessId     String
-  business       Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  clientId       String?
-  client         Client?       @relation(fields: [clientId], references: [id], onDelete: SetNull)
-  sourceQuotationId String?
-  sourceQuotation   Quotation? @relation(fields: [sourceQuotationId], references: [id], onDelete: SetNull)
-  type              InvoiceType  @default(INVOICE)
-  creditNoteOfId    String?
-  creditNoteOf      Invoice?     @relation("CreditNoteOrigin", fields: [creditNoteOfId], references: [id], onDelete: SetNull)
-  creditNotes       Invoice[]    @relation("CreditNoteOrigin")
-  creditNoteReason  String?
+  id                       String            @id @default(cuid())
+  businessId               String
+  business                 Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId           String
+  organization             Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  clientId                 String?
+  client                   Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  sourceQuotationId        String?
+  sourceQuotation          Quotation?        @relation(fields: [sourceQuotationId], references: [id], onDelete: SetNull)
+  type                     InvoiceType       @default(INVOICE)
+  creditNoteOfId           String?
+  creditNoteOf             Invoice?          @relation("CreditNoteOrigin", fields: [creditNoteOfId], references: [id], onDelete: SetNull)
+  creditNotes              Invoice[]         @relation("CreditNoteOrigin")
+  creditNoteReason         String?
   generatedFromRecurringId String?
   generatedFromRecurring   RecurringInvoice? @relation("GeneratedFromRecurring", fields: [generatedFromRecurringId], references: [id], onDelete: SetNull)
-  invoiceNumber  String
-  status         InvoiceStatus @default(DRAFT)
-  title          String
-  description    String        @default("")
+  invoiceNumber            String
+  status                   InvoiceStatus     @default(DRAFT)
+  title                    String
+  description              String            @default("")
 
   // Snapshot at issue time — immutable once sent, so VAT/CIS/tax-point history
   // survives settings changes (HMRC & Late Payment Act record-keeping).
-  currency       String        @default("GBP")
-  clientIsBusiness Boolean      @default(true)
-  isVatRegistered Boolean       @default(false)
-  vatNumber      String?
+  currency                    String  @default("GBP")
+  clientIsBusiness            Boolean @default(true)
+  isVatRegistered             Boolean @default(false)
+  vatNumber                   String?
   // Bill-to snapshot taken at creation / client-attach: the client's address,
   // falling back to the source quotation's site address when the client record
   // has none. Survives client edits and deletion (clientId → SetNull) so "Bill
   // to" on sent invoices is immutable history.
-  billToName            String?
-  billToCompanyName     String?
-  billToAddressLine1    String?
-  billToAddressLine2    String?
-  billToCity            String?
-  billToCounty          String?
-  billToPostcode        String?
-  billToPhone           String?
-  billToEmail           String?
-  vatRateBp      Int           @default(2000)
-  isCisReverseCharge Boolean    @default(false)
-  cisDeductionRate Int          @default(2000)
-  cisVatWouldHaveBeenPence BigInt?
-  statutoryInterestBaseRateBp Int @default(500)
-  paymentTerms   String        @default("Payment due within 30 days of the invoice date.")
-  paymentDueDays Int           @default(30)
+  billToName                  String?
+  billToCompanyName           String?
+  billToAddressLine1          String?
+  billToAddressLine2          String?
+  billToCity                  String?
+  billToCounty                String?
+  billToPostcode              String?
+  billToPhone                 String?
+  billToEmail                 String?
+  vatRateBp                   Int     @default(2000)
+  isCisReverseCharge          Boolean @default(false)
+  cisDeductionRate            Int     @default(2000)
+  cisVatWouldHaveBeenPence    BigInt?
+  statutoryInterestBaseRateBp Int     @default(500)
+  paymentTerms                String  @default("Payment due within 30 days of the invoice date.")
+  paymentDueDays              Int     @default(30)
 
   // Lifecycle: issuedAt is the tax point (supply date); dueAt is payment due.
-  issuedAt       DateTime?
-  dueAt          DateTime?
-  sentAt         DateTime?
-  paidAt         DateTime?
-  voidedAt       DateTime?
-  voidReason     String?
+  issuedAt      DateTime?
+  dueAt         DateTime?
+  sentAt        DateTime?
+  paidAt        DateTime?
+  voidedAt      DateTime?
+  voidReason    String?
   // UK GDPR storage limitation: the bill-to snapshot (personal data) is kept
   // for the statutory HMRC period (6 years from issue), then purged by
   // scripts/purge-retired-invoices.ts. Amounts, dates and the number survive.
-  retainedUntil  DateTime?
+  retainedUntil DateTime?
 
   netSubtotalPence BigInt?
   vatAmountPence   BigInt?
   grandTotalPence  BigInt?
-  isComputed       Boolean       @default(false)
+  isComputed       Boolean @default(false)
 
   // AI-drafted content — always requires business owner review before sending.
-  aiWarningsJson   String?
-  aiReviewedAt     DateTime?
-  aiReviewedBy     String?
+  aiWarningsJson String?
+  aiReviewedAt   DateTime?
+  aiReviewedBy   String?
 
-  revision       Int           @default(1)
-  createdById    String
-  createdBy      User          @relation(fields: [createdById], references: [id], onDelete: Restrict, name: "invoice_creator")
+  revision        Int     @default(1)
+  createdById     String
+  createdBy       User    @relation(fields: [createdById], references: [id], onDelete: Restrict, name: "invoice_creator")
   updatedByUserId String?
+  updatedByUser   User?   @relation("invoice_updater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  assignedToId    String?
+  assignedTo      User?   @relation("invoice_assignee", fields: [assignedToId], references: [id], onDelete: SetNull)
 
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  lineItems     InvoiceLineItem[]
-  payments      InvoicePayment[]
-  revisions     InvoiceRevision[]
-  emailRecords  EmailRecord[]
-  aiGenerations AiGeneration[]
-  auditEvents   AuditEvent[]
-  shareLinks    ShareLink[]
+  lineItems         InvoiceLineItem[]
+  payments          InvoicePayment[]
+  revisions         InvoiceRevision[]
+  emailRecords      EmailRecord[]
+  aiGenerations     AiGeneration[]
+  auditEvents       AuditEvent[]
+  shareLinks        ShareLink[]
   reminderSchedules ReminderSchedule[]
   cisDeductions     CisDeduction[]
   vatTransactions   VatTransaction[]
-  jobCosting    JobCosting?
-  bankTransactions BankTransaction[]
+  jobCosting        JobCosting?
+  bankTransactions  BankTransaction[]
 
   @@unique([businessId, invoiceNumber])
   @@index([businessId, status])
@@ -744,60 +922,65 @@ model Invoice {
   @@index([businessId, type])
   @@index([clientId])
   @@index([creditNoteOfId])
+  @@index([organizationId])
+  @@index([assignedToId])
 }
 
 model InvoiceLineItem {
-  id                 String   @id @default(cuid())
-  invoiceId          String
-  invoice            Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  description        String
-  quantity           Float    @default(1)
-  unit               String   @default("")
-  unitCostPence      BigInt?
-  labourHours        Float?
+  id                     String   @id @default(cuid())
+  invoiceId              String
+  invoice                Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description            String
+  quantity               Float    @default(1)
+  unit                   String   @default("")
+  unitCostPence          BigInt?
+  labourHours            Float?
   labourRatePencePerHour BigInt?
   // Per-line VAT rate snapshot (basis points) so mixed-rate VAT invoices work.
-  vatRateBp          Int      @default(2000)
-  sortOrder          Int      @default(0)
-  isManual           Boolean  @default(true)
-  isAiSuggested      Boolean  @default(false)
-  isConfirmed        Boolean  @default(true)
-  subtotalPence      BigInt?
-  totalPence         BigInt?
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  vatRateBp              Int      @default(2000)
+  sortOrder              Int      @default(0)
+  isManual               Boolean  @default(true)
+  isAiSuggested          Boolean  @default(false)
+  isConfirmed            Boolean  @default(true)
+  subtotalPence          BigInt?
+  totalPence             BigInt?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
   @@index([invoiceId, sortOrder])
 }
 
 model InvoicePayment {
-  id           String   @id @default(cuid())
-  invoiceId    String
-  invoice      Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  businessId   String
-  business     Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  amountPence  BigInt
-  paymentRef   String?
-  method       String?
-  reference    String?
-  notes        String?
-  receivedAt   DateTime @default(now())
-  recordedById String
-  recordedBy   User     @relation(fields: [recordedById], references: [id], onDelete: Restrict)
-  createdAt    DateTime @default(now())
+  id             String       @id @default(cuid())
+  invoiceId      String
+  invoice        Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  amountPence    BigInt
+  paymentRef     String?
+  method         String?
+  reference      String?
+  notes          String?
+  receivedAt     DateTime     @default(now())
+  recordedById   String
+  recordedBy     User         @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+  createdAt      DateTime     @default(now())
 
   // Cheque / card lifecycle tracking (HMRC-compliant)
-  status       String?   // null = CLEARED (backwards compat), "PENDING", "CLEARED", "BOUNCED"
-  chequeNumber String?   // structured cheque number
+  status       String? // null = CLEARED (backwards compat), "PENDING", "CLEARED", "BOUNCED"
+  chequeNumber String? // structured cheque number
   chequeDate   DateTime? // date written on the cheque (HMRC: later of this vs receivedAt)
   clearedAt    DateTime? // when the cheque cleared the bank
   bouncedAt    DateTime? // when the cheque was dishonoured
-  bounceReason String?   // why it bounced (e.g. "insufficient funds")
+  bounceReason String? // why it bounced (e.g. "insufficient funds")
 
   @@index([businessId])
   @@index([invoiceId, receivedAt])
   @@index([recordedById])
   @@index([paymentRef])
+  @@index([organizationId])
 }
 
 model InvoiceRevision {
@@ -815,165 +998,223 @@ model InvoiceRevision {
 }
 
 model AiGeneration {
-  id          String     @id @default(cuid())
-  businessId  String
-  business    Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  quotationId String?
-  quotation   Quotation? @relation(fields: [quotationId], references: [id], onDelete: SetNull)
-  invoiceId   String?
-  invoice     Invoice?   @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
-  userId      String
-  type        AiGenerationType
-  model       String?
-  prompt      String
-  rawResponse String?
-  validated   String?
-  status      AiGenerationStatus
-  errorCode   String?
-  createdAt   DateTime   @default(now())
+  id             String             @id @default(cuid())
+  businessId     String
+  business       Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization?       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  quotationId    String?
+  quotation      Quotation?         @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  invoiceId      String?
+  invoice        Invoice?           @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  userId         String
+  type           AiGenerationType
+  model          String?
+  prompt         String
+  rawResponse    String?
+  validated      String?
+  status         AiGenerationStatus
+  errorCode      String?
+  createdAt      DateTime           @default(now())
 
   @@index([businessId, createdAt])
   @@index([quotationId])
   @@index([invoiceId])
+  @@index([organizationId])
 }
 
 model EmailRecord {
-  id                 String      @id @default(cuid())
-  businessId         String
-  business           Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  quotationId        String?
-  quotation          Quotation?  @relation(fields: [quotationId], references: [id], onDelete: SetNull)
-  invoiceId          String?
-  invoice            Invoice?    @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
-  to                 String
-  subject            String
-  body               String?
-  provider           String
-  providerMessageId  String?
-  status             EmailStatus @default(PENDING)
-  error              String?
-  attempts           Int         @default(0)
-  sentAt             DateTime?
-  deliveredAt        DateTime?
-  openedAt           DateTime?
+  id                String       @id @default(cuid())
+  businessId        String
+  business          Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  quotationId       String?
+  quotation         Quotation?   @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  invoiceId         String?
+  invoice           Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  to                String
+  subject           String
+  body              String?
+  provider          String
+  providerMessageId String?
+  status            EmailStatus  @default(PENDING)
+  error             String?
+  attempts          Int          @default(0)
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  openedAt          DateTime?
   // UK GDPR: invoices must be kept 6 years for HMRC, so related email records
   // are retained at least that long (set when the linked client is erased).
-  retainedUntil      DateTime?
-  createdAt          DateTime    @default(now())
-  updatedAt          DateTime    @updatedAt
+  retainedUntil     DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
 
   @@index([businessId, createdAt])
   @@index([quotationId])
   @@index([invoiceId])
   @@index([providerMessageId])
+  @@index([organizationId])
 }
 
 model ShareLink {
-  id              String            @id @default(cuid())
-  businessId      String
-  business        Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  documentType    ShareDocumentType
-  quotationId     String?
-  quotation       Quotation?        @relation(fields: [quotationId], references: [id], onDelete: Cascade)
-  invoiceId       String?
-  invoice         Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  id             String            @id @default(cuid())
+  businessId     String
+  business       Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization?      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  documentType   ShareDocumentType
+  quotationId    String?
+  quotation      Quotation?        @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  invoiceId      String?
+  invoice        Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   // 192-bit random token — the share URL's capability: unguessable, expires
   // after 30 days, and revocable. Never rendered in any client UI.
-  token           String            @unique
-  expiresAt       DateTime
-  lastAccessedAt  DateTime?
-  revokedAt       DateTime?
+  token          String            @unique
+  expiresAt      DateTime
+  lastAccessedAt DateTime?
+  revokedAt      DateTime?
 
   // Customer acceptance tracking (quote acceptance workflow)
-  acceptedAt      DateTime?
-  declinedAt      DateTime?
-  declineReason   String?
-  acceptedByName  String?           // customer typed name as e-signature
-  acceptedByIp    String?
-  acceptedByUA    String?
-  signedPdfPath   String?           // path to signed PDF in storage
+  acceptedAt     DateTime?
+  declinedAt     DateTime?
+  declineReason  String?
+  acceptedByName String? // customer typed name as e-signature
+  acceptedByIp   String?
+  acceptedByUA   String?
+  signedPdfPath  String? // path to signed PDF in storage
 
-  createdAt       DateTime          @default(now())
+  createdAt DateTime @default(now())
 
   @@index([businessId, createdAt])
   @@index([quotationId])
   @@index([invoiceId])
+  @@index([organizationId])
 }
 
 model CalendarEvent {
-  id            String    @id @default(cuid())
-  businessId    String
-  business      Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  title         String
-  date          DateTime
-  endDate       DateTime?
-  notes         String?
+  id             String       @id @default(cuid())
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  title          String
+  date           DateTime
+  endDate        DateTime?
+  notes          String?
+  assignedToId   String?
+  assignedTo     User?        @relation("calendar_assignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdById    String?
+  createdBy      User?        @relation("calendar_creator", fields: [createdById], references: [id], onDelete: SetNull)
   // Google Calendar sync
-  googleEventId String?
-  syncedAt      DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  googleEventId  String?
+  syncedAt       DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
   @@index([businessId, date])
+  @@index([organizationId])
+  @@index([assignedToId])
 }
 
 model Template {
-  id          String       @id @default(cuid())
-  businessId  String
-  business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  name        String
-  kind        TemplateKind
-  content     String
-  isDefault   Boolean      @default(false)
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  id             String       @id @default(cuid())
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  kind           TemplateKind
+  content        String
+  isDefault      Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
   @@unique([businessId, kind, name])
   @@index([businessId, kind])
+  @@index([organizationId])
 }
 
 model Attachment {
-  id           String         @id @default(cuid())
-  businessId   String
-  business     Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  quotationId  String?
-  quotation    Quotation?     @relation(fields: [quotationId], references: [id], onDelete: Cascade)
-  kind         AttachmentKind
-  filename     String
-  contentType  String
-  sizeBytes    Int
-  data         Bytes?
-  storagePath  String?
-  sortOrder    Int            @default(0)
-  createdAt    DateTime       @default(now())
-  sha256       String?
+  id             String         @id @default(cuid())
+  businessId     String
+  business       Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization?   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  quotationId    String?
+  quotation      Quotation?     @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  kind           AttachmentKind
+  filename       String
+  contentType    String
+  sizeBytes      Int
+  data           Bytes?
+  storagePath    String?
+  sortOrder      Int            @default(0)
+  createdAt      DateTime       @default(now())
+  sha256         String?
 
   @@index([businessId, kind])
   @@index([quotationId])
+  @@index([organizationId])
+}
+
+model FloorPlan {
+  id             String       @id @default(cuid())
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  quotationId    String
+  quotation      Quotation    @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+
+  // File storage
+  storagePath      String // relative path in STORAGE_DIR
+  originalFilename String
+  mimeType         String
+  sizeBytes        Int
+
+  // Calibration — user marks one known dimension for accuracy
+  calibrationScalePxPerM Float? // pixels per metre (null = uncalibrated)
+  calibrationNote        String? // e.g. "4.0m wall on north side"
+
+  // AI results
+  status        FloorPlanStatus @default(UPLOADING)
+  roomsJson     String? // JSON array of DetectedRoom objects
+  rawAiResponse String? // raw AI output for debugging
+  model         String? // which AI model was used
+
+  createdAt   DateTime  @default(now())
+  processedAt DateTime?
+
+  @@index([businessId])
+  @@index([quotationId])
+  @@index([organizationId])
 }
 
 model RecurringInvoice {
-  id              String   @id @default(cuid())
-  businessId      String
-  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  clientId        String?
-  client          Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  id             String       @id @default(cuid())
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  clientId       String?
+  client         Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   // Template
-  title           String
-  description     String   @default("")
-  currency        String   @default("GBP")
+  title              String
+  description        String  @default("")
+  currency           String  @default("GBP")
   isCisReverseCharge Boolean @default(false)
-  cisDeductionRate Int      @default(2000)
+  cisDeductionRate   Int     @default(2000)
 
   // Schedule
-  frequency       RecurringFrequency
-  interval        Int      @default(1)
-  dayOfMonth      Int?
-  startAt         DateTime
-  endAfterCount   Int?
-  endAt           DateTime?
-  generatedCount  Int      @default(0)
+  frequency      RecurringFrequency
+  interval       Int                @default(1)
+  dayOfMonth     Int?
+  startAt        DateTime
+  endAfterCount  Int?
+  endAt          DateTime?
+  generatedCount Int                @default(0)
 
   // Lifecycle
   status          RecurringInvoiceStatus @default(ACTIVE)
@@ -982,67 +1223,98 @@ model RecurringInvoice {
   pausedAt        DateTime?
 
   // Next run tracking
-  nextRunAt       DateTime
-  lastRunAt       DateTime?
+  nextRunAt DateTime
+  lastRunAt DateTime?
 
   // Failsafe reminder
-  remindDaysBefore Int     @default(3)
+  remindDaysBefore Int @default(3)
 
   // Audit
-  createdById     String
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  lineItems       RecurringInvoiceLineItem[]
-  generatedInvoices Invoice[] @relation("GeneratedFromRecurring")
-  auditEvents     AuditEvent[]
+  lineItems         RecurringInvoiceLineItem[]
+  generatedInvoices Invoice[]                  @relation("GeneratedFromRecurring")
+  auditEvents       AuditEvent[]
 
   @@index([businessId, status, nextRunAt])
   @@index([businessId, nextRunAt])
+  @@index([organizationId])
 }
 
 model RecurringInvoiceLineItem {
-  id              String   @id @default(cuid())
+  id                 String           @id @default(cuid())
   recurringInvoiceId String
   recurringInvoice   RecurringInvoice @relation(fields: [recurringInvoiceId], references: [id], onDelete: Cascade)
 
-  category           LineItemCategory @default(OTHER)
-  description     String
-  quantity        Float    @default(1)
-  unit            String   @default("")
-  unitCostPence   BigInt?
-  labourHours     Float?
+  category               LineItemCategory @default(OTHER)
+  description            String
+  quantity               Float            @default(1)
+  unit                   String           @default("")
+  unitCostPence          BigInt?
+  labourHours            Float?
   labourRatePencePerHour BigInt?
-  markupBp        Int?
-  vatRateBp       Int      @default(2000)
+  markupBp               Int?
+  vatRateBp              Int              @default(2000)
   // Trade-specific label/value pairs (JSON array of { label, value }) — informational only
-  attributesJson  String?
-  sortOrder       Int      @default(0)
+  attributesJson         String?
+  sortOrder              Int              @default(0)
 
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model AuditEvent {
-  id            String    @id @default(cuid())
-  businessId    String?
-  business      Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  userId        String?
-  user          User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
-  quotationId   String?
-  quotation     Quotation? @relation(fields: [quotationId], references: [id], onDelete: Cascade)
-  invoiceId     String?
-  invoice       Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  id                 String            @id @default(cuid())
+  businessId         String?
+  business           Business?         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId     String
+  organization       Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId             String?
+  user               User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  quotationId        String?
+  quotation          Quotation?        @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  invoiceId          String?
+  invoice            Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   recurringInvoiceId String?
   recurringInvoice   RecurringInvoice? @relation(fields: [recurringInvoiceId], references: [id], onDelete: SetNull)
-  action        String
-  metadataJson  String?
-  ip            String?
-  createdAt     DateTime  @default(now())
+  action             String
+  metadataJson       String?
+  ip                 String?
+  createdAt          DateTime          @default(now())
 
   @@index([businessId, createdAt])
   @@index([quotationId])
   @@index([invoiceId])
+  @@index([organizationId])
+}
+
+// ---------------------------------------------------------------------------
+// In-app notifications — team awareness
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  businessId     String?
+  business       Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  actorId        String?
+  actor          User?     @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  type           String
+  title          String
+  body           String?
+  resourceType   String?
+  resourceId     String?
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1061,35 +1333,40 @@ model HmrcExpenseCategory {
 }
 
 model TaxQuarter {
-  id         String           @id @default(cuid())
-  businessId String
-  business   Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  taxYear    Int              // e.g. 2026 for tax year 2025/26
-  quarter    Int              // 1-4
-  startDate  DateTime
-  endDate    DateTime
-  deadline   DateTime
-  status     TaxQuarterStatus @default(OPEN)
-  createdAt  DateTime         @default(now())
-  updatedAt  DateTime         @updatedAt
+  id             String           @id @default(cuid())
+  businessId     String
+  business       Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization?     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  taxYear        Int // e.g. 2026 for tax year 2025/26
+  quarter        Int // 1-4
+  startDate      DateTime
+  endDate        DateTime
+  deadline       DateTime
+  status         TaxQuarterStatus @default(OPEN)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   expenses BusinessExpense[]
 
   @@unique([businessId, taxYear, quarter])
   @@index([businessId, taxYear])
+  @@index([organizationId])
 }
 
 model TaxAdjustment {
-  id         String   @id @default(cuid())
-  businessId String
-  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  taxYear    Int      // e.g. 2026 for tax year 2025/26
+  id             String       @id @default(cuid())
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  taxYear        Int // e.g. 2026 for tax year 2025/26
 
   // Other income sources (all in pence)
-  employmentIncomePence     BigInt @default(0)
-  savingsIncomePence        BigInt @default(0)
-  dividendsIncomePence      BigInt @default(0)
-  propertyIncomePence       BigInt @default(0)
+  employmentIncomePence BigInt @default(0)
+  savingsIncomePence    BigInt @default(0)
+  dividendsIncomePence  BigInt @default(0)
+  propertyIncomePence   BigInt @default(0)
 
   // Tax reliefs (all in pence)
   pensionContributionsPence BigInt @default(0)
@@ -1098,13 +1375,14 @@ model TaxAdjustment {
   giftAidPence              BigInt @default(0)
 
   // Tax already paid (pence)
-  taxAlreadyPaidPence       BigInt @default(0)
+  taxAlreadyPaidPence BigInt @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([businessId, taxYear])
   @@index([businessId, taxYear])
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1112,27 +1390,30 @@ model TaxAdjustment {
 // ---------------------------------------------------------------------------
 
 model EmploymentIncome {
-  id                    String   @id @default(cuid())
-  businessId            String
-  business              Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  taxYear               Int      // e.g. 2026 for tax year 2025/26
+  id             String       @id @default(cuid())
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  taxYear        Int // e.g. 2026 for tax year 2025/26
 
-  employerName          String
-  payeReference         String?
-  taxCode               String?
-  dateStarted           DateTime?
-  dateEnded             DateTime?
-  grossPayPence         BigInt   @default(0)
-  taxDeductedPence      BigInt   @default(0)
-  nicDeductedPence      BigInt   @default(0)
-  benefitsInKindPence   BigInt   @default(0)
-  expensesBenefitPence  BigInt   @default(0)
-  statutoryPaymentsPence BigInt  @default(0)
+  employerName           String
+  payeReference          String?
+  taxCode                String?
+  dateStarted            DateTime?
+  dateEnded              DateTime?
+  grossPayPence          BigInt    @default(0)
+  taxDeductedPence       BigInt    @default(0)
+  nicDeductedPence       BigInt    @default(0)
+  benefitsInKindPence    BigInt    @default(0)
+  expensesBenefitPence   BigInt    @default(0)
+  statutoryPaymentsPence BigInt    @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([businessId, taxYear])
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1140,20 +1421,23 @@ model EmploymentIncome {
 // ---------------------------------------------------------------------------
 
 model SavingsIncome {
-  id                String   @id @default(cuid())
-  businessId        String
-  business          Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  taxYear           Int
+  id             String       @id @default(cuid())
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  taxYear        Int
 
-  sourceName        String          // e.g. "HSBC Savings Account"
-  accountType       SavingsAccountType @default(TAXED_UK)
-  grossAmountPence  BigInt          @default(0)
-  taxDeductedPence  BigInt          @default(0)
+  sourceName       String // e.g. "HSBC Savings Account"
+  accountType      SavingsAccountType @default(TAXED_UK)
+  grossAmountPence BigInt             @default(0)
+  taxDeductedPence BigInt             @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([businessId, taxYear])
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1161,21 +1445,24 @@ model SavingsIncome {
 // ---------------------------------------------------------------------------
 
 model DividendIncome {
-  id               String   @id @default(cuid())
-  businessId       String
-  business         Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  taxYear          Int
+  id             String       @id @default(cuid())
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  taxYear        Int
 
-  companyName      String
-  shareClass       String?  // e.g. "Ordinary", "Preference"
-  amountPence      BigInt   @default(0)
-  taxCreditPence   BigInt   @default(0)
-  paymentDate      DateTime?
+  companyName    String
+  shareClass     String? // e.g. "Ordinary", "Preference"
+  amountPence    BigInt    @default(0)
+  taxCreditPence BigInt    @default(0)
+  paymentDate    DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([businessId, taxYear])
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1183,30 +1470,33 @@ model DividendIncome {
 // ---------------------------------------------------------------------------
 
 model PropertyIncome {
-  id                    String   @id @default(cuid())
-  businessId            String
-  business              Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  taxYear               Int
+  id             String       @id @default(cuid())
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  taxYear        Int
 
   propertyAddress       String
   propertyType          PropertyType @default(OTHER_UK)
-  rentReceivedPence     BigInt   @default(0)
-  premiumPence          BigInt   @default(0)  // taxable premiums for lease grants
-  reversePremiumPence   BigInt   @default(0)
-  repairsPence          BigInt   @default(0)
-  agentFeesPence        BigInt   @default(0)
-  insurancePence        BigInt   @default(0)
-  legalFeesPence        BigInt   @default(0)
-  groundRentPence       BigInt   @default(0)
-  mortgageInterestPence BigInt   @default(0)  // Section 24 finance costs reducer
-  otherExpensesPence    BigInt   @default(0)
-  isJointlyLet         Boolean  @default(false)
-  rentARoomRelief       Boolean  @default(false)
+  rentReceivedPence     BigInt       @default(0)
+  premiumPence          BigInt       @default(0) // taxable premiums for lease grants
+  reversePremiumPence   BigInt       @default(0)
+  repairsPence          BigInt       @default(0)
+  agentFeesPence        BigInt       @default(0)
+  insurancePence        BigInt       @default(0)
+  legalFeesPence        BigInt       @default(0)
+  groundRentPence       BigInt       @default(0)
+  mortgageInterestPence BigInt       @default(0) // Section 24 finance costs reducer
+  otherExpensesPence    BigInt       @default(0)
+  isJointlyLet          Boolean      @default(false)
+  rentARoomRelief       Boolean      @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([businessId, taxYear])
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1214,20 +1504,23 @@ model PropertyIncome {
 // ---------------------------------------------------------------------------
 
 model PensionContribution {
-  id                String   @id @default(cuid())
-  businessId        String
-  business          Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  taxYear           Int
+  id             String       @id @default(cuid())
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  taxYear        Int
 
-  providerName      String             // e.g. "Aviva SIPP"
-  schemeType        PensionSchemeType  @default(RELIEF_AT_SOURCE)
-  grossAmountPence  BigInt             @default(0)
-  isOneOff          Boolean            @default(false)
+  providerName     String // e.g. "Aviva SIPP"
+  schemeType       PensionSchemeType @default(RELIEF_AT_SOURCE)
+  grossAmountPence BigInt            @default(0)
+  isOneOff         Boolean           @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([businessId, taxYear])
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1235,19 +1528,22 @@ model PensionContribution {
 // ---------------------------------------------------------------------------
 
 model GiftAidDonation {
-  id               String   @id @default(cuid())
-  businessId       String
-  business         Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  taxYear          Int
+  id             String       @id @default(cuid())
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  taxYear        Int
 
-  charityName      String
-  amountPence      BigInt   @default(0)
-  donationDate     DateTime?
+  charityName  String
+  amountPence  BigInt    @default(0)
+  donationDate DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([businessId, taxYear])
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1255,23 +1551,26 @@ model GiftAidDonation {
 // ---------------------------------------------------------------------------
 
 model CapitalGain {
-  id                    String   @id @default(cuid())
-  businessId            String
-  business              Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  taxYear               Int
+  id             String       @id @default(cuid())
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  taxYear        Int
 
   assetDescription      String
   category              CapitalGainCategory @default(OTHER)
   acquisitionDate       DateTime?
-  acquisitionCostPence  BigInt   @default(0)
+  acquisitionCostPence  BigInt              @default(0)
   disposalDate          DateTime?
-  disposalProceedsPence BigInt   @default(0)
-  allowableCostsPence   BigInt   @default(0)
+  disposalProceedsPence BigInt              @default(0)
+  allowableCostsPence   BigInt              @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([businessId, taxYear])
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1279,57 +1578,66 @@ model CapitalGain {
 // ---------------------------------------------------------------------------
 
 model CapitalAllowanceClaim {
-  id               String   @id @default(cuid())
-  businessId       String
-  business         Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  taxYear          Int
+  id             String       @id @default(cuid())
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  taxYear        Int
 
-  assetName        String              // description of the asset/pool
-  allowanceType    CapitalAllowanceType @default(AIA)
-  originalCostPence BigInt  @default(0)
-  poolValuePence   BigInt   @default(0) // written-down value at start of period
-  claimAmountPence BigInt   @default(0)
+  assetName         String // description of the asset/pool
+  allowanceType     CapitalAllowanceType @default(AIA)
+  originalCostPence BigInt               @default(0)
+  poolValuePence    BigInt               @default(0) // written-down value at start of period
+  claimAmountPence  BigInt               @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([businessId, taxYear])
+  @@index([organizationId])
 }
 
 model BusinessExpense {
-  id             String   @id @default(cuid())
+  id             String              @id @default(cuid())
   businessId     String
-  business       Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business       Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization?        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   taxQuarterId   String
-  taxQuarter     TaxQuarter @relation(fields: [taxQuarterId], references: [id], onDelete: Cascade)
+  taxQuarter     TaxQuarter          @relation(fields: [taxQuarterId], references: [id], onDelete: Cascade)
   hmrcCategoryId String
   hmrcCategory   HmrcExpenseCategory @relation(fields: [hmrcCategoryId], references: [id], onDelete: Restrict)
   date           DateTime
   description    String
   amountPence    BigInt
   receiptPath    String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
 
-  receipts       Receipt[]
+  receipts         Receipt[]
   bankTransactions BankTransaction[]
 
   @@index([businessId, taxQuarterId])
   @@index([businessId, date])
+  @@index([organizationId])
 }
 
 model LineItemCategoryMapping {
-  id                 String   @id @default(cuid())
+  id                 String              @id @default(cuid())
   businessId         String
-  business           Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  lineItemCategoryId String   // matches the LineItemCategory enum value (e.g. "LABOUR")
+  business           Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId     String
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lineItemCategoryId String // matches the LineItemCategory enum value (e.g. "LABOUR")
   hmrcCategoryId     String
   hmrcCategory       HmrcExpenseCategory @relation(fields: [hmrcCategoryId], references: [id], onDelete: Restrict)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 
   @@unique([businessId, lineItemCategoryId])
   @@index([businessId])
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1340,19 +1648,22 @@ model ReminderSchedule {
   id             String         @id @default(cuid())
   businessId     String
   business       Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization?   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   invoiceId      String
   invoice        Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   status         ReminderStatus @default(ACTIVE)
-  intervalDays   Int            // days between reminders (e.g. 7)
+  intervalDays   Int // days between reminders (e.g. 7)
   maxReminders   Int            @default(3)
   sentCount      Int            @default(0)
-  nextSendAt     DateTime       // when the next chaser should fire
+  nextSendAt     DateTime // when the next chaser should fire
   lastSentAt     DateTime?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
   @@index([businessId, status, nextSendAt])
   @@index([invoiceId])
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1360,26 +1671,29 @@ model ReminderSchedule {
 // ---------------------------------------------------------------------------
 
 model MileageLog {
-  id              String   @id @default(cuid())
-  businessId      String
-  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  date            DateTime // date of the journey
-  fromAddress     String
-  toAddress       String
-  fromPostcode    String?  // extracted postcode (if address was a postcode)
-  toPostcode      String?  // extracted postcode (if address was a postcode)
-  distanceSource  String?  // "manual" | "postcode" | "nominatim"
-  purpose         String   // e.g. "Client visit", "Material run"
-  distanceMiles   Float    // distance in miles
-  ratePerMilePence Int     // rate applied (pence per mile) — snapshot at creation
-  amountPence     BigInt   // distanceMiles * ratePerMilePence (auto-calculated)
-  vehicleType     String   @default("car") // car | motorcycle | bicycle
-  notes           String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id               String       @id @default(cuid())
+  businessId       String
+  business         Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  date             DateTime // date of the journey
+  fromAddress      String
+  toAddress        String
+  fromPostcode     String? // extracted postcode (if address was a postcode)
+  toPostcode       String? // extracted postcode (if address was a postcode)
+  distanceSource   String? // "manual" | "postcode" | "nominatim"
+  purpose          String // e.g. "Client visit", "Material run"
+  distanceMiles    Float // distance in miles
+  ratePerMilePence Int // rate applied (pence per mile) — snapshot at creation
+  amountPence      BigInt // distanceMiles * ratePerMilePence (auto-calculated)
+  vehicleType      String       @default("car") // car | motorcycle | bicycle
+  notes            String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
 
   @@index([businessId, date])
   @@index([businessId, createdAt])
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1387,41 +1701,44 @@ model MileageLog {
 // ---------------------------------------------------------------------------
 
 model JobCosting {
-  id             String    @id @default(cuid())
+  id             String       @id @default(cuid())
   businessId     String
-  business       Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  quotationId    String    @unique
-  quotation      Quotation @relation(fields: [quotationId], references: [id], onDelete: Restrict)
-  invoiceId      String?   @unique
-  invoice        Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  quotationId    String       @unique
+  quotation      Quotation    @relation(fields: [quotationId], references: [id], onDelete: Restrict)
+  invoiceId      String?      @unique
+  invoice        Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   title          String
-  status         JobStatus @default(PLANNING)
-  startedAt      DateTime  @default(now())
+  status         JobStatus    @default(PLANNING)
+  startedAt      DateTime     @default(now())
   completedAt    DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
-  costEntries    JobCostEntry[]
-  jobAssets      JobAsset[]
+  costEntries JobCostEntry[]
+  jobAssets   JobAsset[]
 
   @@index([businessId, status])
   @@index([businessId, createdAt])
+  @@index([organizationId])
 }
 
 model JobCostEntry {
-  id          String   @id @default(cuid())
+  id          String     @id @default(cuid())
   jobId       String
   job         JobCosting @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  type        String   // LABOUR | MATERIAL | EQUIPMENT | SUBCONTRACTOR | TRAVEL | DISPOSAL | OTHER
+  type        String // LABOUR | MATERIAL | EQUIPMENT | SUBCONTRACTOR | TRAVEL | DISPOSAL | OTHER
   description String
   amountPence BigInt
-  date        DateTime @default(now())
+  date        DateTime   @default(now())
   category    String?
   notes       String?
   assetId     String?
-  asset       Asset?   @relation(fields: [assetId], references: [id], onDelete: SetNull)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  asset       Asset?     @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
 
   @@index([jobId, date])
 }
@@ -1431,32 +1748,35 @@ model JobCostEntry {
 // ---------------------------------------------------------------------------
 
 model Asset {
-  id                    String              @id @default(cuid())
-  businessId            String
-  business              Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  name                  String
-  description           String?
-  purchaseDate          DateTime?
-  purchaseCostPence     BigInt
-  depreciationMethod    DepreciationMethod  @default(STRAIGHT_LINE)
-  usefulLifeMonths      Int                 @default(60)
-  status                AssetStatus         @default(ACTIVE)
-  createdAt             DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
+  id                 String             @id @default(cuid())
+  businessId         String
+  business           Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId     String
+  organization       Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name               String
+  description        String?
+  purchaseDate       DateTime?
+  purchaseCostPence  BigInt
+  depreciationMethod DepreciationMethod @default(STRAIGHT_LINE)
+  usefulLifeMonths   Int                @default(60)
+  status             AssetStatus        @default(ACTIVE)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
 
-  jobAssets             JobAsset[]
-  costEntries           JobCostEntry[]
+  jobAssets   JobAsset[]
+  costEntries JobCostEntry[]
 
   @@index([businessId, status])
+  @@index([organizationId])
 }
 
 model JobAsset {
-  id          String   @id @default(cuid())
-  jobId       String
-  job         JobCosting @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  assetId     String
-  asset       Asset    @relation(fields: [assetId], references: [id], onDelete: Restrict)
-  assignedAt DateTime @default(now())
+  id         String     @id @default(cuid())
+  jobId      String
+  job        JobCosting @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  assetId    String
+  asset      Asset      @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  assignedAt DateTime   @default(now())
   returnedAt DateTime?
 
   @@unique([jobId, assetId])
@@ -1469,20 +1789,23 @@ model JobAsset {
 // ---------------------------------------------------------------------------
 
 model CisDeduction {
-  id            String   @id @default(cuid())
-  invoiceId     String
-  invoice       Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  businessId    String
-  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  amountPence   BigInt
-  rate          Int      // basis points (20% = 2000)
-  deductionDate DateTime
-  notes         String?
-  recordedAt    DateTime @default(now())
+  id             String       @id @default(cuid())
+  invoiceId      String
+  invoice        Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  amountPence    BigInt
+  rate           Int // basis points (20% = 2000)
+  deductionDate  DateTime
+  notes          String?
+  recordedAt     DateTime     @default(now())
 
   @@index([businessId])
   @@index([invoiceId])
   @@index([businessId, recordedAt])
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1490,37 +1813,40 @@ model CisDeduction {
 // ---------------------------------------------------------------------------
 
 model VatComputation {
-  id                    String   @id @default(cuid())
-  businessId            String
-  business              Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  periodStart           DateTime
-  periodEnd             DateTime
-  totalSalesPence       BigInt   @default(0)
-  totalPurchasesPence   BigInt   @default(0)
-  vatDuePence           BigInt   @default(0)
-  vatReclaimedPence     BigInt   @default(0)
-  netVatDuePence        BigInt   @default(0)
-  salesBreakdownJson    String   @default("[]")
-  purchasesBreakdownJson String  @default("[]")
-  computedAt            DateTime @default(now())
+  id                     String       @id @default(cuid())
+  businessId             String
+  business               Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId         String
+  organization           Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  periodStart            DateTime
+  periodEnd              DateTime
+  totalSalesPence        BigInt       @default(0)
+  totalPurchasesPence    BigInt       @default(0)
+  vatDuePence            BigInt       @default(0)
+  vatReclaimedPence      BigInt       @default(0)
+  netVatDuePence         BigInt       @default(0)
+  salesBreakdownJson     String       @default("[]")
+  purchasesBreakdownJson String       @default("[]")
+  computedAt             DateTime     @default(now())
 
   transactions VatTransaction[]
 
   @@index([businessId])
   @@index([businessId, periodStart, periodEnd])
+  @@index([organizationId])
 }
 
 model VatTransaction {
-  id              String         @id @default(cuid())
-  computationId   String
-  computation     VatComputation @relation(fields: [computationId], references: [id], onDelete: Cascade)
-  invoiceId       String
-  invoice         Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
-  type            String         // SALES | PURCHASES
-  amountPence     BigInt
-  vatAmountPence  BigInt
-  vatRateBp       Int
-  date            DateTime
+  id             String         @id @default(cuid())
+  computationId  String
+  computation    VatComputation @relation(fields: [computationId], references: [id], onDelete: Cascade)
+  invoiceId      String
+  invoice        Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  type           String // SALES | PURCHASES
+  amountPence    BigInt
+  vatAmountPence BigInt
+  vatRateBp      Int
+  date           DateTime
 
   @@index([computationId])
   @@index([invoiceId])
@@ -1531,25 +1857,28 @@ model VatTransaction {
 // ---------------------------------------------------------------------------
 
 model Receipt {
-  id               String        @id @default(cuid())
+  id               String           @id @default(cuid())
   businessId       String
-  business         Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business         Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId   String
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   expenseId        String?
   expense          BusinessExpense? @relation(fields: [expenseId], references: [id], onDelete: SetNull)
-  imagePath        String        // relative path in STORAGE_DIR
+  imagePath        String // relative path in STORAGE_DIR
   originalFilename String
   mimeType         String
   sizeBytes        Int
-  ocrStatus        String        @default("PENDING") // PENDING | PROCESSING | COMPLETE | FAILED
-  ocrResultJson    String?       // extracted text/data from OCR
-  ocrError         String?       // error message if OCR failed
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  ocrStatus        String           @default("PENDING") // PENDING | PROCESSING | COMPLETE | FAILED
+  ocrResultJson    String? // extracted text/data from OCR
+  ocrError         String? // error message if OCR failed
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   @@index([businessId])
   @@index([businessId, ocrStatus])
   @@index([expenseId])
   @@index([businessId, createdAt])
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1557,41 +1886,47 @@ model Receipt {
 // ---------------------------------------------------------------------------
 
 model BankImport {
-  id               String   @id @default(cuid())
+  id               String       @id @default(cuid())
   businessId       String
-  business         Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  filename         String   // stored filename on disk
-  originalFilename String   // user-uploaded filename
-  transactionCount Int      @default(0)
-  matchedCount     Int      @default(0)
-  createdAt        DateTime @default(now())
+  business         Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  filename         String // stored filename on disk
+  originalFilename String // user-uploaded filename
+  transactionCount Int          @default(0)
+  matchedCount     Int          @default(0)
+  createdAt        DateTime     @default(now())
 
   transactions BankTransaction[]
 
   @@index([businessId, createdAt])
+  @@index([organizationId])
 }
 
 model BankTransaction {
-  id               String   @id @default(cuid())
+  id               String           @id @default(cuid())
   bankImportId     String
-  bankImport       BankImport @relation(fields: [bankImportId], references: [id], onDelete: Cascade)
+  bankImport       BankImport       @relation(fields: [bankImportId], references: [id], onDelete: Cascade)
   businessId       String
-  business         Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business         Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId   String
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   date             DateTime
   description      String
-  amountPence      BigInt   // positive = credit (money in), negative = debit (money out)
+  amountPence      BigInt // positive = credit (money in), negative = debit (money out)
   reference        String?
-  status           String   @default("UNMATCHED") // UNMATCHED | MATCHED | IGNORED
+  status           String           @default("UNMATCHED") // UNMATCHED | MATCHED | IGNORED
   matchedExpenseId String?
   matchedExpense   BusinessExpense? @relation(fields: [matchedExpenseId], references: [id], onDelete: SetNull)
   matchedInvoiceId String?
-  matchedInvoice   Invoice? @relation(fields: [matchedInvoiceId], references: [id], onDelete: SetNull)
+  matchedInvoice   Invoice?         @relation(fields: [matchedInvoiceId], references: [id], onDelete: SetNull)
   matchedAt        DateTime?
-  createdAt        DateTime @default(now())
+  createdAt        DateTime         @default(now())
 
   @@index([businessId, status])
   @@index([businessId, date])
   @@index([bankImportId])
   @@index([matchedExpenseId])
   @@index([matchedInvoiceId])
+  @@index([organizationId])
 }

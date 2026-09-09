@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { createRecurringInvoice, listRecurringInvoices } from "@/server/recurring-invoices";
-import { requireBusinessId } from "@/server/business-id";
 import { intParam } from "@/lib/query";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -40,7 +40,8 @@ const createSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "recurringInvoice:create");
     const limited = rateLimitHeaders(`create-recurring:${getClientIp(req)}`, { limit: 20, windowMs: 60_000 });
     if (limited) return limited;
     const body = await readJson(req);
@@ -49,9 +50,8 @@ export async function POST(req: NextRequest) {
       return jsonError("Invalid recurring invoice", 400, parsed.error.flatten().fieldErrors);
     }
 
-    const recurring = await createRecurringInvoice(session.user.id, parsed.data);
+    const recurring = await createRecurringInvoice(session.user.id, businessId, parsed.data);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "recurring-invoice.create",
       userId: session.user.id,
@@ -67,11 +67,12 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "recurringInvoice:read");
     const url = new URL(req.url);
     const status = url.searchParams.get("status");
     const VALID_STATUSES = ["ACTIVE", "PAUSED", "COMPLETED", "CANCELLED"];
-    const result = await listRecurringInvoices(session.user.id, {
+    const result = await listRecurringInvoices(session.user.id, businessId, {
       q: url.searchParams.get("q") ?? undefined,
       status: status && VALID_STATUSES.includes(status) ? (status as "ACTIVE" | "PAUSED" | "COMPLETED" | "CANCELLED") : undefined,
       page: intParam(url.searchParams.get("page"), 1, { min: 1 }),

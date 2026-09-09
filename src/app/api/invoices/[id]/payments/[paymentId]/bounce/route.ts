@@ -1,11 +1,11 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { bouncePayment } from "@/server/invoices";
 import { bouncePaymentSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
-import { requireBusinessId } from "@/server/business-id";
 
 // PATCH /api/invoices/[id]/payments/[paymentId]/bounce — mark a payment as bounced (dishonoured)
 export async function PATCH(
@@ -13,7 +13,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string; paymentId: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:update");
     const { id, paymentId } = await params;
 
     const bucketKey = `payment-bounce:${session.user.id}`;
@@ -25,8 +26,7 @@ export async function PATCH(
       return jsonError("Invalid input", 400, parsed.error.flatten().fieldErrors);
     }
 
-    const invoice = await bouncePayment(session.user.id, id, paymentId, parsed.data.bounceReason);
-    const businessId = await requireBusinessId(session.user.id);
+    const invoice = await bouncePayment(businessId, id, paymentId, session.user.id, parsed.data.bounceReason);
     await writeAudit({
       action: "invoice.payment.bounced",
       userId: session.user.id,

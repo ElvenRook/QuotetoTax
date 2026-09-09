@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { listExpenses, createExpense } from "@/server/tax-quarters";
-import { handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
+import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
-import { getClientIp } from "@/server/api-utils";
 
 // GET /api/tax-quarters/[id]/expenses — list expenses for a quarter
 export async function GET(
@@ -11,9 +11,10 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "tax:read");
     const { id } = await params;
-    const expenses = await listExpenses(session.user.id, id);
+    const expenses = await listExpenses(session.user.id, businessId, id);
     return jsonOk(expenses);
   } catch (e) {
     return handleApiError(e);
@@ -26,7 +27,8 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "expense:create");
     const { id } = await params;
     const body = await readJson(req);
 
@@ -44,7 +46,7 @@ export async function POST(
     }
 
     const amountBig = BigInt(body.amountPence);
-    const expense = await createExpense(session.user.id, {
+    const expense = await createExpense(session.user.id, businessId, {
       taxQuarterId: id,
       hmrcCategoryId: body.hmrcCategoryId,
       date: new Date(body.date),
@@ -54,7 +56,7 @@ export async function POST(
 
     await writeAudit({
       action: "expense.create",
-      businessId: null,
+      businessId,
       userId: session.user.id,
       ip: getClientIp(req),
       metadata: { quarterId: id, amount: Number(amountBig) },

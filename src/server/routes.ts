@@ -2,7 +2,6 @@ import "server-only";
 
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { requireBusinessId } from "@/server/business-id";
 import { toISODate } from "@/lib/format";
 import type { QuoteStatus } from "@prisma/client";
 
@@ -51,11 +50,9 @@ function formatSiteAddress(q: {
 
 /** Get job stops for a specific date. */
 export async function getJobStops(
-  ownerId: string,
+  businessId: string,
   date: string,
 ): Promise<RouteStop[]> {
-  const businessId = await requireBusinessId(ownerId);
-
   const targetDate = new Date(date + "T00:00:00.000Z");
   const nextDay = new Date(targetDate.getTime() + 86_400_000);
 
@@ -119,12 +116,10 @@ export function buildRouteUrl(stops: RouteStop[]): string {
 
 /** Get available dates with scheduled jobs in a month. */
 export async function getMonthJobDates(
-  ownerId: string,
+  businessId: string,
   year: number,
   month: number,
 ): Promise<string[]> {
-  const businessId = await requireBusinessId(ownerId);
-
   const startDate = new Date(Date.UTC(year, month - 1, 1));
   const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59));
 

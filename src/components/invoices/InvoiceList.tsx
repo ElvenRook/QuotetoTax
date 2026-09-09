@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Plus, Search, ReceiptText, Pencil } from "lucide-react";
+import { Plus, Search, ReceiptText, Pencil, User } from "lucide-react";
 import { Card, EmptyState, Spinner, PageHeader, InvoiceStatusBadge } from "@/components/ui/display";
 import { Input, Select } from "@/components/ui/inputs";
 import { Button } from "@/components/ui/Button";
@@ -11,6 +11,7 @@ import { formatPenceAsGBP } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { clientApi } from "@/lib/client-api";
+import { authClient } from "@/lib/auth-client";
 import { ReminderBadge } from "./ReminderPanel";
 import type { InvoiceDto } from "@/server/invoices";
 import type { InvoiceStatus } from "@prisma/client";
@@ -53,6 +54,9 @@ export function InvoiceList() {
   );
   const [sort, setSort] = useState<string>(searchParams.get("sort") ?? "updated");
   const [page, setPage] = useState(parseInt(searchParams.get("page") ?? "1", 10));
+  const [mineOnly, setMineOnly] = useState(searchParams.get("mine") === "1");
+  const { data: session } = authClient.useSession();
+  const currentUserId = session?.user?.id;
 
   const { data, error, refetch } = useAsyncData<ListResult>(
     async (signal) => {
@@ -60,11 +64,12 @@ export function InvoiceList() {
       if (q) params.set("q", q);
       if (status) params.set("status", status);
       if (type) params.set("type", type);
+      if (mineOnly && currentUserId) params.set("createdById", currentUserId);
       params.set("sort", sort);
       params.set("page", String(page));
       return clientApi<ListResult>(`/api/invoices?${params.toString()}`, { signal });
     },
-    [q, status, type, sort, page],
+    [q, status, type, sort, page, mineOnly, currentUserId],
   );
   useRefreshOnFocus(refetch);
 
@@ -141,6 +146,18 @@ export function InvoiceList() {
           <option value="created">Newest</option>
           <option value="value">Highest value</option>
         </Select>
+        {currentUserId ? (
+          <Button
+            type="button"
+            variant={mineOnly ? "primary" : "secondary"}
+            size="sm"
+            onClick={() => { setMineOnly(!mineOnly); setPage(1); }}
+            className="gap-1.5"
+          >
+            <User className="size-3.5" aria-hidden />
+            Mine
+          </Button>
+        ) : null}
       </div>
 
       <div className="mt-4">

@@ -107,8 +107,43 @@ async function main() {
     include: { settings: true },
   });
 
+  // Create organization and membership for the owner (multi-tenancy)
+  const org = await db.organization.upsert({
+    where: { slug: SEED_BUSINESS_SLUG },
+    create: {
+      id: business.id,
+      name: SEED_BUSINESS_NAME,
+      slug: SEED_BUSINESS_SLUG,
+    },
+    update: {},
+  });
+
+  await db.business.update({
+    where: { id: business.id },
+    data: { organizationId: org.id },
+  });
+
+  await db.member.upsert({
+    where: {
+      organizationId_userId: { organizationId: org.id, userId: user.id },
+    },
+    create: {
+      organizationId: org.id,
+      userId: user.id,
+      role: "owner",
+    },
+    update: {},
+  });
+
+  // Set active organization on user's sessions
+  await db.session.updateMany({
+    where: { userId: user.id },
+    data: { activeOrganizationId: org.id },
+  });
+
   console.log(`Seeded ${user.email} / ${SEED_PASSWORD}`);
   console.log(`Business: ${business.name} (${business.slug})`);
+  console.log(`Organization: ${org.name} (${org.id})`);
 }
 
 main()

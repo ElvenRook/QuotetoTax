@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import {
   createBusiness,
   getBusinessWithSettings,
@@ -14,8 +15,9 @@ import { writeAudit } from "@/server/audit";
 // GET /api/business — current business + settings
 export async function GET(_req: NextRequest) {
   try {
-    const session = await requireApiUser();
-    const business = await getBusinessWithSettings(session.user.id);
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "business:read");
+    const business = await getBusinessWithSettings(session.user.id, businessId);
     if (!business) {
       return jsonOk({ business: null, settings: null });
     }
@@ -28,14 +30,15 @@ export async function GET(_req: NextRequest) {
 // POST /api/business — create business + default settings (onboarding)
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "business:create");
     const limited = rateLimitHeaders(`create-business:${getClientIp(req)}`, { limit: 10, windowMs: 60_000 });
     if (limited) return limited;
     const body = await readJson(req);
     const parsed = businessCreateSchema.safeParse(body);
     if (!parsed.success) return jsonError("Please check the business details", 400, parsed.error.flatten().fieldErrors);
 
-    const business = await createBusiness(session.user.id, parsed.data);
+    const business = await createBusiness(session.user.id, parsed.data, businessId);
     await writeAudit({
       action: "business.create",
       businessId: business.id,
@@ -43,7 +46,7 @@ export async function POST(req: NextRequest) {
       ip: getClientIp(req),
     });
 
-    const withSettings = await getBusinessWithSettings(session.user.id);
+    const withSettings = await getBusinessWithSettings(session.user.id, businessId);
     return jsonOk(serializeBusiness(withSettings!), 201);
   } catch (e) {
     return handleApiError(e);
@@ -53,7 +56,8 @@ export async function POST(req: NextRequest) {
 // PATCH /api/business — update profile and/or settings
 export async function PATCH(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "business:update");
     const body = await readJson(req);
     const { profile, settings } = splitPatch(body);
 
@@ -62,7 +66,7 @@ export async function PATCH(req: NextRequest) {
       if (!parsedProfile.success) {
         return jsonError("Please check the business details", 400, parsedProfile.error.flatten().fieldErrors);
       }
-      await updateBusiness(session.user.id, parsedProfile.data);
+      await updateBusiness(session.user.id, parsedProfile.data, businessId);
     }
 
     if (settings) {
@@ -70,17 +74,17 @@ export async function PATCH(req: NextRequest) {
       if (!parsedSettings.success) {
         return jsonError("Please check the business settings", 400, parsedSettings.error.flatten().fieldErrors);
       }
-      await updateBusinessSettings(session.user.id, parsedSettings.data);
+      await updateBusinessSettings(session.user.id, parsedSettings.data, businessId);
     }
 
     await writeAudit({
       action: "business.update",
-      businessId: (await getBusinessWithSettings(session.user.id))?.id ?? null,
+      businessId: (await getBusinessWithSettings(session.user.id, businessId))?.id ?? null,
       userId: session.user.id,
       ip: getClientIp(req),
     });
 
-    const withSettings = await getBusinessWithSettings(session.user.id);
+    const withSettings = await getBusinessWithSettings(session.user.id, businessId);
     return jsonOk(serializeBusiness(withSettings!));
   } catch (e) {
     return handleApiError(e);

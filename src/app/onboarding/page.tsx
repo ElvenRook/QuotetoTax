@@ -74,7 +74,7 @@ export default function OnboardingPage() {
       const vatBp = Math.round(parseFloat(form.vatRatePct || "0") * 100);
       const days = parseInt(form.validityDays || "30", 10);
       try {
-        await clientApi("/api/business", {
+        await clientApi("/api/onboarding/setup", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

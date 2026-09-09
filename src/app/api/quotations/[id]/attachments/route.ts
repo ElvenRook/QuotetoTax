@@ -1,12 +1,12 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { getClientIp, handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { saveAttachmentFile, deleteAttachmentFile } from "@/server/storage";
-import { getBusinessByOwnerIdOrDefault } from "@/server/businesses";
 import crypto from "node:crypto";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -24,10 +24,9 @@ function sniffType(buffer: Buffer): string | null {
 /** POST /api/quotations/[id]/attachments — upload photo(s) */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "quotation:create");
     const { id } = await params;
-
-    const businessId = await resolveBusinessId(session.user.id);
 
     // Rate limit
     const bucketKey = `quotation-attachments:${session.user.id}`;
@@ -106,10 +105,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 /** GET /api/quotations/[id]/attachments — list attachments for a quotation */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { businessId, role } = await requireOrg();
+    authorize(role, "quotation:read");
     const { id } = await params;
-
-    const businessId = await resolveBusinessId(session.user.id);
 
     const quote = await db.quotation.findFirst({ where: { id, businessId } });
     if (!quote) throw new ApiError("Quotation not found", 404);
@@ -129,10 +127,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 /** DELETE /api/quotations/[id]/attachments — remove an attachment */
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "quotation:delete");
     const { id } = await params;
-
-    const businessId = await resolveBusinessId(session.user.id);
 
     const body = await req.json().catch(() => ({}));
     const attachmentId = body.attachmentId as string | undefined;
@@ -162,14 +159,4 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   } catch (e) {
     return handleApiError(e);
   }
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-async function resolveBusinessId(userId: string): Promise<string> {
-  const business = await getBusinessByOwnerIdOrDefault(userId);
-  if (!business) throw new ApiError("No business found", 404);
-  return business.id;
 }

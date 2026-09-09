@@ -756,6 +756,18 @@ async function main() {
   const businessId = business.id;
   const userId = user.id;
 
+  // Ensure an organization exists for this business (required by Client, Invoice, EmailRecord, etc.)
+  let orgId = business.organizationId;
+  if (!orgId) {
+    const orgSlug = `${business.slug}-org`;
+    const existingOrg = await db.organization.findUnique({ where: { slug: orgSlug } });
+    const org = existingOrg ?? await db.organization.create({
+      data: { id: `org-${business.slug}`, name: business.name, slug: orgSlug },
+    });
+    orgId = org.id;
+    await db.business.update({ where: { id: businessId }, data: { organizationId: orgId } });
+  }
+
   console.log(`\nPopulating mock data for: ${business.name} (${businessId})\n`);
 
   // --- Upsert Business Settings ---
@@ -816,6 +828,7 @@ async function main() {
     const rec = await db.client.create({
       data: {
         businessId,
+        organizationId: orgId,
         name: c.name,
         companyName: c.companyName,
         addressLine1: c.addressLine1,
@@ -948,6 +961,7 @@ async function main() {
     const invoice = await db.invoice.create({
       data: {
         businessId,
+        organizationId: orgId,
         clientId,
         invoiceNumber,
         title: inv.title,
@@ -1048,6 +1062,7 @@ async function main() {
     await db.emailRecord.create({
       data: {
         businessId,
+        organizationId: orgId,
         to: e.to,
         subject: e.subject,
         body: "",
@@ -1136,7 +1151,7 @@ async function main() {
     if (!hmrcCat) continue;
     await db.lineItemCategoryMapping.upsert({
       where: { businessId_lineItemCategoryId: { businessId, lineItemCategoryId: m.lineItemCategoryId } },
-      create: { businessId, lineItemCategoryId: m.lineItemCategoryId, hmrcCategoryId: hmrcCat.id },
+      create: { businessId, organizationId: orgId, lineItemCategoryId: m.lineItemCategoryId, hmrcCategoryId: hmrcCat.id },
       update: { hmrcCategoryId: hmrcCat.id },
     });
   }
@@ -1434,6 +1449,7 @@ async function main() {
     const invoice = await db.invoice.create({
       data: {
         businessId,
+        organizationId: orgId,
         clientId,
         sourceQuotationId: quote.id,
         invoiceNumber: inv.invoiceNumber,
@@ -1525,6 +1541,7 @@ async function main() {
     await db.invoice.create({
       data: {
         businessId,
+        organizationId: orgId,
         sourceQuotationId: hmrcQuoteRecords[HMRC_INVOICES[cn.invIdx].quoteIdx]?.id,
         creditNoteOfId: originalInv.id,
         invoiceNumber: cn.creditNoteNumber,
@@ -1561,6 +1578,7 @@ async function main() {
     const edgeInv1 = await db.invoice.create({
       data: {
         businessId,
+        organizationId: orgId,
         clientId: edgeClientId1,
         // NO sourceQuotationId — uncategorised
         invoiceNumber: edgeUnlinkedInv1Number,
@@ -1597,6 +1615,7 @@ async function main() {
     const edgeInv2 = await db.invoice.create({
       data: {
         businessId,
+        organizationId: orgId,
         clientId: edgeClientId2,
         sourceQuotationId: edgeQuote2?.id,
         invoiceNumber: edgePartialInvNumber,
@@ -1634,6 +1653,7 @@ async function main() {
     await db.invoice.create({
       data: {
         businessId,
+        organizationId: orgId,
         clientId: edgeClientId3,
         sourceQuotationId: edgeQuote3?.id,
         invoiceNumber: edgeOverdueInvNumber,
@@ -1665,6 +1685,7 @@ async function main() {
     await db.invoice.create({
       data: {
         businessId,
+        organizationId: orgId,
         // NO sourceQuotationId
         invoiceNumber: edgeCnUnlinkedNumber,
         type: "CREDIT_NOTE",
@@ -1696,6 +1717,7 @@ async function main() {
     await db.invoice.create({
       data: {
         businessId,
+        organizationId: orgId,
         sourceQuotationId: hmrcQuoteRecords[6]?.id,
         creditNoteOfId: originalInv?.id,
         invoiceNumber: edgeCnVoidNumber,

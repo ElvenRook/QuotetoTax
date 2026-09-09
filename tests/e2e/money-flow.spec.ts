@@ -32,7 +32,7 @@ test("money-flow journey: client → quotation → accepted → invoice → paid
   await fillStable(page.locator("#manhours"), "16");
   await fillStable(page.locator("#hours"), "08:00 - 17:00");
   await fillStable(page.locator("#sched"), "Access via rear gate");
-  await page.getByRole("button", { name: "2. Line items" }).click();
+  await page.getByRole("button", { name: "3. Line items" }).click();
 
   await page.getByRole("button", { name: "Add line" }).click();
   await fillStable(page.getByLabel("Description"), "E2E material item");

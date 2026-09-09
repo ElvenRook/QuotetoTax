@@ -17,12 +17,12 @@ export type { PdfBusinessInfo, PdfClientInfo };
  * Loads the quote (with client) + business + settings, then renders.
  * Throws ApiError(404) if the quote/business does not belong to the owner.
  */
-export async function renderQuotePdf(ownerId: string, quotationId: string): Promise<Buffer> {
-  const quote = await getQuoteForOwner(ownerId, quotationId);
+export async function renderQuotePdf(ownerId: string, businessId: string, quotationId: string): Promise<Buffer> {
+  const quote = await getQuoteForOwner(ownerId, businessId, quotationId);
   if (!quote) throw new ApiError("Quotation not found", 404);
 
   const business = await db.business.findFirst({
-    where: { ownerId, deletedAt: null },
+    where: { id: businessId, deletedAt: null },
     select: {
       id: true,
       name: true,
@@ -136,16 +136,17 @@ export async function renderQuotePdf(ownerId: string, quotationId: string): Prom
  */
 export async function renderSignedQuotePdf(
   ownerId: string,
+  businessId: string,
   quotationId: string,
   signatureDataUrl: string,
   signatureName: string,
   signatureIp: string | null,
 ): Promise<Buffer> {
-  const quote = await getQuoteForOwner(ownerId, quotationId);
+  const quote = await getQuoteForOwner(ownerId, businessId, quotationId);
   if (!quote) throw new ApiError("Quotation not found", 404);
 
   const business = await db.business.findFirst({
-    where: { ownerId, deletedAt: null },
+    where: { id: businessId, deletedAt: null },
     select: {
       id: true,
       name: true,
@@ -272,12 +273,12 @@ export async function renderSignedQuotePdf(
  * Render an A4 invoice PDF for the given owner's invoice.
  * Loads the invoice (with client + payments) + business + settings, then renders.
  */
-export async function renderInvoicePdf(ownerId: string, invoiceId: string): Promise<Buffer> {
-  const invoice = await getInvoiceForOwner(ownerId, invoiceId);
+export async function renderInvoicePdf(ownerId: string, businessId: string, invoiceId: string): Promise<Buffer> {
+  const invoice = await getInvoiceForOwner(ownerId, businessId, invoiceId);
   if (!invoice) throw new ApiError("Invoice not found", 404);
 
   const business = await db.business.findFirst({
-    where: { ownerId, deletedAt: null },
+    where: { id: businessId, deletedAt: null },
     select: {
       id: true,
       name: true,
@@ -365,12 +366,12 @@ export async function renderInvoicePdf(ownerId: string, invoiceId: string): Prom
  * Render an A4 credit note PDF for the given owner's credit note.
  * Loads the credit note (with client) + business + settings, then renders.
  */
-export async function renderCreditNotePdf(ownerId: string, creditNoteId: string): Promise<Buffer> {
-  const creditNote = await getInvoiceForOwner(ownerId, creditNoteId);
+export async function renderCreditNotePdf(ownerId: string, businessId: string, creditNoteId: string): Promise<Buffer> {
+  const creditNote = await getInvoiceForOwner(ownerId, businessId, creditNoteId);
   if (!creditNote || creditNote.type !== "CREDIT_NOTE") throw new ApiError("Credit note not found", 404);
 
   const business = await db.business.findFirst({
-    where: { ownerId, deletedAt: null },
+    where: { id: businessId, deletedAt: null },
     select: {
       id: true,
       name: true,
@@ -438,7 +439,7 @@ export async function renderCreditNotePdf(ownerId: string, creditNoteId: string)
   let originalInvoiceNumber: string | null = null;
   let originalIssuedAt: string | null = null;
   if (creditNote.creditNoteOfId) {
-    const original = await getInvoiceForOwner(ownerId, creditNote.creditNoteOfId).catch(() => null);
+    const original = await getInvoiceForOwner(ownerId, businessId, creditNote.creditNoteOfId).catch(() => null);
     if (original) {
       originalInvoiceNumber = original.invoiceNumber;
       originalIssuedAt = original.issuedAt;

@@ -13,13 +13,13 @@ export const metadata: Metadata = { title: "Edit client" };
 
 export default async function EditClientPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { session } = await requireBusiness();
-  const client = await getClientForOwnerWithStats(session.user.id, id).catch((e) => {
+  const { session: _session, business } = await requireBusiness();
+  const client = await getClientForOwnerWithStats(business.id, id).catch((e) => {
     if (e?.code === "P2025" || e?.message?.includes("not found")) return null;
     throw e;
   });
   if (!client) notFound();
-  const fields = await listCustomFields(session.user.id);
+  const fields = await listCustomFields(business.id);
 
   return (
     <div>

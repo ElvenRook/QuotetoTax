@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { acceptQuoteToJob } from "@/server/job-costing";
 import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -8,7 +9,8 @@ import { rateLimitHeaders } from "@/server/rate-limit";
 // POST /api/quotations/[id]/accept-to-job — accept quote and create job
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, role } = await requireOrg();
+    authorize(role, "quotation:create");
     const { id } = await params;
 
     const bucketKey = `job:${session.user.id}`;

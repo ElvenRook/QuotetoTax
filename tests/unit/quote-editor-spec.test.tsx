@@ -176,7 +176,7 @@ describe("QuoteEditor + SpecFieldsEditor integration", () => {
 
     expect(await screen.findByLabelText("Job title")).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "2. Line items" }));
+    await user.click(screen.getByRole("button", { name: "3. Line items" }));
 
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByTestId("line-items-editor")).toBeTruthy();
@@ -196,7 +196,7 @@ describe("QuoteEditor + SpecFieldsEditor integration", () => {
 
     expect(await screen.findByLabelText("Job title")).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "2. Line items" }));
+    await user.click(screen.getByRole("button", { name: "3. Line items" }));
 
     expect(screen.getByRole("alert").textContent).toMatch(/Complete these required fields before continuing/);
     expect(screen.queryByTestId("line-items-editor")).toBeNull();

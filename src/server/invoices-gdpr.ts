@@ -2,7 +2,6 @@ import "server-only";
 
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { requireBusinessId } from "@/server/business-id";
 import { retainUntilFor as retentionDate } from "@/lib/retention";
 
 const RETAIN_INVOICES_YEARS = 6;
@@ -13,8 +12,7 @@ const RETAIN_INVOICES_YEARS = 6;
  * their amounts/dates/numbers but lose all PII links; related email records are
  * scheduled for hard deletion after the statutory retention period.
  */
-export async function redactClientData(ownerId: string, clientId: string) {
-  const businessId = await requireBusinessId(ownerId);
+export async function redactClientData(ownerId: string, businessId: string, clientId: string) {
   return db.$transaction(async (tx) => {
     const client = await tx.client.findFirst({ where: { id: clientId, businessId } });
     if (!client) throw new ApiError("Client not found", 404);
@@ -115,8 +113,7 @@ export async function purgeRetiredInvoiceData(now: Date = new Date()) {
 }
 
 /** Subject Access Request export — all personal data held about a client. */
-export async function exportClientData(ownerId: string, clientId: string) {
-  const businessId = await requireBusinessId(ownerId);
+export async function exportClientData(ownerId: string, businessId: string, clientId: string) {
   const client = await db.client.findFirst({ where: { id: clientId, businessId } });
   if (!client) throw new ApiError("Client not found", 404);
 

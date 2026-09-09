@@ -1,11 +1,11 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { clearPayment } from "@/server/invoices";
 import { clearPaymentSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
-import { requireBusinessId } from "@/server/business-id";
 
 // PATCH /api/invoices/[id]/payments/[paymentId]/clear — mark a pending payment as cleared
 export async function PATCH(
@@ -13,7 +13,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string; paymentId: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:update");
     const { id, paymentId } = await params;
 
     const bucketKey = `payment-clear:${session.user.id}`;
@@ -25,8 +26,7 @@ export async function PATCH(
       return jsonError("Invalid input", 400, parsed.error.flatten().fieldErrors);
     }
 
-    const invoice = await clearPayment(session.user.id, id, paymentId);
-    const businessId = await requireBusinessId(session.user.id);
+    const invoice = await clearPayment(businessId, id, paymentId, session.user.id);
     await writeAudit({
       action: "invoice.payment.cleared",
       userId: session.user.id,

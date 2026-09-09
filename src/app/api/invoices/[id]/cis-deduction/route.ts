@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
-import { requireBusinessId } from "@/server/business-id";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { recordCisDeduction } from "@/server/cis";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -17,7 +17,8 @@ const cisDeductionSchema = z.object({
 // POST /api/invoices/[id]/cis-deduction — record a CIS deduction on an invoice
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:update");
     const { id } = await params;
 
     const bucketKey = `cis-deduction:${session.user.id}`;
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const deduction = await recordCisDeduction(
-      session.user.id,
+      businessId,
       id,
       parsed.data.amountPence,
       parsed.data.rate,
@@ -45,7 +46,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       parsed.data.notes,
     );
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "cis.deduction.record",
       userId: session.user.id,

@@ -2,7 +2,6 @@ import "server-only";
 
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { requireBusinessId } from "@/server/business-id";
 
 // ---------------------------------------------------------------------------
 // CIS Deduction Tracking (simplified — subcontractor-side)
@@ -101,15 +100,13 @@ function getTaxYearRange(taxYear: number): { start: Date; end: Date } {
  * @param notes - Optional notes about the deduction
  */
 export async function recordCisDeduction(
-  ownerId: string,
+  businessId: string,
   invoiceId: string,
   amountPence: number,
   rateBp: number = CIS_DEFAULT_RATE_BP,
   deductionDate: Date = new Date(),
   notes?: string,
 ): Promise<CisDeductionDto> {
-  const businessId = await requireBusinessId(ownerId);
-
   if (amountPence <= 0) {
     throw new ApiError("CIS deduction amount must be greater than zero", 400);
   }
@@ -146,9 +143,9 @@ export async function recordCisDeduction(
  */
 export async function getCisDeductions(
   ownerId: string,
+  businessId: string,
   year?: number,
 ): Promise<CisDeductionDto[]> {
-  const businessId = await requireBusinessId(ownerId);
 
   const taxYear = year ?? getTaxYearForDate(new Date());
   const { start, end } = getTaxYearRange(taxYear);
@@ -170,9 +167,9 @@ export async function getCisDeductions(
  */
 export async function getCisSummary(
   ownerId: string,
+  businessId: string,
   year?: number,
 ): Promise<CisSummary> {
-  const businessId = await requireBusinessId(ownerId);
 
   const taxYear = year ?? getTaxYearForDate(new Date());
   const { start, end } = getTaxYearRange(taxYear);
@@ -218,9 +215,9 @@ export async function getCisSummary(
  */
 export async function exportCisCsv(
   ownerId: string,
+  businessId: string,
   year?: number,
 ): Promise<string> {
-  const businessId = await requireBusinessId(ownerId);
 
   const taxYear = year ?? getTaxYearForDate(new Date());
   const { start, end } = getTaxYearRange(taxYear);

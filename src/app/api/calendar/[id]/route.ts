@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { updateCalendarEvent, deleteCalendarEvent } from "@/server/calendar";
-import { requireBusinessId } from "@/server/business-id";
 import { calendarEventUpdateSchema } from "@/lib/validators";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
@@ -10,7 +10,8 @@ import { writeAudit } from "@/server/audit";
 // PATCH /api/calendar/[id]
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "calendar:update");
     const rl = rateLimitHeaders(`calendar:${session.user.id}`, { limit: 60, windowMs: 60_000 }); if (rl) return rl;
     const { id } = await params;
     const body = await readJson(req);
@@ -18,8 +19,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (!parsed.success) {
       return jsonError("Please check the event details", 400, parsed.error.flatten().fieldErrors);
     }
-    const event = await updateCalendarEvent(session.user.id, id, parsed.data);
-    const businessId = await requireBusinessId(session.user.id);
+    const event = await updateCalendarEvent(session.user.id, businessId, id, parsed.data);
     await writeAudit({
       action: "calendar.event.update",
       userId: session.user.id,
@@ -36,11 +36,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 // DELETE /api/calendar/[id]
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "calendar:delete");
     const rl = rateLimitHeaders(`calendar:${session.user.id}`, { limit: 60, windowMs: 60_000 }); if (rl) return rl;
     const { id } = await params;
-    await deleteCalendarEvent(session.user.id, id);
-    const businessId = await requireBusinessId(session.user.id);
+    await deleteCalendarEvent(session.user.id, businessId, id);
     await writeAudit({
       action: "calendar.event.delete",
       userId: session.user.id,

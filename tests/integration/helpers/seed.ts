@@ -13,6 +13,8 @@ import { db } from "@/server/db";
 export interface IsolationFixtures {
   ownerA: string;
   ownerB: string;
+  orgA: string;
+  orgB: string;
   businessA: string;
   businessB: string;
   clientA: string;
@@ -35,26 +37,34 @@ export async function seedIsolationFixtures(): Promise<IsolationFixtures> {
     data: { name: "Owner B", email: "owner-b@isolation.test", emailVerified: true },
   });
 
+  const orgA = await db.organization.create({
+    data: { id: "org-a-isol", name: "Org A", slug: "org-a-isol" },
+  });
+  const orgB = await db.organization.create({
+    data: { id: "org-b-isol", name: "Org B", slug: "org-b-isol" },
+  });
+
   const businessA = await db.business.create({
-    data: { ownerId: ownerA.id, name: "Acme Plumbing", slug: "acme-plumbing-isol-a" },
+    data: { ownerId: ownerA.id, organizationId: orgA.id, name: "Acme Plumbing", slug: "acme-plumbing-isol-a" },
   });
   const businessB = await db.business.create({
-    data: { ownerId: ownerB.id, name: "Beta Electrics", slug: "beta-electrics-isol-b" },
+    data: { ownerId: ownerB.id, organizationId: orgB.id, name: "Beta Electrics", slug: "beta-electrics-isol-b" },
   });
 
   await db.businessSettings.create({ data: { businessId: businessA.id } });
   await db.businessSettings.create({ data: { businessId: businessB.id, paymentTerms: "B-only terms" } });
 
   const clientA = await db.client.create({
-    data: { businessId: businessA.id, name: "Client A", email: "client-a@isolation.test" },
+    data: { businessId: businessA.id, organizationId: orgA.id, name: "Client A", email: "client-a@isolation.test" },
   });
   const clientB = await db.client.create({
-    data: { businessId: businessB.id, name: "Client B", email: "client-b@isolation.test" },
+    data: { businessId: businessB.id, organizationId: orgB.id, name: "Client B", email: "client-b@isolation.test" },
   });
 
   const quoteA = await db.quotation.create({
     data: {
       businessId: businessA.id,
+      organizationId: null,
       clientId: clientA.id,
       quoteNumber: "QT-ISOL-A-1",
       title: "Quote A",
@@ -64,6 +74,7 @@ export async function seedIsolationFixtures(): Promise<IsolationFixtures> {
   const quoteB = await db.quotation.create({
     data: {
       businessId: businessB.id,
+      organizationId: null,
       clientId: clientB.id,
       quoteNumber: "QT-ISOL-B-1",
       title: "Quote B",
@@ -81,6 +92,7 @@ export async function seedIsolationFixtures(): Promise<IsolationFixtures> {
   const invoiceA = await db.invoice.create({
     data: {
       businessId: businessA.id,
+      organizationId: orgA.id,
       clientId: clientA.id,
       invoiceNumber: "INV-ISOL-A-1",
       title: "Invoice A",
@@ -90,6 +102,7 @@ export async function seedIsolationFixtures(): Promise<IsolationFixtures> {
   const invoiceB = await db.invoice.create({
     data: {
       businessId: businessB.id,
+      organizationId: orgB.id,
       clientId: clientB.id,
       invoiceNumber: "INV-ISOL-B-1",
       title: "Invoice B",
@@ -97,25 +110,26 @@ export async function seedIsolationFixtures(): Promise<IsolationFixtures> {
     },
   });
 
-  await db.invoicePayment.create({ data: { invoiceId: invoiceA.id, businessId: businessA.id, amountPence: 10000n, recordedById: ownerA.id } });
+  await db.invoicePayment.create({ data: { invoiceId: invoiceA.id, businessId: businessA.id, organizationId: null, amountPence: 10000n, recordedById: ownerA.id } });
   const paymentB = await db.invoicePayment.create({
-    data: { invoiceId: invoiceB.id, businessId: businessB.id, amountPence: 20000n, recordedById: ownerB.id },
+    data: { invoiceId: invoiceB.id, businessId: businessB.id, organizationId: null, amountPence: 20000n, recordedById: ownerB.id },
   });
 
   const eventA = await db.calendarEvent.create({
-    data: { businessId: businessA.id, title: "Event A", date: new Date("2026-09-01T10:00:00.000Z") },
+    data: { businessId: businessA.id, organizationId: null, title: "Event A", date: new Date("2026-09-01T10:00:00.000Z") },
   });
   const eventB = await db.calendarEvent.create({
-    data: { businessId: businessB.id, title: "Event B", date: new Date("2026-09-02T10:00:00.000Z") },
+    data: { businessId: businessB.id, organizationId: null, title: "Event B", date: new Date("2026-09-02T10:00:00.000Z") },
   });
 
   await db.template.create({
-    data: { businessId: businessA.id, name: "T&C A", kind: "QUOTATION_T_AND_C", content: "terms A" },
+    data: { businessId: businessA.id, organizationId: null, name: "T&C A", kind: "QUOTATION_T_AND_C", content: "terms A" },
   });
 
   const emailRecordA = await db.emailRecord.create({
     data: {
       businessId: businessA.id,
+      organizationId: orgA.id,
       to: "a@isolation.test",
       subject: "Secret A subject",
       body: "Secret A body",
@@ -128,6 +142,8 @@ export async function seedIsolationFixtures(): Promise<IsolationFixtures> {
   return {
     ownerA: ownerA.id,
     ownerB: ownerB.id,
+    orgA: orgA.id,
+    orgB: orgB.id,
     businessA: businessA.id,
     businessB: businessB.id,
     clientA: clientA.id,

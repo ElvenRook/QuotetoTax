@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { removeCostEntry } from "@/server/job-costing";
-import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -12,15 +12,15 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; costId: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:update");
     const { costId } = await params;
 
     const bucketKey = `job-cost:${session.user.id}`;
     const rl = rateLimitHeaders(bucketKey, { limit: 30, windowMs: 60_000 }); if (rl) return rl;
 
-    await removeCostEntry(session.user.id, costId);
+    await removeCostEntry(businessId, costId);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "job-cost.delete",
       userId: session.user.id,

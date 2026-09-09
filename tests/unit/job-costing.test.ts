@@ -91,7 +91,7 @@ describe("job-costing server functions", () => {
         invoice: null,
       } as never);
 
-      const result = await createJobCosting("owner-1", "q-1");
+      const result = await createJobCosting("owner-1", "biz-1", "q-1");
 
       expect(result.title).toBe("Bathroom renovation");
       expect(result.status).toBe("PLANNING");
@@ -105,7 +105,7 @@ describe("job-costing server functions", () => {
         status: "SENT",
       } as never);
 
-      await expect(createJobCosting("owner-1", "q-1")).rejects.toThrow(
+      await expect(createJobCosting("owner-1", "biz-1", "q-1")).rejects.toThrow(
         "Can only create jobs from accepted quotations",
       );
     });
@@ -118,7 +118,7 @@ describe("job-costing server functions", () => {
       } as never);
       vi.mocked(dbMock.jobCosting.findFirst).mockResolvedValue({ id: "existing-job" } as never);
 
-      await expect(createJobCosting("owner-1", "q-1")).rejects.toThrow(
+      await expect(createJobCosting("owner-1", "biz-1", "q-1")).rejects.toThrow(
         "Job already exists for this quotation",
       );
     });
@@ -129,7 +129,7 @@ describe("job-costing server functions", () => {
       vi.mocked(dbMock.jobCosting.findFirst).mockResolvedValue({ id: "job-1" } as never);
       vi.mocked(dbMock.jobCostEntry.create).mockResolvedValue(mockCostEntry as never);
 
-      const result = await addCostEntry("owner-1", "job-1", {
+      const result = await addCostEntry("owner-1", "biz-1", "job-1", {
         type: "LABOUR",
         description: "Tiling work",
         amountPence: 50000,
@@ -144,7 +144,7 @@ describe("job-costing server functions", () => {
       vi.mocked(dbMock.jobCosting.findFirst).mockResolvedValue({ id: "job-1" } as never);
 
       await expect(
-        addCostEntry("owner-1", "job-1", {
+        addCostEntry("owner-1", "biz-1", "job-1", {
           type: "INVALID",
           description: "Test",
           amountPence: 1000,
@@ -156,7 +156,7 @@ describe("job-costing server functions", () => {
       vi.mocked(dbMock.jobCosting.findFirst).mockResolvedValue({ id: "job-1" } as never);
 
       await expect(
-        addCostEntry("owner-1", "job-1", {
+        addCostEntry("owner-1", "biz-1", "job-1", {
           type: "LABOUR",
           description: "Test",
           amountPence: 0,
@@ -168,7 +168,7 @@ describe("job-costing server functions", () => {
       vi.mocked(dbMock.jobCosting.findFirst).mockResolvedValue({ id: "job-1" } as never);
       vi.mocked(dbMock.jobCostEntry.create).mockResolvedValue(mockCostEntry as never);
 
-      await addCostEntry("owner-1", "job-1", {
+      await addCostEntry("owner-1", "biz-1", "job-1", {
         type: "EQUIPMENT",
         description: "Drill rental",
         amountPence: 5000,
@@ -247,7 +247,7 @@ describe("job-costing server functions", () => {
         completedAt: new Date(),
       } as never);
 
-      const result = await updateJobStatus("owner-1", "job-1", "COMPLETED");
+      const result = await updateJobStatus("owner-1", "biz-1", "job-1", "COMPLETED");
 
       expect(result.status).toBe("COMPLETED");
       expect(dbMock.jobCosting.update).toHaveBeenCalledOnce();
@@ -257,7 +257,7 @@ describe("job-costing server functions", () => {
       vi.mocked(dbMock.jobCosting.findFirst).mockResolvedValue(mockJobRow as never);
 
       await expect(
-        updateJobStatus("owner-1", "job-1", "INVALID"),
+        updateJobStatus("owner-1", "biz-1", "job-1", "INVALID"),
       ).rejects.toThrow("Invalid status");
     });
   });

@@ -13,8 +13,9 @@ import { CostingPanel } from "./CostingPanel";
 import { AiPanel } from "./AiPanel";
 import { EmailSendPanel } from "./EmailSendPanel";
 import { AttachmentsPanel } from "./AttachmentsPanel";
+import { FloorPlanStep } from "./FloorPlanStep";
 import { AiReviewBanner } from "@/components/ui/AiReviewBanner";
-import { StatusBadge } from "@/components/ui/display";
+import { StatusBadge, UserAttribution } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { formatPenceAsGBP } from "@/lib/money";
@@ -27,6 +28,7 @@ type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
 
 const STEPS = [
   { key: "details", label: "Details" },
+  { key: "floorplan", label: "Floor plan" },
   { key: "items", label: "Line items" },
   { key: "costing", label: "Costing" },
   { key: "ai", label: "AI assistant" },
@@ -476,7 +478,38 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
           </section>
         )}
 
-        {step === 1 && (
+        {step === 1 && quote.id && (
+          <section data-step="floorplan">
+            <FloorPlanStep
+              quotationId={quote.id}
+              onLineItemsGenerated={(items) => {
+                const existing = quote.lineItems;
+                const newItems: LineItemDto[] = items.map((item, i) => ({
+                  id: `floorplan-${Date.now()}-${i}`,
+                  category: (item.category as LineItemDto["category"]) ?? "MATERIALS",
+                  description: item.description,
+                  quantity: item.quantity,
+                  unit: item.unit,
+                  unitCostPence: item.unitCostPence,
+                  labourHours: item.labourHours,
+                  labourRatePencePerHour: item.labourRatePencePerHour,
+                  markupBp: null,
+                  sortOrder: existing.length + i,
+                  isManual: false,
+                  isAiSuggested: true,
+                  isConfirmed: false,
+                  subtotalPence: null,
+                  totalPence: null,
+                  attributes: (item.attributes ?? []).map((a) => ({ label: a.label, value: a.value })),
+                }));
+                patchLineItems([...existing, ...newItems]);
+                setStep(2);
+              }}
+            />
+          </section>
+        )}
+
+        {step === 2 && (
           <section data-step="items">
             <SectionLabel>Line items</SectionLabel>
             <p className="mt-1 text-sm text-slate-500">
@@ -488,7 +521,7 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
           </section>
         )}
 
-        {step === 2 && (
+        {step === 3 && (
           <section data-step="costing">
             <SectionLabel>Markups & pricing</SectionLabel>
             <p className="mt-1 text-sm text-slate-500">Totals recompute automatically. All values are applied in pence/basis points.</p>
@@ -498,7 +531,7 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
           </section>
         )}
 
-        {step === 3 && (
+        {step === 4 && (
           <section data-step="ai">
             <SectionLabel>AI assistant</SectionLabel>
             <p className="mt-1 text-sm text-slate-500">Use AI to draft content for this quotation. You review and confirm everything before it counts.</p>
@@ -508,7 +541,7 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
           </section>
         )}
 
-        {step === 4 && (
+        {step === 5 && (
           <section data-step="review" className="space-y-6">
             <div>
               <SectionLabel>Ready to finalise?</SectionLabel>
@@ -582,6 +615,12 @@ function EditorHeader({ quote, saveState }: { quote: QuoteDto; saveState: SaveSt
         <p className="mt-0.5 text-sm text-slate-500">
           {quote.quoteNumber} · Revision {quote.revision}
         </p>
+        <UserAttribution
+          createdBy={quote.createdBy}
+          updatedBy={quote.updatedByUser}
+          createdAt={quote.createdAt}
+          updatedAt={quote.updatedAt}
+        />
       </div>
       {s.text ? (
         <p className={cn("flex items-center gap-1.5 text-xs font-medium", s.className)}>

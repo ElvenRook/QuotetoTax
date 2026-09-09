@@ -1,6 +1,6 @@
-import { requireBusinessId } from "@/server/business-id";
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { createCreditNote, listInvoices, type InvoiceListOptions } from "@/server/invoices";
 import { intParam } from "@/lib/query";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
@@ -33,7 +33,8 @@ const creditNoteCreateSchema = z.object({
 // POST /api/credit-notes — create a credit note against a PAID invoice
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:create");
     const limited = rateLimitHeaders(`create-credit-note:${getClientIp(req)}`, { limit: 30, windowMs: 60_000 });
     if (limited) return limited;
     const body = await readJson(req);
@@ -60,7 +61,6 @@ export async function POST(req: NextRequest) {
       })),
     });
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "credit-note.create",
       userId: session.user.id,
@@ -81,7 +81,8 @@ export async function POST(req: NextRequest) {
 // GET /api/credit-notes?q=&status=&page=&limit=&sort=
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, role } = await requireOrg();
+    authorize(role, "invoice:read");
     const url = new URL(req.url);
     const status = url.searchParams.get("status");
     const VALID_STATUSES = ["DRAFT", "ISSUED", "VOID"];

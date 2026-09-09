@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
 import { handleApiError } from "@/server/api-utils";
 import { getReceipt } from "@/server/receipts";
 import { readAttachmentFile } from "@/server/storage";
@@ -7,10 +7,10 @@ import { readAttachmentFile } from "@/server/storage";
 /** GET /api/receipts/[id]/image — serve the receipt image file */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId } = await requireOrg();
     const { id } = await params;
 
-    const receipt = await getReceipt(session.user.id, id);
+    const receipt = await getReceipt(session.user.id, businessId, id);
     if (!receipt) return new NextResponse("Not found", { status: 404 });
 
     const buffer = await readAttachmentFile(receipt.imagePath);

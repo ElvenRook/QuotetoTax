@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { exportMileageCsv, getTaxYearForDate } from "@/server/mileage";
 import { handleApiError, jsonError } from "@/server/api-utils";
 
 // GET /api/mileage/export?taxYear=2026
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "mileage:read");
     const url = new URL(req.url);
     const yearParam = url.searchParams.get("taxYear");
 
@@ -20,7 +22,7 @@ export async function GET(req: NextRequest) {
       taxYear = getTaxYearForDate(new Date());
     }
 
-    const csv = await exportMileageCsv(session.user.id, taxYear);
+    const csv = await exportMileageCsv(session.user.id, businessId, taxYear);
 
     return new NextResponse(csv, {
       status: 200,

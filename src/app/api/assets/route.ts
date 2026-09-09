@@ -1,10 +1,10 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { listAssets, createAsset } from "@/server/assets";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { rateLimitHeaders } from "@/server/rate-limit";
-import { requireBusinessId } from "@/server/business-id";
 import { z } from "zod";
 
 const createAssetSchema = z.object({
@@ -19,7 +19,8 @@ const createAssetSchema = z.object({
 // GET /api/assets?status=ACTIVE
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "asset:read");
     const url = new URL(req.url);
     const status = url.searchParams.get("status") ?? undefined;
 
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest) {
       return jsonError("Invalid status filter", 400);
     }
 
-    const assets = await listAssets(session.user.id, { status });
+    const assets = await listAssets(session.user.id, businessId, { status });
     return jsonOk({ assets });
   } catch (e) {
     return handleApiError(e);
@@ -37,7 +38,8 @@ export async function GET(req: NextRequest) {
 // POST /api/assets
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "asset:create");
 
     const bucketKey = `asset:${session.user.id}`;
     const rl = rateLimitHeaders(bucketKey, { limit: 30, windowMs: 60_000 }); if (rl) return rl;
@@ -49,7 +51,7 @@ export async function POST(req: NextRequest) {
     }
 
     const data = parsed.data;
-    const asset = await createAsset(session.user.id, {
+    const asset = await createAsset(session.user.id, businessId, {
       name: data.name,
       description: data.description,
       purchaseDate: data.purchaseDate ? new Date(data.purchaseDate) : undefined,
@@ -58,7 +60,6 @@ export async function POST(req: NextRequest) {
       usefulLifeMonths: data.usefulLifeMonths,
     });
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "asset.create",
       userId: session.user.id,

@@ -1,16 +1,17 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { setInvoiceStatus } from "@/server/invoices";
 import { invoiceStatusSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
-import { requireBusinessId } from "@/server/business-id";
 
 // POST /api/invoices/[id]/status — send (issue) or void an invoice
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:update");
     const { id } = await params;
 
     const bucketKey = `status:${session.user.id}`;
@@ -20,12 +21,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const parsed = invoiceStatusSchema.safeParse(body);
     if (!parsed.success) return jsonError("Invalid status", 400, parsed.error.flatten().fieldErrors);
 
-    const invoice = await setInvoiceStatus(session.user.id, id, parsed.data.status, {
+    const invoice = await setInvoiceStatus(businessId, id, parsed.data.status, session.user.id, {
       issuedAt: parsed.data.issuedAt,
       voidReason: parsed.data.voidReason,
     });
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: `invoice.status.${invoice.status.toLowerCase()}`,
       userId: session.user.id,

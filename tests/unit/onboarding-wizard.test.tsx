@@ -45,7 +45,7 @@ describe("OnboardingPage wizard", () => {
     await user.click(screen.getByRole("button", { name: "Create business" }));
 
     expect(clientApi).toHaveBeenCalledWith(
-      "/api/business",
+      "/api/onboarding/setup",
       expect.objectContaining({
         method: "POST",
         body: expect.stringContaining("ACME Electrical Ltd"),

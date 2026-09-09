@@ -2,7 +2,6 @@ import "server-only";
 
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { requireBusinessId } from "@/server/business-id";
 
 // ---------------------------------------------------------------------------
 // VAT Computation
@@ -181,10 +180,10 @@ async function aggregateByVatRate(
  */
 export async function computeVat(
   ownerId: string,
+  businessId: string,
   periodStart: Date,
   periodEnd: Date,
 ): Promise<VatComputationDto> {
-  const businessId = await requireBusinessId(ownerId);
 
   if (periodStart >= periodEnd) {
     throw new ApiError("Period start must be before period end", 400);
@@ -198,10 +197,13 @@ export async function computeVat(
   const vatReclaimedPence = Math.abs(purchases.totalVatPence);
   const netVatDuePence = vatDuePence - vatReclaimedPence;
 
+  const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true } });
+
   // Create the computation record with transactions in a single write
   const computation = await db.vatComputation.create({
     data: {
       businessId,
+      organizationId: biz?.organizationId ?? "",
       periodStart,
       periodEnd,
       totalSalesPence: BigInt(sales.totalNetPence),
@@ -307,9 +309,9 @@ export async function computeVat(
  */
 export async function getVatComputation(
   ownerId: string,
+  businessId: string,
   computationId: string,
 ): Promise<VatComputationDto> {
-  const businessId = await requireBusinessId(ownerId);
 
   const row = await db.vatComputation.findFirst({
     where: { id: computationId, businessId },
@@ -324,8 +326,8 @@ export async function getVatComputation(
  */
 export async function getVatHistory(
   ownerId: string,
+  businessId: string,
 ): Promise<VatComputationDto[]> {
-  const businessId = await requireBusinessId(ownerId);
 
   const rows = await db.vatComputation.findMany({
     where: { businessId },
@@ -341,10 +343,10 @@ export async function getVatHistory(
  */
 export async function exportVatCsv(
   ownerId: string,
+  businessId: string,
   periodStart: Date,
   periodEnd: Date,
 ): Promise<string> {
-  const businessId = await requireBusinessId(ownerId);
 
   // Find all transactions from computations that overlap this period
   const computations = await db.vatComputation.findMany({

@@ -2,7 +2,6 @@ import "server-only";
 
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { requireBusinessId } from "@/server/business-id";
 import { computePaymentStatus } from "@/server/invoices";
 import { parseBankCsv } from "@/lib/csv-bank";
 import { log } from "@/lib/log";
@@ -104,10 +103,10 @@ function serializeTransaction(row: {
  */
 export async function importCsv(
   ownerId: string,
+  businessId: string,
   filename: string,
   csvText: string,
 ): Promise<BankImportDto> {
-  const businessId = await requireBusinessId(ownerId);
 
   const parsed = parseBankCsv(csvText);
 
@@ -120,10 +119,14 @@ export async function importCsv(
     throw new ApiError(`CSV too large: ${parsed.rows.length} rows (max ${MAX_BANK_CSV_ROWS})`, 400);
   }
 
+  const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true } });
+  const organizationId = biz?.organizationId ?? "";
+
   const import_ = await db.$transaction(async (tx) => {
     const bankImport = await tx.bankImport.create({
       data: {
         businessId,
+        organizationId,
         filename: `${Date.now()}-${filename.replace(/[^a-zA-Z0-9._-]/g, "_")}`,
         originalFilename: filename,
         transactionCount: parsed.rows.length,
@@ -136,6 +139,7 @@ export async function importCsv(
         data: parsed.rows.map((row) => ({
           bankImportId: bankImport.id,
           businessId,
+          organizationId,
           date: new Date(`${row.date}T00:00:00`),
           description: row.description,
           amountPence: BigInt(row.amountPence),
@@ -173,8 +177,7 @@ export async function importCsv(
 /**
  * List past imports for a business.
  */
-export async function listImports(ownerId: string): Promise<BankImportDto[]> {
-  const businessId = await requireBusinessId(ownerId);
+export async function listImports(ownerId: string, businessId: string): Promise<BankImportDto[]> {
 
   const rows = await db.bankImport.findMany({
     where: { businessId },
@@ -189,9 +192,9 @@ export async function listImports(ownerId: string): Promise<BankImportDto[]> {
  */
 export async function getImport(
   ownerId: string,
+  businessId: string,
   importId: string,
 ): Promise<BankImportDto & { transactions: BankTransactionDto[] }> {
-  const businessId = await requireBusinessId(ownerId);
 
   const import_ = await db.bankImport.findFirst({
     where: { id: importId, businessId },
@@ -212,9 +215,9 @@ export async function getImport(
  */
 export async function listTransactions(
   ownerId: string,
+  businessId: string,
   opts?: { status?: string; importId?: string },
 ): Promise<BankTransactionDto[]> {
-  const businessId = await requireBusinessId(ownerId);
 
   const where: Record<string, unknown> = { businessId };
   if (opts?.status) where.status = opts.status;
@@ -233,10 +236,10 @@ export async function listTransactions(
  */
 export async function matchTransactionToExpense(
   ownerId: string,
+  businessId: string,
   transactionId: string,
   expenseId: string,
 ): Promise<BankTransactionDto> {
-  const businessId = await requireBusinessId(ownerId);
 
   const tx = await db.bankTransaction.findFirst({
     where: { id: transactionId, businessId },
@@ -280,10 +283,10 @@ export async function matchTransactionToExpense(
  */
 export async function matchTransactionToInvoice(
   ownerId: string,
+  businessId: string,
   transactionId: string,
   invoiceId: string,
 ): Promise<BankTransactionDto> {
-  const businessId = await requireBusinessId(ownerId);
 
   const bankTx = await db.bankTransaction.findFirst({
     where: { id: transactionId, businessId },
@@ -346,7 +349,7 @@ export async function matchTransactionToInvoice(
       data: {
         status,
         paidAt,
-        updatedByUserId: ownerId,
+        updatedByUser: { connect: { id: ownerId } },
       },
     });
 
@@ -386,9 +389,9 @@ export async function matchTransactionToInvoice(
  */
 export async function unmatchTransaction(
   ownerId: string,
+  businessId: string,
   transactionId: string,
 ): Promise<BankTransactionDto> {
-  const businessId = await requireBusinessId(ownerId);
 
   const tx = await db.bankTransaction.findFirst({
     where: { id: transactionId, businessId },
@@ -435,7 +438,7 @@ export async function unmatchTransaction(
             data: {
               status,
               paidAt,
-              updatedByUserId: ownerId,
+              updatedByUser: { connect: { id: ownerId } },
             },
           });
         }
@@ -475,8 +478,7 @@ export async function unmatchTransaction(
 /**
  * Get the count of unmatched transactions for the dashboard card.
  */
-export async function getUnmatchedCount(ownerId: string): Promise<number> {
-  const businessId = await requireBusinessId(ownerId);
+export async function getUnmatchedCount(ownerId: string, businessId: string): Promise<number> {
 
   return db.bankTransaction.count({
     where: { businessId, status: "UNMATCHED" },
@@ -489,9 +491,9 @@ export async function getUnmatchedCount(ownerId: string): Promise<number> {
  */
 export async function suggestMatches(
   ownerId: string,
+  businessId: string,
   transactionId: string,
 ): Promise<{ invoices: Array<{ id: string; invoiceNumber: string; title: string; grandTotalPence: number; clientName: string | null }>; expenses: Array<{ id: string; description: string; amountPence: number; date: string }> }> {
-  const businessId = await requireBusinessId(ownerId);
 
   const tx = await db.bankTransaction.findFirst({
     where: { id: transactionId, businessId },
@@ -553,8 +555,8 @@ export async function suggestMatches(
  */
 export async function bulkMatchByAmount(
   ownerId: string,
+  businessId: string,
 ): Promise<{ matched: number; skipped: number }> {
-  const businessId = await requireBusinessId(ownerId);
 
   const unmatched = await db.bankTransaction.findMany({
     where: { businessId, status: "UNMATCHED" },
@@ -583,7 +585,7 @@ export async function bulkMatchByAmount(
 
     if (invoice) {
       try {
-        await matchTransactionToInvoice(ownerId, tx.id, invoice.id);
+        await matchTransactionToInvoice(ownerId, businessId, tx.id, invoice.id);
         matched++;
       } catch {
         skipped++;

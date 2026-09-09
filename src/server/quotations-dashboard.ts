@@ -1,7 +1,6 @@
 import "server-only";
 
 import { db } from "@/server/db";
-import { requireBusinessId } from "@/server/business-id";
 import { toNum } from "@/lib/utils";
 import { toISODate } from "@/lib/format";
 import type { Prisma } from "@prisma/client";
@@ -10,9 +9,22 @@ import { QUOTE_INCLUDE, serializeQuote, type QuoteListOptions } from "@/server/q
 // Re-export for external consumers
 export type { QuoteListOptions } from "@/server/quotations-types";
 
-export async function listQuotations(ownerId: string, opts: QuoteListOptions = {}) {
-  const businessId = await requireBusinessId(ownerId);
+/** Per-user metrics data. */
+export interface UserMetricsDto {
+  quotationsCreated: number;
+  quotationsAccepted: number;
+  quotationsValueCreatedPence: number;
+  quotationsValueAcceptedPence: number;
+  invoicesCreated: number;
+  invoicesValueCreatedPence: number;
+  paymentsRecorded: number;
+  paymentsValuePence: number;
+  aiGenerations: number;
+  recentActivityCount: number;
+  recentQuotations: Array<{ id: string; quoteNumber: string; title: string; status: string; grandTotalPence: number | null; createdAt: string }>;
+}
 
+export async function listQuotations(businessId: string, opts: QuoteListOptions = {}) {
   // Lazily sweep to EXPIRED so the home/history views are always truthful.
   await db.quotation.updateMany({
     where: {
@@ -30,6 +42,8 @@ export async function listQuotations(ownerId: string, opts: QuoteListOptions = {
     // Default view is the active list: archived quotations are hidden unless
     // the user explicitly filters for them (matches the archive/delete flow).
     ...(opts.status ? { status: opts.status } : { status: { not: "ARCHIVED" } }),
+    ...(opts.createdById ? { createdById: opts.createdById } : {}),
+    ...(opts.assignedToId ? { assignedToId: opts.assignedToId } : {}),
     ...(opts.q
       ? {
           OR: [
@@ -69,8 +83,7 @@ export async function listQuotations(ownerId: string, opts: QuoteListOptions = {
   };
 }
 
-export async function getDashboardStats(ownerId: string) {
-  const businessId = await requireBusinessId(ownerId);
+export async function getDashboardStats(ownerId: string, businessId: string) {
   await db.quotation.updateMany({
     where: { businessId, status: "SENT", validUntil: { lt: new Date() } },
     data: { status: "EXPIRED", expiredAt: { set: new Date() } },
@@ -142,8 +155,7 @@ export async function getDashboardStats(ownerId: string) {
 }
 
 /** Accepted quotations available to be turned into an invoice. */
-export async function listAcceptedQuotations(ownerId: string) {
-  const businessId = await requireBusinessId(ownerId);
+export async function listAcceptedQuotations(businessId: string) {
   const rows = await db.quotation.findMany({
     where: { businessId, status: "ACCEPTED" },
     orderBy: { updatedAt: "desc" },
@@ -158,4 +170,69 @@ export async function listAcceptedQuotations(ownerId: string) {
     client: q.client ? q.client.companyName || q.client.name : null,
     updatedAt: q.updatedAt,
   }));
+}
+
+/** Per-user personal performance metrics. */
+export async function getUserMetrics(userId: string, businessId: string): Promise<UserMetricsDto> {
+  const [quotationsCreated, quotationsAccepted, invoicesCreated, paymentsRecorded, aiGenerations, recentActivity, recentQuotations] = await Promise.all([
+    db.quotation.count({ where: { businessId, createdById: userId } }),
+    db.quotation.count({ where: { businessId, createdById: userId, status: "ACCEPTED" } }),
+    db.invoice.count({ where: { businessId, createdById: userId } }),
+    db.invoicePayment.count({ where: { invoice: { businessId }, recordedById: userId } }),
+    db.aiGeneration.count({ where: { businessId, userId } }),
+    db.auditEvent.count({
+      where: { businessId, userId, createdAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) } },
+    }),
+    db.quotation.findMany({
+      where: { businessId, createdById: userId },
+      orderBy: { createdAt: "desc" },
+      take: 3,
+      select: { id: true, quoteNumber: true, title: true, status: true, grandTotalPence: true, createdAt: true },
+    }),
+  ]);
+
+  const [valueCreated, valueAccepted] = await Promise.all([
+    db.quotation.aggregate({
+      where: { businessId, createdById: userId, grandTotalPence: { not: null } },
+      _sum: { grandTotalPence: true },
+    }),
+    db.quotation.aggregate({
+      where: { businessId, createdById: userId, status: "ACCEPTED", grandTotalPence: { not: null } },
+      _sum: { grandTotalPence: true },
+    }),
+  ]);
+
+  const paymentsValue = paymentsRecorded > 0
+    ? (await db.invoicePayment.aggregate({
+      where: { invoice: { businessId }, recordedById: userId },
+      _sum: { amountPence: true },
+    }))._sum.amountPence
+    : null;
+
+  return {
+    quotationsCreated,
+    quotationsAccepted,
+    quotationsValueCreatedPence: toNum(valueCreated._sum.grandTotalPence) ?? 0,
+    quotationsValueAcceptedPence: toNum(valueAccepted._sum.grandTotalPence) ?? 0,
+    invoicesCreated,
+    invoicesValueCreatedPence: 0,
+    paymentsRecorded,
+    paymentsValuePence: toNum(paymentsValue) ?? 0,
+    aiGenerations,
+    recentActivityCount: recentActivity,
+    recentQuotations: recentQuotations.map((q) => ({
+      ...q,
+      grandTotalPence: toNum(q.grandTotalPence) ?? 0,
+      createdAt: q.createdAt.toISOString(),
+    })),
+  };
+}
+
+/** Per-user invoice totals. */
+export async function getInvoiceUserMetrics(userId: string, businessId: string): Promise<{ valueCreatedPence: number }> {
+  const { _sum } = await db.invoice.aggregate({
+    where: { businessId, createdById: userId, grandTotalPence: { not: null } },
+    _sum: { grandTotalPence: true },
+  });
+  return { valueCreatedPence: toNum(_sum.grandTotalPence) ?? 0 };
 }

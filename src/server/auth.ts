@@ -2,12 +2,104 @@ import "server-only";
 
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { twoFactor } from "better-auth/plugins";
+import { organization, twoFactor } from "better-auth/plugins";
+import { createAccessControl } from "better-auth/plugins/access";
 import { db } from "@/server/db";
 import { env, assertEnvOk } from "@/lib/env";
 import { sendPasswordResetEmail } from "@/server/email";
 
 assertEnvOk();
+
+// ---------------------------------------------------------------------------
+// RBAC — role → permission matrix
+// ---------------------------------------------------------------------------
+
+const ac = createAccessControl({
+  quotation: ["create", "read", "update", "delete"],
+  invoice: ["create", "read", "update", "delete"],
+  client: ["create", "read", "update", "delete"],
+  calendar: ["create", "read", "update", "delete"],
+  settings: ["create", "read", "update", "delete"],
+  team: ["create", "read", "update", "delete"],
+  expense: ["create", "read", "update", "delete"],
+  mileage: ["create", "read", "update", "delete"],
+  job: ["create", "read", "update", "delete"],
+  asset: ["create", "read", "update", "delete"],
+  bank: ["create", "read", "update", "delete"],
+  receipt: ["create", "read", "update", "delete"],
+  vat: ["create", "read", "update", "delete"],
+  cis: ["create", "read", "update", "delete"],
+  tax: ["create", "read", "update", "delete"],
+  recurringInvoice: ["create", "read", "update", "delete"],
+  floorPlan: ["create", "read", "update", "delete"],
+  audit: ["read"],
+  invitation: ["create", "cancel"],
+});
+
+export const roles = {
+  owner: ac.newRole({
+    quotation: ["create", "read", "update", "delete"],
+    invoice: ["create", "read", "update", "delete"],
+    client: ["create", "read", "update", "delete"],
+    calendar: ["create", "read", "update", "delete"],
+    settings: ["create", "read", "update", "delete"],
+    team: ["create", "read", "update", "delete"],
+    expense: ["create", "read", "update", "delete"],
+    mileage: ["create", "read", "update", "delete"],
+    job: ["create", "read", "update", "delete"],
+    asset: ["create", "read", "update", "delete"],
+    bank: ["create", "read", "update", "delete"],
+    receipt: ["create", "read", "update", "delete"],
+    vat: ["create", "read", "update", "delete"],
+    cis: ["create", "read", "update", "delete"],
+    tax: ["create", "read", "update", "delete"],
+    recurringInvoice: ["create", "read", "update", "delete"],
+    floorPlan: ["create", "read", "update", "delete"],
+    audit: ["read"],
+    invitation: ["create", "cancel"],
+  }),
+  admin: ac.newRole({
+    quotation: ["create", "read", "update", "delete"],
+    invoice: ["create", "read", "update", "delete"],
+    client: ["create", "read", "update", "delete"],
+    calendar: ["create", "read", "update", "delete"],
+    settings: ["read"],
+    team: ["create", "read", "update"],
+    expense: ["create", "read", "update", "delete"],
+    mileage: ["create", "read", "update", "delete"],
+    job: ["create", "read", "update", "delete"],
+    asset: ["create", "read", "update", "delete"],
+    bank: ["create", "read", "update", "delete"],
+    receipt: ["create", "read", "update", "delete"],
+    vat: ["create", "read", "update", "delete"],
+    cis: ["create", "read", "update", "delete"],
+    tax: ["read"],
+    recurringInvoice: ["create", "read", "update", "delete"],
+    floorPlan: ["create", "read", "update", "delete"],
+    audit: ["read"],
+    invitation: ["create", "cancel"],
+  }),
+  member: ac.newRole({
+    quotation: ["create", "read", "update"],
+    invoice: ["create", "read"],
+    client: ["create", "read"],
+    calendar: ["create", "read", "update"],
+    settings: [],
+    team: ["read"],
+    expense: ["create", "read", "update"],
+    mileage: ["create", "read", "update"],
+    job: ["create", "read", "update"],
+    asset: ["read"],
+    bank: ["read"],
+    receipt: ["create", "read"],
+    vat: ["read"],
+    cis: ["read"],
+    tax: ["read"],
+    recurringInvoice: ["create", "read"],
+    floorPlan: ["create", "read", "update"],
+    invitation: [],
+  }),
+};
 
 const isHttps = env.appUrl.startsWith("https://");
 
@@ -60,8 +152,27 @@ export const auth = betterAuth({
     twoFactor({
       issuer: "Quotation Master",
     }),
+    organization({
+      ac,
+      roles,
+      teams: { enabled: true },
+      invitationExpiresIn: 48 * 60 * 60, // 48 hours
+      sendInvitationEmail: async (data) => {
+        const { sendTeamInvitationEmail } = await import("@/server/email-senders");
+        const acceptUrl = `${env.appUrl}/auth/accept-invitation?id=${data.id}`;
+        await sendTeamInvitationEmail(
+          data.email,
+          data.organization.name,
+          data.role,
+          acceptUrl,
+          data.invitation.expiresAt,
+        );
+      },
+    }),
   ],
 });
 
 export type Session = typeof auth.$Infer.Session;
 export type SessionUser = Session["user"];
+export { ac };
+export type AppRole = "owner" | "admin" | "member";

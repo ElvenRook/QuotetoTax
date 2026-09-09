@@ -101,6 +101,13 @@ export interface QuoteDto {
   createdAt: string;
   updatedAt: string;
 
+  createdById: string;
+  createdBy: { id: string; name: string; email: string } | null;
+  updatedByUserId: string | null;
+  updatedByUser: { id: string; name: string } | null;
+  assignedToId: string | null;
+  assignedTo: { id: string; name: string; email: string } | null;
+
   client: { id: string; name: string; companyName: string | null; email: string | null; phone: string | null } | null;
   lineItems: LineItemDto[];
   // UK Consumer Contracts Regulations 2013
@@ -112,7 +119,7 @@ export interface QuoteDto {
   paymentScheduleJson: string | null;
 }
 
-export type QuoteRow = Prisma.QuotationGetPayload<{ include: { client: { select: { id: true; name: true; companyName: true; email: true; phone: true } }; lineItems: { orderBy: { sortOrder: "asc" } } } }>;
+export type QuoteRow = Prisma.QuotationGetPayload<{ include: typeof QUOTE_INCLUDE }>;
 
 // ----------------------------------------------------------------------------
 // Prisma include constant
@@ -121,6 +128,9 @@ export type QuoteRow = Prisma.QuotationGetPayload<{ include: { client: { select:
 export const QUOTE_INCLUDE = {
   client: { select: { id: true, name: true, companyName: true, email: true, phone: true } },
   lineItems: { orderBy: { sortOrder: "asc" as const } },
+  createdBy: { select: { id: true, name: true, email: true } },
+  updatedByUser: { select: { id: true, name: true } },
+  assignedTo: { select: { id: true, name: true, email: true } },
 };
 
 // ----------------------------------------------------------------------------
@@ -196,6 +206,12 @@ export function serializeQuote(q: QuoteRow): QuoteDto {
     archivedAt: q.archivedAt ? q.archivedAt.toISOString() : null,
     createdAt: q.createdAt.toISOString(),
     updatedAt: q.updatedAt.toISOString(),
+    createdById: q.createdById,
+    createdBy: q.createdBy ?? null,
+    updatedByUserId: q.updatedByUserId ?? null,
+    updatedByUser: q.updatedByUser ?? null,
+    assignedToId: q.assignedToId ?? null,
+    assignedTo: q.assignedTo ?? null,
     client: q.client,
     lineItems: q.lineItems.map(serializeLineItem),
     earlyStartConsent: q.earlyStartConsent,
@@ -269,6 +285,7 @@ export interface QuotePatch {
   aiWarningsJson?: string | null;
   depositPercentBp?: number | null;
   paymentScheduleJson?: string | null;
+  assignedToId?: string | null;
 }
 
 export interface QuoteLineItemInput {
@@ -289,6 +306,8 @@ export interface QuoteLineItemInput {
 export interface QuoteListOptions {
   q?: string;
   status?: QuoteStatus;
+  createdById?: string;
+  assignedToId?: string;
   page?: number;
   limit?: number;
   sort?: "updated" | "created" | "value";

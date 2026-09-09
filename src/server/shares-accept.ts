@@ -179,13 +179,14 @@ export async function signQuote(token: string, input: SignQuoteInput) {
   // Look up the business owner for PDF rendering
   const business = await db.business.findFirst({
     where: { id: quote.businessId },
-    select: { ownerId: true },
+    select: { ownerId: true, id: true },
   });
   if (!business) throw new ApiError("Business not found", 404);
 
   // Render the signed PDF with the embedded signature
   const signedPdfBuffer = await renderSignedQuotePdf(
     business.ownerId,
+    business.id,
     quote.id,
     input.signatureDataUrl,
     name,

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { createQuoteDraft, listQuotations, type QuoteListOptions } from "@/server/quotations";
 import { quotationCandidateSchema } from "@/lib/validators";
 import { intParam } from "@/lib/query";
@@ -13,7 +14,8 @@ const VALID_STATUSES: QuoteStatus[] = ["DRAFT", "SENT", "ACCEPTED", "REJECTED", 
 // POST /api/quotations — create a draft
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, role } = await requireOrg();
+    authorize(role, "quotation:create");
     const limited = rateLimitHeaders(`create-quotation:${getClientIp(req)}`, { limit: 30, windowMs: 60_000 });
     if (limited) return limited;
     const body = await readJson(req);
@@ -38,17 +40,20 @@ export async function POST(req: NextRequest) {
 // GET /api/quotations?q=&status=&page=&limit=&sort=
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session: _session, businessId, role } = await requireOrg();
+    authorize(role, "quotation:read");
     const url = new URL(req.url);
     const status = (url.searchParams.get("status") as QuoteStatus | null) ?? undefined;
     const opts: QuoteListOptions = {
       q: url.searchParams.get("q") ?? undefined,
       status: status && VALID_STATUSES.includes(status) ? status : undefined,
+      createdById: url.searchParams.get("createdById") ?? undefined,
+      assignedToId: url.searchParams.get("assignedToId") ?? undefined,
       page: intParam(url.searchParams.get("page"), 1, { min: 1 }),
       limit: intParam(url.searchParams.get("limit"), 20, { min: 1 }),
       sort: (url.searchParams.get("sort") as QuoteListOptions["sort"]) ?? "updated",
     };
-    const result = await listQuotations(session.user.id, opts);
+    const result = await listQuotations(businessId, opts);
     return jsonOk(result);
   } catch (e) {
     return handleApiError(e);

@@ -1,6 +1,5 @@
 import "server-only";
 
-import { requireBusinessId } from "@/server/business-id";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { sendInvoiceEmail, sendPreDueReminder } from "@/server/email";
@@ -266,7 +265,7 @@ export async function sweepReminders(businessId: string): Promise<{ remindersSen
         });
         if (!business) continue;
 
-        await sendInvoiceEmail(business.ownerId, schedule.invoiceId, { isChaser: true });
+        await sendInvoiceEmail(business.ownerId, businessId, schedule.invoiceId, { isChaser: true });
 
         const config = await getReminderConfig(businessId);
         const newSentCount = schedule.sentCount + 1;
@@ -386,15 +385,14 @@ export async function getOverdueWithReminders(businessId: string) {
  * Manually send a chaser email for an invoice.
  * Creates a one-off email (not tied to a schedule).
  */
-export async function manuallyTriggerChaser(ownerId: string, invoiceId: string) {
-  const invoice = await getInvoiceForOwner(ownerId, invoiceId);
+export async function manuallyTriggerChaser(ownerId: string, businessId: string, invoiceId: string) {
+  const invoice = await getInvoiceForOwner(ownerId, businessId, invoiceId);
   if (invoice.status !== "OVERDUE" && invoice.status !== "SENT" && invoice.status !== "PARTIAL") {
     throw new ApiError("Can only send chasers for outstanding invoices.", 409);
   }
 
-  const result = await sendInvoiceEmail(ownerId, invoiceId, { isChaser: true });
+  const result = await sendInvoiceEmail(ownerId, businessId, invoiceId, { isChaser: true });
 
-  const businessId = await requireBusinessId(ownerId);
   await writeAudit({
     action: "reminder.manual_chaser",
     businessId,

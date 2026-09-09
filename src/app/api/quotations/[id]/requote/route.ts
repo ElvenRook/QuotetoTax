@@ -10,7 +10,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     const session = await requireApiUser();
     const { id } = await params;
     const quote = await requoteQuote(session.user.id, id);
-    await snapshotRevision(session.user.id, quote.id, session.user.id, quote);
+    await snapshotRevision(quote.businessId, quote.id, session.user.id, quote);
     await writeAudit({
       action: "quotation.requote",
       userId: session.user.id,

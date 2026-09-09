@@ -21,6 +21,9 @@ import { VatLiabilityCard } from "@/components/dashboard/VatLiabilityCard";
 import { UnmatchedTransactionsCard } from "@/components/dashboard/UnmatchedTransactionsCard";
 import { TaxYearSummaryCard } from "@/components/dashboard/TaxYearSummaryCard";
 import { TodayRouteCard } from "@/components/dashboard/TodayRouteCard";
+import { ActivityFeed } from "@/components/dashboard/ActivityFeed";
+import { TeamMetricsCard } from "@/components/dashboard/TeamMetricsCard";
+import { UserMetricsCard } from "@/components/dashboard/UserMetricsCard";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
@@ -156,8 +159,6 @@ export function Dashboard() {
 
       {stats.receivables ? <ReceivablesCard receivables={stats.receivables} className="mt-6" /> : null}
 
-      <PipelineStrip counts={stats.counts} className="mt-6" />
-
       <div className="mt-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <StatusPill label="Drafts" count={stats.counts.DRAFT} color="bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300" href="/quotations?status=DRAFT" />
         <StatusPill label="Sent" count={stats.counts.SENT} color="bg-blue-50 text-blue-700" href="/quotations?status=SENT" />
@@ -165,6 +166,17 @@ export function Dashboard() {
         <StatusPill label="Rejected" count={stats.counts.REJECTED} color="bg-red-50 text-red-700" href="/quotations?status=REJECTED" />
         <StatusPill label="Expired" count={stats.counts.EXPIRED} color="bg-amber-50 text-amber-700" href="/quotations?status=EXPIRED" />
         <StatusPill label="Archived" count={stats.counts.ARCHIVED} color="bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-500" href="/quotations?status=ARCHIVED" />
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <PipelineStrip counts={stats.counts} />
+        </div>
+        <div className="space-y-6">
+          <UserMetricsCard />
+          <TeamMetricsCard />
+          <ActivityFeed />
+        </div>
       </div>
 
       <div className="mt-8">

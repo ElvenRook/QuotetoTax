@@ -79,81 +79,81 @@ afterAll(async () => {
 
 describe("tenant isolation: reads", () => {
   it("rejects every cross-tenant read by ID with 404", async () => {
-    await rejectsWith(clients.getClientForOwner(fixtures.ownerA, fixtures.clientB), 404);
-    await rejectsWith(clients.getClientForOwnerWithStats(fixtures.ownerA, fixtures.clientB), 404);
-    await rejectsWith(quotations.getQuoteForOwner(fixtures.ownerA, fixtures.quoteB), 404);
-    await rejectsWith(invoices.getInvoiceForOwner(fixtures.ownerA, fixtures.invoiceB), 404);
-    await rejectsWith(quotations.listRevisionSnapshots(fixtures.ownerA, fixtures.quoteB), 404);
-    await rejectsWith(invoices.listInvoiceRevisions(fixtures.ownerA, fixtures.invoiceB), 404);
-    await rejectsWith(invoices.computeInvoiceInterest(fixtures.ownerA, fixtures.invoiceB), 404);
-    await rejectsWith(pdf.renderQuotePdf(fixtures.ownerA, fixtures.quoteB), 404);
-    await rejectsWith(pdf.renderInvoicePdf(fixtures.ownerA, fixtures.invoiceB), 404);
-    await rejectsWith(invoices.exportClientData(fixtures.ownerA, fixtures.clientB), 404);
+    await rejectsWith(clients.getClientForOwner(fixtures.businessA, fixtures.clientB), 404);
+    await rejectsWith(clients.getClientForOwnerWithStats(fixtures.businessA, fixtures.clientB), 404);
+    await rejectsWith(quotations.getQuoteForOwner(fixtures.ownerA, fixtures.businessA, fixtures.quoteB), 404);
+    await rejectsWith(invoices.getInvoiceForOwner(fixtures.ownerA, fixtures.businessA, fixtures.invoiceB), 404);
+    await rejectsWith(quotations.listRevisionSnapshots(fixtures.ownerA, fixtures.businessA, fixtures.quoteB), 404);
+    await rejectsWith(invoices.listInvoiceRevisions(fixtures.businessA, fixtures.invoiceB), 404);
+    await rejectsWith(invoices.computeInvoiceInterest(fixtures.businessA, fixtures.invoiceB), 404);
+    await rejectsWith(pdf.renderQuotePdf(fixtures.ownerA, fixtures.businessA, fixtures.quoteB), 404);
+    await rejectsWith(pdf.renderInvoicePdf(fixtures.ownerA, fixtures.businessA, fixtures.invoiceB), 404);
+    await rejectsWith(invoices.exportClientData(fixtures.ownerA, fixtures.businessA, fixtures.clientB), 404);
   });
 
   it("mirrors the boundary in the other direction", async () => {
-    await rejectsWith(clients.getClientForOwner(fixtures.ownerB, fixtures.clientA), 404);
-    await rejectsWith(quotations.getQuoteForOwner(fixtures.ownerB, fixtures.quoteA), 404);
-    await rejectsWith(invoices.getInvoiceForOwner(fixtures.ownerB, fixtures.invoiceA), 404);
+    await rejectsWith(clients.getClientForOwner(fixtures.businessB, fixtures.clientA), 404);
+    await rejectsWith(quotations.getQuoteForOwner(fixtures.ownerB, fixtures.businessB, fixtures.quoteA), 404);
+    await rejectsWith(invoices.getInvoiceForOwner(fixtures.ownerB, fixtures.businessB, fixtures.invoiceA), 404);
   });
 });
 
 describe("tenant isolation: writes", () => {
   it("rejects cross-tenant client mutations and leaves rows untouched", async () => {
-    await rejectsWith(clients.updateClient(fixtures.ownerA, fixtures.clientB, { name: "hacked" }), 404);
-    await rejectsWith(clients.softDeleteClient(fixtures.ownerA, fixtures.clientB), 404);
+    await rejectsWith(clients.updateClient(fixtures.businessA, fixtures.clientB, { name: "hacked" }), 404);
+    await rejectsWith(clients.softDeleteClient(fixtures.businessA, fixtures.clientB), 404);
 
-    const after = await clients.getClientForOwner(fixtures.ownerB, fixtures.clientB);
+    const after = await clients.getClientForOwner(fixtures.businessB, fixtures.clientB);
     expect(after.name).toBe("Client B");
     expect(after.deletedAt).toBeNull();
   });
 
   it("rejects cross-tenant quotation mutations and leaves rows untouched", async () => {
-    await rejectsWith(quotations.updateQuote(fixtures.ownerA, fixtures.quoteB, { title: "hacked" }), 404);
-    await rejectsWith(quotations.setQuoteStatus(fixtures.ownerA, fixtures.quoteB, "ACCEPTED"), 404);
-    await rejectsWith(quotations.markQuoteAiReviewed(fixtures.ownerA, fixtures.quoteB), 404);
+    await rejectsWith(quotations.updateQuote(fixtures.businessA, fixtures.quoteB, { title: "hacked" }, undefined, fixtures.ownerA), 404);
+    await rejectsWith(quotations.setQuoteStatus(fixtures.businessA, fixtures.quoteB, "ACCEPTED", fixtures.ownerA), 404);
+    await rejectsWith(quotations.markQuoteAiReviewed(fixtures.businessA, fixtures.quoteB, fixtures.ownerA), 404);
     await rejectsWith(quotations.duplicateQuote(fixtures.ownerA, fixtures.quoteB), 404);
 
-    const after = await quotations.getQuoteForOwner(fixtures.ownerB, fixtures.quoteB);
+    const after = await quotations.getQuoteForOwner(fixtures.ownerB, fixtures.businessB, fixtures.quoteB);
     expect(after.title).toBe("Quote B");
     expect(after.status).toBe("DRAFT");
   });
 
   it("rejects cross-tenant invoice mutations and leaves rows untouched", async () => {
-    await rejectsWith(invoices.updateInvoice(fixtures.ownerA, fixtures.invoiceB, { title: "hacked" }), 404);
+    await rejectsWith(invoices.updateInvoice(fixtures.businessA, fixtures.invoiceB, { title: "hacked" }, fixtures.ownerA), 404);
     await rejectsWith(
-      invoices.setInvoiceStatus(fixtures.ownerA, fixtures.invoiceB, "PAID", { issuedAt: "2026-01-01" }),
+      invoices.setInvoiceStatus(fixtures.businessA, fixtures.invoiceB, "PAID", fixtures.ownerA, { issuedAt: "2026-01-01" }),
       404,
     );
-    await rejectsWith(invoices.markInvoiceAiReviewed(fixtures.ownerA, fixtures.invoiceB), 404);
+    await rejectsWith(invoices.markInvoiceAiReviewed(fixtures.businessA, fixtures.invoiceB, fixtures.ownerA), 404);
     await rejectsWith(
-      invoices.recordInvoicePayment(fixtures.ownerA, fixtures.invoiceB, { amountPence: 500 }),
+      invoices.recordInvoicePayment(fixtures.businessA, fixtures.invoiceB, fixtures.ownerA, { amountPence: 500 }),
       404,
     );
-    await rejectsWith(invoices.deleteInvoicePayment(fixtures.ownerA, fixtures.invoiceB, fixtures.paymentB), 404);
+    await rejectsWith(invoices.deleteInvoicePayment(fixtures.businessA, fixtures.invoiceB, fixtures.paymentB, fixtures.ownerA), 404);
 
-    const after = await invoices.getInvoiceForOwner(fixtures.ownerB, fixtures.invoiceB);
+    const after = await invoices.getInvoiceForOwner(fixtures.ownerB, fixtures.businessB, fixtures.invoiceB);
     expect(after.title).toBe("Invoice B");
     expect(after.status).toBe("DRAFT");
   });
 
   it("rejects cross-tenant calendar mutations and leaves rows untouched", async () => {
-    await rejectsWith(calendar.updateCalendarEvent(fixtures.ownerA, fixtures.eventB, { title: "hacked" }), 404);
-    await rejectsWith(calendar.deleteCalendarEvent(fixtures.ownerA, fixtures.eventB), 404);
+    await rejectsWith(calendar.updateCalendarEvent(fixtures.ownerA, fixtures.businessB, fixtures.eventB, { title: "hacked" }), 404);
+    await rejectsWith(calendar.deleteCalendarEvent(fixtures.ownerA, fixtures.businessB, fixtures.eventB), 404);
 
-    const events = await calendar.listCalendarItems(fixtures.ownerB, "2026-09-01", "2026-09-30");
+    const events = await calendar.listCalendarItems(fixtures.ownerB, fixtures.businessB, "2026-09-01", "2026-09-30");
     expect(events.some((e) => e.kind === "event" && e.id === fixtures.eventB)).toBe(true);
   });
 
   it("rejects cross-tenant email sends (before any SMTP work)", async () => {
-    await rejectsWith(email.sendQuoteEmail(fixtures.ownerA, fixtures.quoteB, {}), 404);
-    await rejectsWith(email.sendInvoiceEmail(fixtures.ownerA, fixtures.invoiceB, {}), 404);
+    await rejectsWith(email.sendQuoteEmail(fixtures.ownerA, fixtures.businessA, fixtures.quoteB, {}), 404);
+    await rejectsWith(email.sendInvoiceEmail(fixtures.ownerA, fixtures.businessA, fixtures.invoiceB, {}), 404);
   });
 
   it("scopes GDPR erasure to the owning tenant", async () => {
-    await rejectsWith(invoices.redactClientData(fixtures.ownerA, fixtures.clientB), 404);
+    await rejectsWith(invoices.redactClientData(fixtures.ownerA, fixtures.businessA, fixtures.clientB), 404);
 
-    const after = await clients.getClientForOwner(fixtures.ownerB, fixtures.clientB);
+    const after = await clients.getClientForOwner(fixtures.businessB, fixtures.clientB);
     expect(after.email).toBe("client-b@isolation.test");
     expect(after.deletedAt).toBeNull();
   });
@@ -170,7 +170,7 @@ describe("tenant isolation: writes", () => {
 
 describe("tenant isolation: lists", () => {
   it("never includes the other tenant's rows", async () => {
-    const clientList = await clients.listClients(fixtures.ownerA);
+    const clientList = await clients.listClients(fixtures.businessA);
     expect(clientList.items.map((c) => c.id)).toEqual([fixtures.clientA]);
 
     const quoteList = await quotations.listQuotations(fixtures.ownerA);
@@ -179,31 +179,32 @@ describe("tenant isolation: lists", () => {
     const invoiceList = await invoices.listInvoices(fixtures.ownerA);
     expect(invoiceList.items.map((i) => i.id)).toEqual([fixtures.invoiceA]);
 
-    const events = await calendar.listCalendarItems(fixtures.ownerA, "2026-01-01", "2026-12-31");
+    const events = await calendar.listCalendarItems(fixtures.ownerA, fixtures.businessA, "2026-01-01", "2026-12-31");
     expect(events.filter((e) => e.kind === "event").map((e) => e.id)).toEqual([fixtures.eventA]);
   });
 });
 
 describe("tenant isolation: creates", () => {
   it("always stamps the caller's own businessId", async () => {
-    const client = await clients.createClient(fixtures.ownerA, { name: "New A client" });
+    const client = await clients.createClient(fixtures.businessA, fixtures.orgA, { name: "New A client" });
     expect(client.businessId).toBe(fixtures.businessA);
 
     const quote = await quotations.createQuoteDraft(fixtures.ownerA, {});
     expect(quote.businessId).toBe(fixtures.businessA);
 
-    const event = await calendar.createCalendarEvent(fixtures.ownerA, { title: "New A event", date: "2026-11-01" });
+    const event = await calendar.createCalendarEvent(fixtures.ownerA, fixtures.businessA, { title: "New A event", date: "2026-11-01" });
     expect(event.businessId).toBe(fixtures.businessA);
   });
 
   it("dedupes CSV imports only against the caller's own tenant", async () => {
-    const existingA = await clients.clientEmailsForBusiness(fixtures.ownerA);
+    const existingA = await clients.clientEmailsForBusiness(fixtures.businessA);
     expect(existingA.has("client-a@isolation.test")).toBe(true);
     // Business A must never see business B's email in its dedupe set.
     expect(existingA.has("client-b@isolation.test")).toBe(false);
 
     const result = await clients.importClients(
-      fixtures.ownerA,
+      fixtures.businessA,
+      fixtures.businessA,
       [
         { name: "New A import", email: "client-b@isolation.test" },
         { name: "Dup A import", email: "client-a@isolation.test" },
@@ -226,22 +227,23 @@ describe("tenant isolation: creates", () => {
   });
 
   it("keeps custom client fields and their values inside one tenant", async () => {
-    const fieldA = await clients.createCustomField(fixtures.ownerA, "Facebook page", "LINK");
+    const fieldA = await clients.createCustomField(fixtures.businessA, "Facebook page", "LINK");
     expect(fieldA.businessId).toBe(fixtures.businessA);
 
     // Business B never sees A's fields, and can't delete them.
-    const fieldsB = await clients.listCustomFields(fixtures.ownerB);
+    const fieldsB = await clients.listCustomFields(fixtures.businessB);
     expect(fieldsB).toEqual([]);
-    await rejectsWith(clients.deleteCustomField(fixtures.ownerB, fieldA.id), 404);
+    await rejectsWith(clients.deleteCustomField(fixtures.businessB, fieldA.id), 404);
 
     // Same field name is fine in the other tenant (names are per-business).
-    const fieldB = await clients.createCustomField(fixtures.ownerB, "Facebook page", "LINK");
+    const fieldB = await clients.createCustomField(fixtures.businessB, "Facebook page", "LINK");
     expect(fieldB.id).not.toBe(fieldA.id);
 
     // Imported rows keyed by the tenant's own field id are stamped with businessId.
-    const existing = await clients.clientEmailsForBusiness(fixtures.ownerA);
+    const existing = await clients.clientEmailsForBusiness(fixtures.businessA);
     await clients.importClients(
-      fixtures.ownerA,
+      fixtures.businessA,
+      fixtures.businessA,
       [{ name: "Custom A", email: "custom-a@isolation.test", customValues: { [fieldA.id]: "facebook.com/a" } }],
       existing,
     );
@@ -249,7 +251,7 @@ describe("tenant isolation: creates", () => {
     expect(row?.customValues).toEqual({ [fieldA.id]: "facebook.com/a" });
 
     // Deleting the field strips its values from every client in the tenant.
-    await clients.deleteCustomField(fixtures.ownerA, fieldA.id);
+    await clients.deleteCustomField(fixtures.businessA, fieldA.id);
     const stripped = await db.client.findFirst({ where: { businessId: fixtures.businessA, name: "Custom A" } });
     expect(stripped?.customValues).toBeNull();
   });

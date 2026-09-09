@@ -151,19 +151,19 @@ describe("setQuoteStatus — lifecycle rules", () => {
 
   it("rejects a status change on an archived quotation", async () => {
     mockTx.quotation.findFirst.mockResolvedValue({ ...baseQuote, status: "ARCHIVED" });
-    await expect(setQuoteStatus("u-1", "q-1", "SENT")).rejects.toMatchObject({ status: 409 });
+    await expect(setQuoteStatus("u-1", "q-1", "SENT", "u-1")).rejects.toMatchObject({ status: 409 });
   });
 
   it("does not allow restoring an archived quotation to draft (archive lock)", async () => {
     mockTx.quotation.findFirst.mockResolvedValue({ ...baseQuote, status: "ARCHIVED" });
-    await expect(setQuoteStatus("u-1", "q-1", "DRAFT")).rejects.toMatchObject({ status: 409 });
+    await expect(setQuoteStatus("u-1", "q-1", "DRAFT", "u-1")).rejects.toMatchObject({ status: 409 });
     expect(mockTx.quotation.update).not.toHaveBeenCalled();
   });
 
   it("blocks SENT while an AI-suggested item is unconfirmed", async () => {
     mockTx.quotation.findFirst.mockResolvedValue(baseQuote);
     mockTx.quotationLineItem.count.mockResolvedValue(1);
-    await expect(setQuoteStatus("u-1", "q-1", "SENT")).rejects.toMatchObject({ status: 409 });
+    await expect(setQuoteStatus("u-1", "q-1", "SENT", "u-1")).rejects.toMatchObject({ status: 409 });
     expect(mockTx.quotation.update).not.toHaveBeenCalled();
   });
 
@@ -171,7 +171,7 @@ describe("setQuoteStatus — lifecycle rules", () => {
     mockTx.quotation.findFirst.mockResolvedValue(baseQuote);
     mockTx.quotationLineItem.count.mockResolvedValue(0);
     mockTx.quotation.update.mockResolvedValue({ ...baseQuote, status: "SENT", sentAt: new Date(), issuedAt: new Date() });
-    const quote = await setQuoteStatus("u-1", "q-1", "SENT");
+    const quote = await setQuoteStatus("u-1", "q-1", "SENT", "u-1");
     expect(quote.status).toBe("SENT");
     const [args] = mockTx.quotation.update.mock.calls[0];
     expect(args.data.status).toBe("SENT");
@@ -187,12 +187,12 @@ describe("setQuoteStatus — lifecycle rules", () => {
     mockTx.quotation.findFirst.mockResolvedValueOnce(baseQuote);
     mockTx.quotationLineItem.count.mockResolvedValue(0);
     mockTx.quotation.update.mockResolvedValueOnce(sentQuote);
-    await setQuoteStatus("u-1", "q-1", "SENT");
+    await setQuoteStatus("u-1", "q-1", "SENT", "u-1");
 
     const acceptedQuote = { ...sentQuote, status: "ACCEPTED", acceptedAt: new Date() };
     mockTx.quotation.findFirst.mockResolvedValueOnce(sentQuote);
     mockTx.quotation.update.mockResolvedValueOnce(acceptedQuote);
-    const quote = await setQuoteStatus("u-1", "q-1", "ACCEPTED");
+    const quote = await setQuoteStatus("u-1", "q-1", "ACCEPTED", "u-1");
     expect(quote.status).toBe("ACCEPTED");
     const [args] = mockTx.quotation.update.mock.calls[1];
     expect(args.data.acceptedAt).toBeInstanceOf(Date);
@@ -200,7 +200,7 @@ describe("setQuoteStatus — lifecycle rules", () => {
 
   it("throws 404 for a quotation outside the tenant", async () => {
     mockTx.quotation.findFirst.mockResolvedValue(null);
-    await expect(setQuoteStatus("u-1", "missing", "SENT")).rejects.toMatchObject({ status: 404 });
+    await expect(setQuoteStatus("u-1", "missing", "SENT", "u-1")).rejects.toMatchObject({ status: 404 });
   });
 });
 

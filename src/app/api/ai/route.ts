@@ -1,7 +1,7 @@
-import { requireBusinessId } from "@/server/business-id";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { getQuoteForOwner } from "@/server/quotations";
@@ -40,7 +40,8 @@ function modelName(): string {
 // GET /api/ai — report AI availability so the UI can label the mode honestly.
 export async function GET() {
   try {
-    await requireApiUser();
+    const { role } = await requireOrg();
+    authorize(role, "quotation:read");
     return jsonOk({ configured: aiConfiguredFlag(), model: modelName() });
   } catch (e) {
     return handleApiError(e);
@@ -56,7 +57,8 @@ export async function POST(req: NextRequest) {
   // the lock always clears even when the handler errors.
   let flightKey: string | undefined;
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "quotation:create");
 
     // AI calls (or offline generation) can be hammered — cap per-user rate.
     const ip = getClientIp(req) ?? "unknown";
@@ -94,7 +96,7 @@ export async function POST(req: NextRequest) {
     // Load quote context (optional) — tenant-scoped.
     let brief: QuoteBrief | undefined;
     if (quotationId) {
-      const quote = await getQuoteForOwner(session.user.id, quotationId);
+      const quote = await getQuoteForOwner(session.user.id, businessId, quotationId);
       brief = sanitiseBrief({
         title: quote.title,
         description: quote.description,
@@ -112,14 +114,13 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const businessId = await requireBusinessId(session.user.id);
     const settings = await db.businessSettings.findUnique({ where: { businessId } });
     const privacyMode = settings?.aiPrivacyMode ?? false;
 
     // Invoice context (optional) — tenant-scoped.
     let invoiceContext: Record<string, unknown> = {};
     if (invoiceId) {
-      const invoice = await getInvoiceForOwner(session.user.id, invoiceId);
+      const invoice = await getInvoiceForOwner(session.user.id, businessId, invoiceId);
       const business = await db.business.findFirst({
         where: { id: businessId },
         select: { name: true, phone: true, email: true },

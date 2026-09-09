@@ -10,6 +10,7 @@ import { log } from "@/lib/log";
  */
 export interface AuditInput {
   action: string;
+  organizationId?: string | null;
   businessId?: string | null;
   userId?: string | null;
   quotationId?: string | null;
@@ -20,9 +21,15 @@ export interface AuditInput {
 
 export async function writeAudit(input: AuditInput): Promise<void> {
   try {
+    let orgId = input.organizationId ?? null;
+    if (!orgId && input.businessId) {
+      const biz = await db.business.findUnique({ where: { id: input.businessId }, select: { organizationId: true } });
+      orgId = biz?.organizationId ?? null;
+    }
     await db.auditEvent.create({
       data: {
         action: input.action,
+        organizationId: orgId ?? "",
         businessId: input.businessId ?? null,
         userId: input.userId ?? null,
         quotationId: input.quotationId ?? null,

@@ -20,13 +20,13 @@ test("quick-added client with a phone enables WhatsApp on the quotation", async 
 
   await expect(page.getByText("+44 7700 900123")).toBeVisible();
 
-  await page.getByRole("button", { name: "2. Line items" }).click();
+  await page.getByRole("button", { name: "3. Line items" }).click();
   await page.getByRole("button", { name: "Add line" }).click();
   await fillStable(page.getByLabel("Description"), "WA item");
   await fillStable(page.getByLabel("Quantity"), "1");
   await fillStable(page.getByLabel("Unit cost"), "25");
 
-  await page.getByRole("button", { name: "5. Review" }).click();
+  await page.getByRole("button", { name: "6. Review" }).click();
   await expect(page.getByRole("button", { name: "WhatsApp" })).toBeEnabled();
   await expect(page.getByText("Add a phone number on the Client step of this quotation to share via WhatsApp.")).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
@@ -56,13 +56,13 @@ test("add a phone to an existing client from the quotation editor", async ({ pag
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("+44 7700 900456")).toBeVisible();
 
-  await page.getByRole("button", { name: "2. Line items" }).click();
+  await page.getByRole("button", { name: "3. Line items" }).click();
   await page.getByRole("button", { name: "Add line" }).click();
   await fillStable(page.getByLabel("Description"), "WA inline item");
   await fillStable(page.getByLabel("Quantity"), "1");
   await fillStable(page.getByLabel("Unit cost"), "30");
 
-  await page.getByRole("button", { name: "5. Review" }).click();
+  await page.getByRole("button", { name: "6. Review" }).click();
   await expect(page.getByRole("button", { name: "WhatsApp" })).toBeEnabled();
   await expect(page.getByText("Add a phone number on the Client step of this quotation to share via WhatsApp.")).toHaveCount(0);
   await expectNoHorizontalOverflow(page);

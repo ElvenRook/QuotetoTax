@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { convertJobToInvoice } from "@/server/job-costing";
-import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -15,7 +15,8 @@ const createInvoiceSchema = z.object({
 // POST /api/jobs/[id]/create-invoice — convert job to invoice
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "job:update");
     const { id } = await params;
 
     const bucketKey = `job-invoice:${session.user.id}`;
@@ -27,9 +28,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return jsonError("Invalid request", 400, parsed.error.flatten().fieldErrors);
     }
 
-    const result = await convertJobToInvoice(session.user.id, id, parsed.data);
+    const result = await convertJobToInvoice(session.user.id, businessId, id, parsed.data);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "job.convert-to-invoice",
       userId: session.user.id,

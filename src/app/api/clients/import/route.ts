@@ -1,11 +1,11 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 import { importClients, clientEmailsForBusiness, listCustomFields, findOrCreateCustomField } from "@/server/clients";
-import { requireBusinessId } from "@/server/business-id";
 import {
   buildImportPreview,
   buildBlockPreview,
@@ -46,7 +46,8 @@ type ImportPreviewData = ImportPreview & { linesPerRecord?: number; partialLines
 // text with one field per line, `linesPerRecord` lines per client.
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, orgId, role } = await requireOrg();
+    authorize(role, "client:create");
     const limited = rateLimitHeaders(`import-clients:${getClientIp(req)}`, { limit: 30, windowMs: 60_000 });
     if (limited) return limited;
 
@@ -70,7 +71,7 @@ export async function POST(req: NextRequest) {
     }
     const isBlock = parsed.data.mode === "block";
 
-    const customFields = await listCustomFields(session.user.id);
+    const customFields = await listCustomFields(businessId);
 
     // Explicit mapping (user-adjusted) wins; otherwise the auto-detected one.
     const resolved = resolveMapping(preview.mapping, mapping, customFields);
@@ -88,7 +89,7 @@ export async function POST(req: NextRequest) {
       }
       const created = new Map<string, string>();
       for (const name of newNames) {
-        const field = await findOrCreateCustomField(session.user.id, name, "TEXT");
+        const field = await findOrCreateCustomField(businessId, name, "TEXT");
         created.set(`new:${name}`, field.id);
       }
       const rows = validRows.map((r) => {
@@ -97,9 +98,8 @@ export async function POST(req: NextRequest) {
           : undefined;
         return customValues && Object.keys(customValues).length > 0 ? { ...r, customValues } : r;
       });
-      const existingEmails = await clientEmailsForBusiness(session.user.id);
-      const result = await importClients(session.user.id, rows, existingEmails);
-      const businessId = await requireBusinessId(session.user.id);
+      const existingEmails = await clientEmailsForBusiness(businessId);
+      const result = await importClients(businessId, orgId, rows, existingEmails);
       await writeAudit({
         action: "client.import",
         userId: session.user.id,
@@ -110,7 +110,7 @@ export async function POST(req: NextRequest) {
       return jsonOk({ done: true, ...result, validCount: validRows.length });
     }
 
-    const existingEmails = await clientEmailsForBusiness(session.user.id);
+    const existingEmails = await clientEmailsForBusiness(businessId);
     const existingDuplicates = validRows.filter((r) => {
       const key = r.email?.trim().toLowerCase();
       return key && existingEmails.has(key);

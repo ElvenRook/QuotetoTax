@@ -299,6 +299,7 @@ export const calendarEventSchema = z.object({
   date: requiredDateInputSchema,
   endDate: dateInputSchema,
   notes: optionalText(2000),
+  assignedToId: z.string().nullable().optional(),
 });
 
 export const calendarEventUpdateSchema = calendarEventSchema.partial();

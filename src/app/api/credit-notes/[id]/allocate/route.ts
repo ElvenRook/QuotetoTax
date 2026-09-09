@@ -1,21 +1,22 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { getInvoiceForOwner, allocateCreditNote } from "@/server/invoices";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
-import { requireBusinessId } from "@/server/business-id";
 
 // POST /api/credit-notes/[id]/allocate — allocate a credit note against an invoice
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "invoice:update");
     const { id } = await params;
     const body = await readJson(req);
 
     const rl = rateLimitHeaders(`credit-note:${session.user.id}`, { limit: 20, windowMs: 60_000 }); if (rl) return rl;
 
-    const creditNote = await getInvoiceForOwner(session.user.id, id);
+    const creditNote = await getInvoiceForOwner(session.user.id, businessId, id);
     if (creditNote.type !== "CREDIT_NOTE") {
       return jsonError("Not a credit note", 404);
     }
@@ -25,9 +26,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return jsonError("invoiceId is required", 400);
     }
 
-    const updated = await allocateCreditNote(session.user.id, id, targetInvoiceId);
+    const updated = await allocateCreditNote(businessId, id, targetInvoiceId, session.user.id);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "credit-note.allocate",
       userId: session.user.id,

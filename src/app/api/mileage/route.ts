@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { listMileageLogs, createMileageLog } from "@/server/mileage";
-import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -20,7 +20,8 @@ const createMileageSchema = z.object({
 // GET /api/mileage?startDate=...&endDate=...&vehicleType=...&year=2026
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "mileage:read");
     const url = new URL(req.url);
 
     const startDateParam = url.searchParams.get("startDate");
@@ -59,7 +60,7 @@ export async function GET(req: NextRequest) {
       filters.year = y;
     }
 
-    const logs = await listMileageLogs(session.user.id, filters);
+    const logs = await listMileageLogs(session.user.id, businessId, filters);
     return jsonOk({ logs });
   } catch (e) {
     return handleApiError(e);
@@ -69,7 +70,8 @@ export async function GET(req: NextRequest) {
 // POST /api/mileage — create a mileage log entry
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "mileage:create");
 
     const bucketKey = `mileage:${session.user.id}`;
     const rl = rateLimitHeaders(bucketKey, { limit: 60, windowMs: 60_000 }); if (rl) return rl;
@@ -80,7 +82,7 @@ export async function POST(req: NextRequest) {
       return jsonError("Invalid mileage entry", 400, parsed.error.flatten().fieldErrors);
     }
 
-    const log = await createMileageLog(session.user.id, {
+    const log = await createMileageLog(session.user.id, businessId, {
       date: new Date(parsed.data.date),
       fromAddress: parsed.data.fromAddress,
       toAddress: parsed.data.toAddress,
@@ -90,7 +92,6 @@ export async function POST(req: NextRequest) {
       notes: parsed.data.notes,
     });
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "mileage.create",
       userId: session.user.id,

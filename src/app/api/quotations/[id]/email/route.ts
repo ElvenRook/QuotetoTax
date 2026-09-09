@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { sendQuoteEmail } from "@/server/email";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -15,7 +16,8 @@ const emailRequestSchema = z.object({
 // POST /api/quotations/[id]/email — send the quotation PDF to a client
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, role, businessId } = await requireOrg();
+    authorize(role, "quotation:update");
     const { id } = await params;
 
     const bucketKey = `email:${session.user.id}`;
@@ -32,7 +34,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       subject: parsed.data.subject ?? undefined,
       message: parsed.data.message ?? undefined,
     };
-    const { record } = await sendQuoteEmail(session.user.id, id, opts);
+    const { record } = await sendQuoteEmail(session.user.id, businessId, id, opts);
 
     await writeAudit({
       action: "quotation.email.sent",

@@ -692,8 +692,8 @@ export async function buildTaxPack(options: TaxPackOptions): Promise<{ stream: P
   }
 
   // 12. Mileage + CIS (existing exports)
-  const mileageCsv = await exportMileageCsv(ownerId, taxYear);
-  const cisCsv = await exportCisCsv(ownerId, taxYear);
+  const mileageCsv = await exportMileageCsv(ownerId, businessId, taxYear);
+  const cisCsv = await exportCisCsv(ownerId, businessId, taxYear);
   const hasMileage = mileageCsv.split("\n").length > 2; // more than header + empty
   const hasCis = cisCsv.split("\n").length > 2;
 

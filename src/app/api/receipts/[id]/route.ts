@@ -1,16 +1,17 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorize } from "@/server/rbac";
 import { getReceipt, deleteReceipt } from "@/server/receipts";
-import { requireBusinessId } from "@/server/business-id";
 import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 
 // GET /api/receipts/[id] — get receipt details
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "receipt:read");
     const { id } = await params;
-    const receipt = await getReceipt(session.user.id, id);
+    const receipt = await getReceipt(session.user.id, businessId, id);
     return jsonOk({ receipt });
   } catch (e) {
     return handleApiError(e);
@@ -20,12 +21,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 // DELETE /api/receipts/[id] — delete receipt
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const { session, businessId, role } = await requireOrg();
+    authorize(role, "receipt:delete");
     const { id } = await params;
 
-    await deleteReceipt(session.user.id, id);
+    await deleteReceipt(session.user.id, businessId, id);
 
-    const businessId = await requireBusinessId(session.user.id);
     await writeAudit({
       action: "receipt.delete",
       userId: session.user.id,
