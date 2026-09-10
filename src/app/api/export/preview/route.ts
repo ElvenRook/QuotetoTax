@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { getBusinessWithSettings } from "@/server/businesses";
 import { buildQuarterSummary, buildYearToDateSummary } from "@/lib/calc/quarterly";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
@@ -10,8 +10,10 @@ import { currentTaxYearAndQuarter } from "@/server/tax-quarters";
 // GET /api/export/preview?taxYear=X — full year-to-date summary
 export async function GET(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "tax:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "tax:read");
     const url = new URL(req.url);
 
     const taxYearParam = url.searchParams.get("taxYear");

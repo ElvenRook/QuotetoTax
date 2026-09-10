@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { redactClientData } from "@/server/invoices";
 import { getClientIp, handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -14,8 +14,10 @@ const erasureSchema = z.object({ clientId: z.string().min(1) });
 // records but all personal data is removed/redacted.
 export async function POST(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "client:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "client:read");
     const body = await readJson(req);
     const parsed = erasureSchema.safeParse(body);
     if (!parsed.success) return jsonError("A client is required", 400, parsed.error.flatten().fieldErrors);

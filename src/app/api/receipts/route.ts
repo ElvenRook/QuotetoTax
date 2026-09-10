@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { uploadReceipt, listReceipts } from "@/server/receipts";
 import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -9,8 +9,10 @@ import { writeAudit } from "@/server/audit";
 // POST /api/receipts — upload a receipt image
 export async function POST(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "receipt:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "receipt:create");
 
     const bucketKey = `receipts:${session.user.id}`;
     const rl = rateLimitHeaders(bucketKey, { limit: 30, windowMs: 60_000 }); if (rl) return rl;
@@ -49,8 +51,10 @@ export async function POST(req: NextRequest) {
 // GET /api/receipts — list receipts
 export async function GET(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "receipt:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "receipt:read");
     const url = new URL(req.url);
     const ocrStatus = url.searchParams.get("ocrStatus") || undefined;
     const receipts = await listReceipts(session.user.id, businessId, ocrStatus ? { ocrStatus } : undefined);

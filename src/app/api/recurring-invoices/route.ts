@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { createRecurringInvoice, listRecurringInvoices } from "@/server/recurring-invoices";
 import { intParam } from "@/lib/query";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
@@ -40,8 +40,10 @@ const createSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "recurringInvoice:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "recurringInvoice:create");
     const limited = rateLimitHeaders(`create-recurring:${getClientIp(req)}`, { limit: 20, windowMs: 60_000 });
     if (limited) return limited;
     const body = await readJson(req);
@@ -67,8 +69,10 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "recurringInvoice:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "recurringInvoice:read");
     const url = new URL(req.url);
     const status = url.searchParams.get("status");
     const VALID_STATUSES = ["ACTIVE", "PAUSED", "COMPLETED", "CANCELLED"];

@@ -308,6 +308,8 @@ export interface QuoteListOptions {
   status?: QuoteStatus;
   createdById?: string;
   assignedToId?: string;
+  /** Filter by team assignment. null = "All Teams" (no filter). */
+  teamId?: string | null;
   page?: number;
   limit?: number;
   sort?: "updated" | "created" | "value";

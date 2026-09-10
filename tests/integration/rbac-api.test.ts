@@ -460,9 +460,20 @@ describe("requireOrg() — session resolution", () => {
     await expect(requireOrgMod.requireOrg()).rejects.toMatchObject({ status: 401 });
   });
 
-  it("throws 400 when no activeOrganizationId", async () => {
+  it("auto-resolves org when no activeOrganizationId but user owns a business", async () => {
     setMockSession({
       user: { id: fixtures.ownerA, name: "Owner A", email: "o@a.test" },
+      session: { activeOrganizationId: null },
+    });
+    const ctx = await requireOrgMod.requireOrg();
+    expect(ctx.orgId).toBe(fixtures.orgA);
+    expect(ctx.businessId).toBe(fixtures.businessA);
+    expect(ctx.role).toBe("owner");
+  });
+
+  it("throws 400 when no activeOrganizationId and user has no business", async () => {
+    setMockSession({
+      user: { id: fixtures.memberA, name: "Member A", email: "m@a.test" },
       session: { activeOrganizationId: null },
     });
     await expect(requireOrgMod.requireOrg()).rejects.toMatchObject({ status: 400 });
@@ -546,9 +557,21 @@ describe("GET /api/quotations", () => {
     expect(res.status).toBe(401);
   });
 
-  it("no activeOrganizationId gets 400", async () => {
+  it("auto-resolves org when no activeOrganizationId but user owns a business", async () => {
     setMockSession({
       user: { id: fixtures.ownerA, name: "Owner A", email: "o@a.test" },
+      session: { activeOrganizationId: null },
+    });
+    const req = makeReq("GET", "http://localhost/api/quotations");
+    const res = await quotationsRoute.GET(req as any);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.ok).toBe(true);
+  });
+
+  it("no activeOrganizationId and no business gets 400", async () => {
+    setMockSession({
+      user: { id: fixtures.memberA, name: "Member A", email: "m@a.test" },
       session: { activeOrganizationId: null },
     });
     const req = makeReq("GET", "http://localhost/api/quotations");

@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { headers } from "next/headers";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { auth } from "@/server/auth";
 import { env } from "@/lib/env";
 import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
@@ -18,8 +18,10 @@ import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils"
  */
 export async function POST(req: NextRequest) {
   try {
-    const { orgId, role } = await requireOrg();
-    authorize(role, "team:create");
+    const orgCtx = await requireOrg();
+
+    const { orgId } = orgCtx;
+    authorizeOrg(orgCtx, "team:create");
 
     const body = await readJson(req);
     const email = typeof body?.email === "string" ? body.email.trim() : "";

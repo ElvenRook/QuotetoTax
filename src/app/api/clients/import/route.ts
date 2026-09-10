@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
@@ -46,8 +46,10 @@ type ImportPreviewData = ImportPreview & { linesPerRecord?: number; partialLines
 // text with one field per line, `linesPerRecord` lines per client.
 export async function POST(req: NextRequest) {
   try {
-    const { session, businessId, orgId, role } = await requireOrg();
-    authorize(role, "client:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId, orgId } = orgCtx;
+    authorizeOrg(orgCtx, "client:create");
     const limited = rateLimitHeaders(`import-clients:${getClientIp(req)}`, { limit: 30, windowMs: 60_000 });
     if (limited) return limited;
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Maximize2, Minimize2, Info } from "lucide-react";
+import { Maximize2, Minimize2, Info, FileText } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import type { DetectedRoom } from "./FloorPlanRoomList";
@@ -11,6 +11,7 @@ interface FloorPlanPreviewProps {
   rooms: DetectedRoom[];
   filename: string;
   calibrated: boolean;
+  mimeType?: string;
 }
 
 const ROOM_BADGE_COLORS: Record<string, string> = {
@@ -28,9 +29,11 @@ const ROOM_BADGE_COLORS: Record<string, string> = {
   other: "bg-gray-500",
 };
 
-export function FloorPlanPreview({ imageUrl, rooms, filename, calibrated }: FloorPlanPreviewProps) {
+export function FloorPlanPreview({ imageUrl, rooms, filename, calibrated, mimeType }: FloorPlanPreviewProps) {
   const [expanded, setExpanded] = useState(false);
   const [hoveredRoom, setHoveredRoom] = useState<string | null>(null);
+
+  const isPdf = mimeType === "application/pdf" || filename.toLowerCase().endsWith(".pdf");
 
   return (
     <div className="space-y-2">
@@ -55,13 +58,30 @@ export function FloorPlanPreview({ imageUrl, rooms, filename, calibrated }: Floo
           "transition-all duration-300",
         )}
       >
-        {/* Image */}
-        <img
-          src={imageUrl}
-          alt={filename}
-          className="h-full w-full object-contain"
-          loading="lazy"
-        />
+        {/* Image or PDF placeholder */}
+        {isPdf ? (
+          <div className="flex flex-col items-center justify-center h-48 gap-2">
+            <FileText className="size-12 text-slate-300 dark:text-zinc-600" />
+            <p className="text-sm text-slate-500 dark:text-zinc-400">
+              PDF floor plan — {rooms.length} room{rooms.length !== 1 ? "s" : ""} detected
+            </p>
+            <a
+              href={imageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs text-primary-600 hover:text-primary-700 dark:text-primary-400"
+            >
+              Open PDF in new tab
+            </a>
+          </div>
+        ) : (
+          <img
+            src={imageUrl}
+            alt={filename}
+            className="h-full w-full object-contain"
+            loading="lazy"
+          />
+        )}
 
         {/* Room badges overlay — bottom-left */}
         {rooms.length > 0 && (

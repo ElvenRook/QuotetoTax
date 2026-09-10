@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { sendQuoteFollowUp } from "@/server/email";
 import { handleApiError, jsonOk, jsonError, getClientIp, readJson } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -11,8 +11,10 @@ import { db } from "@/server/db";
 // Rate limit: 1 follow-up per quote per day.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, role, businessId } = await requireOrg();
-    authorize(role, "quotation:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "quotation:update");
     const { id } = await params;
 
     const rl = rateLimitHeaders(`followup:${session.user.id}`, { limit: 10, windowMs: 60_000 }); if (rl) return rl;

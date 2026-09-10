@@ -21,6 +21,7 @@ import { VatLiabilityCard } from "@/components/dashboard/VatLiabilityCard";
 import { UnmatchedTransactionsCard } from "@/components/dashboard/UnmatchedTransactionsCard";
 import { TaxYearSummaryCard } from "@/components/dashboard/TaxYearSummaryCard";
 import { TodayRouteCard } from "@/components/dashboard/TodayRouteCard";
+import { TodayScheduleCard } from "@/components/dashboard/TodayScheduleCard";
 import { ActivityFeed } from "@/components/dashboard/ActivityFeed";
 import { TeamMetricsCard } from "@/components/dashboard/TeamMetricsCard";
 import { UserMetricsCard } from "@/components/dashboard/UserMetricsCard";
@@ -131,6 +132,7 @@ export function Dashboard() {
       </div>
 
       <TodayRouteCard className="mt-6" />
+      <TodayScheduleCard className="mt-6" />
 
       {stats.receivables?.payments ? <PaymentsCard payments={stats.receivables.payments} className="mt-6" /> : null}
 

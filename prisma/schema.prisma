@@ -67,6 +67,14 @@ enum EmailStatus {
   FAILED
 }
 
+enum CalendarEventStatus {
+  SCHEDULED
+  EN_ROUTE
+  ON_SITE
+  COMPLETED
+  CANCELLED
+}
+
 enum AiGenerationStatus {
   SUCCESS
   VALIDATION_ERROR
@@ -232,6 +240,7 @@ model User {
   teamMemberships  TeamMember[]
   notifications    Notification[]
   notificationsAsActor Notification[] @relation("NotificationActor")
+  statusLogs       CalendarEventStatusLog[] @relation("status_log_actor")
 }
 
 model Session {
@@ -341,6 +350,7 @@ model Team {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime?
   teamMembers    TeamMember[] @relation("team_members")
+  clientTeams    ClientTeam[]
 
   @@index([organizationId])
 }
@@ -421,6 +431,7 @@ model Organization {
   teams                    Team[]
   businessSettings         BusinessSettings[]
   notifications            Notification[]
+  purchaseOrders           PurchaseOrder[]
 }
 
 // ---------------------------------------------------------------------------
@@ -453,6 +464,7 @@ model Business {
   invoiceSeq     Int           @default(0)
   creditNoteSeq  Int           @default(0)
   paymentSeq     Int           @default(0)
+  poSeq          Int           @default(0)
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
   deletedAt      DateTime?
@@ -494,6 +506,11 @@ model Business {
   capitalGains             CapitalGain[]
   capitalAllowanceClaims   CapitalAllowanceClaim[]
   notifications            Notification[]
+  stripeCustomers          StripeCustomer[]
+  suppliers                Supplier[]
+  purchaseOrders           PurchaseOrder[]
+  apiKeys                  ApiKey[]
+  webhookSubscriptions     WebhookSubscription[]
 
   @@index([ownerId])
   @@index([organizationId])
@@ -577,6 +594,7 @@ model BusinessSettings {
   bankAccountNumber           String?
   bankName                    String?
   quoteNumberFormat           String       @default("QT-{SEQ:5}-{YYYY}")
+  poNumberFormat              String       @default("PO-{SEQ:5}-{YYYY}")
   // Business hours displayed on quotations (e.g. "Mon–Fri 9am–5pm")
   businessHours               String?
   defaultEmailSubject         String       @default("Your quotation {QUOTE_NUMBER}")
@@ -597,6 +615,19 @@ model BusinessSettings {
   nin                 String? // National Insurance Number
   dateOfBirth         DateTime? // for SA100 personal details
   businessDescription String? // trade description (e.g. "Web design consultancy")
+
+  // Stripe Connect integration (platform-managed)
+  stripeAccountId         String?   // Connected account ID (e.g. acct_xxx)
+  stripeEnabled           Boolean   @default(false)
+  stripeOnboardingStatus  String?   // "pending" | "in_progress" | "active" | "restricted" | "disabled"
+  stripeChargesEnabled    Boolean   @default(false) // ready to accept payments?
+  stripePayoutsEnabled    Boolean   @default(false) // ready to pay out?
+  stripeDashboardType     String?   // "express" | "full" | "none" (immutable after creation)
+  stripeAccountType       String?   // "individual" | "company" (set during onboarding)
+  stripePlatformFeeBp     Int       @default(0) // basis points (1% = 100bp)
+
+  // Bank transfer reference (shown on invoices for manual FPS/CHAPS)
+  bankPaymentReference String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -627,6 +658,9 @@ model Client {
   customValues      Json?
   // PECR/UK GDPR: client opted out of AI-generated payment chaser emails.
   emailChaserOptOut Boolean      @default(false)
+  // Client Self-Service Portal — when enabled, the client can log in via magic
+  // link and view their own quotations, invoices and calendar events.
+  portalEnabled     Boolean      @default(false)
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
   deletedAt         DateTime?
@@ -634,10 +668,76 @@ model Client {
   quotations        Quotation[]
   invoices          Invoice[]
   recurringInvoices RecurringInvoice[]
+  clientTeams       ClientTeam[]
+  portalTokens      ClientPortalToken[]
+  portalSessions    ClientSession[]
+  stripeCustomers   StripeCustomer[]
 
   @@index([businessId, name])
   @@index([businessId, deletedAt])
   @@index([organizationId])
+}
+
+model ClientTeam {
+  id        String   @id @default(cuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([clientId, teamId])
+  @@index([teamId])
+}
+
+// ---------------------------------------------------------------------------
+// Client Self-Service Portal — magic-link tokens and sessions
+// ---------------------------------------------------------------------------
+
+model ClientPortalToken {
+  id        String   @id @default(cuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  // 192-bit random token — the magic link's capability: unguessable, single-use,
+  // expires after 15 minutes. Same pattern as ShareLink tokens.
+  token     String   @unique
+  email     String   // the address the link was sent to (for logging)
+  usedAt    DateTime?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([token])
+  @@index([clientId, createdAt])
+}
+
+model ClientSession {
+  id        String   @id @default(cuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  // Opaque session token stored in a httpOnly cookie (qm.portal-session).
+  // 256-bit random, base64url-encoded. Validated on every portal request.
+  token     String   @unique
+  expiresAt DateTime
+  // Audit trail
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([token])
+  @@index([clientId, expiresAt])
+}
+
+model StripeCustomer {
+  id               String   @id @default(cuid())
+  clientId         String
+  client           Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  businessId       String
+  business         Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  stripeCustomerId String   @unique // cus_xxx
+  createdAt        DateTime @default(now())
+
+  @@index([clientId])
+  @@index([businessId])
 }
 
 model Quotation {
@@ -770,6 +870,8 @@ model Quotation {
   invoices      Invoice[]
   shareLinks    ShareLink[]
   jobCosting    JobCosting?
+  calendarEvents CalendarEvent[]
+  purchaseOrders PurchaseOrder[]
 
   @@unique([businessId, quoteNumber])
   @@index([businessId, status])
@@ -974,7 +1076,11 @@ model InvoicePayment {
   chequeDate   DateTime? // date written on the cheque (HMRC: later of this vs receivedAt)
   clearedAt    DateTime? // when the cheque cleared the bank
   bouncedAt    DateTime? // when the cheque was dishonoured
-  bounceReason String? // why it bounced (e.g. "insufficient funds")
+   bounceReason String? // why it bounced (e.g. "insufficient funds")
+
+  // Stripe payment tracking (set when payment originates from Stripe Checkout)
+  stripeSessionId       String? // checkout session ID (cs_xxx)
+  stripePaymentIntentId String? // payment intent ID (pi_xxx)
 
   @@index([businessId])
   @@index([invoiceId, receivedAt])
@@ -1093,28 +1199,49 @@ model ShareLink {
 }
 
 model CalendarEvent {
-  id             String       @id @default(cuid())
-  businessId     String
-  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  organizationId String?
-  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  title          String
-  date           DateTime
-  endDate        DateTime?
-  notes          String?
-  assignedToId   String?
-  assignedTo     User?        @relation("calendar_assignee", fields: [assignedToId], references: [id], onDelete: SetNull)
-  createdById    String?
-  createdBy      User?        @relation("calendar_creator", fields: [createdById], references: [id], onDelete: SetNull)
+  id                String              @id @default(cuid())
+  businessId        String
+  business          Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId    String?
+  organization      Organization?       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  title             String
+  date              DateTime
+  endDate           DateTime?
+  notes             String?
+  status            CalendarEventStatus @default(SCHEDULED)
+  estimatedDuration Int?                // minutes
+  startTime         DateTime?           // time-of-day (UTC, displayed as local)
+  location          String?
+  assignedToId      String?
+  assignedTo        User?               @relation("calendar_assignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdById       String?
+  createdBy         User?               @relation("calendar_creator", fields: [createdById], references: [id], onDelete: SetNull)
+  quotationId       String?
+  quotation         Quotation?          @relation(fields: [quotationId], references: [id], onDelete: SetNull)
   // Google Calendar sync
-  googleEventId  String?
-  syncedAt       DateTime?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  googleEventId     String?
+  syncedAt          DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  statusLogs        CalendarEventStatusLog[]
 
   @@index([businessId, date])
   @@index([organizationId])
   @@index([assignedToId])
+  @@index([quotationId])
+}
+
+model CalendarEventStatusLog {
+  id              String              @id @default(cuid())
+  calendarEventId String
+  calendarEvent   CalendarEvent       @relation(fields: [calendarEventId], references: [id], onDelete: Cascade)
+  status          CalendarEventStatus
+  changedById     String
+  changedBy       User                @relation("status_log_actor", fields: [changedById], references: [id], onDelete: Restrict)
+  changedAt       DateTime            @default(now())
+
+  @@index([calendarEventId])
 }
 
 model Template {
@@ -1719,6 +1846,7 @@ model JobCosting {
 
   costEntries JobCostEntry[]
   jobAssets   JobAsset[]
+  purchaseOrders PurchaseOrder[]
 
   @@index([businessId, status])
   @@index([businessId, createdAt])
@@ -1929,4 +2057,166 @@ model BankTransaction {
   @@index([matchedExpenseId])
   @@index([matchedInvoiceId])
   @@index([organizationId])
+}
+
+// ---------------------------------------------------------------------------
+// Purchase Orders & Suppliers — procurement management
+// ---------------------------------------------------------------------------
+
+enum PoStatus {
+  DRAFT
+  APPROVED
+  SENT
+  RECEIVED
+  BILLED
+  CANCELLED
+}
+
+model Supplier {
+  id          String       @id @default(cuid())
+  businessId  String
+  business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name        String
+  contactName String?
+  email       String?
+  phone       String?
+  addressLine1 String?
+  addressLine2 String?
+  city        String?
+  county      String?
+  postcode    String?
+  website     String?
+  vatNumber   String?
+  notes       String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  purchaseOrders PurchaseOrder[]
+
+  @@index([businessId, name])
+}
+
+model PurchaseOrder {
+  id                String       @id @default(cuid())
+  businessId        String
+  business          Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId    String?
+  organization      Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  poNumber          String       @unique
+  status            PoStatus     @default(DRAFT)
+  supplierId        String?
+  supplier          Supplier?    @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  jobId             String?
+  job               JobCosting?  @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  quotationId       String?
+  quotation         Quotation?   @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  deliveryAddress   String?
+  requiredDate      DateTime?
+  expectedDate      DateTime?
+  subtotalPence     BigInt       @default(0)
+  vatBp             Int          @default(2000)
+  totalPence        BigInt       @default(0)
+  notes             String?
+  approvedAt        DateTime?
+  sentAt            DateTime?
+  receivedAt        DateTime?
+  billedAt          DateTime?
+  cancelledAt       DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  lineItems  PurchaseOrderLineItem[]
+  activities PurchaseOrderActivity[]
+
+  @@index([businessId, status])
+  @@index([businessId, supplierId])
+  @@index([businessId, jobId])
+  @@index([organizationId])
+}
+
+model PurchaseOrderLineItem {
+  id            String       @id @default(cuid())
+  poId          String
+  po            PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+  description   String
+  quantity      Float        @default(1)
+  unit          String       @default("")
+  unitCostPence BigInt
+  totalPence    BigInt
+  taxRateBp     Int          @default(2000)
+  category      String?      // LABOUR | MATERIAL | EQUIPMENT | SUBCONTRACTOR | TRAVEL | DISPOSAL | OTHER
+  notes         String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([poId])
+}
+
+model PurchaseOrderActivity {
+  id        String   @id @default(cuid())
+  poId      String
+  po        PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+  action    String   // created | status_changed | edited | note_added
+  userId    String?
+  userName  String?
+  details   String?
+  createdAt DateTime @default(now())
+
+  @@index([poId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Third-Party API — API keys, webhooks, rate limiting
+// ---------------------------------------------------------------------------
+
+model ApiKey {
+  id           String    @id @default(cuid())
+  businessId   String
+  business     Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name         String
+  keyHash      String    @unique // SHA-256 hash of the full key
+  keyPrefix    String    // first 8 chars of the key for display
+  scopes       String    @default("[]") // JSON array of scope strings
+  expiresAt    DateTime?
+  lastUsedAt   DateTime?
+  revokedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([businessId])
+  @@index([keyHash])
+}
+
+model WebhookSubscription {
+  id             String    @id @default(cuid())
+  businessId     String
+  business       Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  url            String
+  events         String    @default("[]") // JSON array of event type strings
+  secret         String    // HMAC signing secret
+  enabled        Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  lastTriggeredAt DateTime?
+
+  deliveries WebhookDelivery[]
+
+  @@index([businessId])
+}
+
+model WebhookDelivery {
+  id              String              @id @default(cuid())
+  webhookId       String
+  webhook         WebhookSubscription @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  eventType       String
+  payloadHash     String              // SHA-256 of the payload JSON
+  status          String              @default("pending") // pending | delivered | failed
+  attempts        Int                 @default(0)
+  lastError       String?
+  nextRetryAt     DateTime?
+  responseStatus  Int?
+  responseBody    String?
+  createdAt       DateTime            @default(now())
+  deliveredAt     DateTime?
+
+  @@index([webhookId, status])
+  @@index([webhookId, createdAt])
 }

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { listCalendarItems, createCalendarEvent } from "@/server/calendar";
 import { calendarEventSchema } from "@/lib/validators";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -10,12 +10,14 @@ import { writeAudit } from "@/server/audit";
 // GET /api/calendar?from=yyyy-mm-dd&to=yyyy-mm-dd
 export async function GET(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "calendar:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId, activeTeamId } = orgCtx;
+    authorizeOrg(orgCtx, "calendar:read");
     const from = req.nextUrl.searchParams.get("from");
     const to = req.nextUrl.searchParams.get("to");
     if (!from || !to) return jsonError("Missing from/to date range", 400);
-    const items = await listCalendarItems(session.user.id, businessId, from, to);
+    const items = await listCalendarItems(session.user.id, businessId, from, to, activeTeamId);
     return jsonOk({ items });
   } catch (e) {
     return handleApiError(e);
@@ -25,8 +27,10 @@ export async function GET(req: NextRequest) {
 // POST /api/calendar
 export async function POST(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "calendar:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "calendar:create");
     const rl = rateLimitHeaders(`calendar:${session.user.id}`, { limit: 60, windowMs: 60_000 }); if (rl) return rl;
     const body = await readJson(req);
     const parsed = calendarEventSchema.safeParse(body);

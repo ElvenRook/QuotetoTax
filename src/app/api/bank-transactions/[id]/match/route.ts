@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { matchTransactionToInvoice } from "@/server/bank-import";
 import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { z } from "zod";
@@ -12,8 +12,10 @@ const matchSchema = z.object({
 // POST /api/bank-transactions/[id]/match — match to an invoice
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "bank:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "bank:update");
     const { id } = await params;
     const body = await readJson(req);
     const { invoiceId } = matchSchema.parse(body);

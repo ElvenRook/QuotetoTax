@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { listJobs, createJobCosting } from "@/server/job-costing";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -14,8 +14,10 @@ const createJobSchema = z.object({
 // GET /api/jobs?status=PLANNING
 export async function GET(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "job:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "job:read");
     const url = new URL(req.url);
     const status = url.searchParams.get("status") ?? undefined;
 
@@ -33,8 +35,10 @@ export async function GET(req: NextRequest) {
 // POST /api/jobs — create from accepted quotation
 export async function POST(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "job:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "job:create");
 
     const bucketKey = `job:${session.user.id}`;
     const rl = rateLimitHeaders(bucketKey, { limit: 30, windowMs: 60_000 }); if (rl) return rl;

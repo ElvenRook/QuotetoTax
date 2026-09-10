@@ -1,16 +1,19 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
+import { writeAudit } from "@/server/audit";
 import { updateCalibration } from "@/server/floor-plans";
 
 /** PATCH /api/quotations/[id]/floor-plan/calibrate — update calibration data */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const org = await requireOrg();
+    authorizeOrg(org, "floorPlan:update");
     const { id } = await params;
 
-    const rl = rateLimitHeaders(`floor-plan-cal:${session.user.id}`, { limit: 10, windowMs: 60_000 });
+    const rl = rateLimitHeaders(`floor-plan-cal:${org.memberId}`, { limit: 10, windowMs: 60_000 });
     if (rl) return rl;
 
     const body = await readJson(req);
@@ -21,7 +24,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const note = typeof body.calibrationNote === "string" ? body.calibrationNote : "";
 
-    const floorPlan = await updateCalibration(session.user.id, id, scalePxPerM, note);
+    const floorPlan = await updateCalibration(org.businessId, id, scalePxPerM, note);
+
+    await writeAudit({
+      userId: org.session.user.id,
+      action: "floor_plan.calibrated",
+      metadata: { entity: "FloorPlan", entityId: id, scalePxPerM, noteLength: note.length },
+    });
+
     return jsonOk(floorPlan);
   } catch (e) {
     return handleApiError(e);

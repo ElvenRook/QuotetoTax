@@ -138,8 +138,8 @@ describe("tenant isolation: writes", () => {
   });
 
   it("rejects cross-tenant calendar mutations and leaves rows untouched", async () => {
-    await rejectsWith(calendar.updateCalendarEvent(fixtures.ownerA, fixtures.businessB, fixtures.eventB, { title: "hacked" }), 404);
-    await rejectsWith(calendar.deleteCalendarEvent(fixtures.ownerA, fixtures.businessB, fixtures.eventB), 404);
+    await rejectsWith(calendar.updateCalendarEvent(fixtures.ownerA, fixtures.businessA, fixtures.eventB, { title: "hacked" }), 404);
+    await rejectsWith(calendar.deleteCalendarEvent(fixtures.ownerA, fixtures.businessA, fixtures.eventB), 404);
 
     const events = await calendar.listCalendarItems(fixtures.ownerB, fixtures.businessB, "2026-09-01", "2026-09-30");
     expect(events.some((e) => e.kind === "event" && e.id === fixtures.eventB)).toBe(true);
@@ -173,10 +173,10 @@ describe("tenant isolation: lists", () => {
     const clientList = await clients.listClients(fixtures.businessA);
     expect(clientList.items.map((c) => c.id)).toEqual([fixtures.clientA]);
 
-    const quoteList = await quotations.listQuotations(fixtures.ownerA);
+    const quoteList = await quotations.listQuotations(fixtures.businessA);
     expect(quoteList.items.map((q) => q.id)).toEqual([fixtures.quoteA]);
 
-    const invoiceList = await invoices.listInvoices(fixtures.ownerA);
+    const invoiceList = await invoices.listInvoices(fixtures.businessA);
     expect(invoiceList.items.map((i) => i.id)).toEqual([fixtures.invoiceA]);
 
     const events = await calendar.listCalendarItems(fixtures.ownerA, fixtures.businessA, "2026-01-01", "2026-12-31");
@@ -204,7 +204,7 @@ describe("tenant isolation: creates", () => {
 
     const result = await clients.importClients(
       fixtures.businessA,
-      fixtures.businessA,
+      fixtures.orgA,
       [
         { name: "New A import", email: "client-b@isolation.test" },
         { name: "Dup A import", email: "client-a@isolation.test" },
@@ -243,7 +243,7 @@ describe("tenant isolation: creates", () => {
     const existing = await clients.clientEmailsForBusiness(fixtures.businessA);
     await clients.importClients(
       fixtures.businessA,
-      fixtures.businessA,
+      fixtures.orgA,
       [{ name: "Custom A", email: "custom-a@isolation.test", customValues: { [fieldA.id]: "facebook.com/a" } }],
       existing,
     );

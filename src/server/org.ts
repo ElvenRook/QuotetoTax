@@ -16,6 +16,8 @@ export interface OrgContext {
   businessId: string;
   business: Business;
   customPermissions: string[];
+  /** Active team within the org, or null when viewing "All Teams". */
+  activeTeamId: string | null;
 }
 
 /**
@@ -64,6 +66,16 @@ export async function requireOrg(): Promise<OrgContext> {
   });
   if (!business) throw new ApiError("No business profile found for this organization", 404);
 
+  // Read activeTeamId from session — validate it belongs to this org
+  let activeTeamId: string | null = session.session.activeTeamId ?? null;
+  if (activeTeamId) {
+    const team = await db.team.findFirst({
+      where: { id: activeTeamId, organizationId: orgId },
+      select: { id: true },
+    });
+    if (!team) activeTeamId = null; // stale team reference — treat as "All Teams"
+  }
+
   // Fetch custom permissions via TeamMember → Team → Organization
   let customPermissions: string[] = [];
   try {
@@ -94,6 +106,7 @@ export async function requireOrg(): Promise<OrgContext> {
     businessId: business.id,
     business,
     customPermissions,
+    activeTeamId,
   };
 }
 

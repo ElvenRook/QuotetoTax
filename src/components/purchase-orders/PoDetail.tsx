@@ -1,0 +1,495 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft, Save, Loader2, Trash2, Send, CheckCircle2, Package,
+  FileText, XCircle, Clock, Plus, Pencil, Download,
+} from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/inputs";
+import { cn } from "@/lib/cn";
+import { clientApi, errorMessage } from "@/lib/client-api";
+import { penceToInputString } from "@/lib/money";
+
+interface PoLineItem {
+  id: string;
+  description: string;
+  quantity: number;
+  unit: string;
+  unitCostPence: number;
+  totalPence: number;
+  taxRateBp: number;
+  category: string | null;
+  notes: string | null;
+}
+
+interface PurchaseOrder {
+  id: string;
+  poNumber: string;
+  status: string;
+  supplierId: string | null;
+  supplierName: string | null;
+  jobId: string | null;
+  quotationId: string | null;
+  deliveryAddress: string | null;
+  requiredDate: string | null;
+  expectedDate: string | null;
+  subtotalPence: number;
+  vatBp: number;
+  totalPence: number;
+  notes: string | null;
+  createdAt: string;
+  lineItems: PoLineItem[];
+}
+
+interface PoActivity {
+  id: string;
+  action: string;
+  userId: string | null;
+  userName: string | null;
+  details: string | null;
+  createdAt: string;
+}
+
+interface Supplier {
+  id: string;
+  name: string;
+}
+
+interface PoDetailProps {
+  poId: string;
+}
+
+const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof FileText; next: string[] }> = {
+  DRAFT: { label: "Draft", color: "bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300", icon: FileText, next: ["APPROVED", "CANCELLED"] },
+  APPROVED: { label: "Approved", color: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300", icon: CheckCircle2, next: ["SENT", "CANCELLED"] },
+  SENT: { label: "Sent", color: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300", icon: Send, next: ["RECEIVED", "CANCELLED"] },
+  RECEIVED: { label: "Received", color: "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300", icon: Package, next: ["BILLED"] },
+  BILLED: { label: "Billed", color: "bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300", icon: FileText, next: [] },
+  CANCELLED: { label: "Cancelled", color: "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300", icon: XCircle, next: [] },
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  APPROVED: "Approve",
+  SENT: "Mark sent",
+  RECEIVED: "Mark received",
+  BILLED: "Mark billed",
+  CANCELLED: "Cancel",
+};
+
+export function PoDetail({ poId }: PoDetailProps) {
+  const router = useRouter();
+  const [po, setPo] = useState<PurchaseOrder | null>(null);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [activities, setActivities] = useState<PoActivity[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState<Partial<PurchaseOrder>>({});
+  const [lineItems, setLineItems] = useState<PoLineItem[]>([]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const [poData, suppliersData, actData] = await Promise.all([
+          clientApi<PurchaseOrder>(`/api/purchase-orders/${poId}`),
+          clientApi<Supplier[]>("/api/suppliers"),
+          clientApi<PoActivity[]>(`/api/purchase-orders/${poId}/activity`),
+        ]);
+        setPo(poData);
+        setForm(poData);
+        setLineItems(poData.lineItems);
+        setSuppliers(suppliersData);
+        setActivities(actData);
+      } catch (e) {
+        setError(errorMessage(e, "Failed to load purchase order"));
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [poId]);
+
+  const handleSave = useCallback(async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await clientApi<PurchaseOrder>(`/api/purchase-orders/${poId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...form,
+          supplierId: form.supplierId || null,
+          deliveryAddress: form.deliveryAddress || null,
+          requiredDate: form.requiredDate || null,
+          expectedDate: form.expectedDate || null,
+          notes: form.notes || null,
+          lineItems: lineItems.map(li => ({
+            description: li.description,
+            quantity: li.quantity,
+            unit: li.unit,
+            unitCostPence: li.unitCostPence,
+            taxRateBp: li.taxRateBp,
+            category: li.category,
+            notes: li.notes,
+          })),
+        }),
+      });
+      setPo(updated);
+      setForm(updated);
+      setLineItems(updated.lineItems);
+      setEditing(false);
+    } catch (e) {
+      setError(errorMessage(e, "Failed to save purchase order"));
+    } finally {
+      setSaving(false);
+    }
+  }, [poId, form, lineItems]);
+
+  const handleStatusChange = useCallback(async (nextStatus: string) => {
+    const label = STATUS_LABELS[nextStatus] ?? nextStatus;
+    if (!confirm(`Are you sure you want to ${label.toLowerCase()} this purchase order?`)) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await clientApi<PurchaseOrder>(`/api/purchase-orders/${poId}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      setPo(updated);
+      setForm(updated);
+      setLineItems(updated.lineItems);
+      // Refresh activities
+      const actData = await clientApi<PoActivity[]>(`/api/purchase-orders/${poId}/activity`);
+      setActivities(actData);
+    } catch (e) {
+      setError(errorMessage(e, `Failed to ${label.toLowerCase()}`));
+    } finally {
+      setSaving(false);
+    }
+  }, [poId]);
+
+  const handleDelete = useCallback(async () => {
+    if (!confirm("Delete this purchase order? This cannot be undone.")) return;
+    try {
+      await clientApi(`/api/purchase-orders/${poId}`, { method: "DELETE" });
+      router.push("/purchase-orders");
+    } catch (e) {
+      setError(errorMessage(e, "Failed to delete purchase order"));
+    }
+  }, [poId, router]);
+
+  const addLineItem = useCallback(() => {
+    setLineItems(prev => [...prev, {
+      id: `new_${Date.now()}`,
+      description: "",
+      quantity: 1,
+      unit: "",
+      unitCostPence: 0,
+      totalPence: 0,
+      taxRateBp: 2000,
+      category: null,
+      notes: null,
+    }]);
+  }, []);
+
+  const updateLineItem = useCallback((idx: number, field: string, value: unknown) => {
+    setLineItems(prev => prev.map((li, i) => {
+      if (i !== idx) return li;
+      const updated = { ...li, [field]: value };
+      // Recalculate total
+      if (field === "quantity" || field === "unitCostPence") {
+        updated.totalPence = Math.round(updated.unitCostPence * updated.quantity);
+      }
+      return updated;
+    }));
+  }, []);
+
+  const removeLineItem = useCallback((idx: number) => {
+    setLineItems(prev => prev.filter((_, i) => i !== idx));
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="size-6 animate-spin text-slate-400" />
+      </div>
+    );
+  }
+
+  if (!po) {
+    return (
+      <div className="text-center py-12">
+        <p className="text-sm text-slate-500 dark:text-zinc-400">Purchase order not found</p>
+        <Button variant="secondary" size="sm" className="mt-3" onClick={() => router.push("/purchase-orders")}>
+          Back to purchase orders
+        </Button>
+      </div>
+    );
+  }
+
+  const cfg = STATUS_CONFIG[po.status] ?? STATUS_CONFIG.DRAFT;
+  const StatusIcon = cfg.icon;
+  const isDraft = po.status === "DRAFT";
+
+  return (
+    <div className="space-y-6 max-w-4xl">
+      {/* Header */}
+      <div className="flex items-center gap-3">
+        <Button variant="ghost" size="sm" onClick={() => router.push("/purchase-orders")} icon={<ArrowLeft className="size-4" />}>
+          Back
+        </Button>
+        <div className="flex-1">
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-zinc-100">{po.poNumber}</h1>
+            <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium", cfg.color)}>
+              <StatusIcon className="size-3.5" />
+              {cfg.label}
+            </span>
+          </div>
+          <p className="text-sm text-slate-500 dark:text-zinc-400">
+            {po.supplierName ?? "No supplier"} · Created {new Date(po.createdAt).toLocaleDateString("en-GB")}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => window.open(`/api/purchase-orders/${poId}/pdf`, "_blank")}
+            icon={<Download className="size-4" />}
+          >
+            PDF
+          </Button>
+          {isDraft && (
+            <Button variant="secondary" size="sm" onClick={() => setEditing(!editing)} icon={<Pencil className="size-4" />}>
+              {editing ? "Cancel" : "Edit"}
+            </Button>
+          )}
+          {isDraft && (
+            <Button variant="danger" size="sm" onClick={handleDelete} icon={<Trash2 className="size-4" />}>
+              Delete
+            </Button>
+          )}
+          {editing && (
+            <Button onClick={handleSave} loading={saving} icon={saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}>
+              Save
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Error */}
+      {error && (
+        <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
+          {error}
+        </div>
+      )}
+
+      {/* Status actions */}
+      {cfg.next.length > 0 && !editing && (
+        <div className="flex flex-wrap gap-2">
+          {cfg.next.map(next => (
+            <Button
+              key={next}
+              variant={next === "CANCELLED" ? "danger" : "secondary"}
+              size="sm"
+              onClick={() => handleStatusChange(next)}
+              loading={saving}
+            >
+              {STATUS_LABELS[next] ?? next}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      {/* Details */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="space-y-4 rounded-lg border border-slate-200 p-4 dark:border-zinc-700">
+          <h3 className="font-medium text-slate-900 dark:text-zinc-100">Order Details</h3>
+          <div className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-zinc-400">Supplier</label>
+              {editing ? (
+                <select
+                  value={form.supplierId ?? ""}
+                  onChange={(e) => setForm(prev => ({ ...prev, supplierId: e.target.value || null }))}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800"
+                >
+                  <option value="">No supplier</option>
+                  {suppliers.map(s => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              ) : (
+                <p className="text-sm text-slate-900 dark:text-zinc-100">{po.supplierName ?? "—"}</p>
+              )}
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-zinc-400">Required date</label>
+              {editing ? (
+                <Input
+                  type="date"
+                  value={form.requiredDate?.split("T")[0] ?? ""}
+                  onChange={(e) => setForm(prev => ({ ...prev, requiredDate: e.target.value || null }))}
+                />
+              ) : (
+                <p className="text-sm text-slate-900 dark:text-zinc-100">
+                  {po.requiredDate ? new Date(po.requiredDate).toLocaleDateString("en-GB") : "—"}
+                </p>
+              )}
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-zinc-400">Expected date</label>
+              {editing ? (
+                <Input
+                  type="date"
+                  value={form.expectedDate?.split("T")[0] ?? ""}
+                  onChange={(e) => setForm(prev => ({ ...prev, expectedDate: e.target.value || null }))}
+                />
+              ) : (
+                <p className="text-sm text-slate-900 dark:text-zinc-100">
+                  {po.expectedDate ? new Date(po.expectedDate).toLocaleDateString("en-GB") : "—"}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-4 rounded-lg border border-slate-200 p-4 dark:border-zinc-700">
+          <h3 className="font-medium text-slate-900 dark:text-zinc-100">Totals</h3>
+          <div className="space-y-2">
+            <div className="flex justify-between text-sm">
+              <span className="text-slate-500 dark:text-zinc-400">Subtotal</span>
+              <span className="tabular-nums text-slate-900 dark:text-zinc-100">{penceToInputString(po.subtotalPence)}</span>
+            </div>
+            <div className="flex justify-between text-sm">
+              <span className="text-slate-500 dark:text-zinc-400">VAT ({po.vatBp / 100}%)</span>
+              <span className="tabular-nums text-slate-900 dark:text-zinc-100">{penceToInputString(po.totalPence - po.subtotalPence)}</span>
+            </div>
+            <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold dark:border-zinc-700">
+              <span className="text-slate-900 dark:text-zinc-100">Total</span>
+              <span className="tabular-nums text-slate-900 dark:text-zinc-100">{penceToInputString(po.totalPence)}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Line items */}
+      <div className="space-y-4 rounded-lg border border-slate-200 p-4 dark:border-zinc-700">
+        <div className="flex items-center justify-between">
+          <h3 className="font-medium text-slate-900 dark:text-zinc-100">Line Items</h3>
+          {editing && (
+            <Button variant="secondary" size="sm" onClick={addLineItem} icon={<Plus className="size-4" />}>
+              Add item
+            </Button>
+          )}
+        </div>
+        {lineItems.length === 0 ? (
+          <p className="text-sm text-slate-500 dark:text-zinc-400 text-center py-4">No line items</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-xs font-medium uppercase text-slate-500 dark:border-zinc-700 dark:text-zinc-400">
+                  <th className="pb-2">Description</th>
+                  <th className="pb-2 text-right">Qty</th>
+                  <th className="pb-2 text-right">Unit cost</th>
+                  <th className="pb-2 text-right">Total</th>
+                  {editing && <th className="pb-2" />}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
+                {lineItems.map((li, idx) => (
+                  <tr key={li.id}>
+                    <td className="py-2">
+                      {editing ? (
+                        <Input
+                          value={li.description}
+                          onChange={(e) => updateLineItem(idx, "description", e.target.value)}
+                          className="h-8 text-xs"
+                        />
+                      ) : (
+                        <span className="text-slate-900 dark:text-zinc-100">{li.description}</span>
+                      )}
+                    </td>
+                    <td className="py-2 text-right">
+                      {editing ? (
+                        <Input
+                          type="number"
+                          value={li.quantity}
+                          onChange={(e) => updateLineItem(idx, "quantity", parseFloat(e.target.value) || 0)}
+                          className="h-8 w-16 text-xs text-right"
+                        />
+                      ) : (
+                        <span className="tabular-nums">{li.quantity}</span>
+                      )}
+                    </td>
+                    <td className="py-2 text-right">
+                      {editing ? (
+                        <Input
+                          type="number"
+                          value={li.unitCostPence}
+                          onChange={(e) => updateLineItem(idx, "unitCostPence", parseInt(e.target.value) || 0)}
+                          className="h-8 w-20 text-xs text-right"
+                        />
+                      ) : (
+                        <span className="tabular-nums">{penceToInputString(li.unitCostPence)}</span>
+                      )}
+                    </td>
+                    <td className="py-2 text-right tabular-nums">{penceToInputString(li.totalPence)}</td>
+                    {editing && (
+                      <td className="py-2">
+                        <Button variant="ghost" size="sm" onClick={() => removeLineItem(idx)} className="h-7 w-7 p-0">
+                          <Trash2 className="size-3.5 text-red-500" />
+                        </Button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Notes */}
+      {(editing || po.notes) && (
+        <div className="space-y-4 rounded-lg border border-slate-200 p-4 dark:border-zinc-700">
+          <h3 className="font-medium text-slate-900 dark:text-zinc-100">Notes</h3>
+          {editing ? (
+            <textarea
+              value={form.notes ?? ""}
+              onChange={(e) => setForm(prev => ({ ...prev, notes: e.target.value || null }))}
+              rows={3}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800"
+            />
+          ) : (
+            <p className="text-sm text-slate-700 dark:text-zinc-300 whitespace-pre-wrap">{po.notes}</p>
+          )}
+        </div>
+      )}
+
+      {/* Activity log */}
+      {activities.length > 0 && (
+        <div className="space-y-4 rounded-lg border border-slate-200 p-4 dark:border-zinc-700">
+          <h3 className="font-medium text-slate-900 dark:text-zinc-100">Activity Log</h3>
+          <div className="space-y-3">
+            {activities.map(act => (
+              <div key={act.id} className="flex items-start gap-3 text-sm">
+                <Clock className="mt-0.5 size-4 shrink-0 text-slate-400" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-slate-700 dark:text-zinc-300">{act.details ?? act.action}</p>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">
+                    {act.userName ?? "System"} · {new Date(act.createdAt).toLocaleString("en-GB")}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

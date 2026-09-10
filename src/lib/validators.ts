@@ -146,6 +146,10 @@ export const businessSettingsUpdateSchema = z.object({
   accountingMethod: z.enum(["cash", "accruals"]).optional(),
   reminderConfigJson: nullableText(1000),
   mileageRateConfig: nullableText(2000),
+  stripeAccountId: nullableText(100),
+  stripeEnabled: z.boolean().optional(),
+  stripePlatformFeeBp: z.number().int().min(0).max(10_000).optional(),
+  bankPaymentReference: nullableText(50),
 });
 
 export const businessUpdateSchema = z.object({
@@ -178,6 +182,7 @@ export const clientSchema = z.object({
   vatNumber: nullableText(32),
   notes: nullableText(4000),
   emailChaserOptOut: z.boolean().optional(),
+  portalEnabled: z.boolean().optional(),
 });
 
 export const clientUpdateSchema = clientSchema.partial();
@@ -294,15 +299,26 @@ const requiredDateInputSchema = z.preprocess(
   z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-mm-dd"),
 );
 
+const calendarEventStatusEnum = z.enum(["SCHEDULED", "EN_ROUTE", "ON_SITE", "COMPLETED", "CANCELLED"]);
+
 export const calendarEventSchema = z.object({
   title: z.string().trim().min(1).max(200),
   date: requiredDateInputSchema,
   endDate: dateInputSchema,
   notes: optionalText(2000),
+  status: calendarEventStatusEnum.optional(),
+  estimatedDuration: z.number().int().min(1).max(1440).nullable().optional(),
+  startTime: z.string().nullable().optional(),
+  location: optionalText(500),
   assignedToId: z.string().nullable().optional(),
+  quotationId: z.string().nullable().optional(),
 });
 
 export const calendarEventUpdateSchema = calendarEventSchema.partial();
+
+export const calendarEventStatusSchema = z.object({
+  status: calendarEventStatusEnum,
+});
 
 // ---- Invoices ------------------------------------------------------------
 

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { getInvoiceForOwner, updateInvoice } from "@/server/invoices";
 import { invoicePatchSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
@@ -10,8 +10,10 @@ import { writeAudit } from "@/server/audit";
 // GET /api/invoices/[id]
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, role, businessId } = await requireOrg();
-    authorize(role, "invoice:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "invoice:read");
     const { id } = await params;
     const invoice = await getInvoiceForOwner(session.user.id, businessId, id);
     return jsonOk({ invoice });
@@ -23,8 +25,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 // PATCH /api/invoices/[id] — edit a DRAFT invoice (fields + line items)
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "invoice:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "invoice:update");
     const { id } = await params;
 
     const bucketKey = `invoice:${session.user.id}`;

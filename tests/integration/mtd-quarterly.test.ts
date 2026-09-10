@@ -254,7 +254,7 @@ describe("expense CRUD", () => {
   });
 
   it("updateExpense updates description and amount", async () => {
-    const updated = await taxQ.updateExpense(ownerId, expenseId, {
+    const updated = await taxQ.updateExpense(businessId, expenseId, {
       description: "Office rent (updated)",
       amountPence: 150000n,
     });
@@ -319,7 +319,7 @@ describe("expense CRUD", () => {
   });
 
   it("deleteExpense removes expense", async () => {
-    await taxQ.deleteExpense(ownerId, expenseId);
+    await taxQ.deleteExpense(businessId, expenseId);
     const list = await taxQ.listExpenses(ownerId, businessId, q1Id);
     expect(list).toHaveLength(0);
   });
@@ -333,7 +333,7 @@ describe("expense CRUD", () => {
       amountPence: 5000n,
     });
     await taxQ.updateTaxQuarterStatus(ownerId, businessId, q1Id, "CLOSED");
-    await rejectsWith(taxQ.deleteExpense(ownerId, temp.id), 400);
+    await rejectsWith(taxQ.deleteExpense(businessId, temp.id), 400);
     await taxQ.updateTaxQuarterStatus(ownerId, businessId, q1Id, "CURRENT");
     // Clean up
     await db.businessExpense.delete({ where: { id: temp.id } });

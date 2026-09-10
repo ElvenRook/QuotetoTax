@@ -2,12 +2,14 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
 import type { ClientFormValues } from "@/lib/client-form-values";
 import { useToast } from "@/lib/use-toast";
+import { cn } from "@/lib/cn";
 
 export interface CustomFieldOption {
   id: string;
@@ -15,15 +17,22 @@ export interface CustomFieldOption {
   type: string;
 }
 
+export interface TeamOption {
+  id: string;
+  name: string;
+}
+
 export function ClientForm({
   clientId,
   initial,
   customFields = [],
+  teams = [],
   onSaved,
 }: {
   clientId?: string;
   initial: ClientFormValues;
   customFields?: CustomFieldOption[];
+  teams?: TeamOption[];
   onSaved?: (id: string) => void;
 }) {
   const router = useRouter();
@@ -48,6 +57,28 @@ export function ClientForm({
     setForm((f) => ({ ...f, customValues: { ...f.customValues, [fieldId]: value } }));
   }
 
+  function toggleTeam(teamId: string) {
+    setForm((f) => {
+      const current = f.teamIds;
+      const next = current.includes(teamId)
+        ? current.filter((id) => id !== teamId)
+        : [...current, teamId];
+      return { ...f, teamIds: next };
+    });
+  }
+
+  async function saveTeamAssignments(clientId: string) {
+    try {
+      await clientApi(`/api/clients/${clientId}/teams`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ teamIds: form.teamIds }),
+      });
+    } catch {
+      // Team assignment is non-critical — don't block the save
+    }
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault();
     setFieldErr(null);
@@ -64,8 +95,12 @@ export function ClientForm({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(form),
         });
-        toast.success("Client saved successfully");
+        // Save team assignments if we have teams to assign
         const savedId = clientId ?? data?.client?.id;
+        if (savedId && teams.length > 0) {
+          await saveTeamAssignments(savedId);
+        }
+        toast.success("Client saved successfully");
         if (onSaved && savedId) onSaved(savedId);
         else {
           router.push("/clients");
@@ -138,6 +173,36 @@ export function ClientForm({
         </div>
       ) : null}
 
+      {teams.length > 0 ? (
+        <div className="space-y-3 border-t border-slate-100 pt-4 sm:col-span-2">
+          <h3 className="text-sm font-semibold text-slate-800">Team assignment</h3>
+          <p className="text-xs text-slate-500">
+            Assign this client to one or more teams. When a team is active, only clients assigned to that team are shown.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {teams.map((team) => {
+              const selected = form.teamIds.includes(team.id);
+              return (
+                <button
+                  key={team.id}
+                  type="button"
+                  onClick={() => toggleTeam(team.id)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors",
+                    selected
+                      ? "border-primary-300 bg-primary-50 text-primary-800"
+                      : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50",
+                  )}
+                >
+                  {selected ? <Check className="size-3.5" aria-hidden /> : null}
+                  {team.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
       <label htmlFor="c-chaser" className="flex items-start gap-3 rounded-lg border border-slate-200 p-3 sm:col-span-2">
         <input
           id="c-chaser"
@@ -150,6 +215,22 @@ export function ClientForm({
           <span className="block text-sm font-medium text-slate-800">Stop payment chaser emails</span>
           <span className="block text-xs text-slate-500">
             Respects PECR/UK GDPR. When set, this client won&apos;t receive payment reminder (chaser) emails.
+          </span>
+        </span>
+      </label>
+
+      <label htmlFor="c-portal" className="flex items-start gap-3 rounded-lg border border-slate-200 p-3 sm:col-span-2">
+        <input
+          id="c-portal"
+          type="checkbox"
+          checked={form.portalEnabled}
+          onChange={(e) => set("portalEnabled", e.target.checked)}
+          className="mt-0.5 size-4"
+        />
+        <span>
+          <span className="block text-sm font-medium text-slate-800">Enable client portal access</span>
+          <span className="block text-xs text-slate-500">
+            When set, this client can sign in via a magic link to view their quotations, invoices and jobs.
           </span>
         </span>
       </label>

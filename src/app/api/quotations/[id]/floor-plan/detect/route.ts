@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -9,18 +10,20 @@ import { detectRoomsFromFloorPlan } from "@/server/ai/floor-plan";
 /** POST /api/quotations/[id]/floor-plan/detect — trigger AI room detection */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireApiUser();
+    const org = await requireOrg();
+    authorizeOrg(org, "floorPlan:update");
     const { id } = await params;
 
     // Rate limit: 5 detections per minute (AI calls are expensive)
-    const rl = rateLimitHeaders(`floor-plan-detect:${session.user.id}`, { limit: 5, windowMs: 60_000 });
+    const rl = rateLimitHeaders(`floor-plan-detect:${org.memberId}`, { limit: 5, windowMs: 60_000 });
     if (rl) return rl;
 
-    const floorPlan = await getFloorPlan(session.user.id, id);
+    const floorPlan = await getFloorPlan(org.businessId, id);
     if (!floorPlan) return jsonError("No floor plan found for this quotation", 404);
 
     const body = await readJson(req);
     const calibrationScale = typeof body.calibrationScalePxPerM === "number" ? body.calibrationScalePxPerM : undefined;
+    const calibrationNote = typeof body.calibrationNote === "string" ? body.calibrationNote : undefined;
 
     await updateFloorPlanStatus(floorPlan.id, "DETECTING");
 
@@ -29,8 +32,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
       await saveDetectedRooms(floorPlan.id, result.rooms, result.model, result.raw);
 
+      // Persist calibration note if provided
+      if (calibrationNote !== undefined || calibrationScale !== undefined) {
+        const { updateCalibration } = await import("@/server/floor-plans");
+        await updateCalibration(
+          org.businessId,
+          floorPlan.id,
+          calibrationScale ?? floorPlan.calibrationScalePxPerM ?? 0,
+          calibrationNote ?? "",
+        );
+      }
+
       await writeAudit({
-        userId: session.user.id,
+        userId: org.session.user.id,
         action: "floor_plan.detected",
         metadata: { entity: "FloorPlan", entityId: floorPlan.id, quotationId: id, roomCount: result.rooms.length, model: result.model },
       });

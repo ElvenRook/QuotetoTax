@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import {
   listTaxQuarters,
   ensureTaxQuartersForYear,
@@ -15,8 +15,10 @@ import { getBusinessWithSettings } from "@/server/businesses";
 // GET /api/tax-quarters?summary=true&taxYear=2026 — return year-to-date summary
 export async function GET(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "tax:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "tax:read");
     const url = new URL(req.url);
     const taxYearParam = url.searchParams.get("taxYear");
     const summary = url.searchParams.get("summary") === "true";
@@ -49,8 +51,10 @@ export async function GET(req: NextRequest) {
 // POST /api/tax-quarters — ensure quarters exist for a given tax year
 export async function POST(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "tax:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "tax:create");
     const body = await readJson(req);
     const taxYear = Number(body.taxYear);
 

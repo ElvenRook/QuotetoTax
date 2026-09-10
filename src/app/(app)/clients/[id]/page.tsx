@@ -7,19 +7,27 @@ import { ClientForm } from "@/components/clients/ClientForm";
 import { toFormValues } from "@/lib/client-form-values";
 import { requireBusiness } from "@/server/session";
 import { getClientForOwnerWithStats, listCustomFields } from "@/server/clients";
+import { getUserOrgTeams } from "@/server/teams";
 import { formatPenceAsGBP } from "@/lib/money";
 
 export const metadata: Metadata = { title: "Edit client" };
 
 export default async function EditClientPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { session: _session, business } = await requireBusiness();
+  const { session, business } = await requireBusiness();
   const client = await getClientForOwnerWithStats(business.id, id).catch((e) => {
     if (e?.code === "P2025" || e?.message?.includes("not found")) return null;
     throw e;
   });
   if (!client) notFound();
   const fields = await listCustomFields(business.id);
+
+  // Fetch teams for the user's organization
+  let teams: { id: string; name: string }[] = [];
+  if (business.organizationId) {
+    const orgTeams = await getUserOrgTeams(session.user.id, business.organizationId);
+    teams = orgTeams.map((t) => ({ id: t.id, name: t.name }));
+  }
 
   return (
     <div>
@@ -33,6 +41,7 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
             clientId={client.id}
             initial={toFormValues(client)}
             customFields={fields.map((f) => ({ id: f.id, name: f.name, type: f.type }))}
+            teams={teams}
           />
         </Card>
 

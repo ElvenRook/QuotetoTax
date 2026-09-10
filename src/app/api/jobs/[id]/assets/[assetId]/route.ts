@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { unassignAssetFromJob } from "@/server/assets";
 import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -11,8 +11,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; assetId: string }> },
 ) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "job:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "job:update");
     const { id, assetId } = await params;
 
     await unassignAssetFromJob(session.user.id, businessId, id, assetId);

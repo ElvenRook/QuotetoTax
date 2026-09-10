@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { getQuoteForOwner } from "@/server/quotations";
@@ -40,8 +40,8 @@ function modelName(): string {
 // GET /api/ai — report AI availability so the UI can label the mode honestly.
 export async function GET() {
   try {
-    const { role } = await requireOrg();
-    authorize(role, "quotation:read");
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "quotation:read");
     return jsonOk({ configured: aiConfiguredFlag(), model: modelName() });
   } catch (e) {
     return handleApiError(e);
@@ -57,8 +57,10 @@ export async function POST(req: NextRequest) {
   // the lock always clears even when the handler errors.
   let flightKey: string | undefined;
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "quotation:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "quotation:create");
 
     // AI calls (or offline generation) can be hammered — cap per-user rate.
     const ip = getClientIp(req) ?? "unknown";

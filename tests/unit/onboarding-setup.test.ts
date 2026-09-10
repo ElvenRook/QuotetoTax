@@ -352,8 +352,19 @@ describe("Org-aware data resolution", () => {
     expect(names).not.toContain("Client B1");
   });
 
-  it("returns 400 when no active organization", async () => {
+  it("auto-resolves org when no active organization but user owns a business", async () => {
     setMockSession(buildSession(ownerA.id, undefined));
+
+    const req = makeReq("GET", "http://localhost/api/quotations");
+    const res = await quotationsRoute.GET(req as any);
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 400 when no active organization and user has no business", async () => {
+    const businessless = await db.user.create({
+      data: { name: "No Business", email: `no-biz-${Date.now()}@test.test`, emailVerified: true },
+    });
+    setMockSession(buildSession(businessless.id, undefined));
 
     const req = makeReq("GET", "http://localhost/api/quotations");
     const res = await quotationsRoute.GET(req as any);

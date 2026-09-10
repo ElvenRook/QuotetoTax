@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { listClients, createClient, listCustomFields } from "@/server/clients";
 import { clientSchema } from "@/lib/validators";
 import { intParam } from "@/lib/query";
@@ -24,13 +24,17 @@ async function customFieldKeysAreValid(businessId: string, customValues: Record<
 // GET /api/clients?q=&take=&skip=
 export async function GET(req: NextRequest) {
   try {
-    const { session: _session, businessId, orgId: _orgId, role } = await requireOrg();
-    authorize(role, "client:read");
+    const orgCtx = await requireOrg();
+
+    const { session: _session, businessId, orgId: _orgId } = orgCtx;
+    authorizeOrg(orgCtx, "client:read");
     const url = new URL(req.url);
     const q = url.searchParams.get("q") ?? "";
     const take = intParam(url.searchParams.get("take"), 50);
     const skip = intParam(url.searchParams.get("skip"), 0);
-    const result = await listClients(businessId, { q, take, skip });
+    // When a team is active, filter clients assigned to that team
+    const teamId = orgCtx.activeTeamId ?? undefined;
+    const result = await listClients(businessId, { q, take, skip, teamId });
     return jsonOk(result);
   } catch (e) {
     return handleApiError(e);
@@ -40,8 +44,10 @@ export async function GET(req: NextRequest) {
 // POST /api/clients
 export async function POST(req: NextRequest) {
   try {
-    const { session, businessId, orgId, role } = await requireOrg();
-    authorize(role, "client:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId, orgId } = orgCtx;
+    authorizeOrg(orgCtx, "client:create");
     const limited = rateLimitHeaders(`create-client:${getClientIp(req)}`, { limit: 30, windowMs: 60_000 });
     if (limited) return limited;
     const body = await readJson(req);

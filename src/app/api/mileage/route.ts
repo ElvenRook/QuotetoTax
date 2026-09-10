@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { listMileageLogs, createMileageLog } from "@/server/mileage";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -20,8 +20,10 @@ const createMileageSchema = z.object({
 // GET /api/mileage?startDate=...&endDate=...&vehicleType=...&year=2026
 export async function GET(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "mileage:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "mileage:read");
     const url = new URL(req.url);
 
     const startDateParam = url.searchParams.get("startDate");
@@ -70,8 +72,10 @@ export async function GET(req: NextRequest) {
 // POST /api/mileage — create a mileage log entry
 export async function POST(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "mileage:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "mileage:create");
 
     const bucketKey = `mileage:${session.user.id}`;
     const rl = rateLimitHeaders(bucketKey, { limit: 60, windowMs: 60_000 }); if (rl) return rl;

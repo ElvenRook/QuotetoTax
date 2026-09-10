@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { importCsv, listImports } from "@/server/bank-import";
 import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -9,8 +9,10 @@ import { writeAudit } from "@/server/audit";
 // POST /api/bank-imports — upload a CSV bank statement
 export async function POST(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "bank:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "bank:create");
 
     const bucketKey = `bank-imports:${session.user.id}`;
     const rl = rateLimitHeaders(bucketKey, { limit: 10, windowMs: 60_000 }); if (rl) return rl;
@@ -51,8 +53,10 @@ export async function POST(req: NextRequest) {
 // GET /api/bank-imports — list past imports
 export async function GET() {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "bank:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "bank:read");
     const imports = await listImports(session.user.id, businessId);
     return jsonOk({ imports });
   } catch (e) {

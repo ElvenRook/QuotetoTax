@@ -4,7 +4,7 @@ import type { AppRole } from "@/server/auth";
 export type { AppRole } from "@/server/auth";
 
 /** Permission string format: "resource:action" or "resource:*" */
-type Permission = string;
+export type Permission = string;
 
 // Permission matrix — mirrors the roles defined in auth.ts
 const MATRIX: Record<AppRole, Permission[]> = {

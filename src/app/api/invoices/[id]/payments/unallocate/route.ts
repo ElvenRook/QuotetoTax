@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { unallocatePayment } from "@/server/invoices";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -9,8 +9,10 @@ import { writeAudit } from "@/server/audit";
 // DELETE /api/invoices/[id]/payments/unallocate — reverse a credit note allocation
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "invoice:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "invoice:update");
     const { id } = await params;
 
     const bucketKey = `unalloc:${session.user.id}`;

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { listExpenses, createExpense } from "@/server/tax-quarters";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -11,8 +11,10 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "tax:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "tax:read");
     const { id } = await params;
     const expenses = await listExpenses(session.user.id, businessId, id);
     return jsonOk(expenses);
@@ -27,8 +29,10 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "expense:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "expense:create");
     const { id } = await params;
     const body = await readJson(req);
 

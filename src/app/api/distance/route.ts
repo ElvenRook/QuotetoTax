@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { geocodeAddresses } from "@/server/postcode-lookup";
@@ -15,8 +15,10 @@ const distanceSchema = z.object({
 // POST /api/distance — calculate distance between two addresses
 export async function POST(req: NextRequest) {
   try {
-    const { session, role } = await requireOrg();
-    authorize(role, "mileage:read");
+    const orgCtx = await requireOrg();
+
+    const { session } = orgCtx;
+    authorizeOrg(orgCtx, "mileage:read");
 
     const bucketKey = `distance:${session.user.id}`;
     const rl = rateLimitHeaders(bucketKey, { limit: 60, windowMs: 60_000 }); if (rl) return rl;

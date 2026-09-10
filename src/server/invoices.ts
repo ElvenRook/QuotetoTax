@@ -8,6 +8,7 @@ import { lineSubtotalPence, computeInvoiceTotals } from "@/lib/calc/invoice";
 export { lineSubtotalPence, computeInvoiceTotals };
 import { toNum, addDays } from "@/lib/utils";
 import { toISODate } from "@/lib/format";
+import { invoiceTeamWhere } from "@/lib/team-scope";
 import { createNotification, NOTIFICATION_TYPES } from "@/server/notifications";
 import { log } from "@/lib/log";
 import { resolveBusiness } from "@/server/businesses";
@@ -1009,6 +1010,8 @@ export interface InvoiceListOptions {
   type?: "INVOICE" | "CREDIT_NOTE";
   createdById?: string;
   assignedToId?: string;
+  /** Filter by team assignment. null = "All Teams" (no filter). */
+  teamId?: string | null;
   page?: number;
   limit?: number;
   sort?: "updated" | "created" | "value";
@@ -1063,6 +1066,7 @@ export async function listInvoices(businessId: string, opts: InvoiceListOptions 
     ...(opts.status ? { status: opts.status } : {}),
     ...(opts.createdById ? { createdById: opts.createdById } : {}),
     ...(opts.assignedToId ? { assignedToId: opts.assignedToId } : {}),
+    ...invoiceTeamWhere(opts.teamId),
     ...(opts.q
       ? {
           OR: [

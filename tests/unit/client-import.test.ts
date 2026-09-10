@@ -42,7 +42,7 @@ describe("importClients — dedupe + bulk create", () => {
 
     expect(result).toEqual({ imported: 1, skippedExisting: 1, skippedInFile: 0 });
     expect(createMany).toHaveBeenCalledWith({
-      data: [{ businessId: "biz-1", name: "B", email: "b@x.com" }],
+      data: [{ businessId: "biz-1", organizationId: "org-1", name: "B", email: "b@x.com" }],
     });
   });
 
@@ -73,7 +73,7 @@ describe("importClients — dedupe + bulk create", () => {
 
     expect(result).toEqual({ imported: 1, skippedExisting: 0, skippedInFile: 1 });
     expect(createMany).toHaveBeenCalledWith({
-      data: [{ businessId: "biz-1", name: "A", email: "a@x.com" }],
+      data: [{ businessId: "biz-1", organizationId: "org-1", name: "A", email: "a@x.com" }],
     });
   });
 

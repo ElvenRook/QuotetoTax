@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { getAssetForOwner, updateAsset, retireAsset } from "@/server/assets";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -18,8 +18,10 @@ const updateAssetSchema = z.object({
 // GET /api/assets/[id]
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "asset:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "asset:read");
     const { id } = await params;
     const asset = await getAssetForOwner(session.user.id, businessId, id);
     return jsonOk({ asset });
@@ -31,8 +33,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 // PATCH /api/assets/[id]
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "asset:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "asset:update");
     const { id } = await params;
 
     const body = await readJson(req);
@@ -68,8 +72,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 // DELETE /api/assets/[id] — retire (soft-delete)
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "asset:delete");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "asset:delete");
     const { id } = await params;
 
     const asset = await retireAsset(session.user.id, businessId, id);

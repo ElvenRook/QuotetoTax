@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import {
   createBusiness,
   getBusinessWithSettings,
@@ -15,8 +15,10 @@ import { writeAudit } from "@/server/audit";
 // GET /api/business — current business + settings
 export async function GET(_req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "business:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "business:read");
     const business = await getBusinessWithSettings(session.user.id, businessId);
     if (!business) {
       return jsonOk({ business: null, settings: null });
@@ -30,8 +32,10 @@ export async function GET(_req: NextRequest) {
 // POST /api/business — create business + default settings (onboarding)
 export async function POST(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "business:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "business:create");
     const limited = rateLimitHeaders(`create-business:${getClientIp(req)}`, { limit: 10, windowMs: 60_000 });
     if (limited) return limited;
     const body = await readJson(req);
@@ -56,8 +60,10 @@ export async function POST(req: NextRequest) {
 // PATCH /api/business — update profile and/or settings
 export async function PATCH(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "business:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "business:update");
     const body = await readJson(req);
     const { profile, settings } = splitPatch(body);
 
@@ -148,6 +154,10 @@ function splitPatch(body: Record<string, unknown>) {
     "accountingMethod",
     "reminderConfigJson",
     "mileageRateConfig",
+    "stripeAccountId",
+    "stripeEnabled",
+    "stripePlatformFeeBp",
+    "bankPaymentReference",
   ];
   const profile: Record<string, unknown> = {};
   const settings: Record<string, unknown> = {};

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, Trash2, Check, X, AlertTriangle } from "lucide-react";
+import { Pencil, Trash2, Check, X, AlertTriangle, Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 import { cn } from "@/lib/cn";
@@ -21,12 +21,15 @@ export interface DetectedRoom {
   windowAreaM2: number;
   confidence: number;
   notes?: string;
+  isManual?: boolean;
+  floorTag?: string;
 }
 
 interface FloorPlanRoomListProps {
   rooms: DetectedRoom[];
   onChange: (rooms: DetectedRoom[]) => void;
   readonly?: boolean;
+  onAddRoom?: () => void;
 }
 
 const ROOM_TYPE_LABELS: Record<string, string> = {
@@ -59,7 +62,7 @@ const ROOM_TYPE_COLORS: Record<string, string> = {
   other: "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300",
 };
 
-export function FloorPlanRoomList({ rooms, onChange, readonly }: FloorPlanRoomListProps) {
+export function FloorPlanRoomList({ rooms, onChange, readonly, onAddRoom }: FloorPlanRoomListProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValues, setEditValues] = useState<Partial<DetectedRoom>>({});
 
@@ -79,21 +82,42 @@ export function FloorPlanRoomList({ rooms, onChange, readonly }: FloorPlanRoomLi
 
   const saveEdit = () => {
     if (!editingId || !editValues.name) return;
-    const updated = rooms.map(r =>
-      r.id === editingId
-        ? {
-            ...r,
-            name: editValues.name ?? r.name,
-            type: editValues.type ?? r.type,
-            areaM2: editValues.areaM2 ?? r.areaM2,
-            perimeterM: editValues.perimeterM ?? r.perimeterM,
-            wallAreaM2: editValues.wallAreaM2 ?? r.wallAreaM2,
-            ceilingHeightM: editValues.ceilingHeightM ?? r.ceilingHeightM,
-            doorCount: editValues.doorCount ?? r.doorCount,
-            windowCount: editValues.windowCount ?? r.windowCount,
-          }
-        : r,
-    );
+    const updated = rooms.map(r => {
+      if (r.id !== editingId) return r;
+
+      const edited = {
+        ...r,
+        name: editValues.name ?? r.name,
+        type: editValues.type ?? r.type,
+        areaM2: editValues.areaM2 ?? r.areaM2,
+        perimeterM: editValues.perimeterM ?? r.perimeterM,
+        wallAreaM2: editValues.wallAreaM2 ?? r.wallAreaM2,
+        ceilingHeightM: editValues.ceilingHeightM ?? r.ceilingHeightM,
+        widthM: editValues.widthM ?? r.widthM,
+        lengthM: editValues.lengthM ?? r.lengthM,
+        doorCount: editValues.doorCount ?? r.doorCount,
+        windowCount: editValues.windowCount ?? r.windowCount,
+        windowAreaM2: editValues.windowAreaM2 ?? r.windowAreaM2,
+        notes: editValues.notes ?? r.notes,
+        floorTag: editValues.floorTag ?? r.floorTag,
+      };
+
+      // Auto-recalculate wall area when perimeter or ceiling height changes
+      if (editValues.perimeterM !== undefined || editValues.ceilingHeightM !== undefined) {
+        const grossWall = edited.perimeterM * edited.ceilingHeightM;
+        const doorArea = edited.doorCount * 1.95;
+        const windowArea = edited.windowAreaM2;
+        edited.wallAreaM2 = Math.round(Math.max(0, grossWall - doorArea - windowArea) * 100) / 100;
+      }
+
+      // Auto-recalculate area from width × length
+      if (editValues.widthM !== undefined || editValues.lengthM !== undefined) {
+        const derived = edited.widthM * edited.lengthM;
+        if (derived > 0) edited.areaM2 = Math.round(derived * 100) / 100;
+      }
+
+      return edited;
+    });
     onChange(updated);
     cancelEdit();
   };
@@ -104,9 +128,16 @@ export function FloorPlanRoomList({ rooms, onChange, readonly }: FloorPlanRoomLi
 
   if (rooms.length === 0) {
     return (
-      <p className="text-sm text-slate-500 dark:text-zinc-400 text-center py-4">
-        No rooms detected yet.
-      </p>
+      <div className="text-center py-6">
+        <p className="text-sm text-slate-500 dark:text-zinc-400 mb-3">
+          No rooms detected yet.
+        </p>
+        {onAddRoom && (
+          <Button variant="secondary" size="sm" onClick={onAddRoom} icon={<Plus className="size-4" />}>
+            Add room manually
+          </Button>
+        )}
+      </div>
     );
   }
 
@@ -131,7 +162,7 @@ export function FloorPlanRoomList({ rooms, onChange, readonly }: FloorPlanRoomLi
         )}
       </div>
 
-      {/* Room table */}
+      {/* Room table — responsive: table on desktop, cards on mobile */}
       <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-zinc-700">
         <table className="w-full text-sm">
           <thead>
@@ -227,6 +258,9 @@ export function FloorPlanRoomList({ rooms, onChange, readonly }: FloorPlanRoomLi
                           {ROOM_TYPE_LABELS[room.type] ?? room.type}
                         </span>
                         <span className="font-medium text-slate-900 dark:text-zinc-100">{room.name}</span>
+                        {room.isManual && (
+                          <span className="text-[10px] text-slate-400 dark:text-zinc-500">(manual)</span>
+                        )}
                       </div>
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums text-slate-700 dark:text-zinc-300">
@@ -270,6 +304,13 @@ export function FloorPlanRoomList({ rooms, onChange, readonly }: FloorPlanRoomLi
           </tbody>
         </table>
       </div>
+
+      {/* Add room button */}
+      {!readonly && onAddRoom && (
+        <Button variant="secondary" size="sm" onClick={onAddRoom} icon={<Plus className="size-4" />}>
+          Add room manually
+        </Button>
+      )}
     </div>
   );
 }

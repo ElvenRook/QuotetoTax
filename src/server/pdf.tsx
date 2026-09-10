@@ -9,6 +9,8 @@ import { getInvoiceForOwner } from "@/server/invoices";
 import { QuotationPdf, type PdfBusinessInfo, type PdfClientInfo } from "@/components/pdf/QuotationPdf";
 import { InvoicePdf } from "@/components/pdf/InvoicePdf";
 import { CreditNotePdf } from "@/components/pdf/CreditNotePdf";
+import { PurchaseOrderPdf, type PoLineItem } from "@/components/pdf/PurchaseOrderPdf";
+import { getPurchaseOrder } from "@/server/purchase-orders";
 
 export type { PdfBusinessInfo, PdfClientInfo };
 
@@ -454,6 +456,129 @@ export async function renderCreditNotePdf(ownerId: string, businessId: string, c
       client={clientInfo}
       originalInvoiceNumber={originalInvoiceNumber}
       originalIssuedAt={originalIssuedAt}
+    />,
+  );
+
+  return Buffer.from(pdf);
+}
+
+/**
+ * Render an A4 PDF for the given owner's purchase order.
+ * Loads the PO (with supplier) + business + settings, then renders.
+ */
+export async function renderPurchaseOrderPdf(ownerId: string, businessId: string, poId: string): Promise<Buffer> {
+  const po = await getPurchaseOrder(businessId, poId);
+  if (!po) throw new ApiError("Purchase order not found", 404);
+
+  const business = await db.business.findFirst({
+    where: { id: businessId, deletedAt: null },
+    select: {
+      id: true,
+      name: true,
+      contactName: true,
+      addressLine1: true,
+      addressLine2: true,
+      city: true,
+      county: true,
+      postcode: true,
+      phone: true,
+      email: true,
+      website: true,
+      registrationNo: true,
+      vatNumber: true,
+      logoData: true,
+      logoMimeType: true,
+    },
+  });
+  if (!business) throw new ApiError("No business profile found", 404);
+
+  // Load full supplier details
+  let supplier: {
+    name: string;
+    contactName: string | null;
+    email: string | null;
+    phone: string | null;
+    addressLine1: string | null;
+    addressLine2: string | null;
+    city: string | null;
+    county: string | null;
+    postcode: string | null;
+    vatNumber: string | null;
+  } | null = null;
+  if (po.supplierId) {
+    supplier = await db.supplier.findFirst({
+      where: { id: po.supplierId, businessId },
+      select: {
+        name: true,
+        contactName: true,
+        email: true,
+        phone: true,
+        addressLine1: true,
+        addressLine2: true,
+        city: true,
+        county: true,
+        postcode: true,
+        vatNumber: true,
+      },
+    });
+  }
+
+  const logo = logoDataUri(business.logoData, business.logoMimeType);
+
+  const businessInfo: PdfBusinessInfo = {
+    name: business.name,
+    contactName: business.contactName,
+    addressLine1: business.addressLine1,
+    addressLine2: business.addressLine2,
+    city: business.city,
+    county: business.county,
+    postcode: business.postcode,
+    phone: business.phone,
+    email: business.email,
+    website: business.website,
+    registrationNo: business.registrationNo,
+    vatNumber: business.vatNumber,
+    logoDataUri: logo,
+  };
+
+  const lineItems: PoLineItem[] = po.lineItems.map((li: { description: string; quantity: number; unit: string; unitCostPence: number }) => ({
+    description: li.description,
+    quantity: Number(li.quantity),
+    unit: li.unit,
+    unitCostPence: Number(li.unitCostPence),
+    totalPence: Number(li.quantity) * Number(li.unitCostPence),
+  }));
+
+  const totalMaterialPence = lineItems
+    .filter(i => i.description.toLowerCase().includes("material") || i.description.toLowerCase().includes("supply"))
+    .reduce((sum, i) => sum + i.totalPence, 0);
+
+  const totalLabourPence = lineItems
+    .filter(i => i.description.toLowerCase().includes("labour") || i.description.toLowerCase().includes("install"))
+    .reduce((sum, i) => sum + i.totalPence, 0);
+
+  const pdf = await renderToBuffer(
+    <PurchaseOrderPdf
+      poNumber={po.poNumber}
+      status={po.status}
+      expectedDelivery={po.expectedDate ? new Date(po.expectedDate) : null}
+      business={businessInfo}
+      supplierName={supplier?.name ?? po.supplierName ?? "Unknown Supplier"}
+      supplierContactName={supplier?.contactName ?? null}
+      supplierEmail={supplier?.email ?? null}
+      supplierAddressLine1={supplier?.addressLine1 ?? null}
+      supplierAddressLine2={supplier?.addressLine2 ?? null}
+      supplierCity={supplier?.city ?? null}
+      supplierCounty={supplier?.county ?? null}
+      supplierPostcode={supplier?.postcode ?? null}
+      supplierPhone={supplier?.phone ?? null}
+      supplierVatNumber={supplier?.vatNumber ?? null}
+      lineItems={lineItems}
+      totalMaterialPence={totalMaterialPence}
+      totalLabourPence={totalLabourPence}
+      totalVatPence={0}
+      grandTotalPence={po.totalPence}
+      notes={po.notes}
     />,
   );
 

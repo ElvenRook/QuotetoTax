@@ -4,6 +4,88 @@ import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { saveAttachmentFile, readAttachmentFile, deleteAttachmentFile } from "@/server/storage";
 import { log } from "@/lib/log";
+import { pdf } from "pdf-to-img";
+
+// ---------------------------------------------------------------------------
+// PDF-to-Image conversion
+// ---------------------------------------------------------------------------
+
+/** Convert a PDF buffer to PNG images (one per page). Returns first page only for AI processing. */
+export async function convertPdfToImages(pdfBuffer: Buffer): Promise<{ firstPage: Buffer; pageCount: number }> {
+  const uint8Array = new Uint8Array(pdfBuffer);
+
+  const doc = await pdf(uint8Array, { scale: 3 }); // scale 3 = 216 DPI equivalent
+
+  if (doc.length === 0) {
+    throw new ApiError("PDF contains no renderable pages", 400);
+  }
+
+  // getPage is 1-indexed
+  const firstPage = await doc.getPage(1);
+  await doc.destroy();
+
+  return {
+    firstPage: Buffer.from(firstPage),
+    pageCount: doc.length,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Image preprocessing (sharp)
+// ---------------------------------------------------------------------------
+
+const MAX_IMAGE_DIMENSION = 2048;
+const MAX_IMAGE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
+
+/**
+ * Preprocess an image buffer for AI vision: resize if too large, compress if needed.
+ * Returns { buffer, mimeType } ready for the AI provider.
+ */
+export async function preprocessImageForAi(
+  inputBuffer: Buffer,
+  _inputMimeType: string,
+): Promise<{ buffer: Buffer; mimeType: string }> {
+  // Dynamic import to avoid bundling sharp in edge contexts
+  const sharp = (await import("sharp")).default;
+
+  const metadata = await sharp(inputBuffer).metadata();
+  const width = metadata.width ?? 0;
+  const height = metadata.height ?? 0;
+
+  let pipeline = sharp(inputBuffer);
+
+  // Resize if either dimension exceeds limit
+  if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) {
+    pipeline = pipeline.resize({
+      width: width > height ? MAX_IMAGE_DIMENSION : undefined,
+      height: height >= width ? MAX_IMAGE_DIMENSION : undefined,
+      fit: "inside",
+      withoutEnlargement: true,
+    });
+  }
+
+  // Convert to JPEG for consistent compression (smaller than PNG)
+  pipeline = pipeline.jpeg({ quality: 85, mozjpeg: true });
+
+  const processed = await pipeline.toBuffer();
+
+  // If still too large, reduce quality iteratively
+  if (processed.length > MAX_IMAGE_SIZE_BYTES) {
+    const retry = await sharp(inputBuffer)
+      .resize({
+        width: width > height ? MAX_IMAGE_DIMENSION : undefined,
+        height: height >= width ? MAX_IMAGE_DIMENSION : undefined,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .jpeg({ quality: 65, mozjpeg: true })
+      .toBuffer();
+
+    return { buffer: retry, mimeType: "image/jpeg" };
+  }
+
+  return { buffer: processed, mimeType: "image/jpeg" };
+}
 
 // ---------------------------------------------------------------------------
 // Floor Plan — upload, detect rooms, generate trade items
@@ -28,6 +110,51 @@ export interface DetectedRoom {
   windowAreaM2: number;
   confidence: number;
   notes?: string;
+  /** Whether this room was manually added (not AI-detected). */
+  isManual?: boolean;
+  /** User-defined tag for grouping (e.g. "ground_floor", "first_floor"). */
+  floorTag?: string;
+}
+
+/** Generate a unique room ID for manually added rooms. */
+export function generateRoomId(rooms: DetectedRoom[]): string {
+  const existingIds = new Set(rooms.map(r => r.id));
+  let counter = rooms.length + 1;
+  let id = `room_${counter}`;
+  while (existingIds.has(id)) {
+    counter++;
+    id = `room_${counter}`;
+  }
+  return id;
+}
+
+/** Create a blank room with sensible defaults for manual addition. */
+export function createBlankRoom(rooms: DetectedRoom[]): DetectedRoom {
+  const existingTypes = rooms.map(r => r.type);
+  const typePriorities: RoomType[] = ["bedroom", "bathroom", "kitchen", "living_room", "dining_room", "utility", "office", "other"];
+  let type: RoomType = "other";
+  for (const t of typePriorities) {
+    const count = existingTypes.filter(et => et === t).length;
+    if (count === 0 || count < 2) { type = t; break; }
+  }
+
+  return {
+    id: generateRoomId(rooms),
+    name: `${type.charAt(0).toUpperCase() + type.slice(1).replace("_", " ")} ${rooms.length + 1}`,
+    type,
+    areaM2: 10,
+    perimeterM: 13,
+    wallAreaM2: 31.2, // 13m × 2.4m × 0.85
+    ceilingHeightM: 2.4,
+    widthM: 3,
+    lengthM: 3.3,
+    doorCount: 1,
+    windowCount: 1,
+    windowAreaM2: 1.5,
+    confidence: 1.0,
+    notes: "",
+    isManual: true,
+  };
 }
 
 export type RoomType =
@@ -86,6 +213,106 @@ export function sniffMimeType(buffer: Buffer): string | null {
   if (sig.startsWith("255044462d")) return "application/pdf";
   return null;
 }
+
+// ---------------------------------------------------------------------------
+// Room recalculation
+// ---------------------------------------------------------------------------
+
+/** Recalculate derived fields (wallAreaM2, areaM2) from primary inputs. */
+export function recalculateRoom(room: DetectedRoom): DetectedRoom {
+  // Recalculate wall area: perimeter × ceiling height × 0.85 (minus doors/windows)
+  const grossWallArea = room.perimeterM * room.ceilingHeightM;
+  const doorArea = room.doorCount * 1.95; // standard door 0.83m × 2.1m ≈ 1.74m², plus frame ~1.95m²
+  const windowArea = room.windowAreaM2;
+  const netWallArea = Math.max(0, grossWallArea - doorArea - windowArea);
+
+  // Recalculate area from width × length if they look consistent
+  const derivedArea = room.widthM * room.lengthM;
+  // Use the larger of user-provided area and derived area (prevents zeroing out)
+  const areaM2 = Math.max(room.areaM2, derivedArea);
+
+  return {
+    ...room,
+    areaM2: Math.round(areaM2 * 100) / 100,
+    wallAreaM2: Math.round(netWallArea * 100) / 100,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// CSV Export
+// ---------------------------------------------------------------------------
+
+/** Export detected rooms as a CSV string. */
+export function exportRoomsToCsv(rooms: DetectedRoom[]): string {
+  const headers = [
+    "Room Name",
+    "Type",
+    "Area (m²)",
+    "Perimeter (m)",
+    "Wall Area (m²)",
+    "Ceiling Height (m)",
+    "Width (m)",
+    "Length (m)",
+    "Doors",
+    "Windows",
+    "Window Area (m²)",
+    "Confidence",
+    "Notes",
+    "Manual",
+  ];
+
+  const rows = rooms.map(r => [
+    csvEscape(r.name),
+    csvEscape(r.type),
+    r.areaM2.toFixed(2),
+    r.perimeterM.toFixed(2),
+    r.wallAreaM2.toFixed(2),
+    r.ceilingHeightM.toFixed(2),
+    r.widthM.toFixed(2),
+    r.lengthM.toFixed(2),
+    String(r.doorCount),
+    String(r.windowCount),
+    r.windowAreaM2.toFixed(2),
+    (r.confidence * 100).toFixed(0) + "%",
+    csvEscape(r.notes ?? ""),
+    r.isManual ? "Yes" : "No",
+  ]);
+
+  // Summary row
+  const totalArea = rooms.reduce((s, r) => s + r.areaM2, 0);
+  const totalWall = rooms.reduce((s, r) => s + r.wallAreaM2, 0);
+  const totalDoors = rooms.reduce((s, r) => s + r.doorCount, 0);
+  const totalWindows = rooms.reduce((s, r) => s + r.windowCount, 0);
+  rows.push([
+    csvEscape("TOTAL"),
+    "",
+    totalArea.toFixed(2),
+    "",
+    totalWall.toFixed(2),
+    "",
+    "",
+    "",
+    String(totalDoors),
+    String(totalWindows),
+    "",
+    "",
+    "",
+    "",
+  ]);
+
+  return [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
+}
+
+function csvEscape(value: string): string {
+  if (value.includes(",") || value.includes('"') || value.includes("\n")) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
 
 function parseRooms(json: string | null): DetectedRoom[] {
   if (!json) return [];

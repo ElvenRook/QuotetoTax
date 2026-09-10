@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Upload, Scan, Wand2, Trash2, Loader2, AlertTriangle,
-  FileImage, Ruler, ChevronRight,
+  FileImage, Ruler, ChevronRight, Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
@@ -96,6 +96,7 @@ export function FloorPlanStep({ quotationId, onLineItemsGenerated }: FloorPlanSt
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             calibrationScalePxPerM: scale,
+            calibrationNote: calibrationNote || undefined,
           }),
         },
       );
@@ -106,7 +107,7 @@ export function FloorPlanStep({ quotationId, onLineItemsGenerated }: FloorPlanSt
     } finally {
       setLoading(false);
     }
-  }, [floorPlan, quotationId, calibrationScale]);
+  }, [floorPlan, quotationId, calibrationScale, calibrationNote]);
 
   const handleGenerate = useCallback(async () => {
     if (rooms.length === 0) return;
@@ -151,6 +152,29 @@ export function FloorPlanStep({ quotationId, onLineItemsGenerated }: FloorPlanSt
         body: JSON.stringify({ rooms: updated }),
       }).catch(() => {});
     }
+  }, [floorPlan, quotationId]);
+
+  const handleAddRoom = useCallback(async () => {
+    if (!floorPlan) return;
+    try {
+      const data = await clientApi<{ floorPlan: FloorPlanDto; room: DetectedRoom }>(
+        `/api/quotations/${quotationId}/floor-plan/rooms`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        },
+      );
+      setRooms([...rooms, data.room]);
+      // Auto-start editing the new room
+    } catch (e) {
+      setError(errorMessage(e, "Failed to add room"));
+    }
+  }, [floorPlan, quotationId, rooms]);
+
+  const handleExportCsv = useCallback(() => {
+    if (!floorPlan) return;
+    window.open(`/api/quotations/${quotationId}/floor-plan/export`, "_blank");
   }, [floorPlan, quotationId]);
 
   const _totalArea = rooms.reduce((sum, r) => sum + r.areaM2, 0);
@@ -273,7 +297,7 @@ export function FloorPlanStep({ quotationId, onLineItemsGenerated }: FloorPlanSt
       {/* Rooms view */}
       {view === "rooms" && (
         <div className="space-y-4">
-          {/* File info + delete */}
+          {/* File info + actions */}
           {floorPlan && (
             <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-3 dark:border-zinc-700">
               <div className="min-w-0">
@@ -283,21 +307,32 @@ export function FloorPlanStep({ quotationId, onLineItemsGenerated }: FloorPlanSt
                 <p className="text-xs text-slate-500 dark:text-zinc-400">
                   {(floorPlan.sizeBytes / 1024).toFixed(0)} KB
                   {floorPlan.calibrationScalePxPerM && " · Calibrated"}
+                  {floorPlan.mimeType === "application/pdf" && " · PDF (first page)"}
                 </p>
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleDelete}
-                icon={<Trash2 className="size-4 text-red-500" />}
-              >
-                Remove
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleExportCsv}
+                  icon={<Download className="size-4" />}
+                >
+                  Export CSV
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleDelete}
+                  icon={<Trash2 className="size-4 text-red-500" />}
+                >
+                  Remove
+                </Button>
+              </div>
             </div>
           )}
 
-          {/* Image preview with room badges */}
-          {floorPlan && floorPlan.mimeType.startsWith("image/") && rooms.length > 0 && (
+          {/* Image preview with room badges — works for both images and PDFs */}
+          {floorPlan && rooms.length > 0 && (
             <FloorPlanPreview
               imageUrl={`/api/quotations/${quotationId}/floor-plan?image=${floorPlan.id}`}
               rooms={rooms}
@@ -313,7 +348,11 @@ export function FloorPlanStep({ quotationId, onLineItemsGenerated }: FloorPlanSt
           />
 
           {/* Room table */}
-          <FloorPlanRoomList rooms={rooms} onChange={handleRoomsChange} />
+          <FloorPlanRoomList
+            rooms={rooms}
+            onChange={handleRoomsChange}
+            onAddRoom={handleAddRoom}
+          />
 
           {/* Actions */}
           {rooms.length > 0 && (

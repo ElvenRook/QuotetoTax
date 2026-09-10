@@ -64,6 +64,10 @@ export const env = {
 
   // Error tracking — Sentry-compatible (GlitchTip), optional
   sentryDsn: text("SENTRY_DSN"),
+
+  // Stripe Connect — platform-level keys (required for payments)
+  stripeSecretKey: text("STRIPE_SECRET_KEY"),
+  stripeWebhookSecret: text("STRIPE_WEBHOOK_SECRET"),
 } as const;
 
 export function hasMissingSecrets(): string[] {

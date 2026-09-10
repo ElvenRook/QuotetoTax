@@ -11,6 +11,7 @@ export const NOTIFICATION_TYPES = {
   INVOICE_SENT: "invoice.sent",
   INVOICE_OVERDUE: "invoice.overdue",
   CALENDAR_EVENT_ASSIGNED: "calendar.assigned",
+  CALENDAR_EVENT_STATUS_CHANGED: "calendar.status_changed",
   TEAM_INVITE: "team.invite",
   TEAM_JOINED: "team.joined",
 } as const;

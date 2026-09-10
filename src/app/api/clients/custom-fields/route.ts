@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
@@ -15,8 +15,10 @@ const createSchema = z.object({
 // GET /api/clients/custom-fields
 export async function GET() {
   try {
-    const { session: _session, businessId, role } = await requireOrg();
-    authorize(role, "client:read");
+    const orgCtx = await requireOrg();
+
+    const { session: _session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "client:read");
     const fields = await listCustomFields(businessId);
     return jsonOk({ fields });
   } catch (e) {
@@ -27,8 +29,10 @@ export async function GET() {
 // POST /api/clients/custom-fields
 export async function POST(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "client:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "client:create");
     const limited = rateLimitHeaders(`client-fields:${getClientIp(req)}`, { limit: 30, windowMs: 60_000 });
     if (limited) return limited;
     const body = await readJson(req);

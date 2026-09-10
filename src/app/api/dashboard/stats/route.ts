@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { getDashboardStats, getUserMetrics, getInvoiceUserMetrics } from "@/server/quotations";
 import { getInvoiceDashboardStats } from "@/server/invoices";
 import { handleApiError, jsonOk } from "@/server/api-utils";
@@ -9,8 +9,10 @@ import { db } from "@/server/db";
 // GET /api/dashboard/stats
 export async function GET(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "quotation:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "quotation:read");
 
     const wantTeam = req.nextUrl.searchParams.get("team") === "1";
 

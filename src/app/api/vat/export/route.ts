@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { exportVatCsv } from "@/server/vat";
 import { handleApiError, jsonError } from "@/server/api-utils";
 
 // GET /api/vat/export?periodStart=...&periodEnd=...
 export async function GET(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "vat:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "vat:read");
     const url = new URL(req.url);
     const startParam = url.searchParams.get("periodStart");
     const endParam = url.searchParams.get("periodEnd");

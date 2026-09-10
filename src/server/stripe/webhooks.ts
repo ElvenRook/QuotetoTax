@@ -1,0 +1,339 @@
+import Stripe from "stripe";
+import { db } from "@/server/db";
+import { env } from "@/lib/env";
+import { recordStripePayment } from "@/server/stripe/payments";
+import { handleAccountUpdated } from "@/server/stripe/onboarding";
+
+/**
+ * Verify a Stripe webhook signature using the platform-level webhook secret.
+ * Falls back to per-business secret if platform secret is not set.
+ */
+export async function verifyStripeWebhook(
+  businessId: string,
+  body: string | Buffer,
+  signature: string,
+): Promise<Stripe.Event | null> {
+  // Prefer platform-level webhook secret
+  const signingSecret = env.stripeWebhookSecret;
+
+  if (!signingSecret) {
+    // Fall back to per-business secret (legacy)
+    const settings = await db.businessSettings.findUnique({
+      where: { businessId },
+    });
+    if (!settings) return null;
+
+    // Legacy: would need a per-business secret, but we no longer store it
+    return null;
+  }
+
+  try {
+    return Stripe.webhooks.constructEvent(body, signature, signingSecret);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Find the businessId from a Stripe webhook event.
+ * For Connect events, looks up by stripeAccountId.
+ * Falls back to metadata.businessId for legacy events.
+ */
+export async function findBusinessFromEvent(event: Stripe.Event): Promise<string | null> {
+  // Connect events have the account in the event's account field
+  const evt = event as unknown as { account?: string };
+  const accountId = evt.account;
+
+  if (accountId) {
+    const settings = await db.businessSettings.findFirst({
+      where: { stripeAccountId: accountId },
+      select: { businessId: true },
+    });
+    if (settings) return settings.businessId;
+  }
+
+  // Fall back to metadata on the event object
+  const obj = event.data.object as unknown as { metadata?: Record<string, unknown> };
+  const metadata = obj?.metadata;
+  if (metadata?.businessId && typeof metadata.businessId === "string") {
+    return metadata.businessId;
+  }
+
+  return null;
+}
+
+export async function handleStripeWebhook(
+  event: Stripe.Event,
+): Promise<{ handled: boolean; message: string }> {
+  switch (event.type) {
+    case "checkout.session.completed": {
+      const session = event.data.object as Stripe.Checkout.Session;
+      return handleCheckoutCompleted(session);
+    }
+    case "checkout.session.async_payment_succeeded": {
+      const session = event.data.object as Stripe.Checkout.Session;
+      return handleAsyncPaymentSucceeded(session);
+    }
+    case "checkout.session.async_payment_failed": {
+      const session = event.data.object as Stripe.Checkout.Session;
+      return handleAsyncPaymentFailed(session);
+    }
+    case "payment_intent.succeeded": {
+      const pi = event.data.object as Stripe.PaymentIntent;
+      return handlePaymentIntentSucceeded(pi);
+    }
+    case "payment_intent.payment_failed": {
+      const pi = event.data.object as Stripe.PaymentIntent;
+      return handlePaymentIntentFailed(pi);
+    }
+    case "account.updated": {
+      const account = event.data.object as Stripe.Account;
+      return handleAccountUpdate(account);
+    }
+    case "charge.refunded": {
+      const charge = event.data.object as Stripe.Charge;
+      return handleChargeRefunded(charge);
+    }
+    case "charge.dispute.created": {
+      const dispute = event.data.object as Stripe.Dispute;
+      return handleDisputeCreated(dispute);
+    }
+    case "charge.dispute.closed": {
+      const dispute = event.data.object as Stripe.Dispute;
+      return handleDisputeClosed(dispute);
+    }
+    default:
+      return { handled: false, message: `Unhandled event type: ${event.type}` };
+  }
+}
+
+async function handleCheckoutCompleted(
+  session: Stripe.Checkout.Session,
+): Promise<{ handled: boolean; message: string }> {
+  const { invoiceId, invoiceNumber, businessId } = session.metadata ?? {};
+
+  if (!invoiceId || !businessId) {
+    return { handled: false, message: "Missing required metadata on session" };
+  }
+
+  if (session.payment_status === "unpaid") {
+    return { handled: true, message: `Checkout session ${session.id} awaiting bank transfer` };
+  }
+
+  if (session.payment_intent && typeof session.payment_intent === "string") {
+    const result = await recordStripePayment({
+      businessId,
+      invoiceId,
+      amountPence: session.amount_total ?? 0,
+      stripeSessionId: session.id,
+      stripePaymentIntentId: session.payment_intent,
+      paymentRef: `stripe-${session.id}`,
+    });
+
+    return {
+      handled: true,
+      message: result.success
+        ? `Payment recorded for invoice ${invoiceNumber}`
+        : result.reason ?? "Payment already recorded",
+    };
+  }
+
+  return { handled: true, message: `Checkout session ${session.id} completed (no payment intent)` };
+}
+
+async function handleAsyncPaymentSucceeded(
+  session: Stripe.Checkout.Session,
+): Promise<{ handled: boolean; message: string }> {
+  const { invoiceId, invoiceNumber, businessId } = session.metadata ?? {};
+
+  if (!invoiceId || !businessId) {
+    return { handled: false, message: "Missing required metadata on session" };
+  }
+
+  if (session.payment_intent && typeof session.payment_intent === "string") {
+    const existing = await db.invoicePayment.findFirst({
+      where: { stripePaymentIntentId: session.payment_intent },
+    });
+
+    if (existing) {
+      return { handled: true, message: "Async payment already recorded" };
+    }
+
+    const result = await recordStripePayment({
+      businessId,
+      invoiceId,
+      amountPence: session.amount_total ?? 0,
+      stripeSessionId: session.id,
+      stripePaymentIntentId: session.payment_intent,
+      paymentRef: `stripe-async-${session.id}`,
+    });
+
+    return {
+      handled: true,
+      message: result.success
+        ? `Async payment recorded for invoice ${invoiceNumber}`
+        : result.reason ?? "Payment already recorded",
+    };
+  }
+
+  return { handled: true, message: `Async payment succeeded for session ${session.id} (no payment intent)` };
+}
+
+async function handleAsyncPaymentFailed(
+  session: Stripe.Checkout.Session,
+): Promise<{ handled: boolean; message: string }> {
+  const { invoiceId, businessId } = session.metadata ?? {};
+
+  if (!invoiceId || !businessId) {
+    return { handled: false, message: "Missing required metadata on session" };
+  }
+
+  console.error(
+    `[stripe-webhook] Async payment failed for invoice ${invoiceId}, session ${session.id}`,
+  );
+
+  return { handled: true, message: `Async payment failed for session ${session.id} — not recorded` };
+}
+
+async function handlePaymentIntentSucceeded(
+  paymentIntent: Stripe.PaymentIntent,
+): Promise<{ handled: boolean; message: string }> {
+  const { invoiceId, invoiceNumber, businessId } = paymentIntent.metadata ?? {};
+
+  if (!invoiceId || !businessId) {
+    return { handled: false, message: "Missing required metadata on payment intent" };
+  }
+
+  const existing = await db.invoicePayment.findFirst({
+    where: { stripePaymentIntentId: paymentIntent.id },
+  });
+
+  if (existing) {
+    return { handled: true, message: "Payment intent already recorded" };
+  }
+
+  const result = await recordStripePayment({
+    businessId,
+    invoiceId,
+    amountPence: paymentIntent.amount_received,
+    stripePaymentIntentId: paymentIntent.id,
+    paymentRef: `stripe-pi-${paymentIntent.id}`,
+  });
+
+  return {
+    handled: true,
+    message: result.success
+      ? `Payment intent recorded for invoice ${invoiceNumber}`
+      : result.reason ?? "Payment already recorded",
+  };
+}
+
+async function handlePaymentIntentFailed(
+  paymentIntent: Stripe.PaymentIntent,
+): Promise<{ handled: boolean; message: string }> {
+  const { invoiceId, businessId } = paymentIntent.metadata ?? {};
+
+  if (!invoiceId || !businessId) {
+    return { handled: false, message: "Missing required metadata" };
+  }
+
+  console.error(
+    `[stripe-webhook] Payment failed for invoice ${invoiceId}: ${paymentIntent.last_payment_error?.message ?? "unknown error"}`,
+  );
+
+  return { handled: true, message: `Payment intent ${paymentIntent.id} failed — not recorded` };
+}
+
+async function handleAccountUpdate(
+  account: Stripe.Account,
+): Promise<{ handled: boolean; message: string }> {
+  const { businessId } = account.metadata ?? {};
+
+  if (!businessId) {
+    // Try to find business by account ID
+    const settings = await db.businessSettings.findFirst({
+      where: { stripeAccountId: account.id },
+      select: { businessId: true },
+    });
+    if (!settings) {
+      return { handled: false, message: `No business found for account ${account.id}` };
+    }
+    const result = await handleAccountUpdated(settings.businessId, account);
+    return { handled: true, message: result.message };
+  }
+
+  const result = await handleAccountUpdated(businessId, account);
+  return { handled: true, message: result.message };
+}
+
+async function handleChargeRefunded(
+  charge: Stripe.Charge,
+): Promise<{ handled: boolean; message: string }> {
+  const paymentIntentId = charge.payment_intent as string | null;
+  if (!paymentIntentId) {
+    return { handled: false, message: "Charge has no payment intent" };
+  }
+
+  const existing = await db.invoicePayment.findFirst({
+    where: { stripePaymentIntentId: paymentIntentId },
+  });
+
+  if (!existing) {
+    return { handled: false, message: `No payment found for PI ${paymentIntentId}` };
+  }
+
+  // Mark payment as refunded (update notes, don't delete)
+  const refundAmount = charge.amount_refunded ?? 0;
+  await db.invoicePayment.update({
+    where: { id: existing.id },
+    data: {
+      notes: `${existing.notes ?? ""} | Refunded: £${(refundAmount / 100).toFixed(2)} (${new Date().toISOString()})`,
+    },
+  });
+
+  console.log(
+    `[stripe-webhook] Charge refunded for payment ${existing.id}: £${(refundAmount / 100).toFixed(2)}`,
+  );
+
+  return {
+    handled: true,
+    message: `Refund recorded for payment ${existing.id}: £${(refundAmount / 100).toFixed(2)}`,
+  };
+}
+
+async function handleDisputeCreated(
+  dispute: Stripe.Dispute,
+): Promise<{ handled: boolean; message: string }> {
+  const paymentIntentId = dispute.payment_intent as string | null;
+  if (!paymentIntentId) {
+    return { handled: false, message: "Dispute has no payment intent" };
+  }
+
+  console.warn(
+    `[stripe-webhook] Dispute created for PI ${paymentIntentId}: reason=${dispute.reason}, amount=£${(dispute.amount / 100).toFixed(2)}`,
+  );
+
+  return {
+    handled: true,
+    message: `Dispute created for PI ${paymentIntentId}: £${(dispute.amount / 100).toFixed(2)}`,
+  };
+}
+
+async function handleDisputeClosed(
+  dispute: Stripe.Dispute,
+): Promise<{ handled: boolean; message: string }> {
+  const paymentIntentId = dispute.payment_intent as string | null;
+  if (!paymentIntentId) {
+    return { handled: false, message: "Dispute has no payment intent" };
+  }
+
+  const outcome = dispute.status;
+  console.log(
+    `[stripe-webhook] Dispute closed for PI ${paymentIntentId}: outcome=${outcome}`,
+  );
+
+  return {
+    handled: true,
+    message: `Dispute closed for PI ${paymentIntentId}: ${outcome}`,
+  };
+}

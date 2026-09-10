@@ -1,14 +1,16 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { getJobForOwner } from "@/server/job-costing";
 import { handleApiError, jsonOk } from "@/server/api-utils";
 
 // GET /api/jobs/[id]/profitability
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { businessId, role } = await requireOrg();
-    authorize(role, "job:read");
+    const orgCtx = await requireOrg();
+
+    const { businessId } = orgCtx;
+    authorizeOrg(orgCtx, "job:read");
     const { id } = await params;
     const job = await getJobForOwner(businessId, id);
 

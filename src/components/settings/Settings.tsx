@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ShieldEllipsis, Sparkles, CalendarDays, Bell, Users, Clock } from "lucide-react";
+import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ShieldEllipsis, Sparkles, CalendarDays, Bell, Users, Clock, CreditCard } from "lucide-react";
 import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { PrivacySection } from "@/components/settings/PrivacySection";
@@ -13,10 +13,11 @@ import { ProfileSection } from "@/components/settings/ProfileSection";
 import { DefaultsSection } from "@/components/settings/DefaultsSection";
 import { TermsSection } from "@/components/settings/TermsSection";
 import { BankSection } from "@/components/settings/BankSection";
+import { StripeSection } from "@/components/settings/StripeSection";
 import { cn } from "@/lib/cn";
 import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
 
-type Section = "profile" | "defaults" | "terms" | "bank" | "privacy" | "tax" | "reminders";
+type Section = "profile" | "defaults" | "terms" | "bank" | "payments" | "privacy" | "tax" | "reminders";
 
 interface BusinessData {
   business: {
@@ -74,6 +75,9 @@ interface BusinessData {
     accountingMethod: string;
     reminderConfigJson: string | null;
     mileageRateConfig: string | null;
+    stripeAccountId: string | null;
+    stripeEnabled: boolean;
+    bankPaymentReference: string | null;
   };
 }
 
@@ -148,6 +152,9 @@ export function Settings() {
           accountingMethod: d.settings.accountingMethod ?? "cash",
           reminderConfigJson: d.settings.reminderConfigJson ?? null,
           mileageRateConfig: d.settings.mileageRateConfig ?? null,
+          stripeAccountId: d.settings.stripeAccountId ?? null,
+          stripeEnabled: d.settings.stripeEnabled,
+          bankPaymentReference: d.settings.bankPaymentReference ?? null,
         });
       })
       .catch((e) => {
@@ -261,6 +268,9 @@ export function Settings() {
       recurringInvoiceRemindDays: numOr(settings.recurringInvoiceRemindDays, 3),
       accountingMethod: settings.accountingMethod || "cash",
       reminderConfigJson: settings.reminderConfigJson || null,
+      stripeAccountId: settings.stripeAccountId || null,
+      stripeEnabled: Boolean(settings.stripeEnabled),
+      bankPaymentReference: settings.bankPaymentReference || null,
     };
 
     try {
@@ -294,6 +304,7 @@ export function Settings() {
             ["defaults", "Quotation & invoice defaults", SlidersHorizontal],
             ["terms", "Terms & email", FileText],
             ["bank", "Bank details", Landmark],
+            ["payments", "Online payments", CreditCard],
             ["reminders", "Payment reminders", Bell],
             ["tax", "Tax quarters", CalendarDays],
             ["privacy", "Data & privacy", ShieldEllipsis],
@@ -353,6 +364,8 @@ export function Settings() {
             {section === "terms" ? <TermsSection settings={settings} setS={setS} businessEmail={data?.business?.email ?? ""} /> : null}
 
             {section === "bank" ? <BankSection settings={settings} setS={setS} /> : null}
+
+            {section === "payments" ? <StripeSection settings={settings} setS={setS} /> : null}
 
             {section === "privacy" ? <PrivacySection aiPrivacyMode={Boolean(settings.aiPrivacyMode)} onChangeAiPrivacyMode={(v) => setS("aiPrivacyMode", v)} /> : null}
 

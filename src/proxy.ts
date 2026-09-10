@@ -2,8 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { buildCsp } from "./lib/csp";
 
-const protectedPrefixes = ["/dashboard", "/quotations", "/invoices", "/clients", "/calendar", "/settings", "/onboarding", "/expenses", "/mileage", "/jobs", "/cis", "/vat", "/bank-imports", "/receipts", "/self-assessment"];
+const protectedPrefixes = ["/dashboard", "/quotations", "/invoices", "/clients", "/calendar", "/settings", "/onboarding", "/expenses", "/mileage", "/jobs", "/cis", "/vat", "/bank-imports", "/receipts", "/self-assessment", "/suppliers", "/purchase-orders"];
 const authPrefixes = ["/auth"];
+// Client Self-Service Portal — uses its own session system (qm.portal-session),
+// NOT Better Auth. Must NOT be in protectedPrefixes (would redirect to /auth/signin)
+// and NOT in authPrefixes (would redirect signed-in users to /dashboard).
+// Portal routes are publicly accessible; session validation happens in the layout.
 
 // Edge runtime has Web Crypto but not node:crypto. A fresh base64 nonce per
 // request lets the prod CSP drop 'unsafe-inline'/'unsafe-eval' from script-src.

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { getBusinessLogo, setBusinessLogo, clearBusinessLogo } from "@/server/businesses";
 import { getClientIp, handleApiError, jsonError, jsonOk } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -10,8 +10,10 @@ const ALLOWED = ["image/png", "image/jpeg", "image/webp"];
 // POST /api/business/logo — upload logo (≤ 2 MB, content sniffed)
 export async function POST(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "business:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "business:update");
 
     // Reject oversized bodies before buffering the multipart form — the
     // server would otherwise parse the whole request before we ever look at
@@ -51,8 +53,10 @@ export async function POST(req: NextRequest) {
 // GET /api/business/logo — serve the logo (authenticated, nosniff)
 export async function GET(_req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "business:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "business:read");
     const logo = await getBusinessLogo(session.user.id, businessId);
     if (!logo) return jsonError("No logo uploaded", 404);
     const blob = new Blob([logo.data as unknown as ArrayBuffer], { type: logo.mimeType });
@@ -73,8 +77,10 @@ export async function GET(_req: NextRequest) {
 // DELETE /api/business/logo — remove the logo
 export async function DELETE(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "business:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "business:update");
     const business = await clearBusinessLogo(session.user.id, businessId);
     await writeAudit({
       action: "business.logo_remove",

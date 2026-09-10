@@ -168,6 +168,16 @@ export const auth = betterAuth({
           data.invitation.expiresAt,
         );
       },
+      organizationHooks: {
+        afterAddTeamMember: async (data) => {
+          const { recountTeamMembers } = await import("@/server/teams");
+          await recountTeamMembers(data.team.id);
+        },
+        afterRemoveTeamMember: async (data) => {
+          const { recountTeamMembers } = await import("@/server/teams");
+          await recountTeamMembers(data.team.id);
+        },
+      },
     }),
   ],
 });

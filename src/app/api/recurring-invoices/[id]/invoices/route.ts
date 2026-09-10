@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { db } from "@/server/db";
 import { handleApiError, jsonOk } from "@/server/api-utils";
 import { intParam } from "@/lib/query";
@@ -8,8 +8,10 @@ import { serializeInvoice, INVOICE_INCLUDE } from "@/server/invoices";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { businessId, role } = await requireOrg();
-    authorize(role, "invoice:read");
+    const orgCtx = await requireOrg();
+
+    const { businessId } = orgCtx;
+    authorizeOrg(orgCtx, "invoice:read");
     const { id } = await params;
 
     // Verify the recurring invoice exists and belongs to this business

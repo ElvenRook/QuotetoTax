@@ -44,7 +44,7 @@ describe("createShareLink", () => {
       expiresAt: new Date(NOW.getTime() + SHARE_LINK_TTL_DAYS * 86_400_000),
     } as never);
 
-    const share = await createShareLink("user-1", { quotationId: "q-1" });
+    const share = await createShareLink("biz-1", { quotationId: "q-1" });
 
     expect(dbMock.quotation.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: "q-1", businessId: "biz-1" } }),
@@ -67,25 +67,25 @@ describe("createShareLink", () => {
     vi.mocked(dbMock.invoice.findFirst).mockResolvedValue({ id: "i-1", aiWarningsJson: null } as never);
     vi.mocked(dbMock.shareLink.create).mockResolvedValue({ id: "s-1", token: TOKEN, expiresAt: new Date() } as never);
 
-    await createShareLink("user-1", { invoiceId: "i-1" });
+    await createShareLink("biz-1", { invoiceId: "i-1" });
     expect(dbMock.shareLink.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ documentType: "INVOICE", invoiceId: "i-1" }) }),
     );
   });
 
   it("requires exactly one of quotationId or invoiceId", async () => {
-    await expect(createShareLink("user-1", {})).rejects.toMatchObject({ status: 400 });
-    await expect(createShareLink("user-1", { quotationId: "q-1", invoiceId: "i-1" })).rejects.toMatchObject({ status: 400 });
+    await expect(createShareLink("biz-1", {})).rejects.toMatchObject({ status: 400 });
+    await expect(createShareLink("biz-1", { quotationId: "q-1", invoiceId: "i-1" })).rejects.toMatchObject({ status: 400 });
   });
 
   it("404s for a document the owner does not own", async () => {
     vi.mocked(dbMock.quotation.findFirst).mockResolvedValue(null);
-    await expect(createShareLink("user-1", { quotationId: "other-tenant" })).rejects.toMatchObject({ status: 404 });
+    await expect(createShareLink("biz-1", { quotationId: "other-tenant" })).rejects.toMatchObject({ status: 404 });
   });
 
   it("blocks sharing while AI-drafted content is unreviewed", async () => {
     vi.mocked(dbMock.quotation.findFirst).mockResolvedValue({ id: "q-1", aiWarningsJson: "{\"x\":1}" } as never);
-    await expect(createShareLink("user-1", { quotationId: "q-1" })).rejects.toMatchObject({ status: 409 });
+    await expect(createShareLink("biz-1", { quotationId: "q-1" })).rejects.toMatchObject({ status: 409 });
     expect(dbMock.shareLink.create).not.toHaveBeenCalled();
   });
 });

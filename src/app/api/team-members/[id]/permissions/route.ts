@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { db } from "@/server/db";
 import { handleApiError, jsonOk } from "@/server/api-utils";
 
@@ -15,8 +15,10 @@ async function resolveTeamMemberId(userId: string, orgId: string): Promise<strin
 
 export async function GET(req: NextRequest) {
   try {
-    const { role, orgId } = await requireOrg();
-    authorize(role, "team:read");
+    const orgCtx = await requireOrg();
+
+    const { orgId } = orgCtx;
+    authorizeOrg(orgCtx, "team:read");
 
     const userId = req.nextUrl.searchParams.get("userId");
     if (!userId) {
@@ -40,8 +42,10 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const { role, orgId } = await requireOrg();
-    authorize(role, "team:update");
+    const orgCtx = await requireOrg();
+
+    const { orgId } = orgCtx;
+    authorizeOrg(orgCtx, "team:update");
 
     const { userId, permissions } = await req.json() as { userId: string; permissions: string[] };
     if (!userId || !permissions) {

@@ -20,8 +20,11 @@ export interface ClientFormValues {
   vatNumber: string;
   notes: string;
   emailChaserOptOut: boolean;
+  portalEnabled: boolean;
   /** Custom field values keyed by ClientCustomField id. */
   customValues: Record<string, string>;
+  /** Team IDs this client is assigned to. */
+  teamIds: string[];
 }
 
 export const emptyClientFormValues: ClientFormValues = {
@@ -39,10 +42,12 @@ export const emptyClientFormValues: ClientFormValues = {
   vatNumber: "",
   notes: "",
   emailChaserOptOut: false,
+  portalEnabled: false,
   customValues: {},
+  teamIds: [],
 };
 
-export function toFormValues(client?: Client): ClientFormValues {
+export function toFormValues(client?: Client & { clientTeams?: { teamId: string }[] }): ClientFormValues {
   if (!client) return emptyClientFormValues;
   return {
     name: client.name ?? "",
@@ -59,6 +64,8 @@ export function toFormValues(client?: Client): ClientFormValues {
     vatNumber: client.vatNumber ?? "",
     notes: client.notes ?? "",
     emailChaserOptOut: client.emailChaserOptOut ?? false,
+    portalEnabled: client.portalEnabled ?? false,
     customValues: (client.customValues as Record<string, string> | null) ?? {},
+    teamIds: client.clientTeams?.map((ct) => ct.teamId) ?? [],
   };
 }

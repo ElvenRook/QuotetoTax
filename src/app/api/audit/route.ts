@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { db } from "@/server/db";
 import { handleApiError, jsonOk } from "@/server/api-utils";
 import { intParam } from "@/lib/query";
@@ -33,8 +33,10 @@ const ACTION_LABELS: Record<string, string> = {
 
 export async function GET(req: NextRequest) {
   try {
-    const { businessId, role } = await requireOrg();
-    authorize(role, "audit:read");
+    const orgCtx = await requireOrg();
+
+    const { businessId } = orgCtx;
+    authorizeOrg(orgCtx, "audit:read");
 
     const url = new URL(req.url);
     const page = intParam(url.searchParams.get("page"), 1, { min: 1 });

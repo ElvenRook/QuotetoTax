@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { getClientForOwner, updateClient, softDeleteClient, listCustomFields } from "@/server/clients";
 import { clientUpdateSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
@@ -23,8 +23,10 @@ async function customFieldKeysAreValid(businessId: string, customValues: Record<
 // GET /api/clients/[id]
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session: _session, businessId, role } = await requireOrg();
-    authorize(role, "client:read");
+    const orgCtx = await requireOrg();
+
+    const { session: _session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "client:read");
     const { id } = await params;
     const client = await getClientForOwner(businessId, id);
     return jsonOk({ client });
@@ -36,8 +38,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 // PATCH /api/clients/[id]
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, orgId: _orgId, role } = await requireOrg();
-    authorize(role, "client:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId, orgId: _orgId } = orgCtx;
+    authorizeOrg(orgCtx, "client:update");
     const { id } = await params;
     const body = await readJson(req);
     const parsed = updateSchema.safeParse(body);
@@ -64,8 +68,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 // DELETE /api/clients/[id] — soft delete (historical quotations are preserved)
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "client:delete");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "client:delete");
     const { id } = await params;
     await softDeleteClient(businessId, id);
     await writeAudit({

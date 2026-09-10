@@ -5,21 +5,24 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { TeamSettings } from "@/components/settings/TeamSettings";
 
 const mockListMembers = vi.fn();
-const mockInviteMember = vi.fn();
 const mockUpdateMemberRole = vi.fn();
 const mockRemoveMember = vi.fn();
 const mockUseSession = vi.fn();
+const mockClientApi = vi.fn();
 
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
     useSession: () => mockUseSession(),
     organization: {
       listMembers: (...args: unknown[]) => mockListMembers(...args),
-      inviteMember: (...args: unknown[]) => mockInviteMember(...args),
       updateMemberRole: (...args: unknown[]) => mockUpdateMemberRole(...args),
       removeMember: (...args: unknown[]) => mockRemoveMember(...args),
     },
   },
+}));
+
+vi.mock("@/lib/client-api", () => ({
+  clientApi: (...args: unknown[]) => mockClientApi(...args),
 }));
 
 vi.mock("next/link", () => ({
@@ -87,9 +90,9 @@ function setupLoadingSession() {
 beforeEach(() => {
   vi.clearAllMocks();
   mockListMembers.mockResolvedValue({ data: { members: MEMBERS }, error: null });
-  mockInviteMember.mockResolvedValue({ data: {}, error: null });
   mockUpdateMemberRole.mockResolvedValue({ data: {}, error: null });
   mockRemoveMember.mockResolvedValue({ data: {}, error: null });
+  mockClientApi.mockResolvedValue({ acceptUrl: "https://invite.example.com/abc123" });
 });
 
 describe("TeamSettings", () => {
@@ -236,10 +239,13 @@ describe("TeamSettings", () => {
       await user.click(screen.getByRole("button", { name: "Send invite" }));
 
       await waitFor(() => {
-        expect(mockInviteMember).toHaveBeenCalledWith({
-          email: "new@example.com",
-          role: "member",
-        });
+        expect(mockClientApi).toHaveBeenCalledWith(
+          "/api/team/invite",
+          expect.objectContaining({
+            method: "POST",
+            body: JSON.stringify({ email: "new@example.com", role: "member" }),
+          }),
+        );
       });
     });
 
@@ -273,7 +279,7 @@ describe("TeamSettings", () => {
 
     it("shows error when invite fails", async () => {
       const user = userEvent.setup();
-      mockInviteMember.mockResolvedValue({ data: null, error: { message: "Invalid email" } });
+      mockClientApi.mockRejectedValue(new Error("Invalid email"));
       render(<TeamSettings />);
       await screen.findByText("Invite a team member");
 

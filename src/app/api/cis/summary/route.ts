@@ -1,14 +1,16 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { getCisSummary } from "@/server/cis";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 
 // GET /api/cis/summary?year=2026
 export async function GET(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "cis:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "cis:read");
     const url = new URL(req.url);
     const yearParam = url.searchParams.get("year");
 

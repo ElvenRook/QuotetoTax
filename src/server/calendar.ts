@@ -4,12 +4,26 @@ import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { parseISODate, toISODate } from "@/lib/format";
 import { createNotification, NOTIFICATION_TYPES } from "@/server/notifications";
-import type { QuoteStatus } from "@prisma/client";
+import { calendarTeamWhere, quotationTeamWhere } from "@/lib/team-scope";
+import type { QuoteStatus, CalendarEventStatus } from "@prisma/client";
 
 /**
  * Calendar DAO — combines custom events (CalendarEvent) with scheduled jobs
  * derived from Quotation start/completion dates. Every query is tenant-scoped.
  */
+
+/** Valid status transitions — source status → allowed target statuses. */
+const VALID_TRANSITIONS: Record<CalendarEventStatus, CalendarEventStatus[]> = {
+  SCHEDULED: ["EN_ROUTE", "CANCELLED"],
+  EN_ROUTE: ["ON_SITE", "CANCELLED"],
+  ON_SITE: ["COMPLETED", "CANCELLED"],
+  COMPLETED: [],
+  CANCELLED: ["SCHEDULED"],
+};
+
+export function isValidTransition(from: CalendarEventStatus, to: CalendarEventStatus): boolean {
+  return VALID_TRANSITIONS[from]?.includes(to) ?? false;
+}
 
 export type CalendarItem =
   | {
@@ -19,8 +33,13 @@ export type CalendarItem =
       date: string;
       endDate?: string;
       notes?: string;
+      status: CalendarEventStatus;
+      estimatedDuration?: number | null;
+      startTime?: string | null;
+      location?: string | null;
       assignedToId?: string | null;
       assignedTo?: { id: string; name: string } | null;
+      quotationId?: string | null;
     }
   | {
       kind: "job";
@@ -35,7 +54,13 @@ export type CalendarItem =
 
 const CALENDAR_JOB_STATUSES: QuoteStatus[] = ["DRAFT", "SENT", "ACCEPTED", "EXPIRED"];
 
-export async function listCalendarItems(ownerId: string, businessId: string, from: string, to: string): Promise<CalendarItem[]> {
+export async function listCalendarItems(
+  ownerId: string,
+  businessId: string,
+  from: string,
+  to: string,
+  teamId?: string | null,
+): Promise<CalendarItem[]> {
   const fromDate = parseISODate(from);
   const toDate = parseISODate(to);
   if (!fromDate || !toDate) throw new ApiError("Invalid date range", 400);
@@ -45,6 +70,7 @@ export async function listCalendarItems(ownerId: string, businessId: string, fro
       where: {
         businessId,
         date: { gte: fromDate, lte: toDate },
+        ...calendarTeamWhere(teamId ?? null),
       },
       include: { assignedTo: { select: { id: true, name: true } } },
       orderBy: { date: "asc" },
@@ -53,6 +79,7 @@ export async function listCalendarItems(ownerId: string, businessId: string, fro
       where: {
         businessId,
         status: { in: CALENDAR_JOB_STATUSES },
+        ...quotationTeamWhere(teamId ?? null),
         OR: [
           { startDate: { gte: fromDate, lte: toDate } },
           { completionDate: { gte: fromDate, lte: toDate } },
@@ -72,8 +99,13 @@ export async function listCalendarItems(ownerId: string, businessId: string, fro
       date: toISODate(e.date),
       ...(e.endDate ? { endDate: toISODate(e.endDate) } : {}),
       ...(e.notes ? { notes: e.notes } : {}),
+      status: e.status,
+      estimatedDuration: e.estimatedDuration,
+      startTime: e.startTime?.toISOString() ?? null,
+      location: e.location ?? null,
       assignedToId: e.assignedToId ?? null,
       assignedTo: e.assignedTo ?? null,
+      quotationId: e.quotationId ?? null,
     })),
     ...quotations.flatMap((q): CalendarItem[] => {
       const base = {
@@ -125,7 +157,12 @@ export interface CalendarEventInput {
   date: string;
   endDate?: string | null;
   notes?: string | null;
+  status?: CalendarEventStatus;
+  estimatedDuration?: number | null;
+  startTime?: string | null;
+  location?: string | null;
   assignedToId?: string | null;
+  quotationId?: string | null;
 }
 
 export async function createCalendarEvent(ownerId: string, businessId: string, data: CalendarEventInput) {
@@ -134,6 +171,8 @@ export async function createCalendarEvent(ownerId: string, businessId: string, d
   const endDate = data.endDate ? parseISODate(data.endDate) : null;
   if (data.endDate && !endDate) throw new ApiError("Invalid end date", 400);
 
+  const startTime = data.startTime ? new Date(data.startTime) : null;
+
   const event = await db.calendarEvent.create({
     data: {
       businessId,
@@ -141,8 +180,13 @@ export async function createCalendarEvent(ownerId: string, businessId: string, d
       date,
       endDate,
       notes: data.notes?.trim() || null,
+      status: data.status ?? "SCHEDULED",
+      estimatedDuration: data.estimatedDuration ?? null,
+      startTime,
+      location: data.location?.trim() || null,
       createdById: ownerId,
       assignedToId: data.assignedToId || null,
+      quotationId: data.quotationId || null,
     },
   });
 
@@ -183,9 +227,69 @@ export async function updateCalendarEvent(ownerId: string, businessId: string, e
     patch.endDate = endDate;
   }
   if (data.notes !== undefined) patch.notes = data.notes?.trim() || null;
+  if (data.status !== undefined) patch.status = data.status;
+  if (data.estimatedDuration !== undefined) patch.estimatedDuration = data.estimatedDuration ?? null;
+  if (data.startTime !== undefined) patch.startTime = data.startTime ? new Date(data.startTime) : null;
+  if (data.location !== undefined) patch.location = data.location?.trim() || null;
   if (data.assignedToId !== undefined) patch.assignedToId = data.assignedToId || null;
+  if (data.quotationId !== undefined) patch.quotationId = data.quotationId || null;
 
   return db.calendarEvent.update({ where: { id: eventId }, data: patch });
+}
+
+/**
+ * Update event status with transition validation and audit log.
+ * Returns the updated event.
+ */
+export async function updateEventStatus(
+  ownerId: string,
+  businessId: string,
+  eventId: string,
+  newStatus: CalendarEventStatus,
+) {
+  const existing = await db.calendarEvent.findFirst({ where: { id: eventId, businessId } });
+  if (!existing) throw new ApiError("Event not found", 404);
+
+  if (!isValidTransition(existing.status, newStatus)) {
+    throw new ApiError(`Cannot transition from ${existing.status} to ${newStatus}`, 400);
+  }
+
+  const [updated] = await db.$transaction([
+    db.calendarEvent.update({ where: { id: eventId }, data: { status: newStatus } }),
+    db.calendarEventStatusLog.create({
+      data: {
+        calendarEventId: eventId,
+        status: newStatus,
+        changedById: ownerId,
+      },
+    }),
+  ]);
+
+  // Notify relevant parties on completion
+  if (newStatus === "COMPLETED") {
+    const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true } });
+    if (biz?.organizationId) {
+      const notifyIds = new Set<string>();
+      if (existing.assignedToId && existing.assignedToId !== ownerId) notifyIds.add(existing.assignedToId);
+      if (existing.createdById && existing.createdById !== ownerId) notifyIds.add(existing.createdById);
+
+      for (const userId of notifyIds) {
+        createNotification({
+          userId,
+          organizationId: biz.organizationId,
+          businessId,
+          actorId: ownerId,
+          type: NOTIFICATION_TYPES.CALENDAR_EVENT_STATUS_CHANGED,
+          title: `Event completed`,
+          body: `"${existing.title}" has been marked as completed.`,
+          resourceType: "calendar",
+          resourceId: eventId,
+        });
+      }
+    }
+  }
+
+  return updated;
 }
 
 export async function deleteCalendarEvent(ownerId: string, businessId: string, eventId: string) {

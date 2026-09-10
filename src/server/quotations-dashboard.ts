@@ -3,6 +3,7 @@ import "server-only";
 import { db } from "@/server/db";
 import { toNum } from "@/lib/utils";
 import { toISODate } from "@/lib/format";
+import { quotationTeamWhere } from "@/lib/team-scope";
 import type { Prisma } from "@prisma/client";
 import { QUOTE_INCLUDE, serializeQuote, type QuoteListOptions } from "@/server/quotations-types";
 
@@ -44,6 +45,7 @@ export async function listQuotations(businessId: string, opts: QuoteListOptions 
     ...(opts.status ? { status: opts.status } : { status: { not: "ARCHIVED" } }),
     ...(opts.createdById ? { createdById: opts.createdById } : {}),
     ...(opts.assignedToId ? { assignedToId: opts.assignedToId } : {}),
+    ...quotationTeamWhere(opts.teamId),
     ...(opts.q
       ? {
           OR: [

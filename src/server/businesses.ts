@@ -157,6 +157,15 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch, b
     "accountingMethod",
     "reminderConfigJson",
     "mileageRateConfig",
+    "stripeAccountId",
+    "stripeEnabled",
+    "stripeOnboardingStatus",
+    "stripeChargesEnabled",
+    "stripePayoutsEnabled",
+    "stripeDashboardType",
+    "stripeAccountType",
+    "stripePlatformFeeBp",
+    "bankPaymentReference",
   ]);
   const cleaned = sanitizeNumbers(allowed, [
     "vatRateBp",
@@ -173,6 +182,7 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch, b
     "priceFixPeriodDays",
     "defaultDepositPercentBp",
     "recurringInvoiceRemindDays",
+    "stripePlatformFeeBp",
   ]);
   return db.businessSettings.update({
     where: { businessId: existing.id },

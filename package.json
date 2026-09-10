@@ -17,6 +17,7 @@
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts && npm run db:sweep",
     "db:backfill-bill-to": "tsx scripts/backfill-bill-to.ts",
+    "db:backfill-team-count": "tsx scripts/backfill-team-member-count.ts",
     "db:purge-retired": "tsx scripts/purge-retired-invoices.ts",
     "db:backup": "pwsh -File scripts/backup-db.ps1",
     "db:restore": "pwsh -File scripts/restore-db.ps1",
@@ -43,6 +44,7 @@
     "node-cron": "^4.6.0",
     "nodemailer": "^9.1.1",
     "papaparse": "^5.6.0",
+    "pdf-to-img": "^7.0.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "react-markdown": "^10.1.0",
@@ -51,6 +53,7 @@
     "server-only": "^0.0.1",
     "signature_pad": "^5.1.4",
     "sonner": "^2.0.8",
+    "stripe": "^22.6.2",
     "tailwind-merge": "^3.6.0",
     "zod": "^4.5.4"
   },

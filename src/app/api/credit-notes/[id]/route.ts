@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { getInvoiceForOwner, updateInvoice } from "@/server/invoices";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -11,8 +11,10 @@ import { invoicePatchSchema } from "@/lib/validators";
 // GET /api/credit-notes/[id]
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, role, businessId } = await requireOrg();
-    authorize(role, "invoice:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "invoice:read");
     const { id } = await params;
     const creditNote = await getInvoiceForOwner(session.user.id, businessId, id);
     if (creditNote.type !== "CREDIT_NOTE") {
@@ -27,8 +29,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 // PATCH /api/credit-notes/[id] — update a draft credit note
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "invoice:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "invoice:update");
     const { id } = await params;
     const body = await readJson(req);
 
@@ -89,8 +93,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 // DELETE /api/credit-notes/[id] — delete a draft credit note
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "invoice:delete");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "invoice:delete");
     const { id } = await params;
 
     const creditNote = await getInvoiceForOwner(session.user.id, businessId, id);

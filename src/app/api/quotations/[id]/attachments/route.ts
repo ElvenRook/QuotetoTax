@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { getClientIp, handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -24,8 +24,10 @@ function sniffType(buffer: Buffer): string | null {
 /** POST /api/quotations/[id]/attachments — upload photo(s) */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "quotation:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "quotation:create");
     const { id } = await params;
 
     // Rate limit
@@ -105,8 +107,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 /** GET /api/quotations/[id]/attachments — list attachments for a quotation */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { businessId, role } = await requireOrg();
-    authorize(role, "quotation:read");
+    const orgCtx = await requireOrg();
+
+    const { businessId } = orgCtx;
+    authorizeOrg(orgCtx, "quotation:read");
     const { id } = await params;
 
     const quote = await db.quotation.findFirst({ where: { id, businessId } });
@@ -127,8 +131,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 /** DELETE /api/quotations/[id]/attachments — remove an attachment */
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "quotation:delete");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "quotation:delete");
     const { id } = await params;
 
     const body = await req.json().catch(() => ({}));

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { getJobForOwner, updateJobStatus } from "@/server/job-costing";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -13,8 +13,10 @@ const updateStatusSchema = z.object({
 // GET /api/jobs/[id]
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { businessId, role } = await requireOrg();
-    authorize(role, "job:read");
+    const orgCtx = await requireOrg();
+
+    const { businessId } = orgCtx;
+    authorizeOrg(orgCtx, "job:read");
     const { id } = await params;
     const job = await getJobForOwner(businessId, id);
     return jsonOk({ job });
@@ -26,8 +28,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 // PATCH /api/jobs/[id] — update status
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "job:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "job:update");
     const { id } = await params;
 
     const body = await readJson(req);

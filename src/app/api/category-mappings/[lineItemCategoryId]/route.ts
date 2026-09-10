@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { deleteCategoryMapping } from "@/server/tax-quarters";
 import { handleApiError, jsonOk } from "@/server/api-utils";
 
@@ -10,8 +10,10 @@ export async function DELETE(
   { params }: { params: Promise<{ lineItemCategoryId: string }> },
 ) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "tax:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "tax:create");
     const { lineItemCategoryId } = await params;
     await deleteCategoryMapping(session.user.id, businessId, lineItemCategoryId);
     return jsonOk({ deleted: true });

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { clearPayment } from "@/server/invoices";
 import { clearPaymentSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
@@ -13,8 +13,10 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string; paymentId: string }> },
 ) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "invoice:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "invoice:update");
     const { id, paymentId } = await params;
 
     const bucketKey = `payment-clear:${session.user.id}`;

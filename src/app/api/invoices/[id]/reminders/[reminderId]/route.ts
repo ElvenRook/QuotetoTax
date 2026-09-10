@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { cancelReminder } from "@/server/reminders";
 import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -11,8 +11,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; reminderId: string }> },
 ) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "invoice:delete");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "invoice:delete");
     const { id, reminderId } = await params;
 
     const cancelled = await cancelReminder(reminderId, businessId);

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { createQuoteDraft, listQuotations, type QuoteListOptions } from "@/server/quotations";
 import { quotationCandidateSchema } from "@/lib/validators";
 import { intParam } from "@/lib/query";
@@ -14,8 +14,10 @@ const VALID_STATUSES: QuoteStatus[] = ["DRAFT", "SENT", "ACCEPTED", "REJECTED", 
 // POST /api/quotations — create a draft
 export async function POST(req: NextRequest) {
   try {
-    const { session, role } = await requireOrg();
-    authorize(role, "quotation:create");
+    const orgCtx = await requireOrg();
+
+    const { session } = orgCtx;
+    authorizeOrg(orgCtx, "quotation:create");
     const limited = rateLimitHeaders(`create-quotation:${getClientIp(req)}`, { limit: 30, windowMs: 60_000 });
     if (limited) return limited;
     const body = await readJson(req);
@@ -40,8 +42,10 @@ export async function POST(req: NextRequest) {
 // GET /api/quotations?q=&status=&page=&limit=&sort=
 export async function GET(req: NextRequest) {
   try {
-    const { session: _session, businessId, role } = await requireOrg();
-    authorize(role, "quotation:read");
+    const orgCtx = await requireOrg();
+
+    const { session: _session, businessId, activeTeamId } = orgCtx;
+    authorizeOrg(orgCtx, "quotation:read");
     const url = new URL(req.url);
     const status = (url.searchParams.get("status") as QuoteStatus | null) ?? undefined;
     const opts: QuoteListOptions = {
@@ -49,6 +53,7 @@ export async function GET(req: NextRequest) {
       status: status && VALID_STATUSES.includes(status) ? status : undefined,
       createdById: url.searchParams.get("createdById") ?? undefined,
       assignedToId: url.searchParams.get("assignedToId") ?? undefined,
+      teamId: activeTeamId,
       page: intParam(url.searchParams.get("page"), 1, { min: 1 }),
       limit: intParam(url.searchParams.get("limit"), 20, { min: 1 }),
       sort: (url.searchParams.get("sort") as QuoteListOptions["sort"]) ?? "updated",

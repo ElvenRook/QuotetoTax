@@ -33,6 +33,8 @@ export interface ClientListOptions {
   q?: string;
   take?: number;
   skip?: number;
+  /** Filter by team assignment. null = "All Teams" (no filter). */
+  teamId?: string | null;
 }
 
 export async function listClients(businessId: string, opts: ClientListOptions = {}) {
@@ -41,6 +43,9 @@ export async function listClients(businessId: string, opts: ClientListOptions = 
   const where = {
     businessId,
     deletedAt: null,
+    ...(opts.teamId
+      ? { clientTeams: { some: { teamId: opts.teamId } } }
+      : {}),
     ...(opts.q
       ? {
           OR: [
@@ -72,6 +77,9 @@ export async function listClients(businessId: string, opts: ClientListOptions = 
         postcode: true,
         createdAt: true,
         updatedAt: true,
+        clientTeams: {
+          select: { teamId: true },
+        },
       },
     }),
     db.client.count({ where }),
@@ -253,6 +261,7 @@ export async function importClients(
 export async function getClientForOwnerWithStats(businessId: string, clientId: string) {
   const client = await db.client.findFirst({
     where: { id: clientId, businessId, deletedAt: null },
+    include: { clientTeams: { select: { teamId: true } } },
   });
   if (!client) throw new ApiError("Client not found", 404);
 
@@ -300,4 +309,104 @@ export async function getClientForOwnerWithStats(businessId: string, clientId: s
     quotations: quotations.map((q) => ({ ...q, grandTotalPence: q.grandTotalPence !== null ? Number(q.grandTotalPence) : null })),
     invoices: invoiceStats,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Client ↔ Team assignment
+// ---------------------------------------------------------------------------
+
+/**
+ * Assign a client to a team. Idempotent — re-assigning is a no-op.
+ * Validates that both client and team belong to the same organization.
+ */
+export async function assignClientToTeam(
+  businessId: string,
+  organizationId: string,
+  clientId: string,
+  teamId: string,
+): Promise<void> {
+  // Validate client belongs to this business
+  const client = await db.client.findFirst({
+    where: { id: clientId, businessId, deletedAt: null },
+    select: { id: true },
+  });
+  if (!client) throw new ApiError("Client not found", 404);
+
+  // Validate team belongs to this organization
+  const team = await db.team.findFirst({
+    where: { id: teamId, organizationId },
+    select: { id: true },
+  });
+  if (!team) throw new ApiError("Team not found in this organization", 404);
+
+  await db.clientTeam.upsert({
+    where: { clientId_teamId: { clientId, teamId } },
+    create: { clientId, teamId },
+    update: {},
+  });
+}
+
+/**
+ * Remove a client from a team. No-op if not assigned.
+ */
+export async function removeClientFromTeam(
+  businessId: string,
+  clientId: string,
+  teamId: string,
+): Promise<void> {
+  const client = await db.client.findFirst({
+    where: { id: clientId, businessId, deletedAt: null },
+    select: { id: true },
+  });
+  if (!client) throw new ApiError("Client not found", 404);
+
+  await db.clientTeam.deleteMany({
+    where: { clientId, teamId },
+  });
+}
+
+/**
+ * Replace a client's team assignments atomically.
+ * Pass an empty array to clear all assignments.
+ */
+export async function setClientTeams(
+  businessId: string,
+  organizationId: string,
+  clientId: string,
+  teamIds: string[],
+): Promise<void> {
+  const client = await db.client.findFirst({
+    where: { id: clientId, businessId, deletedAt: null },
+    select: { id: true },
+  });
+  if (!client) throw new ApiError("Client not found", 404);
+
+  // Validate all teams belong to this organization
+  if (teamIds.length > 0) {
+    const validTeams = await db.team.findMany({
+      where: { id: { in: teamIds }, organizationId },
+      select: { id: true },
+    });
+    if (validTeams.length !== teamIds.length) {
+      throw new ApiError("One or more teams not found in this organization", 400);
+    }
+  }
+
+  await db.$transaction([
+    db.clientTeam.deleteMany({ where: { clientId } }),
+    ...teamIds.map((teamId) =>
+      db.clientTeam.create({ data: { clientId, teamId } }),
+    ),
+  ]);
+}
+
+/**
+ * Get team IDs assigned to a client.
+ */
+export async function getClientTeamIds(clientId: string): Promise<string[]> {
+  const assignments = await db.clientTeam.findMany({
+    where: { clientId },
+    select: { teamId: true },
+  });
+  return assignments.map((a) => a.teamId);
 }

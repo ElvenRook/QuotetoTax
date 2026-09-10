@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { setQuoteStatus, snapshotRevision } from "@/server/quotations";
 import { quotationStatusSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
@@ -10,8 +10,10 @@ import { writeAudit } from "@/server/audit";
 // POST /api/quotations/[id]/status — transition status, snapshot a revision
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, role, businessId } = await requireOrg();
-    authorize(role, "quotation:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "quotation:update");
     const { id } = await params;
 
     const bucketKey = `status:${session.user.id}`;

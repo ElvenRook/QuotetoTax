@@ -3,11 +3,12 @@
 import { useMemo } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp, Wallet, Car, Briefcase, Landmark, Calculator, FileImage, FileSpreadsheet, ClipboardList, Package, Search } from "lucide-react";
+import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp, Wallet, Car, Briefcase, Landmark, Calculator, FileImage, FileSpreadsheet, ClipboardList, Package, Search, Truck, ShoppingCart } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { signOut } from "@/lib/auth-client";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { OrgSwitcher, OrgSwitcherMobile } from "@/components/org/OrgSwitcher";
+import { TeamSwitcher, TeamSwitcherMobile } from "@/components/team/TeamSwitcher";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 
 const NAV = [
@@ -22,6 +23,8 @@ const NAV = [
   { href: "/receipts", label: "Receipts", icon: FileImage },
   { href: "/mileage", label: "Mileage", icon: Car },
   { href: "/jobs", label: "Jobs", icon: Briefcase },
+  { href: "/suppliers", label: "Suppliers", icon: Truck },
+  { href: "/purchase-orders", label: "Purchase Orders", icon: ShoppingCart },
   { href: "/assets", label: "Assets", icon: Package },
   { href: "/cis", label: "CIS", icon: Landmark },
   { href: "/vat", label: "VAT", icon: Calculator },
@@ -67,6 +70,10 @@ export function AppShell({
 
         <div className="px-3 pb-2">
           <OrgSwitcher />
+        </div>
+
+        <div className="px-3 pb-2">
+          <TeamSwitcher />
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-2" aria-label="Main navigation">
@@ -139,6 +146,7 @@ export function AppShell({
         </Link>
         <div className="flex items-center gap-1">
           <OrgSwitcherMobile />
+          <TeamSwitcherMobile />
           <NotificationBell />
           <ThemeToggle />
           <Link

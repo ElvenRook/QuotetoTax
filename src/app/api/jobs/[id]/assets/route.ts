@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { listJobAssets, assignAssetToJob, listAvailableAssets } from "@/server/assets";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -14,8 +14,10 @@ const assignSchema = z.object({
 // GET /api/jobs/[id]/assets
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "asset:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "asset:read");
     const { id } = await params;
     const [assigned, available] = await Promise.all([
       listJobAssets(session.user.id, businessId, id),
@@ -30,8 +32,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 // POST /api/jobs/[id]/assets — assign asset
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "job:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "job:update");
     const { id } = await params;
 
     const bucketKey = `job-asset:${session.user.id}`;

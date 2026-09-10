@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { getReminderStatus, manuallyTriggerChaser } from "@/server/reminders";
 import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -9,8 +9,10 @@ import { writeAudit } from "@/server/audit";
 // GET /api/invoices/[id]/reminders — list reminder history
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { businessId, role } = await requireOrg();
-    authorize(role, "invoice:read");
+    const orgCtx = await requireOrg();
+
+    const { businessId } = orgCtx;
+    authorizeOrg(orgCtx, "invoice:read");
     const { id } = await params;
     const reminders = await getReminderStatus(id, businessId);
     return jsonOk({ reminders });
@@ -22,8 +24,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 // POST /api/invoices/[id]/reminders — manually trigger a chaser
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "invoice:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "invoice:create");
     const { id } = await params;
 
     const bucketKey = `chaser:${session.user.id}`;

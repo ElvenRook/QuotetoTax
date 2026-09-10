@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const dbMock = vi.hoisted(() => ({
+  business: {
+    findUnique: vi.fn().mockResolvedValue({ id: "biz-1", organizationId: "org-1" }),
+  },
   asset: {
     create: vi.fn(),
     findFirst: vi.fn(),

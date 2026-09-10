@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { getQuoteForOwner, updateQuote, type QuoteLineItemInput, type QuotePatch } from "@/server/quotations";
 import { quotationPatchSchema, lineItemsSchema } from "@/lib/validators";
 import { handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
@@ -12,8 +12,10 @@ import { rateLimitHeaders } from "@/server/rate-limit";
 // GET /api/quotations/[id]
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, role, businessId } = await requireOrg();
-    authorize(role, "quotation:read");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "quotation:read");
     const { id } = await params;
     const quote = await getQuoteForOwner(session.user.id, businessId, id);
     return jsonOk({ quote });
@@ -25,8 +27,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 // PATCH /api/quotations/[id] — autosave: fields and/or lineItems, recomputes totals
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, role, businessId } = await requireOrg();
-    authorize(role, "quotation:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "quotation:update");
     const { id } = await params;
 
     const bucketKey = `quotation:${session.user.id}`;
@@ -70,8 +74,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 // DELETE /api/quotations/[id] — soft-archive (status ARCHIVED). Real history is kept.
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, role, businessId } = await requireOrg();
-    authorize(role, "quotation:delete");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "quotation:delete");
     const { id } = await params;
     const { setQuoteStatus } = await import("@/server/quotations");
     const quote = await setQuoteStatus(businessId, id, "ARCHIVED", session.user.id);

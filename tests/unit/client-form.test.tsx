@@ -38,8 +38,10 @@ const empty: ClientFormValues = {
   website: "",
   vatNumber: "",
   notes: "",
+  portalEnabled: false,
   emailChaserOptOut: false,
   customValues: {},
+  teamIds: [],
 };
 
 describe("ClientForm", () => {

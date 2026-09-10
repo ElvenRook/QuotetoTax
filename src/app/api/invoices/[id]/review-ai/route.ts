@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { markInvoiceAiReviewed } from "@/server/invoices";
 import { handleApiError, jsonOk } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -10,8 +10,10 @@ import { writeAudit } from "@/server/audit";
 // AI-drafted content. While aiWarningsJson is non-null, send actions are blocked.
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "invoice:update");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "invoice:update");
     const { id } = await params;
 
     const rl = rateLimitHeaders(`review-ai:${session.user.id}`, { limit: 60, windowMs: 60_000 }); if (rl) return rl;

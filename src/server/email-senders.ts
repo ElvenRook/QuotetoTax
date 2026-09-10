@@ -610,6 +610,52 @@ export async function sendQuoteFollowUp(
 }
 
 // ----------------------------------------------------------------------------
+// Client portal magic link email — fire-and-forget, no EmailRecord
+// ----------------------------------------------------------------------------
+
+/**
+ * Send a magic-link email to a client for portal access. Best-effort: never
+ * throws — a broken email shouldn't block the flow. Returns true if sent.
+ */
+export async function sendClientPortalMagicLink(
+  clientEmail: string,
+  clientName: string,
+  businessName: string,
+  magicLinkUrl: string,
+): Promise<boolean> {
+  const send = getTransport();
+  if (!send) return false;
+
+  const subject = `Sign in to ${businessName} portal`;
+  const message = [
+    `Hi ${clientName},`,
+    "",
+    `Click the link below to sign in to the ${businessName} client portal.`,
+    "This link expires in 15 minutes and can only be used once.",
+    "",
+    magicLinkUrl,
+    "",
+    "If you didn't request this, you can safely ignore this email.",
+  ].join("\n");
+
+  try {
+    await emailBreaker.call(
+      () =>
+        retry(
+          () => send.send({ to: clientEmail, subject, text: message }),
+          { attempts: 3, baseDelayMs: 300, maxDelayMs: 2000, isRetryable: emailRetryable },
+        ),
+      emailRetryable,
+    );
+    log("info", "portal.magic_link_sent", { email: clientEmail });
+    return true;
+  } catch (e) {
+    log("warn", "portal.magic_link_failed", { email: clientEmail, error: emailFailureMessage(e) });
+    return false;
+  }
+}
+
+// ----------------------------------------------------------------------------
 // Team invitation email — fire-and-forget, no EmailRecord (org-level)
 // ----------------------------------------------------------------------------
 

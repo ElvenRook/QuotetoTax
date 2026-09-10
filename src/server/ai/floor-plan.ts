@@ -5,6 +5,7 @@ import { readAttachmentFile } from "@/server/storage";
 import { chatCompletion } from "@/server/ai/provider";
 import { isAiConfigured } from "@/lib/env";
 import type { FloorPlanDto, DetectedRoom } from "@/server/floor-plans";
+import { convertPdfToImages, preprocessImageForAi } from "@/server/floor-plans";
 
 // ---------------------------------------------------------------------------
 // Floor Plan AI — room detection via vision + trade item generation
@@ -434,8 +435,17 @@ export function generateTradeItemsFromRooms(
 // ---------------------------------------------------------------------------
 
 async function readFloorPlanBuffer(floorPlan: FloorPlanDto): Promise<{ buffer: Buffer; mimeType: string }> {
-  const buffer = await readAttachmentFile(floorPlan.storagePath);
-  return { buffer, mimeType: floorPlan.mimeType };
+  let buffer = await readAttachmentFile(floorPlan.storagePath);
+
+  // If PDF, convert to image first (use first page)
+  if (floorPlan.mimeType === "application/pdf") {
+    const { firstPage } = await convertPdfToImages(buffer);
+    buffer = firstPage;
+  }
+
+  // Preprocess for AI: resize if too large, compress to JPEG
+  const processed = await preprocessImageForAi(buffer, floorPlan.mimeType);
+  return processed;
 }
 
 function parseJsonObject(raw: string): unknown {

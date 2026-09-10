@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
-import { authorize } from "@/server/rbac";
+import { authorizeOrg } from "@/server/authorize-org";
 import { createInvoiceFromQuotation, createManualInvoice, listInvoices, type InvoiceListOptions } from "@/server/invoices";
 import { invoiceCreateSchema } from "@/lib/validators";
 import { intParam } from "@/lib/query";
@@ -14,8 +14,10 @@ const VALID_STATUSES: InvoiceStatus[] = ["DRAFT", "SENT", "PARTIAL", "PAID", "OV
 // POST /api/invoices — create a manual invoice, or invoice an ACCEPTED quotation
 export async function POST(req: NextRequest) {
   try {
-    const { session, businessId, role } = await requireOrg();
-    authorize(role, "invoice:create");
+    const orgCtx = await requireOrg();
+
+    const { session, businessId } = orgCtx;
+    authorizeOrg(orgCtx, "invoice:create");
     const limited = rateLimitHeaders(`create-invoice:${getClientIp(req)}`, { limit: 30, windowMs: 60_000 });
     if (limited) return limited;
     const body = await readJson(req);
@@ -69,8 +71,10 @@ export async function POST(req: NextRequest) {
 // GET /api/invoices?q=&status=&type=&page=&limit=&sort=
 export async function GET(req: NextRequest) {
   try {
-    const { session: _session, businessId, role } = await requireOrg();
-    authorize(role, "invoice:read");
+    const orgCtx = await requireOrg();
+
+    const { session: _session, businessId, activeTeamId } = orgCtx;
+    authorizeOrg(orgCtx, "invoice:read");
     const url = new URL(req.url);
     const status = (url.searchParams.get("status") as InvoiceStatus | null) ?? undefined;
     const typeParam = url.searchParams.get("type");
@@ -80,6 +84,7 @@ export async function GET(req: NextRequest) {
       type: typeParam === "CREDIT_NOTE" ? "CREDIT_NOTE" : typeParam === "INVOICE" ? "INVOICE" : undefined,
       createdById: url.searchParams.get("createdById") ?? undefined,
       assignedToId: url.searchParams.get("assignedToId") ?? undefined,
+      teamId: activeTeamId,
       page: intParam(url.searchParams.get("page"), 1, { min: 1 }),
       limit: intParam(url.searchParams.get("limit"), 20, { min: 1 }),
       sort: (url.searchParams.get("sort") as InvoiceListOptions["sort"]) ?? "updated",

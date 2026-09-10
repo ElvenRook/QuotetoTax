@@ -21,6 +21,7 @@ interface ClientRow {
   email: string | null;
   phone: string | null;
   city: string | null;
+  clientTeams: { teamId: string }[];
 }
 
 const PAGE_SIZE = 20;
