@@ -138,6 +138,7 @@ export function PurchaseOrderPdf({
           <View>
             {business.logoDataUri ? (
               <View style={styles.logoWrap}>
+                {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt prop */}
                 <Image src={business.logoDataUri} style={styles.logo} />
               </View>
             ) : null}

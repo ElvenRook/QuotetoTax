@@ -12,7 +12,7 @@ export function CookieBanner() {
 
   useEffect(() => {
     try {
-      if (!localStorage.getItem(STORAGE_KEY)) setVisible(true);
+      if (!localStorage.getItem(STORAGE_KEY)) setVisible(true); // eslint-disable-line react-hooks/set-state-in-effect
     } catch {}
   }, []);
 

@@ -129,8 +129,8 @@ describe("RBAC permission matrix", () => {
 
   describe("unknown role", () => {
     it("denies all permissions", () => {
-      expect(can("unknown" as any, "quotation:read")).toBe(false);
-      expect(can("unknown" as any, "quotation:create")).toBe(false);
+      expect(can("unknown" as any, "quotation:read")).toBe(false); // eslint-disable-line @typescript-eslint/no-explicit-any
+      expect(can("unknown" as any, "quotation:create")).toBe(false); // eslint-disable-line @typescript-eslint/no-explicit-any
     });
   });
 });
@@ -146,7 +146,7 @@ describe("authorize()", () => {
     try {
       authorize("member", "quotation:delete");
       expect.fail("should have thrown");
-    } catch (e: any) {
+    } catch (e: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
       expect(e.status).toBe(403);
       expect(e.message).toContain("quotation:delete");
     }
@@ -156,7 +156,7 @@ describe("authorize()", () => {
     try {
       authorize("admin", "settings:update");
       expect.fail("should have thrown");
-    } catch (e: any) {
+    } catch (e: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
       expect(e.status).toBe(403);
     }
   });

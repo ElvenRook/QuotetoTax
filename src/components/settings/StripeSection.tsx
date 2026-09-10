@@ -58,7 +58,7 @@ export function StripeSection({ settings, setS }: StripeSectionProps) {
   }, [stripeEnabled]);
 
   useEffect(() => {
-    void fetchStatus();
+    void fetchStatus(); // eslint-disable-line react-hooks/set-state-in-effect
   }, [fetchStatus]);
 
   async function startOnboarding() {

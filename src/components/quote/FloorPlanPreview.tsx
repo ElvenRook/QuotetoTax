@@ -75,6 +75,7 @@ export function FloorPlanPreview({ imageUrl, rooms, filename, calibrated, mimeTy
             </a>
           </div>
         ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- dynamic blob URL from server
           <img
             src={imageUrl}
             alt={filename}

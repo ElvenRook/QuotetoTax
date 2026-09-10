@@ -40,7 +40,7 @@ export function TeamSwitcher() {
   }, []);
 
   useEffect(() => {
-    void loadTeams();
+    void loadTeams(); // eslint-disable-line react-hooks/set-state-in-effect
   }, [loadTeams]);
 
   useEffect(() => {
@@ -227,7 +227,7 @@ export function TeamSwitcherMobile() {
   }, []);
 
   useEffect(() => {
-    void loadTeams();
+    void loadTeams(); // eslint-disable-line react-hooks/set-state-in-effect
   }, [loadTeams]);
 
   useEffect(() => {

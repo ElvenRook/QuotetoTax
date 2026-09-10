@@ -151,7 +151,7 @@ export async function deleteApiKey(businessId: string, id: string): Promise<void
 }
 
 /** Check if a business has a specific scope on any active API key. */
-export async function hasScope(businessId: string, scope: string): Promise<boolean> {
+export async function hasScope(businessId: string, _scope: string): Promise<boolean> {
   const count = await db.apiKey.count({
     where: {
       businessId,

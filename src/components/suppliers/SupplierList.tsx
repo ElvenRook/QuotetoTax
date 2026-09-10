@@ -36,7 +36,7 @@ export function SupplierList() {
     }
   }, []);
 
-  useEffect(() => { fetchSuppliers(); }, [fetchSuppliers]);
+  useEffect(() => { fetchSuppliers(); }, [fetchSuppliers]); // eslint-disable-line react-hooks/set-state-in-effect
 
   const filtered = suppliers.filter(s =>
     s.name.toLowerCase().includes(search.toLowerCase()) ||

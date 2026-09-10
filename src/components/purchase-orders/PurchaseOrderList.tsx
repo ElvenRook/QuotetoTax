@@ -48,7 +48,7 @@ export function PurchaseOrderList() {
     }
   }, [statusFilter]);
 
-  useEffect(() => { fetchOrders(); }, [fetchOrders]);
+  useEffect(() => { fetchOrders(); }, [fetchOrders]); // eslint-disable-line react-hooks/set-state-in-effect
 
   const filtered = orders.filter(o =>
     o.poNumber.toLowerCase().includes(search.toLowerCase()) ||

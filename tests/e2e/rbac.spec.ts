@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { signIn, gotoStable, OWNER_EMAIL } from "./helpers";
+import { signIn, gotoStable } from "./helpers";
 
 test.describe("RBAC & multi-tenancy", () => {
   test.describe("owner access", () => {

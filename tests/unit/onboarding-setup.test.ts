@@ -66,7 +66,7 @@ function buildSession(userId: string, orgId?: string) {
   };
 }
 
-function makeReq(method: string, url: string, body?: unknown): any {
+function makeReq(method: string, url: string, body?: unknown): Request {
   const headers: Record<string, string> = { "x-forwarded-for": "127.0.0.1" };
   const init: RequestInit = { method, headers };
   if (body !== undefined && method !== "GET") {
@@ -144,7 +144,7 @@ describe("POST /api/onboarding/setup", () => {
       postcode: "SW1A 1AA",
     });
 
-    const res = await onboardingRoute.POST(req as any);
+    const res = await onboardingRoute.POST(req as any); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body.ok).toBe(true);
@@ -185,7 +185,7 @@ describe("POST /api/onboarding/setup", () => {
     });
 
     // First call creates
-    const res1 = await onboardingRoute.POST(req as any);
+    const res1 = await onboardingRoute.POST(req as any); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(res1.status).toBe(201);
     const body1 = await res1.json();
 
@@ -193,7 +193,7 @@ describe("POST /api/onboarding/setup", () => {
     const req2 = makeReq("POST", "http://localhost/api/onboarding/setup", {
       name: "Second Business",
     });
-    const res2 = await onboardingRoute.POST(req2 as any);
+    const res2 = await onboardingRoute.POST(req2 as any); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(res2.status).toBe(200);
     const body2 = await res2.json();
     expect(body2.data.alreadySetup).toBe(true);
@@ -211,7 +211,7 @@ describe("POST /api/onboarding/setup", () => {
       name: "No Auth Business",
     });
 
-    const res = await onboardingRoute.POST(req as any);
+    const res = await onboardingRoute.POST(req as any); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(res.status).toBe(401);
   });
 
@@ -222,7 +222,7 @@ describe("POST /api/onboarding/setup", () => {
       name: "", // empty name
     });
 
-    const res = await onboardingRoute.POST(req as any);
+    const res = await onboardingRoute.POST(req as any); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(res.status).toBe(400);
   });
 });
@@ -314,12 +314,12 @@ describe("Org-aware data resolution", () => {
     setMockSession(buildSession(ownerA.id, orgA));
 
     const req = makeReq("GET", "http://localhost/api/quotations");
-    const res = await quotationsRoute.GET(req as any);
+    const res = await quotationsRoute.GET(req as any); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.ok).toBe(true);
 
-    const titles = body.data.items.map((q: any) => q.title);
+    const titles = body.data.items.map((q: any) => q.title); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(titles).toContain("Alpha Quote");
     expect(titles).not.toContain("Beta Quote");
   });
@@ -328,12 +328,12 @@ describe("Org-aware data resolution", () => {
     setMockSession(buildSession(ownerA.id, orgB));
 
     const req = makeReq("GET", "http://localhost/api/quotations");
-    const res = await quotationsRoute.GET(req as any);
+    const res = await quotationsRoute.GET(req as any); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.ok).toBe(true);
 
-    const titles = body.data.items.map((q: any) => q.title);
+    const titles = body.data.items.map((q: any) => q.title); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(titles).toContain("Beta Quote");
     expect(titles).not.toContain("Alpha Quote");
   });
@@ -342,12 +342,12 @@ describe("Org-aware data resolution", () => {
     setMockSession(buildSession(ownerA.id, orgA));
 
     const req = makeReq("GET", "http://localhost/api/clients");
-    const res = await clientsRoute.GET(req as any);
+    const res = await clientsRoute.GET(req as any); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.ok).toBe(true);
 
-    const names = body.data.items.map((c: any) => c.name);
+    const names = body.data.items.map((c: any) => c.name); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(names).toContain("Client A1");
     expect(names).not.toContain("Client B1");
   });
@@ -356,7 +356,7 @@ describe("Org-aware data resolution", () => {
     setMockSession(buildSession(ownerA.id, undefined));
 
     const req = makeReq("GET", "http://localhost/api/quotations");
-    const res = await quotationsRoute.GET(req as any);
+    const res = await quotationsRoute.GET(req as any); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(res.status).toBe(200);
   });
 
@@ -367,7 +367,7 @@ describe("Org-aware data resolution", () => {
     setMockSession(buildSession(businessless.id, undefined));
 
     const req = makeReq("GET", "http://localhost/api/quotations");
-    const res = await quotationsRoute.GET(req as any);
+    const res = await quotationsRoute.GET(req as any); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(res.status).toBe(400);
   });
 
@@ -379,7 +379,7 @@ describe("Org-aware data resolution", () => {
     setMockSession(buildSession(outsider.id, orgA));
 
     const req = makeReq("GET", "http://localhost/api/quotations");
-    const res = await quotationsRoute.GET(req as any);
+    const res = await quotationsRoute.GET(req as any); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(res.status).toBe(403);
   });
 });
