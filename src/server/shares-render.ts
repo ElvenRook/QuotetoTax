@@ -456,6 +456,11 @@ export async function getShare(token: string): Promise<ShareViewDto> {
     };
   }
 
+  // CERTIFICATE branch
+  if (link.documentType === "CERTIFICATE") {
+    return getCertificateShareView(link);
+  }
+
   const invoice = await db.invoice.findFirst({
     where: { id: link.invoiceId ?? "", businessId: link.businessId },
     select: {
@@ -607,6 +612,171 @@ export async function getShare(token: string): Promise<ShareViewDto> {
     discountPence: null,
     discountType: null,
     revision: invoice.revision,
+    creditNoteOfNumber: null,
+    creditNoteReason: null,
+  };
+}
+
+// Certificate share view
+async function getCertificateShareView(link: { certificateId: string | null; businessId: string }): Promise<ShareViewDto> {
+  if (!link.certificateId) throw new ApiError("Certificate share link missing certificate reference", 400);
+
+  const cert = await db.certificate.findFirst({
+    where: { id: link.certificateId, businessId: link.businessId },
+    select: {
+      certificateNumber: true,
+      certificateType: true,
+      customLabel: true,
+      status: true,
+      inspectionDate: true,
+      validUntil: true,
+      propertyAddressLine1: true,
+      propertyAddressLine2: true,
+      propertyCity: true,
+      propertyPostcode: true,
+      engineerName: true,
+      engineerRegNumber: true,
+      business: {
+        select: {
+          name: true,
+          phone: true,
+          email: true,
+          logoData: true,
+          logoMimeType: true,
+          contactName: true,
+          addressLine1: true,
+          addressLine2: true,
+          city: true,
+          postcode: true,
+          registrationNo: true,
+          settings: {
+            select: {
+              gasSafeRegistrationNumber: true,
+              niceicRegistrationNumber: true,
+              ecaRegistrationNumber: true,
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!cert) throw new ApiError("Certificate not found", 404);
+
+  const certTypeLabels: Record<string, string> = {
+    // Gas & Oil
+    CP12: "Gas Safety Certificate",
+    CP14: "Gas Warning Notice",
+    BOILER_INSTALL: "Boiler Installation Certificate",
+    BOILER_SERVICE: "Boiler Service Record",
+    COMMERCIAL_GAS: "Commercial Catering Gas Inspection",
+    OIL_INSTALL: "Oil Installation Completion Report (CD/10)",
+    OIL_SERVICE: "Oil Service & Commissioning Report (CD/11)",
+    OIL_LANDLORD: "Landlord Oil Installation Safety Check (CD/12)",
+    OIL_WARNING: "Oil Warning and Advice Notice (CD/14)",
+    // Electrical
+    EICR: "Electrical Installation Condition Report",
+    EIC: "Electrical Installation Certificate",
+    MINOR_WORKS: "Minor Works Certificate",
+    PAT: "PAT Test Certificate",
+    DANGER_NOTICE: "Electrical Danger Notice",
+    EV_CHARGER: "EV Charger Installation Certificate",
+    SOLAR_PV: "Solar PV Installation Certificate",
+    // Fire Safety
+    FIRE_ALARM: "Fire Alarm Certificate",
+    EMERGENCY_LIGHT: "Emergency Lighting Certificate",
+    FIRE_RISK: "Fire Risk Assessment",
+    // Safety & Access
+    LEGIONELLA: "Legionella Risk Assessment",
+    RISK_ASSESSMENT: "Risk Assessment",
+    METHOD_STATEMENT: "Method Statement",
+    ASBESTOS: "Asbestos Management Certificate",
+    PASMA: "PASMA Certificate",
+    IPAF: "IPAF Certificate",
+    CSCS: "CSCS Card",
+    // Water & Environmental
+    WATER_REGS: "Water Regulations Certificate",
+    F_GAS: "F-Gas Certificate",
+    // Renewables & Energy
+    MCS: "MCS Installation Certificate",
+    EPC: "Energy Performance Certificate",
+    // Catch-all
+    UPLOAD: "Certificate",
+  };
+
+  return {
+    documentType: "CERTIFICATE" as ShareDocumentType,
+    number: cert.certificateNumber,
+    title: cert.customLabel || certTypeLabels[cert.certificateType] || "Certificate",
+    status: cert.status,
+    currency: "GBP",
+    issuedAt: cert.inspectionDate.toISOString(),
+    validUntil: cert.validUntil ? cert.validUntil.toISOString() : null,
+    dueAt: null,
+    paymentTerms: null,
+    netSubtotalPence: null,
+    vatAmountPence: null,
+    grandTotalPence: null,
+    outstandingPence: null,
+    business: {
+      name: cert.business.name,
+      phone: cert.business.phone,
+      email: cert.business.email,
+      logoDataUri: logoDataUri(cert.business.logoData, cert.business.logoMimeType),
+      contactName: cert.business.contactName ?? null,
+      addressLine1: cert.business.addressLine1 ?? null,
+      addressLine2: cert.business.addressLine2 ?? null,
+      city: cert.business.city ?? null,
+      postcode: cert.business.postcode ?? null,
+      website: null,
+      businessHours: null,
+      registrationNo: cert.business.registrationNo ?? null,
+      vatNumber: null,
+    },
+    client: null,
+    lineItems: [],
+    bankAccountName: null,
+    bankSortCode: null,
+    bankAccountNumber: null,
+    bankName: null,
+    customerAcceptedAt: null,
+    customerDeclinedAt: null,
+    customerDeclineReason: null,
+    acceptedByName: null,
+    termsAndConditions: null,
+    showCancellationNotice: false,
+    businessEmail: cert.business.email ?? null,
+    businessAddress: null,
+    earlyStartConsent: false,
+    earlyStartConsentDate: null,
+    earlyStartConsentIp: null,
+    depositPercentBp: null,
+    paymentScheduleJson: null,
+    settings: {
+      defaultDepositPercentBp: null,
+      requireDeposit: false,
+    },
+    description: null,
+    scopeOfWork: null,
+    siteAddressLine1: cert.propertyAddressLine1 ?? null,
+    siteCity: cert.propertyCity ?? null,
+    sitePostcode: cert.propertyPostcode ?? null,
+    startDate: null,
+    completionDate: null,
+    tradeType: null,
+    specFieldsJson: null,
+    methodStatement: null,
+    riskAssessmentJson: null,
+    scheduleJson: null,
+    assumptionsJson: null,
+    exclusionsJson: null,
+    variationClause: null,
+    dayRatePence: null,
+    calloutRatePence: null,
+    priceFixPeriodDays: null,
+    priceFluctuationThresholdBp: null,
+    discountPence: null,
+    discountType: null,
+    revision: 0,
     creditNoteOfNumber: null,
     creditNoteReason: null,
   };

@@ -40,6 +40,7 @@ enum ShareDocumentType {
   QUOTATION
   INVOICE
   CREDIT_NOTE
+  CERTIFICATE
 }
 
 enum LineItemCategory {
@@ -421,6 +422,7 @@ model Organization {
   mileageLogs              MileageLog[]
   jobCostings              JobCosting[]
   assets                   Asset[]
+  certificates            Certificate[]
   cisDeductions            CisDeduction[]
   vatComputations          VatComputation[]
   receipts                 Receipt[]
@@ -466,6 +468,7 @@ model Business {
   creditNoteSeq  Int           @default(0)
   paymentSeq     Int           @default(0)
   poSeq          Int           @default(0)
+  certSeq        Int           @default(0)
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
   deletedAt      DateTime?
@@ -510,6 +513,7 @@ model Business {
   stripeCustomers          StripeCustomer[]
   suppliers                Supplier[]
   purchaseOrders           PurchaseOrder[]
+  certificates            Certificate[]
   apiKeys                  ApiKey[]
   webhookSubscriptions     WebhookSubscription[]
 
@@ -630,6 +634,15 @@ model BusinessSettings {
   // Bank transfer reference (shown on invoices for manual FPS/CHAPS)
   bankPaymentReference String?
 
+  // Trade body registrations (for certificate headers)
+  gasSafeRegistrationNumber  String?
+  niceicRegistrationNumber   String?
+  ecaRegistrationNumber      String?
+  competentPersonSchemeId    String?
+
+  // Certificate config
+  defaultCertReminderDays  Int  @default(30)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -673,6 +686,7 @@ model Client {
   portalTokens      ClientPortalToken[]
   portalSessions    ClientSession[]
   stripeCustomers   StripeCustomer[]
+  certificates      Certificate[]
 
   @@index([businessId, name])
   @@index([businessId, deletedAt])
@@ -873,6 +887,7 @@ model Quotation {
   jobCosting    JobCosting?
   calendarEvents CalendarEvent[]
   purchaseOrders PurchaseOrder[]
+  certificates   Certificate[]
 
   @@unique([businessId, quoteNumber])
   @@index([businessId, status])
@@ -1175,6 +1190,8 @@ model ShareLink {
   quotation      Quotation?        @relation(fields: [quotationId], references: [id], onDelete: Cascade)
   invoiceId      String?
   invoice        Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  certificateId  String?
+  certificate    Certificate?      @relation(fields: [certificateId], references: [id], onDelete: Cascade)
   // 192-bit random token — the share URL's capability: unguessable, expires
   // after 30 days, and revocable. Never rendered in any client UI.
   token          String            @unique
@@ -1196,6 +1213,125 @@ model ShareLink {
   @@index([businessId, createdAt])
   @@index([quotationId])
   @@index([invoiceId])
+  @@index([organizationId])
+}
+
+// ---------------------------------------------------------------------------
+// Compliance Certificates — dual-mode: generate from templates OR upload existing
+// ---------------------------------------------------------------------------
+
+enum CertificateType {
+  // Gas & Oil
+  CP12               // Gas Safety Record (Landlord/Homeowner)
+  CP14               // Gas Warning Notice
+  BOILER_INSTALL     // Boiler Installation/Commissioning
+  BOILER_SERVICE     // Boiler Service/Maintenance Record
+  COMMERCIAL_GAS     // Commercial Catering Gas Inspection
+  OIL_INSTALL        // Oil Firing Installation Completion (CD/10)
+  OIL_SERVICE        // Oil Firing Servicing & Commissioning (CD/11)
+  OIL_LANDLORD       // Landlord Oil Installation Safety Check (CD/12)
+  OIL_WARNING        // Oil Warning and Advice Notice (CD/14)
+  // Electrical
+  EICR               // Electrical Installation Condition Report (BS 7671)
+  EIC                // Electrical Installation Certificate (BS 7671)
+  MINOR_WORKS        // Minor Electrical Installation Works Certificate (BS 7671)
+  PAT                // Portable Appliance Testing
+  DANGER_NOTICE      // Electrical Danger Notice
+  EV_CHARGER         // EV Charger Installation Certificate (EVEIC)
+  SOLAR_PV           // Solar PV Installation Certificate
+  // Fire Safety
+  FIRE_ALARM         // Fire Detection & Alarm System
+  EMERGENCY_LIGHT    // Emergency Lighting
+  FIRE_RISK          // Fire Risk Assessment
+  // Safety & Access
+  LEGIONELLA         // Legionella Risk Assessment
+  RISK_ASSESSMENT    // Generic Risk Assessment (all trades)
+  METHOD_STATEMENT   // Generic Method Statement (all trades)
+  ASBESTOS           // Asbestos Management/Removal Certificate
+  PASMA              // Mobile Tower Scaffolding (PASMA)
+  IPAF               // Mobile Elevating Work Platform (IPAF)
+  CSCS               // Construction Skills Certification Scheme
+  // Water & Environmental
+  WATER_REGS         // Water Regulations Compliance (G3/WRAS)
+  F_GAS              // F-Gas Refrigerant Handling Certificate
+  // Renewables & Energy
+  MCS                // MCS Installation Certificate (renewables)
+  EPC                // Energy Performance Certificate
+  // Catch-all
+  UPLOAD             // Uploaded certificate (any trade, any type)
+}
+
+enum CertificateStatus {
+  DRAFT
+  COMPLETED
+  ARCHIVED
+}
+
+enum CertificateSource {
+  GENERATED  // Created from template
+  UPLOADED   // Uploaded PDF/image
+}
+
+model Certificate {
+  id              String            @id @default(cuid())
+  businessId      String
+  business        Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId  String
+  organization    Organization?     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  clientId        String?
+  client          Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  quotationId     String?
+  quotation       Quotation?        @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+
+  // Certificate identity
+  certificateType     CertificateType
+  certificateNumber   String          // auto-generated per business (unique)
+  customLabel         String?         // user-friendly label for UPLOAD type (e.g. "CSCS Card")
+  status              CertificateStatus @default(DRAFT)
+  source              CertificateSource @default(GENERATED)
+
+  // Inspection / document details
+  inspectionDate  DateTime
+  validUntil      DateTime?
+
+  // Property address (snapshot or manual)
+  propertyAddressLine1 String?
+  propertyAddressLine2 String?
+  propertyCity         String?
+  propertyPostcode     String?
+
+  // Type-specific data (JSON blob for template fields)
+  // CP12: { appliances: [...], pipeworkOutcome, tightnessTest, ... }
+  // EICR: { purpose, premisesType, overallCondition, observations: [...], ... }
+  // UPLOAD: { issuingBody, notes, originalIssueDate }
+  dataJson        String            @default("{}")
+
+  // Engineer sign-off (for generated certs)
+  engineerName        String?
+  engineerSignature   String?        // data URL of signature image
+  engineerSignedAt    DateTime?
+  engineerRegNumber   String?        // Gas Safe / NICEIC / ECA number
+  engineerIdCardNumber String?
+
+  // File storage (for uploaded certs AND generated PDFs)
+  pdfPath              String?      // path to PDF in STORAGE_DIR
+  originalFileName     String?      // original filename for uploads
+  mimeType             String?      // content type
+  fileSizeBytes        Int?         // file size
+
+  // Audit
+  createdById      String
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  // Relations
+  shareLinks       ShareLink[]
+
+  @@unique([businessId, certificateNumber])
+  @@index([businessId, certificateType])
+  @@index([businessId, validUntil])
+  @@index([clientId])
+  @@index([businessId, status])
   @@index([organizationId])
 }
 

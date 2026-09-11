@@ -147,6 +147,11 @@ export const businessSettingsUpdateSchema = z.object({
   reminderConfigJson: nullableText(1000),
   mileageRateConfig: nullableText(2000),
   bankPaymentReference: nullableText(50),
+  gasSafeRegistrationNumber: nullableText(32),
+  niceicRegistrationNumber: nullableText(32),
+  ecaRegistrationNumber: nullableText(32),
+  competentPersonSchemeId: nullableText(32),
+  defaultCertReminderDays: z.number().int().min(1).max(365).optional(),
 });
 
 export const businessUpdateSchema = z.object({

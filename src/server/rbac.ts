@@ -12,7 +12,7 @@ const MATRIX: Record<AppRole, Permission[]> = {
     "quotation:*", "invoice:*", "client:*", "calendar:*", "settings:*",
     "team:*", "expense:*", "mileage:*", "job:*", "asset:*", "bank:*",
     "receipt:*", "vat:*", "cis:*", "tax:*", "recurringInvoice:*", "floorPlan:*",
-    "audit:*", "notification:*",
+    "audit:*", "notification:*", "certificate:*",
   ],
   admin: [
     "quotation:*", "invoice:*", "client:*", "calendar:*", "settings:read",
@@ -20,7 +20,7 @@ const MATRIX: Record<AppRole, Permission[]> = {
     "expense:*", "mileage:*", "job:*", "asset:*", "bank:*",
     "receipt:*", "vat:*", "cis:*", "tax:read",
     "recurringInvoice:*", "floorPlan:*",
-    "audit:read", "notification:*",
+    "audit:read", "notification:*", "certificate:*",
   ],
   member: [
     "quotation:create", "quotation:read", "quotation:update",
@@ -39,6 +39,7 @@ const MATRIX: Record<AppRole, Permission[]> = {
     "tax:read",
     "recurringInvoice:create", "recurringInvoice:read",
     "floorPlan:create", "floorPlan:read", "floorPlan:update",
+    "certificate:create", "certificate:read", "certificate:update",
   ],
 };
 

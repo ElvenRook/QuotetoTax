@@ -158,6 +158,11 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch, b
     "reminderConfigJson",
     "mileageRateConfig",
     "bankPaymentReference",
+    "gasSafeRegistrationNumber",
+    "niceicRegistrationNumber",
+    "ecaRegistrationNumber",
+    "competentPersonSchemeId",
+    "defaultCertReminderDays",
   ]);
   const cleaned = sanitizeNumbers(allowed, [
     "vatRateBp",
@@ -174,6 +179,7 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch, b
     "priceFixPeriodDays",
     "defaultDepositPercentBp",
     "recurringInvoiceRemindDays",
+    "defaultCertReminderDays",
   ]);
   return db.businessSettings.update({
     where: { businessId: existing.id },

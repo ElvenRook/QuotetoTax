@@ -25,6 +25,7 @@ import { TodayScheduleCard } from "@/components/dashboard/TodayScheduleCard";
 import { ActivityFeed } from "@/components/dashboard/ActivityFeed";
 import { TeamMetricsCard } from "@/components/dashboard/TeamMetricsCard";
 import { UserMetricsCard } from "@/components/dashboard/UserMetricsCard";
+import { ComplianceSummaryCard } from "@/components/dashboard/ComplianceSummaryCard";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
@@ -158,6 +159,8 @@ export function Dashboard() {
       <TaxYearSummaryCard className="mt-6" />
 
       <UnmatchedTransactionsCard className="mt-6" />
+
+      <ComplianceSummaryCard className="mt-6" />
 
       {stats.receivables ? <ReceivablesCard receivables={stats.receivables} className="mt-6" /> : null}
 

@@ -4,14 +4,14 @@ import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { saveAttachmentFile, readAttachmentFile, deleteAttachmentFile } from "@/server/storage";
 import { log } from "@/lib/log";
-import { pdf } from "pdf-to-img";
 
 // ---------------------------------------------------------------------------
-// PDF-to-Image conversion
+// PDF-to-Image conversion (dynamic import to avoid build issues)
 // ---------------------------------------------------------------------------
 
 /** Convert a PDF buffer to PNG images (one per page). Returns first page only for AI processing. */
 export async function convertPdfToImages(pdfBuffer: Buffer): Promise<{ firstPage: Buffer; pageCount: number }> {
+  const { pdf } = await import("pdf-to-img");
   const uint8Array = new Uint8Array(pdfBuffer);
 
   const doc = await pdf(uint8Array, { scale: 3 }); // scale 3 = 216 DPI equivalent

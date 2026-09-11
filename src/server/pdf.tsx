@@ -584,3 +584,146 @@ export async function renderPurchaseOrderPdf(ownerId: string, businessId: string
 
   return Buffer.from(pdf);
 }
+
+// ---------------------------------------------------------------------------
+// Certificate PDF Rendering
+// ---------------------------------------------------------------------------
+
+import { getCertificate } from "@/server/certificates";
+import { CertificatePdf } from "@/components/pdf/CertificatePdf";
+import { Cp12Pdf } from "@/components/pdf/Cp12Pdf";
+import { EicrPdf } from "@/components/pdf/EicrPdf";
+import { EicPdf } from "@/components/pdf/EicPdf";
+import { MinorWorksPdf } from "@/components/pdf/MinorWorksPdf";
+import { Cp14Pdf } from "@/components/pdf/Cp14Pdf";
+import { OilInstallPdf } from "@/components/pdf/OilInstallPdf";
+import { PatTestPdf } from "@/components/pdf/PatTestPdf";
+import { BoilerServicePdf } from "@/components/pdf/BoilerServicePdf";
+import { LegionellaPdf } from "@/components/pdf/LegionellaPdf";
+import { FireRiskPdf } from "@/components/pdf/FireRiskPdf";
+import { CommercialGasPdf } from "@/components/pdf/CommercialGasPdf";
+import { EmergencyLightPdf } from "@/components/pdf/EmergencyLightPdf";
+import { FireAlarmPdf } from "@/components/pdf/FireAlarmPdf";
+import { EvChargerPdf } from "@/components/pdf/EvChargerPdf";
+import { SolarPvPdf } from "@/components/pdf/SolarPvPdf";
+import type { CertificatePdfBusinessInfo } from "@/components/pdf/CertificatePdf";
+
+/**
+ * Render a PDF for the given certificate.
+ * Selects the appropriate template based on certificate type.
+ */
+export async function renderCertificatePdf(businessId: string, certificateId: string): Promise<Buffer> {
+  const cert = await getCertificate(businessId, certificateId);
+
+  const business = await db.business.findFirst({
+    where: { id: businessId, deletedAt: null },
+    select: {
+      name: true,
+      contactName: true,
+      addressLine1: true,
+      addressLine2: true,
+      city: true,
+      county: true,
+      postcode: true,
+      phone: true,
+      email: true,
+      registrationNo: true,
+      logoData: true,
+      logoMimeType: true,
+      settings: {
+        select: {
+          gasSafeRegistrationNumber: true,
+          niceicRegistrationNumber: true,
+          ecaRegistrationNumber: true,
+        },
+      },
+    },
+  });
+
+  if (!business) throw new ApiError("Business not found", 404);
+
+  const businessInfo: CertificatePdfBusinessInfo = {
+    name: business.name,
+    contactName: business.contactName,
+    addressLine1: business.addressLine1,
+    addressLine2: business.addressLine2,
+    city: business.city,
+    county: business.county,
+    postcode: business.postcode,
+    phone: business.phone,
+    email: business.email,
+    registrationNo: business.registrationNo,
+    gasSafeRegistrationNumber: business.settings?.gasSafeRegistrationNumber,
+    niceicRegistrationNumber: business.settings?.niceicRegistrationNumber,
+    ecaRegistrationNumber: business.settings?.ecaRegistrationNumber,
+    logoDataUri: business.logoData && business.logoMimeType
+      ? `data:${business.logoMimeType};base64,${Buffer.from(business.logoData).toString("base64")}`
+      : null,
+  };
+
+  let PdfComponent;
+
+  switch (cert.certificateType) {
+    // Gas & Oil
+    case "CP12":
+      PdfComponent = Cp12Pdf;
+      break;
+    case "CP14":
+      PdfComponent = Cp14Pdf;
+      break;
+    case "OIL_INSTALL":
+      PdfComponent = OilInstallPdf;
+      break;
+    // Electrical
+    case "EICR":
+      PdfComponent = EicrPdf;
+      break;
+    case "EIC":
+      PdfComponent = EicPdf;
+      break;
+    case "MINOR_WORKS":
+      PdfComponent = MinorWorksPdf;
+      break;
+    case "PAT":
+      PdfComponent = PatTestPdf;
+      break;
+    // Gas & Oil — service
+    case "BOILER_SERVICE":
+      PdfComponent = BoilerServicePdf;
+      break;
+    case "LEGIONELLA":
+      PdfComponent = LegionellaPdf;
+      break;
+    case "FIRE_RISK":
+      PdfComponent = FireRiskPdf;
+      break;
+    case "COMMERCIAL_GAS":
+      PdfComponent = CommercialGasPdf;
+      break;
+    case "EMERGENCY_LIGHT":
+      PdfComponent = EmergencyLightPdf;
+      break;
+    case "FIRE_ALARM":
+      PdfComponent = FireAlarmPdf;
+      break;
+    case "EV_CHARGER":
+      PdfComponent = EvChargerPdf;
+      break;
+    case "SOLAR_PV":
+      PdfComponent = SolarPvPdf;
+      break;
+    // All other types fall back to generic template
+    default:
+      PdfComponent = CertificatePdf;
+      break;
+  }
+
+  const pdf = await renderToBuffer(
+    <PdfComponent
+      certificate={cert}
+      business={businessInfo}
+    />,
+  );
+
+  return Buffer.from(pdf);
+}

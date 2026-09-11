@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp, Wallet, Car, Briefcase, Landmark, Calculator, FileImage, FileSpreadsheet, ClipboardList, Package, Search, Truck, ShoppingCart } from "lucide-react";
+import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp, Wallet, Car, Briefcase, Landmark, Calculator, FileImage, FileSpreadsheet, ClipboardList, Package, Search, Truck, ShoppingCart, Shield } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { signOut } from "@/lib/auth-client";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -27,6 +27,7 @@ const NAV = [
   { href: "/suppliers", label: "Suppliers", icon: Truck },
   { href: "/purchase-orders", label: "Purchase Orders", icon: ShoppingCart },
   { href: "/assets", label: "Assets", icon: Package },
+  { href: "/certificates", label: "Certificates", icon: Shield },
   { href: "/cis", label: "CIS", icon: Landmark },
   { href: "/vat", label: "VAT", icon: Calculator },
   { href: "/self-assessment", label: "Self Assessment", icon: ClipboardList },

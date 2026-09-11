@@ -75,6 +75,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
 
   const isQuote = share.documentType === "QUOTATION";
   const isCreditNote = share.documentType === "CREDIT_NOTE";
+  const isCertificate = share.documentType === "CERTIFICATE";
   const currency = share.currency === "GBP" ? "GBP" : share.currency;
 
   return (
@@ -83,7 +84,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
         <header className="mb-6 text-center">
           <p className="text-sm font-medium text-emerald-700">{share.business.name}</p>
           <h1 className="mt-1 text-2xl font-semibold text-gray-900">
-            {isCreditNote ? "Credit Note" : isQuote ? "Quotation" : "Invoice"} {share.number}
+            {isCreditNote ? "Credit Note" : isQuote ? "Quotation" : isCertificate ? "Certificate" : "Invoice"} {share.number}
           </h1>
           <p className="mt-1 text-sm text-gray-600">{share.title}</p>
           {(share.business.phone || share.business.email) && (
@@ -103,7 +104,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
               <dt className="text-xs uppercase tracking-wide text-gray-500">Issued</dt>
               <dd className="mt-0.5 font-medium text-gray-900">{formatDate(share.issuedAt)}</dd>
             </div>
-            {isQuote ? (
+            {isQuote || isCertificate ? (
               <div>
                 <dt className="text-xs uppercase tracking-wide text-gray-500">Valid until</dt>
                 <dd className="mt-0.5 font-medium text-gray-900">{formatDate(share.validUntil)}</dd>
