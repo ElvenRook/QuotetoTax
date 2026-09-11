@@ -47,7 +47,7 @@ export function computeInvoiceTotals(
   let vatAmount = 0;
   let vatWouldHaveBeen = 0;
   for (const li of lineItems) {
-    if (li.isConfirmed === false) continue;
+    if (!li.isConfirmed) continue;
     const sub = lineSubtotalPence(li);
     net += sub;
     const lineVat = mulBp(sub, li.vatRateBp);

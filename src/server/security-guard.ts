@@ -41,7 +41,7 @@ const SIGNAL_WEIGHT: Record<Signal, number> = {
   "ai-spike": 5,
   scan: 3,
   generic: 1,
-  "auth-success": -3,
+  "auth-success": 0,
 };
 
 const store = new Map<string, Entry>();

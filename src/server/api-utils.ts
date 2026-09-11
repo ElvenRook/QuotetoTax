@@ -36,9 +36,9 @@ export async function handleApiError(e: unknown, context: { url?: string; method
   if (e instanceof SyntaxError) {
     return jsonError("Invalid JSON body", 400);
   }
-  // Prisma known request errors
+  // Prisma known request errors — generic messages to avoid leaking implementation details
   const code = (e as { code?: string }).code;
-  if (code === "P2002") return jsonError("This record already exists (unique constraint)", 409);
+  if (code === "P2002") return jsonError("This record already exists", 409);
   if (code === "P2025") return jsonError("Record not found", 404);
   captureServerError(e, { requestId, ...context });
   log("error", "api.unhandled_error", logFields({ error: e instanceof Error ? e.message : String(e) }));
@@ -50,6 +50,36 @@ export async function readJson(req: NextRequest): Promise<Record<string, unknown
   if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
     throw new ApiError("Request body too large", 413);
   }
+  // Use a streaming reader to enforce the size limit before buffering.
+  // req.text() buffers the entire body; we wrap it with a size guard.
+  const reader = req.body?.getReader();
+  if (reader) {
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+        while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.length;
+        if (totalBytes > MAX_BODY_BYTES) {
+          reader.cancel().catch(() => {});
+          throw new ApiError("Request body too large", 413);
+        }
+        chunks.push(value);
+      }
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      throw new SyntaxError("Bad request body");
+    }
+    const raw = new TextDecoder().decode(Buffer.concat(chunks.map((c) => Buffer.from(c))));
+    if (!raw.trim()) return {};
+    try {
+      return JSON.parse(raw);
+    } catch {
+      throw new SyntaxError("Bad request body");
+    }
+  }
+  // Fallback for requests without a streaming body (e.g. already buffered)
   const raw = await req.text();
   if (raw.length > MAX_BODY_BYTES) throw new ApiError("Request body too large", 413);
   if (!raw.trim()) return {};

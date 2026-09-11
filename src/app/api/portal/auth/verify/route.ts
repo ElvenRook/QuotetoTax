@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
 
     const res = NextResponse.json({
       ok: true,
-      data: { token: sessionToken, expiresAt: expiresAt.toISOString() },
+      data: { expiresAt: expiresAt.toISOString() },
     });
 
     res.cookies.set(PORTAL_SESSION_COOKIE, sessionToken, {

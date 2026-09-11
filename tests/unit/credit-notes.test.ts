@@ -147,7 +147,7 @@ describe("credit note line amounts — negative values", () => {
 
   it("computeInvoiceTotals works with negative line items", () => {
     const items = [
-      { quantity: 1, unitCostPence: -100_000, labourHours: null, labourRatePencePerHour: null, vatRateBp: 2000 },
+      { quantity: 1, unitCostPence: -100_000, labourHours: null, labourRatePencePerHour: null, vatRateBp: 2000, isConfirmed: true },
     ];
     const r = computeInvoiceTotals(items, { vatRateBp: 2000, isCisReverseCharge: false });
     expect(r.netSubtotalPence).toBe(-100_000);

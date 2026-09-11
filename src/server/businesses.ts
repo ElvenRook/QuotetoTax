@@ -23,7 +23,7 @@ export async function getBusinessIdForOwner(ownerId: string): Promise<string | n
 
 export async function getBusinessWithSettings(ownerId: string, businessId?: string) {
   const business = businessId
-    ? await db.business.findFirst({ where: { id: businessId, deletedAt: null }, include: { settings: true } })
+    ? await db.business.findFirst({ where: { id: businessId, ownerId, deletedAt: null }, include: { settings: true } })
     : await db.business.findFirst({ where: { ownerId, deletedAt: null }, include: { settings: true }, orderBy: { createdAt: "asc" } });
   if (!business) return null;
   // every business is created with settings, but guard for safety
@@ -86,7 +86,7 @@ export async function updateBusiness(
   businessId?: string,
 ): Promise<Business> {
   const existing = businessId
-    ? await db.business.findFirst({ where: { id: businessId, deletedAt: null } })
+    ? await db.business.findFirst({ where: { id: businessId, ownerId, deletedAt: null } })
     : await getBusinessByOwnerIdOrDefault(ownerId);
   if (!existing) throw new ApiError("Business not found", 404);
 
@@ -112,7 +112,7 @@ export async function updateBusiness(
 
 export async function updateBusinessSettings(ownerId: string, data: JsonPatch, businessId?: string) {
   const existing = businessId
-    ? await db.business.findFirst({ where: { id: businessId, deletedAt: null } })
+    ? await db.business.findFirst({ where: { id: businessId, ownerId, deletedAt: null } })
     : await getBusinessByOwnerIdOrDefault(ownerId);
   if (!existing) throw new ApiError("Business not found", 404);
   const allowed = pick(data, [

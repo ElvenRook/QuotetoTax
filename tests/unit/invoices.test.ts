@@ -57,8 +57,8 @@ describe("lineSubtotalPence — labour-hours preference", () => {
 
 describe("computeInvoiceTotals — VAT & CIS reverse charge", () => {
   const items = [
-    { quantity: 1, unitCostPence: 100_000, labourHours: null, labourRatePencePerHour: null, vatRateBp: 2000 },
-    { quantity: 2, unitCostPence: 5000, labourHours: null, labourRatePencePerHour: null, vatRateBp: 2000 },
+    { quantity: 1, unitCostPence: 100_000, labourHours: null, labourRatePencePerHour: null, vatRateBp: 2000, isConfirmed: true },
+    { quantity: 2, unitCostPence: 5000, labourHours: null, labourRatePencePerHour: null, vatRateBp: 2000, isConfirmed: true },
   ];
 
   it("computes net, 20% VAT and grand total", () => {
@@ -77,8 +77,8 @@ describe("computeInvoiceTotals — VAT & CIS reverse charge", () => {
 
   it("uses per-line VAT rates (mixed 20% + 5%)", () => {
     const mixed = [
-      { quantity: 1, unitCostPence: 100_000, labourHours: null, labourRatePencePerHour: null, vatRateBp: 2000 },
-      { quantity: 2, unitCostPence: 5000, labourHours: null, labourRatePencePerHour: null, vatRateBp: 500 },
+      { quantity: 1, unitCostPence: 100_000, labourHours: null, labourRatePencePerHour: null, vatRateBp: 2000, isConfirmed: true },
+      { quantity: 2, unitCostPence: 5000, labourHours: null, labourRatePencePerHour: null, vatRateBp: 500, isConfirmed: true },
     ];
     const r = computeInvoiceTotals(mixed, { vatRateBp: 2000, isCisReverseCharge: false });
     expect(r.netSubtotalPence).toBe(110_000);

@@ -2,8 +2,9 @@ import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { createCertificate, uploadCertificate, type CertificateType } from "@/server/certificates";
-import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
+import { handleApiError, jsonOk, jsonError, readJson, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { certificateCreateSchema } from "@/lib/validators";
 
 // POST /api/certificates/create — create certificate (JSON or FormData with optional file)
 export async function POST(req: NextRequest) {
@@ -63,27 +64,17 @@ export async function POST(req: NextRequest) {
       return jsonOk({ certificate: cert }, 201);
     } else {
       // JSON — create draft certificate
-      const body = await req.json();
-
-      if (!body.certificateType) {
-        return jsonError("certificateType is required", 400);
-      }
-      if (!body.inspectionDate) {
-        return jsonError("inspectionDate is required", 400);
+      const body = await readJson(req);
+      const parsed = certificateCreateSchema.safeParse(body);
+      if (!parsed.success) {
+        return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
       }
 
+      const { clientId, quotationId, ...rest } = parsed.data;
       const cert = await createCertificate(businessId, session.user.id, {
-        clientId: body.clientId,
-        quotationId: body.quotationId,
-        certificateType: body.certificateType,
-        customLabel: body.customLabel,
-        inspectionDate: body.inspectionDate,
-        validUntil: body.validUntil,
-        propertyAddressLine1: body.propertyAddressLine1,
-        propertyAddressLine2: body.propertyAddressLine2,
-        propertyCity: body.propertyCity,
-        propertyPostcode: body.propertyPostcode,
-        dataJson: body.dataJson,
+        ...rest,
+        clientId: clientId ?? undefined,
+        quotationId: quotationId ?? undefined,
       });
 
       await writeAudit({

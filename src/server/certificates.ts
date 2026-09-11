@@ -301,10 +301,18 @@ export async function generateCertificateNumber(
   businessId: string,
   type: CertificateType,
 ): Promise<string> {
+  return generateCertificateNumberTx(db, businessId, type);
+}
+
+async function generateCertificateNumberTx(
+  tx: { business: { findUnique: typeof db.business.findUnique; update: typeof db.business.update } },
+  businessId: string,
+  type: CertificateType,
+): Promise<string> {
   const year = new Date().getFullYear();
   const prefix = CERT_PREFIX[type] ?? "CERT";
 
-  const business = await db.business.findUnique({
+  const business = await tx.business.findUnique({
     where: { id: businessId },
     select: { certSeq: true },
   });
@@ -312,7 +320,7 @@ export async function generateCertificateNumber(
 
   const nextSeq = business.certSeq + 1;
 
-  await db.business.update({
+  await tx.business.update({
     where: { id: businessId },
     data: { certSeq: nextSeq },
   });
@@ -329,11 +337,6 @@ export async function createCertificate(
   ownerId: string,
   input: CreateCertificateInput,
 ): Promise<CertificateDto> {
-  const certificateNumber = await generateCertificateNumber(
-    businessId,
-    input.certificateType,
-  );
-
   const inspectionDate = new Date(input.inspectionDate);
   if (Number.isNaN(inspectionDate.getTime())) {
     throw new ApiError("Invalid inspection date", 400);
@@ -353,31 +356,35 @@ export async function createCertificate(
     );
   }
 
-  const cert = await db.certificate.create({
-    data: {
-      businessId,
-      organizationId: (
-        await db.business.findUnique({
-          where: { id: businessId },
-          select: { organizationId: true },
-        })
-      )?.organizationId ?? "",
-      clientId: input.clientId || null,
-      quotationId: input.quotationId || null,
-      certificateType: input.certificateType,
-      certificateNumber,
-      customLabel: input.customLabel || null,
-      status: "DRAFT",
-      source: "GENERATED",
-      inspectionDate,
-      validUntil,
-      propertyAddressLine1: input.propertyAddressLine1 || null,
-      propertyAddressLine2: input.propertyAddressLine2 || null,
-      propertyCity: input.propertyCity || null,
-      propertyPostcode: input.propertyPostcode || null,
-      dataJson: JSON.stringify(input.dataJson ?? {}),
-      createdById: ownerId,
-    },
+  const cert = await db.$transaction(async (tx) => {
+    const certificateNumber = await generateCertificateNumberTx(tx, businessId, input.certificateType);
+
+    const business = await tx.business.findUnique({
+      where: { id: businessId },
+      select: { organizationId: true },
+    });
+
+    return tx.certificate.create({
+      data: {
+        businessId,
+        organizationId: business?.organizationId ?? "",
+        clientId: input.clientId || null,
+        quotationId: input.quotationId || null,
+        certificateType: input.certificateType,
+        certificateNumber,
+        customLabel: input.customLabel || null,
+        status: "DRAFT",
+        source: "GENERATED",
+        inspectionDate,
+        validUntil,
+        propertyAddressLine1: input.propertyAddressLine1 || null,
+        propertyAddressLine2: input.propertyAddressLine2 || null,
+        propertyCity: input.propertyCity || null,
+        propertyPostcode: input.propertyPostcode || null,
+        dataJson: JSON.stringify(input.dataJson ?? {}),
+        createdById: ownerId,
+      },
+    });
   });
 
   log("info", "certificate.created", {
@@ -394,40 +401,42 @@ export async function updateCertificate(
   certId: string,
   input: UpdateCertificateInput,
 ): Promise<CertificateDto> {
-  const existing = await db.certificate.findFirst({
-    where: { id: certId, businessId },
-  });
-  if (!existing) throw new ApiError("Certificate not found", 404);
+  const updated = await db.$transaction(async (tx) => {
+    const existing = await tx.certificate.findFirst({
+      where: { id: certId, businessId },
+    });
+    if (!existing) throw new ApiError("Certificate not found", 404);
 
-  const data: Record<string, unknown> = {};
+    const data: Record<string, unknown> = {};
 
-  if (input.clientId !== undefined) data.clientId = input.clientId || null;
-  if (input.quotationId !== undefined) data.quotationId = input.quotationId || null;
-  if (input.customLabel !== undefined) data.customLabel = input.customLabel || null;
-  if (input.status !== undefined) data.status = input.status;
-  if (input.inspectionDate !== undefined) {
-    const d = new Date(input.inspectionDate);
-    if (Number.isNaN(d.getTime())) throw new ApiError("Invalid inspection date", 400);
-    data.inspectionDate = d;
-  }
-  if (input.validUntil !== undefined) {
-    if (input.validUntil) {
-      const d = new Date(input.validUntil);
-      if (Number.isNaN(d.getTime())) throw new ApiError("Invalid expiry date", 400);
-      data.validUntil = d;
-    } else {
-      data.validUntil = null;
+    if (input.clientId !== undefined) data.clientId = input.clientId || null;
+    if (input.quotationId !== undefined) data.quotationId = input.quotationId || null;
+    if (input.customLabel !== undefined) data.customLabel = input.customLabel || null;
+    if (input.status !== undefined) data.status = input.status;
+    if (input.inspectionDate !== undefined) {
+      const d = new Date(input.inspectionDate);
+      if (Number.isNaN(d.getTime())) throw new ApiError("Invalid inspection date", 400);
+      data.inspectionDate = d;
     }
-  }
-  if (input.propertyAddressLine1 !== undefined) data.propertyAddressLine1 = input.propertyAddressLine1 || null;
-  if (input.propertyAddressLine2 !== undefined) data.propertyAddressLine2 = input.propertyAddressLine2 || null;
-  if (input.propertyCity !== undefined) data.propertyCity = input.propertyCity || null;
-  if (input.propertyPostcode !== undefined) data.propertyPostcode = input.propertyPostcode || null;
-  if (input.dataJson !== undefined) data.dataJson = JSON.stringify(input.dataJson);
+    if (input.validUntil !== undefined) {
+      if (input.validUntil) {
+        const d = new Date(input.validUntil);
+        if (Number.isNaN(d.getTime())) throw new ApiError("Invalid expiry date", 400);
+        data.validUntil = d;
+      } else {
+        data.validUntil = null;
+      }
+    }
+    if (input.propertyAddressLine1 !== undefined) data.propertyAddressLine1 = input.propertyAddressLine1 || null;
+    if (input.propertyAddressLine2 !== undefined) data.propertyAddressLine2 = input.propertyAddressLine2 || null;
+    if (input.propertyCity !== undefined) data.propertyCity = input.propertyCity || null;
+    if (input.propertyPostcode !== undefined) data.propertyPostcode = input.propertyPostcode || null;
+    if (input.dataJson !== undefined) data.dataJson = JSON.stringify(input.dataJson);
 
-  const updated = await db.certificate.update({
-    where: { id: certId },
-    data,
+    return tx.certificate.update({
+      where: { id: certId },
+      data,
+    });
   });
 
   return serializeCertificate(updated);
@@ -629,24 +638,26 @@ export async function signCertificate(
     idCardNumber?: string;
   },
 ): Promise<CertificateDto> {
-  const existing = await db.certificate.findFirst({
-    where: { id: certId, businessId },
-  });
-  if (!existing) throw new ApiError("Certificate not found", 404);
-
   if (!input.name.trim()) throw new ApiError("Engineer name is required", 400);
   if (!input.signatureDataUrl) throw new ApiError("Signature is required", 400);
 
-  const updated = await db.certificate.update({
-    where: { id: certId },
-    data: {
-      engineerName: input.name.trim(),
-      engineerSignature: input.signatureDataUrl,
-      engineerSignedAt: new Date(),
-      engineerRegNumber: input.regNumber?.trim() || null,
-      engineerIdCardNumber: input.idCardNumber?.trim() || null,
-      status: "COMPLETED",
-    },
+  const updated = await db.$transaction(async (tx) => {
+    const existing = await tx.certificate.findFirst({
+      where: { id: certId, businessId },
+    });
+    if (!existing) throw new ApiError("Certificate not found", 404);
+
+    return tx.certificate.update({
+      where: { id: certId },
+      data: {
+        engineerName: input.name.trim(),
+        engineerSignature: input.signatureDataUrl,
+        engineerSignedAt: new Date(),
+        engineerRegNumber: input.regNumber?.trim() || null,
+        engineerIdCardNumber: input.idCardNumber?.trim() || null,
+        status: "COMPLETED",
+      },
+    });
   });
 
   log("info", "certificate.signed", {
@@ -680,33 +691,35 @@ export async function attachFileToCertificate(
     );
   }
 
-  const existing = await db.certificate.findFirst({
-    where: { id: certId, businessId },
-  });
-  if (!existing) throw new ApiError("Certificate not found", 404);
+  const updated = await db.$transaction(async (tx) => {
+    const existing = await tx.certificate.findFirst({
+      where: { id: certId, businessId },
+    });
+    if (!existing) throw new ApiError("Certificate not found", 404);
 
-  // Delete old file if present
-  if (existing.pdfPath) {
-    await deleteAttachmentFile(existing.pdfPath).catch(() => {});
-  }
+    // Delete old file if present
+    if (existing.pdfPath) {
+      await deleteAttachmentFile(existing.pdfPath).catch(() => {});
+    }
 
-  // Save new file to storage
-  const pdfPath = await saveAttachmentFile(
-    businessId,
-    "certificates",
-    file.originalFileName,
-    file.buffer,
-  );
+    // Save new file to storage
+    const pdfPath = await saveAttachmentFile(
+      businessId,
+      "certificates",
+      file.originalFileName,
+      file.buffer,
+    );
 
-  const updated = await db.certificate.update({
-    where: { id: certId },
-    data: {
-      pdfPath,
-      originalFileName: file.originalFileName,
-      mimeType: file.mimeType,
-      fileSizeBytes: file.buffer.length,
-      source: existing.source === "GENERATED" ? "GENERATED" : "UPLOADED",
-    },
+    return tx.certificate.update({
+      where: { id: certId },
+      data: {
+        pdfPath,
+        originalFileName: file.originalFileName,
+        mimeType: file.mimeType,
+        fileSizeBytes: file.buffer.length,
+        source: existing.source === "GENERATED" ? "GENERATED" : "UPLOADED",
+      },
+    });
   });
 
   log("info", "certificate.file_attached", {

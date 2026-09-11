@@ -116,7 +116,7 @@ export const businessSettingsUpdateSchema = z.object({
   defaultProfitPctBp: bpInt.optional(),
   defaultContingencyPctBp: bpInt.optional(),
   defaultDiscountType: z.enum(["PERCENT", "FIXED"]).optional(),
-  defaultDiscountValueBp: z.number().int().min(0).optional(),
+  defaultDiscountValueBp: z.number().int().min(0).max(100_000).optional(),
   defaultLabourRatePence: penceInt.optional().nullable(),
   defaultTermsAndConditions: clearableString(10_000),
   includeCancellationNotice: z.boolean().optional(),
@@ -270,7 +270,7 @@ export const quotationPatchSchema = z.object({
   profitPctBp: bpInt.optional(),
   contingencyPctBp: bpInt.optional(),
   discountType: z.enum(["PERCENT", "FIXED"]).optional(),
-  discountValueBp: z.number().int().min(0).optional(),
+  discountValueBp: z.number().int().min(0).max(100_000).optional(),
   paymentTerms: clearableString(1600),
   validityDays: z.number().int().min(1).max(3650).optional(),
   validUntil: dateInputSchema,
@@ -401,6 +401,60 @@ export const bouncePaymentSchema = z.object({
 });
 
 export const clearPaymentSchema = z.object({});
+
+// ---- Certificates --------------------------------------------------------
+
+const certificateTypeEnum = z.enum([
+  "CP12", "CP14", "BOILER_INSTALL", "BOILER_SERVICE", "COMMERCIAL_GAS",
+  "OIL_INSTALL", "OIL_SERVICE", "OIL_LANDLORD", "OIL_WARNING",
+  "EICR", "EIC", "MINOR_WORKS", "PAT", "DANGER_NOTICE", "EV_CHARGER", "SOLAR_PV",
+  "FIRE_ALARM", "EMERGENCY_LIGHT", "FIRE_RISK",
+  "LEGIONELLA", "RISK_ASSESSMENT", "METHOD_STATEMENT", "ASBESTOS", "PASMA", "IPAF", "CSCS",
+  "WATER_REGS", "F_GAS", "MCS", "EPC", "UPLOAD",
+]);
+
+const certificateStatusEnum = z.enum(["DRAFT", "COMPLETED", "ARCHIVED"]);
+
+export const certificateCreateSchema = z.object({
+  clientId: z.string().min(1).nullable().optional(),
+  quotationId: z.string().min(1).nullable().optional(),
+  certificateType: certificateTypeEnum,
+  customLabel: optionalText(200),
+  inspectionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-mm-dd"),
+  validUntil: z.preprocess(
+    (v) => (v === null || v === undefined || v === "" ? undefined : v),
+    z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-mm-dd").optional(),
+  ),
+  propertyAddressLine1: optionalText(120),
+  propertyAddressLine2: optionalText(120),
+  propertyCity: optionalText(80),
+  propertyPostcode: optionalText(16),
+  dataJson: z.record(z.string(), z.unknown()).optional(),
+});
+
+export const certificateUpdateSchema = z.object({
+  clientId: z.string().min(1).nullable().optional(),
+  quotationId: z.string().min(1).nullable().optional(),
+  customLabel: optionalText(200),
+  status: certificateStatusEnum.optional(),
+  inspectionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-mm-dd").optional(),
+  validUntil: z.preprocess(
+    (v) => (v === null || v === undefined || v === "" ? undefined : v),
+    z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-mm-dd").optional(),
+  ).nullable(),
+  propertyAddressLine1: optionalText(120),
+  propertyAddressLine2: optionalText(120),
+  propertyCity: optionalText(80),
+  propertyPostcode: optionalText(16),
+  dataJson: z.record(z.string(), z.unknown()).optional(),
+});
+
+export const certificateSignSchema = z.object({
+  name: z.string().trim().min(1, "Engineer name is required").max(200),
+  signatureDataUrl: z.string().min(1, "Signature is required"),
+  regNumber: optionalText(64),
+  idCardNumber: optionalText(64),
+});
 
 // ---- Recurring Invoices ---------------------------------------------------
 

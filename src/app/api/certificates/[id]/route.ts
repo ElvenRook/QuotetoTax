@@ -2,8 +2,9 @@ import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { getCertificate, updateCertificate, deleteCertificate } from "@/server/certificates";
-import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
+import { handleApiError, jsonOk, readJson, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { certificateUpdateSchema } from "@/lib/validators";
 
 // GET /api/certificates/:id — get certificate detail
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -28,21 +29,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "certificate:update");
 
-    const body = await req.json();
+    const body = await readJson(req);
+    const parsed = certificateUpdateSchema.safeParse(body);
+    if (!parsed.success) {
+      const { jsonError: je } = await import("@/server/api-utils");
+      return je("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
-    const cert = await updateCertificate(businessId, id, {
-      clientId: body.clientId,
-      quotationId: body.quotationId,
-      customLabel: body.customLabel,
-      status: body.status,
-      inspectionDate: body.inspectionDate,
-      validUntil: body.validUntil,
-      propertyAddressLine1: body.propertyAddressLine1,
-      propertyAddressLine2: body.propertyAddressLine2,
-      propertyCity: body.propertyCity,
-      propertyPostcode: body.propertyPostcode,
-      dataJson: body.dataJson,
-    });
+    const cert = await updateCertificate(businessId, id, parsed.data);
 
     await writeAudit({
       action: "certificate.update",

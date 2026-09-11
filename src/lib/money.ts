@@ -53,13 +53,15 @@ export function roundMilli(input: number): number {
  */
 export function mulQtyPrice(quantity: number, unitCostPence: Money): Money {
   if (unitCostPence === null || unitCostPence === undefined) return 0;
+  if (!Number.isSafeInteger(unitCostPence)) throw new Error("mulQtyPrice: unitCostPence is not a safe integer");
   const milli = roundMilli(quantity);
   const price = BigInt(Math.trunc(unitCostPence));
+  const sign = price < 0n ? -1n : 1n;
   let product = price * BigInt(milli); // price_in_milli_pence
   const rem = product % 1000n;
   const absRem = rem < 0n ? -rem : rem;
   product /= 1000n;
-  if (absRem * 2n >= 1000n) product += product < 0n ? -1n : 1n;
+  if (absRem * 2n >= 1000n) product += sign;
   return Number(product);
 }
 

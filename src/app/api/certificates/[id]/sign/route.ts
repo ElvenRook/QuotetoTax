@@ -2,8 +2,9 @@ import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { signCertificate } from "@/server/certificates";
-import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
+import { handleApiError, jsonOk, jsonError, readJson, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { certificateSignSchema } from "@/lib/validators";
 
 // POST /api/certificates/:id/sign — engineer sign-off
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -13,27 +14,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "certificate:update");
 
-    const body = await req.json();
-
-    if (!body.name?.trim()) {
-      return jsonError("Engineer name is required", 400);
-    }
-    if (!body.signatureDataUrl) {
-      return jsonError("Signature is required", 400);
+    const body = await readJson(req);
+    const parsed = certificateSignSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
     }
 
-    const cert = await signCertificate(businessId, id, {
-      name: body.name,
-      signatureDataUrl: body.signatureDataUrl,
-      regNumber: body.regNumber,
-      idCardNumber: body.idCardNumber,
-    });
+    const cert = await signCertificate(businessId, id, parsed.data);
 
     await writeAudit({
       action: "certificate.sign",
       userId: session.user.id,
       businessId,
-      metadata: { certificateId: cert.id, engineerName: body.name },
+      metadata: { certificateId: cert.id, engineerName: parsed.data.name },
       ip: getClientIp(req),
     });
 

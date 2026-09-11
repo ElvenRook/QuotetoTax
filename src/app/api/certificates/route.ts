@@ -2,8 +2,9 @@ import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { createCertificate, listCertificates, type CertificateType } from "@/server/certificates";
-import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
+import { handleApiError, jsonOk, jsonError, readJson, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { certificateCreateSchema } from "@/lib/validators";
 
 // GET /api/certificates — list certificates
 export async function GET(req: NextRequest) {
@@ -46,20 +47,17 @@ export async function POST(req: NextRequest) {
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "certificate:create");
 
-    const body = await req.json();
+    const body = await readJson(req);
+    const parsed = certificateCreateSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
+    const { clientId, quotationId, ...rest } = parsed.data;
     const cert = await createCertificate(businessId, session.user.id, {
-      clientId: body.clientId,
-      quotationId: body.quotationId,
-      certificateType: body.certificateType,
-      customLabel: body.customLabel,
-      inspectionDate: body.inspectionDate,
-      validUntil: body.validUntil,
-      propertyAddressLine1: body.propertyAddressLine1,
-      propertyAddressLine2: body.propertyAddressLine2,
-      propertyCity: body.propertyCity,
-      propertyPostcode: body.propertyPostcode,
-      dataJson: body.dataJson,
+      ...rest,
+      clientId: clientId ?? undefined,
+      quotationId: quotationId ?? undefined,
     });
 
     await writeAudit({

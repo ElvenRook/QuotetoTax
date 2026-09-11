@@ -93,6 +93,14 @@ export function assertEnvOk(checkMissing = true) {
           `Copy .env.example to .env and fill in the values.`,
       );
     }
+    // Enforce minimum entropy on auth secret — weak secrets weaken all password hashes.
+    const secret = text("BETTER_AUTH_SECRET");
+    if (secret && secret.length < 32) {
+      throw new Error(
+        `BETTER_AUTH_SECRET is too short (${secret.length} chars, minimum 32). ` +
+          `Generate one with: node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`,
+      );
+    }
   }
 }
 

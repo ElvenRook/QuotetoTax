@@ -74,20 +74,15 @@ describe("security guard escalation ladder", () => {
     expect(result.headers["retry-after"]).toBe("86400");
   });
 
-  it("rewards good behaviour — a successful sign-in lowers the hit count", () => {
+  it("auth-success does not reduce hit count (weight=0, no reward gaming)", () => {
     const key = guardKeyForIp("1.2.3.4");
 
-    // 6 failures (36) + 1 success (−3) = 33. A fresh address at 36+6=42 would
-    // already be throttled; the reward keeps this one under the 40-hit line.
+    // 6 failures (36) + 1 success (weight 0) = 36. Still under 40.
     for (let i = 0; i < 6; i++) guardNote(key, "auth-fail");
     guardNote(key, "auth-success");
     expect(guardCheck(key).allow).toBe(true);
 
-    // 7th failure: 39 — still under, thanks to the reward.
-    guardNote(key, "auth-fail");
-    expect(guardCheck(key).allow).toBe(true);
-
-    // 8th failure: 45 — now it crosses regardless.
+    // 7th failure: 42 — crosses throttle (no reward to offset).
     guardNote(key, "auth-fail");
     const result = guardCheck(key);
     expect(result.allow).toBe(false);

@@ -7,8 +7,24 @@ import { writeAudit } from "@/server/audit";
 import { createWebhookSubscription, listWebhookSubscriptions } from "@/server/webhooks";
 import { z } from "zod";
 
+const PRIVATE_IP_PATTERNS = /^(localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+|::1|\[::1\]|0\.0\.0\.0)$/i;
+
+function isUrlSafe(urlString: string): boolean {
+  try {
+    const u = new URL(urlString);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+    const hostname = u.hostname;
+    if (PRIVATE_IP_PATTERNS.test(hostname)) return false;
+    // Block decimal/octal IP encoding tricks
+    if (/^\d+$/.test(hostname) || /^\d+\.\d+$/.test(hostname) || /^\d+\.\d+\.\d+$/.test(hostname)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const CreateWebhookSchema = z.object({
-  url: z.string().url(),
+  url: z.string().url().refine(isUrlSafe, "URL must use http/https and point to a public host"),
   events: z.array(z.string()).min(1).max(20),
 });
 

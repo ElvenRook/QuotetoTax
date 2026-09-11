@@ -1,8 +1,14 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { db } from "@/server/db";
-import { handleApiError, jsonOk } from "@/server/api-utils";
+import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
+
+const permissionsSchema = z.object({
+  userId: z.string().min(1),
+  permissions: z.array(z.string().trim().min(1).max(120)).max(100),
+});
 
 async function resolveTeamMemberId(userId: string, orgId: string): Promise<string | null> {
   const teamMembers = await db.teamMember.findMany({
@@ -47,10 +53,12 @@ export async function POST(req: NextRequest) {
     const { orgId } = orgCtx;
     authorizeOrg(orgCtx, "team:update");
 
-    const { userId, permissions } = await req.json() as { userId: string; permissions: string[] };
-    if (!userId || !permissions) {
-      return jsonOk({ error: "userId and permissions required" });
+    const body = await readJson(req);
+    const parsed = permissionsSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
     }
+    const { userId, permissions } = parsed.data;
 
     const teamMemberId = await resolveTeamMemberId(userId, orgId);
     if (!teamMemberId) {
