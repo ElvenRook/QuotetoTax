@@ -42,6 +42,8 @@ yarn-error.log*
 .pnpm-debug.log*
 qm-dev*.log*
 dev-server*.log*
+dev.log
+dashboard-response.txt
 
 # env files (can opt-in for committing if needed)
 .env*
