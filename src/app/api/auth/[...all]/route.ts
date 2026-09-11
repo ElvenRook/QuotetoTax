@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/server/auth";
+import { db } from "@/server/db";
 import { toNextJsHandler } from "better-auth/next-js";
 import { rateLimitHeaders, getClientIp } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 import { verifyTurnstile, turnstileConfigured } from "@/server/turnstile";
 import { guardCheck, guardNote, guardKeyForIp } from "@/server/security-guard";
+import { sendLoginNotificationEmail } from "@/server/email";
 
 const { GET: authGet, POST: authPost } = toNextJsHandler(auth);
 
@@ -74,6 +76,28 @@ export async function POST(req: NextRequest) {
       // A session cookie on a 200 means a fresh successful sign-in.
       await writeAudit({ action: "auth.signin_success", ip });
       guardNote(guardKeyForIp(ip), "auth-success");
+
+      // Login notification: email user if signing in from a new device
+      if (email) {
+        const userAgent = req.headers.get("user-agent") ?? null;
+        try {
+          const user = await db.user.findUnique({ where: { email: email.toLowerCase() } });
+          if (user) {
+            const existingSessions = await db.session.findMany({
+              where: { userId: user.id },
+              select: { userAgent: true },
+            });
+            const isKnownDevice = existingSessions.some(
+              (s) => s.userAgent && userAgent && normalizeUA(s.userAgent) === normalizeUA(userAgent),
+            );
+            if (!isKnownDevice && existingSessions.length > 0) {
+              await sendLoginNotificationEmail(user.email, user.name, userAgent, ip);
+            }
+          }
+        } catch {
+          // Best-effort — don't block sign-in on notification failure
+        }
+      }
     }
     return res;
   }
@@ -93,4 +117,26 @@ async function readAuthBody(req: NextRequest): Promise<{ email: string | null; c
   } catch {
     return { email: null, cfTurnstileToken: null };
   }
+}
+
+/**
+ * Normalize a User-Agent string to a device family fingerprint.
+ * Compares browser family + OS family (ignores version numbers).
+ * "Chrome/120.0 on Windows" → "chrome|windows"
+ */
+function normalizeUA(ua: string): string {
+  let browser = "other";
+  if (/chrome/i.test(ua) && !/edg/i.test(ua)) browser = "chrome";
+  else if (/firefox/i.test(ua)) browser = "firefox";
+  else if (/safari/i.test(ua) && !/chrome/i.test(ua)) browser = "safari";
+  else if (/edg/i.test(ua)) browser = "edge";
+
+  let os = "other";
+  if (/windows/i.test(ua)) os = "windows";
+  else if (/mac os/i.test(ua)) os = "mac";
+  else if (/linux/i.test(ua)) os = "linux";
+  else if (/android/i.test(ua)) os = "android";
+  else if (/iphone|ipad/i.test(ua)) os = "ios";
+
+  return `${browser}|${os}`;
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { SecuritySettings } from "@/components/settings/SecuritySettings";
+import { env } from "@/lib/env";
 
 export const metadata: Metadata = { title: "Account security" };
 
@@ -20,7 +21,7 @@ export default function SecurityPage() {
         Protect your account with two-factor authentication.
       </p>
       <div className="mt-6 max-w-lg">
-        <SecuritySettings />
+        <SecuritySettings require2fa={env.require2fa} />
       </div>
     </div>
   );

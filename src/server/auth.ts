@@ -123,9 +123,10 @@ export const auth = betterAuth({
     revokeSessionsOnPasswordReset: true,
   },
   session: {
-    expiresIn: 60 * 60 * 24 * 30, // 30 days
+    expiresIn: 60 * 60 * 24 * 7, // 7 days absolute max
     updateAge: 60 * 60 * 24, // refresh sliding once/day
-    cookieCache: { enabled: true, maxAge: 5 * 60 },
+    freshAge: 60 * 60 * 12, // sensitive ops require session < 12h old
+    cookieCache: { enabled: true, maxAge: 1 * 60 },
   },
   rateLimit: {
     enabled: true,

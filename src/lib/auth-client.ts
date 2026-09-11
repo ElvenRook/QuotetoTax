@@ -7,5 +7,16 @@ export const authClient = createAuthClient({
   plugins: [twoFactorClient(), organizationClient()],
 });
 
-export const { signIn, signUp, signOut, useSession, requestPasswordReset, resetPassword } = authClient;
+export const {
+  signIn,
+  signUp,
+  signOut,
+  useSession,
+  requestPasswordReset,
+  resetPassword,
+  listSessions,
+  revokeSession,
+  revokeSessions,
+  revokeOtherSessions,
+} = authClient;
 export type AuthClient = typeof authClient;

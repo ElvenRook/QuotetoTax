@@ -216,6 +216,7 @@ model User {
   emailVerified    Boolean  @default(false)
   image            String?
   twoFactorEnabled Boolean  @default(false)
+  twoFactorGracePeriodEndsAt DateTime? // grace period for 2FA enforcement
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 

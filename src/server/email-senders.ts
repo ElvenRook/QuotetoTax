@@ -698,3 +698,68 @@ export async function sendTeamInvitationEmail(
     log("warn", `Failed to send invitation email to ${to}: ${emailFailureMessage(e)}`);
   }
 }
+
+// ----------------------------------------------------------------------------
+// Login notification — fire-and-forget, sent when a new device signs in
+// ----------------------------------------------------------------------------
+
+function parseDeviceFromUA(ua: string | null): string {
+  if (!ua) return "Unknown device";
+  if (/iphone/i.test(ua)) return "iPhone";
+  if (/ipad/i.test(ua)) return "iPad";
+  if (/android/i.test(ua)) return "Android device";
+  if (/windows/i.test(ua)) return "Windows PC";
+  if (/mac os/i.test(ua)) return "Mac";
+  if (/linux/i.test(ua)) return "Linux PC";
+  return ua.slice(0, 80);
+}
+
+export async function sendLoginNotificationEmail(
+  to: string,
+  name: string | null,
+  userAgent: string | null,
+  ip: string | null,
+): Promise<void> {
+  const send = getTransport();
+  if (!send) return;
+
+  const device = parseDeviceFromUA(userAgent);
+  const time = new Date().toLocaleString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+
+  const subject = "New sign-in to Quotation Master";
+  const message = [
+    `Hi ${name || "there"},`,
+    "",
+    "We noticed a new sign-in to your Quotation Master account:",
+    "",
+    `Device: ${device}`,
+    `IP address: ${ip || "Unknown"}`,
+    `Time: ${time}`,
+    "",
+    "If this was you, you can ignore this email.",
+    "",
+    "If you don't recognise this activity, change your password immediately",
+    "and contact support.",
+  ].join("\n");
+
+  try {
+    await emailBreaker.call(
+      () =>
+        retry(
+          () => send.send({ to, subject, text: message }),
+          { attempts: 3, baseDelayMs: 300, maxDelayMs: 2000, isRetryable: emailRetryable },
+        ),
+      emailRetryable,
+    );
+    log("info", "email.login_notification_sent", { to });
+  } catch (e) {
+    log("warn", "email.login_notification_failed", { to, error: emailFailureMessage(e) });
+  }
+}

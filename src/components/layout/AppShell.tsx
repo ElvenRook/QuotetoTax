@@ -10,6 +10,7 @@ import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { OrgSwitcher, OrgSwitcherMobile } from "@/components/org/OrgSwitcher";
 import { TeamSwitcher, TeamSwitcherMobile } from "@/components/team/TeamSwitcher";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { SessionWarningBanner } from "@/components/layout/SessionWarningBanner";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -37,9 +38,11 @@ const NAV = [
 export function AppShell({
   businessName,
   children,
+  uaChanged,
 }: {
   businessName: string;
   children: React.ReactNode;
+  uaChanged?: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -168,7 +171,10 @@ export function AppShell({
 
       {/* Content */}
       <div className="lg:pl-60">
-        <div className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-6 lg:pb-10 lg:pt-8">{children}</div>
+        <div className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-6 lg:pb-10 lg:pt-8">
+          {uaChanged ? <SessionWarningBanner /> : null}
+          {children}
+        </div>
       </div>
 
       {/* Mobile bottom tab bar */}

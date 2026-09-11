@@ -30,6 +30,7 @@ export {
   sendPreDueReminder,
   sendQuoteFollowUp,
   sendTeamInvitationEmail,
+  sendLoginNotificationEmail,
 } from "@/server/email-senders";
 
 // Re-export webhook handler for backward compatibility

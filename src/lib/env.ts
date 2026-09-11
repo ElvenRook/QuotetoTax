@@ -65,6 +65,15 @@ export const env = {
   // Error tracking — Sentry-compatible (GlitchTip), optional
   sentryDsn: text("SENTRY_DSN"),
 
+  // Session security — idle timeout in seconds (default 12 hours)
+  sessionIdleTimeout: (() => {
+    const n = Number(process.env.SESSION_IDLE_TIMEOUT || "43200");
+    return Number.isInteger(n) && n > 0 ? n : 43200;
+  })(),
+
+  // 2FA enforcement — when true, users must enable 2FA to access the app
+  require2fa: text("REQUIRE_2FA") === "true",
+
   // Stripe Connect — platform-level keys (required for payments)
   stripeSecretKey: text("STRIPE_SECRET_KEY"),
   stripeWebhookSecret: text("STRIPE_WEBHOOK_SECRET"),

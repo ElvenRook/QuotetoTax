@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth, type Session } from "@/server/auth";
 import { db } from "@/server/db";
+import { env } from "@/lib/env";
 import { ApiError } from "@/server/errors";
 import { toAppRole, type AppRole } from "@/server/rbac";
 import type { Business } from "@prisma/client";
@@ -18,6 +19,40 @@ export interface OrgContext {
   customPermissions: string[];
   /** Active team within the org, or null when viewing "All Teams". */
   activeTeamId: string | null;
+  /** True when the current request's User-Agent differs from the session's original UA. */
+  uaChanged: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// 2FA enforcement (shared with session.ts)
+// ---------------------------------------------------------------------------
+
+const GRACE_PERIOD_DAYS = 7;
+const GRACE_PERIOD_MS = GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000;
+
+async function check2fa(userId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (!env.require2fa) return { ok: true };
+
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { twoFactorEnabled: true, twoFactorGracePeriodEndsAt: true },
+  });
+  if (!user) return { ok: true };
+
+  if (user.twoFactorEnabled) return { ok: true };
+
+  if (!user.twoFactorGracePeriodEndsAt) {
+    const endsAt = new Date(Date.now() + GRACE_PERIOD_MS);
+    await db.user.update({ where: { id: userId }, data: { twoFactorGracePeriodEndsAt: endsAt } }).catch(() => {});
+    return { ok: true };
+  }
+
+  if (new Date() < user.twoFactorGracePeriodEndsAt) return { ok: true };
+
+  return {
+    ok: false,
+    reason: "Two-factor authentication is required. Please set up 2FA to continue.",
+  };
 }
 
 /**
@@ -29,6 +64,10 @@ export async function requireOrg(): Promise<OrgContext> {
   const h = await headers();
   const session = await auth.api.getSession({ headers: h });
   if (!session?.user) throw new ApiError("Not signed in", 401);
+
+  // 2FA enforcement — block access if 2FA is required but not enabled
+  const twoFA = await check2fa(session.user.id);
+  if (!twoFA.ok) throw new ApiError(twoFA.reason, 403);
 
   let orgId = session.session.activeOrganizationId;
 
@@ -98,6 +137,11 @@ export async function requireOrg(): Promise<OrgContext> {
     // Team permissions are optional — degrade gracefully
   }
 
+  // UA consistency check
+  const currentUA = h.get("user-agent") ?? "";
+  const storedUA = session.session.userAgent ?? "";
+  const uaChanged = Boolean(storedUA) && Boolean(currentUA) && normalizeUA(storedUA) !== normalizeUA(currentUA);
+
   return {
     session,
     orgId,
@@ -107,6 +151,7 @@ export async function requireOrg(): Promise<OrgContext> {
     business,
     customPermissions,
     activeTeamId,
+    uaChanged,
   };
 }
 
@@ -175,4 +220,25 @@ export async function requireBusinessByOrg(orgId: string) {
   if (!business) throw new ApiError("No business profile found for this organization", 404);
   const settings = business.settings ?? (await db.businessSettings.create({ data: { businessId: business.id } }));
   return { businessId: business.id, vatNumber: business.vatNumber ?? null, settings };
+}
+
+/**
+ * Normalize a User-Agent string to a device family fingerprint.
+ * Compares browser family + OS family (ignores version numbers).
+ */
+function normalizeUA(ua: string): string {
+  let browser = "other";
+  if (/chrome/i.test(ua) && !/edg/i.test(ua)) browser = "chrome";
+  else if (/firefox/i.test(ua)) browser = "firefox";
+  else if (/safari/i.test(ua) && !/chrome/i.test(ua)) browser = "safari";
+  else if (/edg/i.test(ua)) browser = "edge";
+
+  let os = "other";
+  if (/windows/i.test(ua)) os = "windows";
+  else if (/mac os/i.test(ua)) os = "mac";
+  else if (/linux/i.test(ua)) os = "linux";
+  else if (/android/i.test(ua)) os = "android";
+  else if (/iphone|ipad/i.test(ua)) os = "ios";
+
+  return `${browser}|${os}`;
 }

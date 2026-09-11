@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ShieldEllipsis, Sparkles, CalendarDays, Bell, Users, Clock, CreditCard } from "lucide-react";
+import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ShieldEllipsis, Sparkles, CalendarDays, Bell, Users, Clock, CreditCard, Monitor } from "lucide-react";
 import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { PrivacySection } from "@/components/settings/PrivacySection";
@@ -331,6 +331,13 @@ export function Settings() {
           >
             <ShieldCheck className="size-4" aria-hidden />
             Account security
+          </Link>
+          <Link
+            href="/settings/sessions"
+            className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 dark:text-zinc-400 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
+          >
+            <Monitor className="size-4" aria-hidden />
+            Sessions
           </Link>
           <Link
             href="/settings/team"

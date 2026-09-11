@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
-import { ShieldCheck, ShieldAlert } from "lucide-react";
-import { authClient } from "@/lib/auth-client";
+import { ShieldCheck, ShieldAlert, MonitorSmartphone } from "lucide-react";
+import { authClient, revokeOtherSessions } from "@/lib/auth-client";
 import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
@@ -24,7 +24,7 @@ export function secretFromUri(uri: string): string {
   }
 }
 
-export function SecuritySettings() {
+export function SecuritySettings({ require2fa = false }: { require2fa?: boolean }) {
   const { data: session, isPending } = authClient.useSession();
   const [stage, setStage] = useState<Stage>("idle");
   const [password, setPassword] = useState("");
@@ -32,6 +32,7 @@ export function SecuritySettings() {
   const [setup, setSetup] = useState<EnableResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [revokeMessage, setRevokeMessage] = useState<string | null>(null);
   const [isWorking, startTransition] = useTransition();
 
   const twoFactorEnabled = Boolean(session?.user?.twoFactorEnabled);
@@ -99,6 +100,18 @@ export function SecuritySettings() {
     });
   }
 
+  function handleRevokeOtherSessions() {
+    setRevokeMessage(null);
+    startTransition(async () => {
+      const res = await revokeOtherSessions();
+      if (res.error) {
+        setRevokeMessage("Failed to sign out other sessions. Try again.");
+        return;
+      }
+      setRevokeMessage("All other sessions have been signed out.");
+    });
+  }
+
   if (isPending) {
     return (
       <Card className="p-6">
@@ -110,6 +123,7 @@ export function SecuritySettings() {
   }
 
   return (
+    <>
     <Card className="p-5 sm:p-6">
       <div className="flex items-center gap-3">
         <div className="flex size-10 items-center justify-center rounded-lg bg-primary-50 text-primary-700">
@@ -132,7 +146,7 @@ export function SecuritySettings() {
         <p className="mt-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{message}</p>
       ) : null}
 
-      {twoFactorEnabled && stage === "idle" ? (
+      {twoFactorEnabled && stage === "idle" && !require2fa ? (
         <form onSubmit={disable} className="mt-5 flex flex-col gap-4">
           <p className="text-sm text-slate-500">Sign-in will ask for a code from your authenticator app.</p>
           <Field label="Current password" htmlFor="2fa-disable-password">
@@ -152,6 +166,12 @@ export function SecuritySettings() {
             </Button>
           </div>
         </form>
+      ) : null}
+
+      {twoFactorEnabled && stage === "idle" && require2fa ? (
+        <div className="mt-5 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-700">
+          Two-factor authentication is required for your account and cannot be disabled.
+        </div>
       ) : null}
 
       {!twoFactorEnabled && stage === "idle" ? (
@@ -241,5 +261,30 @@ export function SecuritySettings() {
         </div>
       ) : null}
     </Card>
+
+    <Card className="mt-6 p-5 sm:p-6">
+      <div className="flex items-center gap-3">
+        <div className="flex size-10 items-center justify-center rounded-lg bg-primary-50 text-primary-700">
+          <MonitorSmartphone className="size-5" aria-hidden />
+        </div>
+        <div>
+          <h2 className="text-base font-semibold text-slate-900">Active sessions</h2>
+          <p className="text-sm text-slate-500">
+            Sign out all other devices where you&apos;re currently signed in.
+          </p>
+        </div>
+      </div>
+
+      {revokeMessage ? (
+        <p className="mt-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{revokeMessage}</p>
+      ) : null}
+
+      <div className="mt-5">
+        <Button type="button" variant="danger" loading={isWorking} loadingLabel="Signing out…" onClick={handleRevokeOtherSessions}>
+          Sign out all other devices
+        </Button>
+      </div>
+    </Card>
+    </>
   );
 }

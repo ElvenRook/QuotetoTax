@@ -25,6 +25,7 @@ function SignInForm() {
   const [code, setCode] = useState("");
   const [cfToken, setCfToken] = useState<string | null>(null);
   const [widgetKey, setWidgetKey] = useState(0);
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -39,6 +40,7 @@ function SignInForm() {
       const res = await signIn.email({
         email,
         password,
+        rememberMe,
         fetchOptions: { body: { cfTurnstileToken: cfToken ?? undefined } },
       });
       if (res.error) {
@@ -160,6 +162,15 @@ function SignInForm() {
                 placeholder="••••••••"
               />
             </Field>
+            <label className="flex items-center gap-2 text-sm text-slate-600">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="size-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+              />
+              Remember me for 7 days
+            </label>
 
             {error ? (
               <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

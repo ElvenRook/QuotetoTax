@@ -3,40 +3,138 @@ import "server-only";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth, type Session } from "@/server/auth";
+import { db } from "@/server/db";
+import { env } from "@/lib/env";
 import { getBusinessByOwnerIdOrDefault } from "@/server/businesses";
 import { ApiError } from "@/server/errors";
 import type { Business } from "@prisma/client";
 
-export async function getSession(): Promise<Session | null> {
+export type SessionResult = Session & { uaChanged: boolean };
+
+/**
+ * Normalize a User-Agent string to a device family fingerprint.
+ * Compares browser family + OS family (ignores version numbers).
+ */
+function normalizeUA(ua: string): string {
+  let browser = "other";
+  if (/chrome/i.test(ua) && !/edg/i.test(ua)) browser = "chrome";
+  else if (/firefox/i.test(ua)) browser = "firefox";
+  else if (/safari/i.test(ua) && !/chrome/i.test(ua)) browser = "safari";
+  else if (/edg/i.test(ua)) browser = "edge";
+
+  let os = "other";
+  if (/windows/i.test(ua)) os = "windows";
+  else if (/mac os/i.test(ua)) os = "mac";
+  else if (/linux/i.test(ua)) os = "linux";
+  else if (/android/i.test(ua)) os = "android";
+  else if (/iphone|ipad/i.test(ua)) os = "ios";
+
+  return `${browser}|${os}`;
+}
+
+export async function getSession(): Promise<SessionResult | null> {
   const h = await headers();
   const session = await auth.api.getSession({ headers: h });
-  return session;
+  if (!session?.session) return null;
+
+  // Idle timeout: revoke session if last activity exceeds threshold
+  const lastActivity = new Date(session.session.updatedAt).getTime();
+  const idleMs = Date.now() - lastActivity;
+  if (idleMs > env.sessionIdleTimeout * 1000) {
+    await db.session.delete({ where: { token: session.session.token } }).catch(() => {});
+    return null;
+  }
+
+  // UA consistency check: detect if the browser/OS family has changed
+  const currentUA = h.get("user-agent") ?? "";
+  const storedUA = session.session.userAgent ?? "";
+  const uaChanged = Boolean(storedUA) && Boolean(currentUA) && normalizeUA(storedUA) !== normalizeUA(currentUA);
+
+  return { ...session, uaChanged };
 }
 
 /** Server component / route handler guard. Redirects to sign-in when unauthenticated. */
-export async function requireUser() {
-  const session = await getSession();
-  if (!session?.user) redirect("/auth/signin");
-  return session;
+export async function requireUser(): Promise<SessionResult> {
+  const result = await getSession();
+  if (!result?.user) redirect("/auth/signin");
+  return result!;
 }
 
 /** Server component guard for the authenticated app: requires a business profile. */
 export async function requireBusiness(): Promise<{
-  session: Session;
+  session: SessionResult;
   business: Business;
 }> {
-  const session = await requireUser();
-  const business = await getBusinessByOwnerIdOrDefault(session.user.id);
+  const result = await requireUser();
+  const business = await getBusinessByOwnerIdOrDefault(result.user.id);
   if (!business) redirect("/onboarding");
-  return { session, business };
+  return { session: result, business };
 }
 
 /**
  * Route-handler guard. Throws an ApiError instead of redirecting so the
  * handler can return a JSON 401.
  */
-export async function requireApiUser(): Promise<Session> {
-  const session = await getSession();
-  if (!session?.user) throw new ApiError("Not signed in", 401);
-  return session;
+export async function requireApiUser(): Promise<SessionResult> {
+  const result = await getSession();
+  if (!result?.user) throw new ApiError("Not signed in", 401);
+  return result!;
+}
+
+// ---------------------------------------------------------------------------
+// 2FA enforcement
+// ---------------------------------------------------------------------------
+
+const GRACE_PERIOD_DAYS = 7;
+const GRACE_PERIOD_MS = GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000;
+
+/**
+ * Check whether a user has satisfied the 2FA requirement.
+ * Returns { ok: true } if 2FA is not required or the user has it enabled
+ * (or is still within the grace period).
+ * Returns { ok: false, reason } otherwise.
+ */
+async function check2fa(userId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (!env.require2fa) return { ok: true };
+
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { twoFactorEnabled: true, twoFactorGracePeriodEndsAt: true },
+  });
+  if (!user) return { ok: true }; // user not found — let other guards handle it
+
+  if (user.twoFactorEnabled) return { ok: true };
+
+  // Set grace period if not already set (first time enforcement hits this user)
+  if (!user.twoFactorGracePeriodEndsAt) {
+    const endsAt = new Date(Date.now() + GRACE_PERIOD_MS);
+    await db.user.update({ where: { id: userId }, data: { twoFactorGracePeriodEndsAt: endsAt } }).catch(() => {});
+    return { ok: true }; // allow access during the newly started grace period
+  }
+
+  // Still within grace period?
+  if (new Date() < user.twoFactorGracePeriodEndsAt) return { ok: true };
+
+  return {
+    ok: false,
+    reason: "Two-factor authentication is required. Please set up 2FA to continue.",
+  };
+}
+
+/**
+ * Route-handler guard. Throws 403 with code "2FA_REQUIRED" if the user
+ * has not enabled 2FA and the grace period has elapsed.
+ */
+export async function require2fa(session: Session): Promise<void> {
+  const result = await check2fa(session.user.id);
+  if (!result.ok) throw new ApiError(result.reason, 403);
+}
+
+/**
+ * Server-component guard. Redirects to /settings/security when 2FA is
+ * required but not yet enabled and the grace period has elapsed.
+ */
+export async function require2faPage(session: Session): Promise<void> {
+  const result = await check2fa(session.user.id);
+  if (!result.ok) redirect("/settings/security");
 }
