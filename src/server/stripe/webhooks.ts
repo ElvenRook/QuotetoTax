@@ -4,26 +4,45 @@ import { env } from "@/lib/env";
 import { recordStripePayment } from "@/server/stripe/payments";
 import { handleAccountUpdated } from "@/server/stripe/onboarding";
 
+// ---------------------------------------------------------------------------
+// Event replay protection — in-memory dedup by event ID.
+// Prevents replayed or duplicate webhook deliveries from causing side effects.
+// ---------------------------------------------------------------------------
+
+const seenEvents = new Map<string, number>();
+const EVENT_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+function isDuplicateEvent(eventId: string): boolean {
+  const now = Date.now();
+  if (seenEvents.has(eventId)) return true;
+  seenEvents.set(eventId, now);
+
+  // Evict stale entries when the map grows large
+  if (seenEvents.size > 10_000) {
+    for (const [id, ts] of seenEvents) {
+      if (now - ts > EVENT_TTL_MS) seenEvents.delete(id);
+    }
+  }
+
+  return false;
+}
+
 /**
  * Verify a Stripe webhook signature using the platform-level webhook secret.
- * Falls back to per-business secret if platform secret is not set.
+ * Returns null if the secret is not configured or the signature is invalid.
  */
 export async function verifyStripeWebhook(
-  businessId: string,
+  _businessId: string,
   body: string | Buffer,
   signature: string,
 ): Promise<Stripe.Event | null> {
-  // Prefer platform-level webhook secret
   const signingSecret = env.stripeWebhookSecret;
 
   if (!signingSecret) {
-    // Fall back to per-business secret (legacy)
-    const settings = await db.businessSettings.findUnique({
-      where: { businessId },
-    });
-    if (!settings) return null;
-
-    // Legacy: would need a per-business secret, but we no longer store it
+    console.error(
+      "[stripe-webhook] CRITICAL: STRIPE_WEBHOOK_SECRET not configured — " +
+        "denying all webhook events. Set the env var to enable webhooks.",
+    );
     return null;
   }
 
@@ -65,6 +84,11 @@ export async function findBusinessFromEvent(event: Stripe.Event): Promise<string
 export async function handleStripeWebhook(
   event: Stripe.Event,
 ): Promise<{ handled: boolean; message: string }> {
+  // Reject duplicate / replayed events
+  if (isDuplicateEvent(event.id)) {
+    return { handled: true, message: `Duplicate event ${event.id} — skipping` };
+  }
+
   switch (event.type) {
     case "checkout.session.completed": {
       const session = event.data.object as Stripe.Checkout.Session;

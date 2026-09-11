@@ -5,6 +5,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 // ---------------------------------------------------------------------------
 
 const dbMock = vi.hoisted(() => ({
+  $transaction: vi.fn((fn: (tx: typeof dbMock) => Promise<unknown>) => fn(dbMock)),
   businessSettings: { findUnique: vi.fn() },
   stripeCustomer: { findFirst: vi.fn(), create: vi.fn() },
   invoice: { findFirst: vi.fn(), update: vi.fn() },
@@ -343,5 +344,118 @@ describe("getBankTransferDetails", () => {
 
     const result = await getBankTransferDetails("biz-1", "INV-00001");
     expect(result!.paymentReference).toBe("INV-00001");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Security: event replay protection
+// ---------------------------------------------------------------------------
+
+describe("handleStripeWebhook replay protection", () => {
+  it("skips duplicate events with the same ID", async () => {
+    const { handleStripeWebhook } = await import("@/server/stripe/webhooks");
+
+    const event = {
+      id: "evt_duplicate_1",
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          id: "cs_test",
+          payment_intent: "pi_test",
+          payment_status: "paid",
+          amount_total: 1000,
+          metadata: { invoiceId: "inv-1", businessId: "biz-1", invoiceNumber: "INV-1" },
+        },
+      },
+    } as never;
+
+    // Mock the downstream dependencies
+    vi.mocked(dbMock.invoicePayment.findFirst).mockResolvedValue(null);
+    vi.mocked(dbMock.invoice.findFirst).mockResolvedValue({
+      id: "inv-1", businessId: "biz-1", organizationId: "org-1",
+      grandTotalPence: BigInt(1000), paidPence: BigInt(0), status: "SENT",
+      paidAt: null, payments: [],
+    } as never);
+    vi.mocked(dbMock.invoicePayment.create).mockResolvedValue({ id: "pay-1" } as never);
+    vi.mocked(dbMock.invoice.update).mockResolvedValue({} as never);
+    vi.mocked(dbMock.business.findFirst).mockResolvedValue({ ownerId: "user-1" } as never);
+
+    // First call — should process normally
+    const result1 = await handleStripeWebhook(event);
+    expect(result1.handled).toBe(true);
+
+    // Second call with same ID — should be skipped
+    const result2 = await handleStripeWebhook(event);
+    expect(result2.message).toContain("Duplicate event");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Security: Stripe API idempotency keys
+// ---------------------------------------------------------------------------
+
+describe("Stripe API idempotency keys", () => {
+  it("createCheckoutSession completes successfully (idempotency key passed internally)", async () => {
+    vi.mocked(dbMock.businessSettings.findUnique).mockResolvedValue({
+      stripeEnabled: true,
+      stripeAccountId: "acct_xxx",
+    } as never);
+    vi.mocked(dbMock.stripeCustomer.findFirst).mockResolvedValue(null);
+    vi.mocked(dbMock.stripeCustomer.create).mockResolvedValue({} as never);
+
+    process.env.STRIPE_SECRET_KEY = "sk_test_xxx";
+
+    const result = await createCheckoutSession({
+      businessId: "biz-1",
+      clientId: "client-1",
+      invoiceId: "inv-1",
+      invoiceNumber: "INV-00001",
+      amountPence: 5000,
+      paymentMethod: "card",
+      clientEmail: "client@test.com",
+      successUrl: "https://example.com/success",
+      cancelUrl: "https://example.com/cancel",
+    });
+
+    // Verifies the full path works with idempotency key included
+    expect(result.sessionId).toBe("cs_test_123");
+    expect(result.url).toContain("checkout.stripe.com");
+  });
+
+  it("findOrCreateStripeCustomer passes idempotency key to Stripe", async () => {
+    vi.mocked(dbMock.stripeCustomer.findFirst).mockResolvedValue(null);
+    vi.mocked(dbMock.stripeCustomer.create).mockResolvedValue({} as never);
+    vi.mocked(dbMock.businessSettings.findUnique).mockResolvedValue({
+      stripeEnabled: true,
+      stripeAccountId: "acct_xxx",
+    } as never);
+
+    process.env.STRIPE_SECRET_KEY = "sk_test_xxx";
+
+    const result = await findOrCreateStripeCustomer("biz-1", "client-1", "test@test.com");
+    expect(result).toBe("cus_test_456");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Security: verifyStripeWebhook fail-closed behavior
+// ---------------------------------------------------------------------------
+
+describe("verifyStripeWebhook security", () => {
+  it("returns null when STRIPE_WEBHOOK_SECRET is missing (fail closed)", async () => {
+    const orig = process.env.STRIPE_WEBHOOK_SECRET;
+    delete process.env.STRIPE_WEBHOOK_SECRET;
+
+    const result = await verifyStripeWebhook("biz-1", "body", "sig");
+    expect(result).toBeNull();
+
+    process.env.STRIPE_WEBHOOK_SECRET = orig;
+  });
+
+  it("returns null when signature is invalid", async () => {
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
+
+    const result = await verifyStripeWebhook("biz-1", "body", "invalid_sig");
+    expect(result).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { getStripeClient } from "@/server/stripe";
 import { findOrCreateStripeCustomer } from "@/server/stripe/customers";
 import { getPlatformFeeBp, calculatePlatformFee } from "@/server/stripe/fees";
+import { randomBytes } from "crypto";
 
 export type PaymentMethodType = "card" | "bacs_debit" | "bank_transfer";
 
@@ -131,8 +132,11 @@ export async function createCheckoutSession(
     payment_intent_data: paymentIntentData,
   };
 
+  const idempotencyKey = `checkout_${invoiceId}_${Date.now()}_${randomBytes(8).toString("hex")}`;
+
   const session = await stripe.checkout.sessions.create(
     sessionParams as Parameters<typeof stripe.checkout.sessions.create>[0],
+    { idempotencyKey },
   );
 
   if (!session.url) {

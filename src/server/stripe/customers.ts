@@ -1,5 +1,6 @@
 import { db } from "@/server/db";
 import { getStripeClient } from "@/server/stripe";
+import { randomBytes } from "crypto";
 
 export async function findOrCreateStripeCustomer(
   businessId: string,
@@ -16,11 +17,16 @@ export async function findOrCreateStripeCustomer(
   const stripe = await getStripeClient(businessId);
   if (!stripe) throw new Error("Stripe not configured for this business");
 
-  const customer = await stripe.customers.create({
-    email,
-    name: name ?? undefined,
-    metadata: { clientId, businessId },
-  });
+  const idempotencyKey = `cust_${businessId}_${clientId}_${Date.now()}_${randomBytes(4).toString("hex")}`;
+
+  const customer = await stripe.customers.create(
+    {
+      email,
+      name: name ?? undefined,
+      metadata: { clientId, businessId },
+    },
+    { idempotencyKey },
+  );
 
   await db.stripeCustomer.create({
     data: {

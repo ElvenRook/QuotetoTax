@@ -8,6 +8,11 @@ export function _resetStripeCache(): void {
   stripeInstances.clear();
 }
 
+/** Invalidate the cached Stripe client for a business (call after settings change). */
+export function invalidateStripeClient(businessId: string): void {
+  stripeInstances.delete(businessId);
+}
+
 /**
  * Get a Stripe client configured for a specific connected account.
  * Uses the platform's STRIPE_SECRET_KEY + the business's stripeAccountId.

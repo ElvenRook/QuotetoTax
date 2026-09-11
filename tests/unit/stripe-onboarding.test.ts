@@ -44,6 +44,7 @@ const mockStripeInstance = vi.hoisted(() => ({
 
 vi.mock("@/server/stripe", () => ({
   getStripeClient: mockGetStripeClient,
+  invalidateStripeClient: vi.fn(),
   _resetStripeCache: vi.fn(),
 }));
 

@@ -146,9 +146,6 @@ export const businessSettingsUpdateSchema = z.object({
   accountingMethod: z.enum(["cash", "accruals"]).optional(),
   reminderConfigJson: nullableText(1000),
   mileageRateConfig: nullableText(2000),
-  stripeAccountId: nullableText(100),
-  stripeEnabled: z.boolean().optional(),
-  stripePlatformFeeBp: z.number().int().min(0).max(10_000).optional(),
   bankPaymentReference: nullableText(50),
 });
 

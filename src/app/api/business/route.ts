@@ -154,9 +154,6 @@ function splitPatch(body: Record<string, unknown>) {
     "accountingMethod",
     "reminderConfigJson",
     "mileageRateConfig",
-    "stripeAccountId",
-    "stripeEnabled",
-    "stripePlatformFeeBp",
     "bankPaymentReference",
   ];
   const profile: Record<string, unknown> = {};

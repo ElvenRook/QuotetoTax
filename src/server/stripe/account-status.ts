@@ -1,5 +1,5 @@
 import { db } from "@/server/db";
-import { getStripeClient } from "@/server/stripe";
+import { getStripeClient, invalidateStripeClient } from "@/server/stripe";
 
 export interface AccountStatus {
   accountId: string;
@@ -57,6 +57,8 @@ export async function syncAccountStatus(businessId: string): Promise<AccountStat
         stripePayoutsEnabled: payoutsEnabled,
       },
     });
+
+    invalidateStripeClient(businessId);
 
     return {
       accountId: settings.stripeAccountId,

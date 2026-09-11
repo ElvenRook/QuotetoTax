@@ -1,7 +1,7 @@
 import Stripe from "stripe";
 import { db } from "@/server/db";
 import { env } from "@/lib/env";
-import { getStripeClient } from "@/server/stripe";
+import { getStripeClient, invalidateStripeClient } from "@/server/stripe";
 
 export type OnboardingStatus = "pending" | "in_progress" | "active" | "restricted" | "disabled";
 
@@ -74,6 +74,8 @@ export async function createConnectedAccount(
       stripeEnabled: true,
     },
   });
+
+  invalidateStripeClient(businessId);
 
   return { accountId: account.id };
 }
@@ -158,6 +160,8 @@ export async function handleAccountUpdated(
       stripePayoutsEnabled: payoutsEnabled,
     },
   });
+
+  invalidateStripeClient(businessId);
 
   return {
     status,

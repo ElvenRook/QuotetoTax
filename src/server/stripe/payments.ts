@@ -25,55 +25,59 @@ export async function recordStripePayment(params: {
     organizationId,
   } = params;
 
-  const existing = await db.invoicePayment.findFirst({
-    where: { stripePaymentIntentId },
-  });
-
-  if (existing) {
-    return { success: false, paymentId: existing.id, reason: "Payment already recorded" };
-  }
-
-  const invoice = await db.invoice.findFirst({
-    where: { id: invoiceId, businessId },
-    include: { payments: true },
-  });
-
-  if (!invoice) {
-    return { success: false, reason: "Invoice not found" };
-  }
-
-  // For webhook-initiated payments without a recordedById, use the business owner
-  let recorderId = recordedById;
-  if (!recorderId) {
-    const business = await db.business.findFirst({
-      where: { id: businessId },
-      select: { ownerId: true },
+  // Use a transaction so the dedup check + insert + status recalculation
+  // are atomic — prevents double-crediting from concurrent webhooks.
+  return db.$transaction(async (tx) => {
+    const existing = await tx.invoicePayment.findFirst({
+      where: { stripePaymentIntentId },
     });
-    recorderId = business?.ownerId;
-  }
 
-  if (!recorderId) {
-    return { success: false, reason: "No valid recorder user found" };
-  }
+    if (existing) {
+      return { success: false, paymentId: existing.id, reason: "Payment already recorded" };
+    }
 
-  await db.invoicePayment.create({
-    data: {
-      businessId,
-      organizationId: invoice.organizationId ?? organizationId ?? null,
-      invoiceId,
-      amountPence: BigInt(amountPence),
-      method: "stripe",
-      paymentRef,
-      notes: `Stripe payment — ${stripePaymentIntentId} (${new Date().toISOString()})`,
-      recordedById: recorderId,
-      stripeSessionId: stripeSessionId ?? null,
-      stripePaymentIntentId,
-    },
+    const invoice = await tx.invoice.findFirst({
+      where: { id: invoiceId, businessId },
+      include: { payments: true },
+    });
+
+    if (!invoice) {
+      return { success: false, reason: "Invoice not found" };
+    }
+
+    // For webhook-initiated payments without a recordedById, use the business owner
+    let recorderId = recordedById;
+    if (!recorderId) {
+      const business = await tx.business.findFirst({
+        where: { id: businessId },
+        select: { ownerId: true },
+      });
+      recorderId = business?.ownerId;
+    }
+
+    if (!recorderId) {
+      return { success: false, reason: "No valid recorder user found" };
+    }
+
+    await tx.invoicePayment.create({
+      data: {
+        businessId,
+        organizationId: invoice.organizationId ?? organizationId ?? null,
+        invoiceId,
+        amountPence: BigInt(amountPence),
+        method: "stripe",
+        paymentRef,
+        notes: `Stripe payment — ${stripePaymentIntentId} (${new Date().toISOString()})`,
+        recordedById: recorderId,
+        stripeSessionId: stripeSessionId ?? null,
+        stripePaymentIntentId,
+      },
+    });
+
+    await recalculateInvoiceStatus(tx, invoiceId, invoice.businessId);
+
+    return { success: true };
   });
-
-  await recalculateInvoiceStatus(invoiceId, invoice.businessId);
-
-  return { success: true };
 }
 
 function sumPayments(payments: { amountPence: bigint | number; status?: string | null }[]): number {
@@ -82,8 +86,12 @@ function sumPayments(payments: { amountPence: bigint | number; status?: string |
     .reduce((acc, p) => acc + Number(p.amountPence), 0);
 }
 
-async function recalculateInvoiceStatus(invoiceId: string, businessId: string): Promise<void> {
-  const inv = await db.invoice.findFirst({
+async function recalculateInvoiceStatus(
+  tx: Parameters<Parameters<typeof db.$transaction>[0]>[0],
+  invoiceId: string,
+  businessId: string,
+): Promise<void> {
+  const inv = await tx.invoice.findFirst({
     where: { id: invoiceId, businessId },
     include: { payments: true },
   });
@@ -104,8 +112,8 @@ async function recalculateInvoiceStatus(invoiceId: string, businessId: string): 
   }
 
   if (status !== inv.status || paidAt?.getTime() !== inv.paidAt?.getTime()) {
-    await db.invoice.update({
-      where: { id: invoiceId },
+    await tx.invoice.update({
+      where: { id: invoiceId, businessId },
       data: {
         status: status as never,
         paidAt,
