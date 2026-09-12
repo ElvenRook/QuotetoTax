@@ -123,7 +123,7 @@
 - [ ] Bank feed integration (Open Banking)
 - [ ] Automatic expense categorisation (AI)
 - [ ] Receipt scanning (OCR)
-- [ ] Mileage tracking
+- [x] Mileage tracking
 - [ ] VAT return support (MTD VAT)
 - [ ] Partnership support (multiple self-employment sources)
 
@@ -148,7 +148,7 @@
 
 - [ ] Migrate from SQLite to PostgreSQL for production
 - [ ] Add Redis/KV for rate limiting and session caching
-- [ ] Implement proper error tracking (Sentry/GlitchTip)
+- [x] Implement proper error tracking (Sentry/GlitchTip)
 - [ ] Add comprehensive API documentation (OpenAPI/Swagger)
 - [ ] Performance optimisation for large invoice datasets
 - [ ] Accessibility audit (WCAG 2.2 AA)

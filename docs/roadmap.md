@@ -20,7 +20,7 @@
 - GDPR automation (erasure, SAR, retention purge)
 - Responsive mobile UI (bottom nav, safe areas, 44px targets)
 - Stripe payments (Card, BACS, bank transfer, manual) — **migrating to platform-managed Connect in 4.2–4.3**
-- **561 passing tests** (50 skipped), lint clean, typecheck clean
+- **590 passing tests** across 56 files, lint clean, typecheck clean
 - **+499 tests** added during Phases 1–4.1 (1060 total, 0 skipped)
 - **+16 tests** added during Phase 4.1 (1060 total, 0 skipped)
 
@@ -226,26 +226,26 @@
 
 ---
 
-## Phase 5: UK Compliance Documents
+## Phase 5: UK Compliance Documents ✅
 
 **Goal:** Deepen the UK-specific moat.
 
-### 5.1 Gas Safe Certificates
-- [ ] CP12 (Gas Safety Record) template
-- [ ] CP14 (Installation Certificate) template
-- [ ] Pre-fill from job data (address, appliance details, engineer info)
-- [ ] PDF generation with digital signature
+### 5.1 Gas Safe Certificates ✅
+- [x] CP12 (Gas Safety Record) template
+- [x] CP14 (Installation Certificate) template
+- [x] Pre-fill from job data (address, appliance details, engineer info)
+- [x] PDF generation with digital signature
 
-### 5.2 Electrical Certificates
-- [ ] EICR (Electrical Installation Condition Report) template
-- [ ] Minor Works Certificate template
-- [ ] Pre-fill from job data
-- [ ] PDF generation
+### 5.2 Electrical Certificates ✅
+- [x] EICR (Electrical Installation Condition Report) template
+- [x] Minor Works Certificate template
+- [x] Pre-fill from job data
+- [x] PDF generation
 
-### 5.3 Certificate Management
-- [ ] Certificate list per client/job
-- [ ] Expiry tracking + renewal reminders
-- [ ] Compliance dashboard (certificates due this month)
+### 5.3 Certificate Management ✅
+- [x] Certificate list per client/job
+- [x] Expiry tracking + renewal reminders
+- [x] Compliance dashboard (certificates due this month)
 
 ---
 
@@ -285,15 +285,15 @@
 - [ ] Payment reminders (overdue invoices)
 - [ ] Quote follow-ups
 
-### 7.3 Floor Plan Takeoff
-- [ ] PDF/image upload
-- [ ] AI-assisted room detection
-- [ ] Area/volume calculation
-- [ ] Trade-specific measurement output
+### 7.3 Floor Plan Takeoff ✅
+- [x] PDF/image upload
+- [x] AI-assisted room detection
+- [x] Area/volume calculation
+- [x] Trade-specific measurement output
 
-### 7.4 API for Third-Party Integrations
-- [ ] REST API with API key auth
-- [ ] Webhooks for key events (quote accepted, invoice paid)
+### 7.4 API for Third-Party Integrations ✅
+- [x] REST API with API key auth
+- [x] Webhooks for key events (quote accepted, invoice paid)
 - [ ] Documentation + developer portal
 
 ---
@@ -396,4 +396,4 @@
 
 ---
 
-*Last updated: September 2026 — Phase 4.3 planning complete*
+*Last updated: September 2026 — Phase 5, 7.3, 7.4 verified complete*
