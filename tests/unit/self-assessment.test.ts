@@ -24,16 +24,17 @@ describe("calculateEstimatedTax", () => {
     // Income tax: £17,430 × 20% = £3,486 = 348_600p
     // Class 2 NIC: £0 (abolished from April 2024)
     // Class 4 NIC: (£30,000 - £12,570) × 6% = £17,430 × 6% = £1,045.80 = 104_580p
-    // Student loan: (£30,000 - £27,295) × 9% = £243.45 = 24_345p (auto-calculated)
-    const result = calculateEstimatedTax(3_000_000, 2026);
+    // Student loan: auto-calculated only when a plan is selected
+    const result = calculateEstimatedTax(3_000_000, 2026, { studentLoanPlan: "PLAN_2" });
 
     expect(result.personalAllowancePence).toBe(1_257_000);
     expect(result.taxableIncomePence).toBe(1_743_000);
     expect(result.incomeTaxPence).toBe(348_600);
     expect(result.class2NicPence).toBe(0);
     expect(result.class4NicPence).toBe(104_580);
-    expect(result.studentLoanPence).toBe(24_345);
-    expect(result.totalTaxBeforeCreditsPence).toBe(348_600 + 0 + 104_580 + 24_345);
+    // Student loan Plan 2: (£30,000 - £28,470) × 9% = £1,530 × 9% = £137.70 = 13_770p
+    expect(result.studentLoanPence).toBe(13_770);
+    expect(result.totalTaxBeforeCreditsPence).toBe(348_600 + 0 + 104_580 + 13_770);
   });
 
   it("calculates higher-rate tax correctly (£70,000 profit)", () => {
@@ -236,15 +237,19 @@ describe("exportSelfAssessmentCsv", () => {
       savingsIncomePence: 0,
       dividendsIncomePence: 0,
       propertyIncomePence: 0,
+      statePensionPence: 0,
       pensionReliefPence: 0,
+      blindPersonAllowancePence: 0,
       marriageAllowancePence: 0,
       studentLoanPence: 0,
       giftAidExtendPence: 0,
       taxAlreadyPaidPence: 0,
+      paymentsOnAccountPence: 0,
       totalTaxBeforeCreditsPence: 160_572 + 10_027,
       totalCreditsPence: 0,
       balanceDuePence: 160_572 + 10_027,
-      rates: { personalAllowance: 1_257_000, basicRate: 20, higherRate: 40, additionalRate: 45, dividendBasicRate: 8.75, dividendHigherRate: 33.75, savingsStartRate: 0, savingsBasicRate: 20, basicThreshold: 5_027_000, higherThreshold: 12_514_000, additionalThreshold: 12_514_000, class2WeeklyPence: 0, class2ThresholdPence: 1_257_000, class4Lower: 1_257_000, class4Upper: 5_027_000, class4Rate: 6, class4HigherRate: 2, marriageAllowance: 1260_00, pensionReliefRate: 20, giftAidExtendRate: 25, studentLoanRate: 9 },
+      taxBreakdown: { nonSavingsBasicPence: 0, nonSavingsHigherPence: 0, nonSavingsAdditionalPence: 0, savingsBasicPence: 0, savingsHigherPence: 0, savingsAdditionalPence: 0, dividendBasicPence: 0, dividendHigherPence: 0, dividendAdditionalPence: 0 },
+      rates: { personalAllowance: 1_257_000, basicRate: 20, higherRate: 40, additionalRate: 45, dividendBasicRate: 8.75, dividendHigherRate: 33.75, dividendAdditionalRate: 39.35, dividendAllowance: 500_00, savingsStartRate: 0, savingsBasicRate: 20, savingsAllowanceBasic: 1000_00, savingsAllowanceHigher: 500_00, savingsAllowanceAdditional: 0, basicThreshold: 5_027_000, higherThreshold: 12_514_000, additionalThreshold: 12_514_000, paTaperThreshold: 10_000_000, class2WeeklyPence: 0, class2ThresholdPence: 1_257_000, class4Lower: 1_257_000, class4Upper: 5_027_000, class4Rate: 6, class4HigherRate: 2, marriageAllowance: 1260_00, blindPersonAllowance: 2520_00, pensionReliefRate: 20, giftAidExtendRate: 25, studentLoanPlan1: { rate: 9, threshold: 26_065_00 }, studentLoanPlan2: { rate: 9, threshold: 28_470_00 }, studentLoanPlan4: { rate: 9, threshold: 32_745_00 }, studentLoanPostgrad: { rate: 6, threshold: 21_000_00 } },
     },
     invoiceCount: 15,
     expenseCount: 8,

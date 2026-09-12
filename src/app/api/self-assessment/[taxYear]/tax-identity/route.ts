@@ -4,6 +4,28 @@ import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { db } from "@/server/db";
 import { requireBusinessId } from "@/server/tax-helpers";
 
+function parseDate(raw: unknown): Date | null {
+  if (raw === null || raw === undefined) return null;
+  const str = String(raw).trim();
+  if (!str) return null;
+  // Handle DD/MM/YYYY format
+  const dmy = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (dmy) {
+    const [, dd, mm, yyyy] = dmy;
+    const d = new Date(Number(yyyy), Number(mm) - 1, Number(dd));
+    return Number.isFinite(d.getTime()) ? d : null;
+  }
+  // Handle YYYY-MM-DD (date input) or ISO strings — parse as local midnight
+  const iso = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (iso) {
+    const [, yyyy, mm, dd] = iso;
+    const d = new Date(Number(yyyy), Number(mm) - 1, Number(dd));
+    return Number.isFinite(d.getTime()) ? d : null;
+  }
+  const d = new Date(str);
+  return Number.isFinite(d.getTime()) ? d : null;
+}
+
 // GET /api/self-assessment/[taxYear]/tax-identity — load tax identity for the current business
 export async function GET(
   _req: NextRequest,
@@ -21,6 +43,8 @@ export async function GET(
         nin: true,
         dateOfBirth: true,
         businessDescription: true,
+        businessStartDate: true,
+        businessCessationDate: true,
       },
     });
 
@@ -29,6 +53,8 @@ export async function GET(
       nin: settings?.nin ?? null,
       dateOfBirth: settings?.dateOfBirth?.toISOString() ?? null,
       businessDescription: settings?.businessDescription ?? null,
+      businessStartDate: settings?.businessStartDate?.toISOString() ?? null,
+      businessCessationDate: settings?.businessCessationDate?.toISOString() ?? null,
     });
   } catch (e) {
     return handleApiError(e);
@@ -56,19 +82,29 @@ export async function PUT(
       update.nin = body.nin === null ? null : String(body.nin).trim() || null;
     }
     if ("dateOfBirth" in body) {
-      if (body.dateOfBirth === null) {
-        update.dateOfBirth = null;
-      } else {
-        const dateVal = new Date(String(body.dateOfBirth));
-        if (!Number.isFinite(dateVal.getTime())) {
-          return jsonError("Invalid date", 400);
-        }
-        update.dateOfBirth = dateVal;
+      const d = parseDate(body.dateOfBirth);
+      if (body.dateOfBirth !== null && body.dateOfBirth !== "" && d === null) {
+        return jsonError("Invalid date of birth", 400);
       }
+      update.dateOfBirth = d;
     }
     if ("businessDescription" in body) {
       update.businessDescription =
         body.businessDescription === null ? null : String(body.businessDescription).trim() || null;
+    }
+    if ("businessStartDate" in body) {
+      const d = parseDate(body.businessStartDate);
+      if (body.businessStartDate !== null && body.businessStartDate !== "" && d === null) {
+        return jsonError("Invalid business start date", 400);
+      }
+      update.businessStartDate = d;
+    }
+    if ("businessCessationDate" in body) {
+      const d = parseDate(body.businessCessationDate);
+      if (body.businessCessationDate !== null && body.businessCessationDate !== "" && d === null) {
+        return jsonError("Invalid cessation date", 400);
+      }
+      update.businessCessationDate = d;
     }
 
     if (Object.keys(update).length === 0) {
@@ -84,6 +120,8 @@ export async function PUT(
         nin: true,
         dateOfBirth: true,
         businessDescription: true,
+        businessStartDate: true,
+        businessCessationDate: true,
       },
     });
 
@@ -92,6 +130,8 @@ export async function PUT(
       nin: settings.nin ?? null,
       dateOfBirth: settings.dateOfBirth?.toISOString() ?? null,
       businessDescription: settings.businessDescription ?? null,
+      businessStartDate: settings.businessStartDate?.toISOString() ?? null,
+      businessCessationDate: settings.businessCessationDate?.toISOString() ?? null,
     });
   } catch (e) {
     return handleApiError(e);

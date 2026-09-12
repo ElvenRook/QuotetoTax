@@ -50,16 +50,26 @@ export interface TaxAdjustments {
   dividendsIncomePence: number;
   /** Property/rental income (pence). */
   propertyIncomePence: number;
+  /** State pension income (pence). */
+  statePensionPence: number;
   /** Personal pension contributions (pence) — gets 20% relief at source. */
   pensionContributionsPence: number;
-  /** Marriage Allowance claimed (£126 = 12600p). */
+  /** Marriage Allowance claimed (£1,260 = 12600p). */
   marriageAllowancePence: number;
+  /** Blind Person's Allowance (boolean, adds £2,520 to PA). */
+  blindPersonAllowance: boolean;
   /** Student loan repayment (pence). */
   studentLoanPence: number;
+  /** Student loan plan: NONE | PLAN_1 | PLAN_2 | PLAN_4 | POSTGRAD. */
+  studentLoanPlan: string;
   /** Gift Aid donations (pence) — extends basic rate band by 25%. */
   giftAidPence: number;
-  /** Tax already paid: PAYE, payments on account, CIS at source (pence). */
+  /** Child benefit received (pence) — used for HICBC calculation. */
+  childBenefitAmountPence: number;
+  /** Tax already paid: PAYE, CIS at source (pence). */
   taxAlreadyPaidPence: number;
+  /** Payments on account for this tax year (pence). */
+  paymentsOnAccountPence: number;
 }
 
 export const DEFAULT_ADJUSTMENTS: TaxAdjustments = {
@@ -67,11 +77,16 @@ export const DEFAULT_ADJUSTMENTS: TaxAdjustments = {
   savingsIncomePence: 0,
   dividendsIncomePence: 0,
   propertyIncomePence: 0,
+  statePensionPence: 0,
   pensionContributionsPence: 0,
   marriageAllowancePence: 0,
+  blindPersonAllowance: false,
   studentLoanPence: 0,
+  studentLoanPlan: "NONE",
   giftAidPence: 0,
+  childBenefitAmountPence: 0,
   taxAlreadyPaidPence: 0,
+  paymentsOnAccountPence: 0,
 };
 
 export interface EstimatedTax {
@@ -88,42 +103,26 @@ export interface EstimatedTax {
   savingsIncomePence: number;
   dividendsIncomePence: number;
   propertyIncomePence: number;
+  statePensionPence: number;
 
   // Adjustments
   pensionReliefPence: number;
+  blindPersonAllowancePence: number;
   marriageAllowancePence: number;
   studentLoanPence: number;
   giftAidExtendPence: number;
   taxAlreadyPaidPence: number;
+  paymentsOnAccountPence: number;
 
   // Final
   totalTaxBeforeCreditsPence: number;
   totalCreditsPence: number;
   balanceDuePence: number;
 
-  rates: {
-    personalAllowance: number;
-    basicRate: number;
-    higherRate: number;
-    additionalRate: number;
-    dividendBasicRate: number;
-    dividendHigherRate: number;
-    savingsStartRate: number;
-    savingsBasicRate: number;
-    basicThreshold: number;
-    higherThreshold: number;
-    additionalThreshold: number;
-    class2WeeklyPence: number;
-    class2ThresholdPence: number;
-    class4Lower: number;
-    class4Upper: number;
-    class4Rate: number;
-    class4HigherRate: number;
-    marriageAllowance: number;
-    pensionReliefRate: number;
-    giftAidExtendRate: number;
-    studentLoanRate: number;
-  };
+  // Band breakdown for display
+  taxBreakdown: TaxBandBreakdown;
+
+  rates: TaxYearRates;
 }
 
 export interface SelfAssessmentResult {
@@ -213,42 +212,258 @@ const HMRC_CODE_TO_SA103_BOX: Record<string, string> = {
 };
 
 // ---------------------------------------------------------------------------
-// HMRC tax rates (2025/26 — update annually)
+// HMRC tax rates by year (2021/22 → 2025/26)
+// All amounts in pence. Rates as percentages.
 // ---------------------------------------------------------------------------
 
-const TAX_RATES_2025_26 = {
-  personalAllowance: 12_570 * 100, // £12,570 in pence
-  basicRate: 20,
-  higherRate: 40,
-  additionalRate: 45,
-  dividendBasicRate: 8.75,
-  dividendHigherRate: 33.75,
-  savingsStartRate: 0,
-  savingsBasicRate: 20,
-  basicThreshold: 50_270 * 100, // £50,270 in pence
-  higherThreshold: 125_140 * 100, // £125,140 in pence
-  additionalThreshold: 125_140 * 100,
-  class2WeeklyPence: 0, // Class 2 NIC abolished from April 2024
-  class2ThresholdPence: 12_570 * 100, // Small Profits Threshold (for reference only)
-  class4Lower: 12_570 * 100, // £12,570 in pence
-  class4Upper: 50_270 * 100, // £50,270 in pence
-  class4Rate: 6,
-  class4HigherRate: 2,
-  marriageAllowance: 1260_00, // £1,260 in pence
-  pensionReliefRate: 20, // basic rate relief at source
-  giftAidExtendRate: 25, // basic rate band extended by 25%
-  studentLoanRate: 9, // Plan 2 rate (most common)
+interface TaxYearRates {
+  personalAllowance: number;
+  basicRate: number;
+  higherRate: number;
+  additionalRate: number;
+  dividendBasicRate: number;
+  dividendHigherRate: number;
+  dividendAdditionalRate: number;
+  dividendAllowance: number;
+  savingsStartRate: number;
+  savingsBasicRate: number;
+  savingsAllowanceBasic: number;
+  savingsAllowanceHigher: number;
+  savingsAllowanceAdditional: number;
+  basicThreshold: number;
+  higherThreshold: number;
+  additionalThreshold: number;
+  paTaperThreshold: number;
+  class2WeeklyPence: number;
+  class2ThresholdPence: number;
+  class4Lower: number;
+  class4Upper: number;
+  class4Rate: number;
+  class4HigherRate: number;
+  marriageAllowance: number;
+  blindPersonAllowance: number;
+  pensionReliefRate: number;
+  giftAidExtendRate: number;
+  studentLoanPlan1: { rate: number; threshold: number };
+  studentLoanPlan2: { rate: number; threshold: number };
+  studentLoanPlan4: { rate: number; threshold: number };
+  studentLoanPostgrad: { rate: number; threshold: number };
+}
+
+const TAX_RATES: Record<number, TaxYearRates> = {
+  // 2021/22 (6 Apr 2021 – 5 Apr 2022)
+  2022: {
+    personalAllowance: 12_570 * 100,
+    basicRate: 20,
+    higherRate: 40,
+    additionalRate: 45,
+    dividendBasicRate: 7.5,
+    dividendHigherRate: 32.5,
+    dividendAdditionalRate: 38.1,
+    dividendAllowance: 2_000 * 100,
+    savingsStartRate: 0,
+    savingsBasicRate: 20,
+    savingsAllowanceBasic: 1_000 * 100,
+    savingsAllowanceHigher: 500 * 100,
+    savingsAllowanceAdditional: 0,
+    basicThreshold: 50_270 * 100,
+    higherThreshold: 150_000 * 100,
+    additionalThreshold: 150_000 * 100,
+    paTaperThreshold: 100_000 * 100,
+    class2WeeklyPence: 3.05,
+    class2ThresholdPence: 9_568 * 100,
+    class4Lower: 9_568 * 100,
+    class4Upper: 50_270 * 100,
+    class4Rate: 9,
+    class4HigherRate: 2,
+    marriageAllowance: 1_260 * 100,
+    blindPersonAllowance: 2_520 * 100,
+    pensionReliefRate: 20,
+    giftAidExtendRate: 25,
+    studentLoanPlan1: { rate: 9, threshold: 19_895 * 100 },
+    studentLoanPlan2: { rate: 9, threshold: 27_295 * 100 },
+    studentLoanPlan4: { rate: 9, threshold: 25_000 * 100 },
+    studentLoanPostgrad: { rate: 6, threshold: 21_000 * 100 },
+  },
+  // 2022/23 (6 Apr 2022 – 5 Apr 2023) — H&SC Levy blended NIC rates
+  2023: {
+    personalAllowance: 12_570 * 100,
+    basicRate: 20,
+    higherRate: 40,
+    additionalRate: 45,
+    dividendBasicRate: 8.75,
+    dividendHigherRate: 33.75,
+    dividendAdditionalRate: 39.35,
+    dividendAllowance: 2_000 * 100,
+    savingsStartRate: 0,
+    savingsBasicRate: 20,
+    savingsAllowanceBasic: 1_000 * 100,
+    savingsAllowanceHigher: 500 * 100,
+    savingsAllowanceAdditional: 0,
+    basicThreshold: 50_270 * 100,
+    higherThreshold: 150_000 * 100,
+    additionalThreshold: 150_000 * 100,
+    paTaperThreshold: 100_000 * 100,
+    class2WeeklyPence: 3.15,
+    class2ThresholdPence: 11_908 * 100, // blended LPL
+    class4Lower: 11_908 * 100,
+    class4Upper: 50_270 * 100,
+    class4Rate: 9.73, // blended rate (9% + 1.25% H&SC Levy Apr–Nov, then reverted)
+    class4HigherRate: 2.73,
+    marriageAllowance: 1_260 * 100,
+    blindPersonAllowance: 2_520 * 100,
+    pensionReliefRate: 20,
+    giftAidExtendRate: 25,
+    studentLoanPlan1: { rate: 9, threshold: 20_195 * 100 },
+    studentLoanPlan2: { rate: 9, threshold: 27_295 * 100 },
+    studentLoanPlan4: { rate: 9, threshold: 25_375 * 100 },
+    studentLoanPostgrad: { rate: 6, threshold: 21_000 * 100 },
+  },
+  // 2023/24 (6 Apr 2023 – 5 Apr 2024) — additional rate threshold drops to £125,140
+  2024: {
+    personalAllowance: 12_570 * 100,
+    basicRate: 20,
+    higherRate: 40,
+    additionalRate: 45,
+    dividendBasicRate: 8.75,
+    dividendHigherRate: 33.75,
+    dividendAdditionalRate: 39.35,
+    dividendAllowance: 1_000 * 100,
+    savingsStartRate: 0,
+    savingsBasicRate: 20,
+    savingsAllowanceBasic: 1_000 * 100,
+    savingsAllowanceHigher: 500 * 100,
+    savingsAllowanceAdditional: 0,
+    basicThreshold: 50_270 * 100,
+    higherThreshold: 125_140 * 100,
+    additionalThreshold: 125_140 * 100,
+    paTaperThreshold: 100_000 * 100,
+    class2WeeklyPence: 3.45,
+    class2ThresholdPence: 12_570 * 100,
+    class4Lower: 12_570 * 100,
+    class4Upper: 50_270 * 100,
+    class4Rate: 9,
+    class4HigherRate: 2,
+    marriageAllowance: 1_260 * 100,
+    blindPersonAllowance: 2_520 * 100,
+    pensionReliefRate: 20,
+    giftAidExtendRate: 25,
+    studentLoanPlan1: { rate: 9, threshold: 22_015 * 100 },
+    studentLoanPlan2: { rate: 9, threshold: 27_295 * 100 },
+    studentLoanPlan4: { rate: 9, threshold: 27_660 * 100 },
+    studentLoanPostgrad: { rate: 6, threshold: 21_000 * 100 },
+  },
+  // 2024/25 (6 Apr 2024 – 5 Apr 2025) — Class 4 cut to 6%, dividend allowance halved
+  2025: {
+    personalAllowance: 12_570 * 100,
+    basicRate: 20,
+    higherRate: 40,
+    additionalRate: 45,
+    dividendBasicRate: 8.75,
+    dividendHigherRate: 33.75,
+    dividendAdditionalRate: 39.35,
+    dividendAllowance: 500 * 100,
+    savingsStartRate: 0,
+    savingsBasicRate: 20,
+    savingsAllowanceBasic: 1_000 * 100,
+    savingsAllowanceHigher: 500 * 100,
+    savingsAllowanceAdditional: 0,
+    basicThreshold: 50_270 * 100,
+    higherThreshold: 125_140 * 100,
+    additionalThreshold: 125_140 * 100,
+    paTaperThreshold: 100_000 * 100,
+    class2WeeklyPence: 0, // abolished from April 2024
+    class2ThresholdPence: 12_570 * 100, // SPT for reference
+    class4Lower: 12_570 * 100,
+    class4Upper: 50_270 * 100,
+    class4Rate: 6,
+    class4HigherRate: 2,
+    marriageAllowance: 1_260 * 100,
+    blindPersonAllowance: 2_520 * 100,
+    pensionReliefRate: 20,
+    giftAidExtendRate: 25,
+    studentLoanPlan1: { rate: 9, threshold: 24_990 * 100 },
+    studentLoanPlan2: { rate: 9, threshold: 27_295 * 100 },
+    studentLoanPlan4: { rate: 9, threshold: 31_395 * 100 },
+    studentLoanPostgrad: { rate: 6, threshold: 21_000 * 100 },
+  },
+  // 2025/26 (6 Apr 2025 – 5 Apr 2026) — Plan 2 threshold unfreezes
+  2026: {
+    personalAllowance: 12_570 * 100,
+    basicRate: 20,
+    higherRate: 40,
+    additionalRate: 45,
+    dividendBasicRate: 8.75,
+    dividendHigherRate: 33.75,
+    dividendAdditionalRate: 39.35,
+    dividendAllowance: 500 * 100,
+    savingsStartRate: 0,
+    savingsBasicRate: 20,
+    savingsAllowanceBasic: 1_000 * 100,
+    savingsAllowanceHigher: 500 * 100,
+    savingsAllowanceAdditional: 0,
+    basicThreshold: 50_270 * 100,
+    higherThreshold: 125_140 * 100,
+    additionalThreshold: 125_140 * 100,
+    paTaperThreshold: 100_000 * 100,
+    class2WeeklyPence: 0,
+    class2ThresholdPence: 12_570 * 100,
+    class4Lower: 12_570 * 100,
+    class4Upper: 50_270 * 100,
+    class4Rate: 6,
+    class4HigherRate: 2,
+    marriageAllowance: 1_260 * 100,
+    blindPersonAllowance: 2_520 * 100,
+    pensionReliefRate: 20,
+    giftAidExtendRate: 25,
+    studentLoanPlan1: { rate: 9, threshold: 26_065 * 100 },
+    studentLoanPlan2: { rate: 9, threshold: 28_470 * 100 },
+    studentLoanPlan4: { rate: 9, threshold: 32_745 * 100 },
+    studentLoanPostgrad: { rate: 6, threshold: 21_000 * 100 },
+  },
 };
+
+/** Get the applicable tax rates for a given tax year. Falls back to latest known year. */
+export function getTaxRates(taxYear: number): TaxYearRates {
+  if (TAX_RATES[taxYear]) return TAX_RATES[taxYear];
+  // Fall back to the latest known year
+  const latestYear = Math.max(...Object.keys(TAX_RATES).map(Number));
+  return TAX_RATES[latestYear];
+}
+
+// ---------------------------------------------------------------------------
+// Student loan plan lookup
+// ---------------------------------------------------------------------------
+
+function getStudentLoanRate(rates: TaxYearRates, plan: string): { rate: number; threshold: number } {
+  switch (plan) {
+    case "PLAN_1": return rates.studentLoanPlan1;
+    case "PLAN_2": return rates.studentLoanPlan2;
+    case "PLAN_4": return rates.studentLoanPlan4;
+    case "POSTGRAD": return rates.studentLoanPostgrad;
+    default: return { rate: 0, threshold: Infinity };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Band breakdown (for display)
+// ---------------------------------------------------------------------------
+
+export interface TaxBandBreakdown {
+  nonSavingsBasicPence: number;
+  nonSavingsHigherPence: number;
+  nonSavingsAdditionalPence: number;
+  savingsBasicPence: number;
+  savingsHigherPence: number;
+  savingsAdditionalPence: number;
+  dividendBasicPence: number;
+  dividendHigherPence: number;
+  dividendAdditionalPence: number;
+}
 
 // ---------------------------------------------------------------------------
 // Pure computation helpers (testable without DB)
 // ---------------------------------------------------------------------------
-
-/** Get the applicable tax rates for a given tax year. Currently returns 2025/26 rates. */
-export function getTaxRates(_taxYear: number) {
-  // TODO: add 2026/27+ rates when HMRC publishes them
-  return TAX_RATES_2025_26;
-}
 
 /** Calculate estimated tax from trading profit with optional adjustments. */
 export function calculateEstimatedTax(
@@ -272,33 +487,49 @@ export function calculateEstimatedTax(
       savingsIncomePence: adj.savingsIncomePence,
       dividendsIncomePence: adj.dividendsIncomePence,
       propertyIncomePence: adj.propertyIncomePence,
+      statePensionPence: adj.statePensionPence,
       pensionReliefPence: 0,
+      blindPersonAllowancePence: 0,
       marriageAllowancePence: 0,
       studentLoanPence: adj.studentLoanPence,
       giftAidExtendPence: 0,
       taxAlreadyPaidPence: adj.taxAlreadyPaidPence,
+      paymentsOnAccountPence: adj.paymentsOnAccountPence,
       totalTaxBeforeCreditsPence: 0,
       totalCreditsPence: 0,
-      balanceDuePence: -adj.taxAlreadyPaidPence,
+      balanceDuePence: 0,
+      taxBreakdown: { nonSavingsBasicPence: 0, nonSavingsHigherPence: 0, nonSavingsAdditionalPence: 0, savingsBasicPence: 0, savingsHigherPence: 0, savingsAdditionalPence: 0, dividendBasicPence: 0, dividendHigherPence: 0, dividendAdditionalPence: 0 },
       rates,
     };
   }
 
   // --- Total non-savings/non-dividend income ---
-  const totalNonSavingsIncome = tradingProfitPence + adj.employmentIncomePence + adj.propertyIncomePence;
+  const totalNonSavingsIncome = tradingProfitPence + adj.employmentIncomePence + adj.propertyIncomePence + adj.statePensionPence;
 
   // --- Gift Aid: extends basic rate band by the full gross donation amount ---
-  const giftAidGrossPence = Math.round((adj.giftAidPence * 100) / 80); // net × 100/80 = gross
-  const giftAidExtendPence = giftAidGrossPence; // band extended by 100% of gross
+  const giftAidGrossPence = Math.round((adj.giftAidPence * 100) / 80);
+  const giftAidExtendPence = giftAidGrossPence;
 
   // --- Extended basic rate band (includes Gift Aid extension) ---
   const extendedBasicBand = (rates.basicThreshold - rates.personalAllowance) + giftAidExtendPence;
 
-  // --- Personal allowance tapers by £1 for every £2 of income above £100,000 ---
-  // Taper is based on total adjusted net income (excluding savings/dividends for the threshold)
+  // --- Personal Allowance ---
   let personalAllowance = rates.personalAllowance;
-  if (totalNonSavingsIncome > 100_000 * 100) {
-    const taperAmount = Math.floor((totalNonSavingsIncome - 100_000 * 100) / 2);
+
+  // Blind Person's Allowance: adds to PA
+  const blindPersonAllowancePence = adj.blindPersonAllowance ? rates.blindPersonAllowance : 0;
+  personalAllowance += blindPersonAllowancePence;
+
+  // --- Adjusted Net Income for PA taper ---
+  // ANI = total income - pension relief - gift aid gross-up
+  const pensionGrossPence = adj.pensionContributionsPence > 0
+    ? Math.round((adj.pensionContributionsPence * 100) / 80)
+    : 0;
+  const ani = totalNonSavingsIncome - pensionGrossPence - giftAidGrossPence;
+
+  // PA tapers by £1 for every £2 of ANI above £100,000
+  if (ani > rates.paTaperThreshold) {
+    const taperAmount = Math.floor((ani - rates.paTaperThreshold) / 2);
     personalAllowance = Math.max(0, personalAllowance - taperAmount);
   }
 
@@ -308,74 +539,72 @@ export function calculateEstimatedTax(
   // --- Effective non-savings income after personal allowance + marriage allowance ---
   const effectiveNonSavings = Math.max(0, totalNonSavingsIncome - personalAllowance - marriageAllowance);
 
-  // --- Income tax on non-savings income ---
+  // --- Income tax on non-savings income (with band breakdown) ---
   let incomeTaxNonSavings = 0;
-  if (effectiveNonSavings > 0) {
-    const basicAmount = Math.min(effectiveNonSavings, extendedBasicBand);
-    const higherAmount = Math.min(
-      Math.max(0, effectiveNonSavings - extendedBasicBand),
-      rates.higherThreshold - rates.basicThreshold,
-    );
-    const additionalAmount = Math.max(0, effectiveNonSavings - extendedBasicBand - (rates.higherThreshold - rates.basicThreshold));
-    incomeTaxNonSavings = Math.round(
-      (basicAmount * rates.basicRate) / 100 +
-      (higherAmount * rates.higherRate) / 100 +
-      (additionalAmount * rates.additionalRate) / 100,
-    );
-  }
+  const nonSavingsBasicPence = Math.min(effectiveNonSavings, extendedBasicBand);
+  const nonSavingsHigherPence = Math.min(
+    Math.max(0, effectiveNonSavings - extendedBasicBand),
+    rates.higherThreshold - rates.basicThreshold,
+  );
+  const nonSavingsAdditionalPence = Math.max(0, effectiveNonSavings - extendedBasicBand - (rates.higherThreshold - rates.basicThreshold));
+  incomeTaxNonSavings = Math.round(
+    (nonSavingsBasicPence * rates.basicRate) / 100 +
+    (nonSavingsHigherPence * rates.higherRate) / 100 +
+    (nonSavingsAdditionalPence * rates.additionalRate) / 100,
+  );
 
   // --- Tax on savings income ---
-  // Savings allowance: £1,000 for basic rate, £500 for higher rate, £0 for additional rate
-  // (included within the bands above — savings sit on top of non-savings)
   let incomeTaxSavings = 0;
+  let savingsBasicPence = 0;
+  let savingsHigherPence = 0;
+  let savingsAdditionalPence = 0;
   if (adj.savingsIncomePence > 0) {
     let savingsAllowance: number;
     if (totalNonSavingsIncome <= rates.basicThreshold) {
-      savingsAllowance = 1_000 * 100; // £1,000 for basic rate taxpayers
+      savingsAllowance = rates.savingsAllowanceBasic;
     } else if (totalNonSavingsIncome <= rates.higherThreshold) {
-      savingsAllowance = 500 * 100; // £500 for higher rate taxpayers
+      savingsAllowance = rates.savingsAllowanceHigher;
     } else {
-      savingsAllowance = 0; // no allowance for additional rate
+      savingsAllowance = rates.savingsAllowanceAdditional;
     }
     const taxableSavings = Math.max(0, adj.savingsIncomePence - savingsAllowance);
     if (taxableSavings > 0) {
-      // Savings fill the remaining bands after non-savings income
       const nonSavingsUsedBands = effectiveNonSavings;
       const remainingBasic = Math.max(0, extendedBasicBand - nonSavingsUsedBands);
       const remainingHigher = Math.max(0, (rates.higherThreshold - rates.basicThreshold) - Math.max(0, nonSavingsUsedBands - extendedBasicBand));
 
-      const savingsBasicAmount = Math.min(taxableSavings, remainingBasic);
-      const savingsHigherAmount = Math.min(Math.max(0, taxableSavings - savingsBasicAmount), remainingHigher);
-      const savingsAdditionalAmount = Math.max(0, taxableSavings - savingsBasicAmount - savingsHigherAmount);
+      savingsBasicPence = Math.min(taxableSavings, remainingBasic);
+      savingsHigherPence = Math.min(Math.max(0, taxableSavings - savingsBasicPence), remainingHigher);
+      savingsAdditionalPence = Math.max(0, taxableSavings - savingsBasicPence - savingsHigherPence);
 
       incomeTaxSavings = Math.round(
-        (savingsBasicAmount * rates.basicRate) / 100 +
-        (savingsHigherAmount * rates.higherRate) / 100 +
-        (savingsAdditionalAmount * rates.additionalRate) / 100,
+        (savingsBasicPence * rates.basicRate) / 100 +
+        (savingsHigherPence * rates.higherRate) / 100 +
+        (savingsAdditionalPence * rates.additionalRate) / 100,
       );
     }
   }
 
   // --- Tax on dividend income ---
-  // £500 dividend allowance (2025/26), then 8.75% / 33.75% / 39.35%
   let incomeTaxDividends = 0;
+  let dividendBasicPence = 0;
+  let dividendHigherPence = 0;
+  let dividendAdditionalPence = 0;
   if (adj.dividendsIncomePence > 0) {
-    const dividendAllowance = 500 * 100; // £500
-    const taxableDividends = Math.max(0, adj.dividendsIncomePence - dividendAllowance);
+    const taxableDividends = Math.max(0, adj.dividendsIncomePence - rates.dividendAllowance);
     if (taxableDividends > 0) {
-      // Dividends fill the remaining bands after non-savings + savings
       const totalNonSavingsPlusSavings = effectiveNonSavings + adj.savingsIncomePence;
       const remainingBasicForDiv = Math.max(0, extendedBasicBand - totalNonSavingsPlusSavings);
       const remainingHigherForDiv = Math.max(0, (rates.higherThreshold - rates.basicThreshold) - Math.max(0, totalNonSavingsPlusSavings - extendedBasicBand));
 
-      const divBasicAmount = Math.min(taxableDividends, remainingBasicForDiv);
-      const divHigherAmount = Math.min(Math.max(0, taxableDividends - divBasicAmount), remainingHigherForDiv);
-      const divAdditionalAmount = Math.max(0, taxableDividends - divBasicAmount - divHigherAmount);
+      dividendBasicPence = Math.min(taxableDividends, remainingBasicForDiv);
+      dividendHigherPence = Math.min(Math.max(0, taxableDividends - dividendBasicPence), remainingHigherForDiv);
+      dividendAdditionalPence = Math.max(0, taxableDividends - dividendBasicPence - dividendHigherPence);
 
       incomeTaxDividends = Math.round(
-        (divBasicAmount * rates.dividendBasicRate) / 100 +
-        (divHigherAmount * rates.dividendHigherRate) / 100 +
-        (divAdditionalAmount * 39.35) / 100,
+        (dividendBasicPence * rates.dividendBasicRate) / 100 +
+        (dividendHigherPence * rates.dividendHigherRate) / 100 +
+        (dividendAdditionalPence * rates.dividendAdditionalRate) / 100,
       );
     }
   }
@@ -383,32 +612,23 @@ export function calculateEstimatedTax(
   const incomeTaxPence = incomeTaxNonSavings + incomeTaxSavings + incomeTaxDividends;
 
   // --- Pension relief: additional relief for higher/additional rate taxpayers ---
-  // Basic rate: 20% relief claimed at source by pension provider (no SA claim)
-  // Higher rate: additional 20% of gross contribution via SA
-  // Additional rate: additional 25% of gross contribution via SA
   let pensionReliefPence = 0;
   if (adj.pensionContributionsPence > 0) {
-    const pensionGrossPence = Math.round((adj.pensionContributionsPence * 100) / 80);
-    // Determine marginal rate using the effectiveNonSavings (after PA + marriage allowance)
     if (effectiveNonSavings > extendedBasicBand) {
-      // Higher or additional rate taxpayer — claim additional relief
       if (effectiveNonSavings > rates.higherThreshold) {
-        // Additional rate: 45% - 20% = 25% of gross
         pensionReliefPence = Math.round((pensionGrossPence * 25) / 100);
       } else {
-        // Higher rate: 40% - 20% = 20% of gross
         pensionReliefPence = Math.round((pensionGrossPence * 20) / 100);
       }
     }
-    // Basic rate: provider already claimed 20% at source, nothing to claim on SA
   }
 
-  // --- Class 2 NIC: abolished from April 2024 ---
+  // --- Class 2 NIC ---
   const class2Nic = tradingProfitPence >= rates.class2ThresholdPence
-    ? rates.class2WeeklyPence * 52 // £3.45/week × 52 weeks = £179.40/year
+    ? rates.class2WeeklyPence * 52
     : 0;
 
-  // --- Class 4 NIC: 6% between lower and upper threshold, 2% above ---
+  // --- Class 4 NIC ---
   let class4Nic = 0;
   if (tradingProfitPence > rates.class4Lower) {
     const nicBase = tradingProfitPence - rates.class4Lower;
@@ -421,18 +641,29 @@ export function calculateEstimatedTax(
 
   const totalNicPence = class2Nic + class4Nic;
 
-  // --- Student loan (Plan 2: 9% of income above £27,295 threshold) ---
-  const studentLoanThreshold = 27_295 * 100; // Plan 2 threshold
+  // --- Student loan (plan-aware) ---
   let studentLoan = adj.studentLoanPence;
-  if (studentLoan === 0 && totalNonSavingsIncome > studentLoanThreshold) {
-    studentLoan = Math.round(((totalNonSavingsIncome - studentLoanThreshold) * rates.studentLoanRate) / 100);
+  const plan = adj.studentLoanPlan ?? "NONE";
+  if (studentLoan === 0 && plan !== "NONE") {
+    const { rate, threshold } = getStudentLoanRate(rates, plan);
+    if (totalNonSavingsIncome > threshold) {
+      studentLoan = Math.round(((totalNonSavingsIncome - threshold) * rate) / 100);
+    }
+  }
+
+  // --- High Income Child Benefit Charge (HICBC) ---
+  let hicbcCharge = 0;
+  if (adj.childBenefitAmountPence > 0 && totalNonSavingsIncome > 60_000 * 100) {
+    const excess = totalNonSavingsIncome - 60_000 * 100;
+    const clawbackRate = Math.min(1, excess / (200 * 100)); // 1% per £200, capped at 100%
+    hicbcCharge = Math.round(adj.childBenefitAmountPence * clawbackRate);
   }
 
   // --- Total tax before credits ---
-  const totalTaxBeforeCredits = incomeTaxPence + totalNicPence + studentLoan;
+  const totalTaxBeforeCredits = incomeTaxPence + totalNicPence + studentLoan + hicbcCharge;
 
-  // --- Credits: pension relief + tax already paid ---
-  const totalCredits = pensionReliefPence + adj.taxAlreadyPaidPence;
+  // --- Credits: pension relief + tax already paid + payments on account ---
+  const totalCredits = pensionReliefPence + adj.taxAlreadyPaidPence + adj.paymentsOnAccountPence;
 
   // --- Balance due (negative = refund owed) ---
   const balanceDue = totalTaxBeforeCredits - totalCredits;
@@ -449,14 +680,28 @@ export function calculateEstimatedTax(
     savingsIncomePence: adj.savingsIncomePence,
     dividendsIncomePence: adj.dividendsIncomePence,
     propertyIncomePence: adj.propertyIncomePence,
+    statePensionPence: adj.statePensionPence,
     pensionReliefPence,
+    blindPersonAllowancePence,
     marriageAllowancePence: marriageAllowance,
     studentLoanPence: studentLoan,
     giftAidExtendPence: giftAidExtendPence,
     taxAlreadyPaidPence: adj.taxAlreadyPaidPence,
+    paymentsOnAccountPence: adj.paymentsOnAccountPence,
     totalTaxBeforeCreditsPence: totalTaxBeforeCredits,
     totalCreditsPence: totalCredits,
     balanceDuePence: balanceDue,
+    taxBreakdown: {
+      nonSavingsBasicPence,
+      nonSavingsHigherPence,
+      nonSavingsAdditionalPence,
+      savingsBasicPence,
+      savingsHigherPence,
+      savingsAdditionalPence,
+      dividendBasicPence,
+      dividendHigherPence,
+      dividendAdditionalPence,
+    },
     rates,
   };
 }

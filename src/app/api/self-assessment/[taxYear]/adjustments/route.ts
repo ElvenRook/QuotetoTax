@@ -4,6 +4,8 @@ import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { db } from "@/server/db";
 import { getBusinessIdForOwner } from "@/server/businesses";
 
+const VALID_STUDENT_LOAN_PLANS = ["NONE", "PLAN_1", "PLAN_2", "PLAN_4", "POSTGRAD"];
+
 // GET /api/self-assessment/[taxYear]/adjustments — load saved adjustments
 export async function GET(
   _req: NextRequest,
@@ -31,11 +33,16 @@ export async function GET(
         savingsIncome: 0,
         dividendsIncome: 0,
         propertyIncome: 0,
+        statePension: 0,
         pensionContributions: 0,
         marriageAllowance: 0,
+        blindPersonAllowance: false,
         studentLoan: 0,
+        studentLoanPlan: "NONE",
         giftAid: 0,
+        childBenefitAmount: 0,
         taxAlreadyPaid: 0,
+        paymentsOnAccount: 0,
       });
     }
 
@@ -44,11 +51,16 @@ export async function GET(
       savingsIncome: Number(record.savingsIncomePence),
       dividendsIncome: Number(record.dividendsIncomePence),
       propertyIncome: Number(record.propertyIncomePence),
+      statePension: Number(record.statePensionPence),
       pensionContributions: Number(record.pensionContributionsPence),
       marriageAllowance: Number(record.marriageAllowancePence),
+      blindPersonAllowance: record.blindPersonAllowance,
       studentLoan: Number(record.studentLoanPence),
+      studentLoanPlan: record.studentLoanPlan,
       giftAid: Number(record.giftAidPence),
+      childBenefitAmount: Number(record.childBenefitAmountPence),
       taxAlreadyPaid: Number(record.taxAlreadyPaidPence),
+      paymentsOnAccount: Number(record.paymentsOnAccountPence),
     });
   } catch (e) {
     return handleApiError(e);
@@ -73,20 +85,26 @@ export async function PUT(
     if (!businessId) return jsonError("Business not found", 404);
 
     const body = await req.json();
-    const fields: Array<[string, string]> = [
+
+    const data: Record<string, unknown> = {};
+
+    // BigInt fields (pence)
+    const penceFields: Array<[string, string]> = [
       ["employmentIncome", "employmentIncomePence"],
       ["savingsIncome", "savingsIncomePence"],
       ["dividendsIncome", "dividendsIncomePence"],
       ["propertyIncome", "propertyIncomePence"],
+      ["statePension", "statePensionPence"],
       ["pensionContributions", "pensionContributionsPence"],
       ["marriageAllowance", "marriageAllowancePence"],
       ["studentLoan", "studentLoanPence"],
       ["giftAid", "giftAidPence"],
+      ["childBenefitAmount", "childBenefitAmountPence"],
       ["taxAlreadyPaid", "taxAlreadyPaidPence"],
+      ["paymentsOnAccount", "paymentsOnAccountPence"],
     ];
 
-    const data: Record<string, bigint> = {};
-    for (const [bodyKey, dbKey] of fields) {
+    for (const [bodyKey, dbKey] of penceFields) {
       const v = body[bodyKey];
       if (v !== undefined) {
         const n = Number(v);
@@ -94,6 +112,19 @@ export async function PUT(
           data[dbKey] = BigInt(Math.round(n));
         }
       }
+    }
+
+    // Student loan plan (string)
+    if ("studentLoanPlan" in body) {
+      const plan = String(body.studentLoanPlan);
+      if (VALID_STUDENT_LOAN_PLANS.includes(plan)) {
+        data.studentLoanPlan = plan;
+      }
+    }
+
+    // Blind Person's Allowance (boolean)
+    if ("blindPersonAllowance" in body) {
+      data.blindPersonAllowance = Boolean(body.blindPersonAllowance);
     }
 
     const record = await db.taxAdjustment.upsert({
@@ -107,11 +138,16 @@ export async function PUT(
       savingsIncome: Number(record.savingsIncomePence),
       dividendsIncome: Number(record.dividendsIncomePence),
       propertyIncome: Number(record.propertyIncomePence),
+      statePension: Number(record.statePensionPence),
       pensionContributions: Number(record.pensionContributionsPence),
       marriageAllowance: Number(record.marriageAllowancePence),
+      blindPersonAllowance: record.blindPersonAllowance,
       studentLoan: Number(record.studentLoanPence),
+      studentLoanPlan: record.studentLoanPlan,
       giftAid: Number(record.giftAidPence),
+      childBenefitAmount: Number(record.childBenefitAmountPence),
       taxAlreadyPaid: Number(record.taxAlreadyPaidPence),
+      paymentsOnAccount: Number(record.paymentsOnAccountPence),
     });
   } catch (e) {
     return handleApiError(e);

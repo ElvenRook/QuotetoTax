@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Home, ChevronDown, ChevronUp, Plus, Trash2, Pencil, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
+import { MoneyInput } from "@/components/ui/inputs";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { formatPenceAsGBP } from "@/lib/money";
 
@@ -12,6 +13,8 @@ interface PropertyRecord {
   propertyAddress: string;
   propertyType: string;
   rentReceivedPence: number;
+  premiumPence: number;
+  reversePremiumPence: number;
   repairsPence: number;
   agentFeesPence: number;
   insurancePence: number;
@@ -19,12 +22,16 @@ interface PropertyRecord {
   groundRentPence: number;
   mortgageInterestPence: number;
   otherExpensesPence: number;
+  isJointlyLet: boolean;
+  rentARoomRelief: boolean;
 }
 
 const EMPTY_FORM = {
   propertyAddress: "",
-  propertyType: "RESIDENTIAL",
+  propertyType: "OTHER_UK",
   rentReceivedPence: 0,
+  premiumPence: 0,
+  reversePremiumPence: 0,
   repairsPence: 0,
   agentFeesPence: 0,
   insurancePence: 0,
@@ -32,7 +39,15 @@ const EMPTY_FORM = {
   groundRentPence: 0,
   mortgageInterestPence: 0,
   otherExpensesPence: 0,
+  isJointlyLet: false,
+  rentARoomRelief: false,
 };
+
+const PROPERTY_TYPES = [
+  { v: "OTHER_UK", l: "UK Residential", desc: "Standard residential rental property" },
+  { v: "FHL", l: "Furnished Holiday Letting", desc: "Short-term furnished holiday let (must meet HMRC criteria)" },
+  { v: "FOREIGN", l: "Foreign Property", desc: "Property located outside the UK" },
+];
 
 export function PropertySection({ taxYear }: { taxYear: number }) {
   const [expanded, setExpanded] = useState(false);
@@ -46,10 +61,7 @@ export function PropertySection({ taxYear }: { taxYear: number }) {
 
   const load = useCallback(async () => {
     setLoading(true);
-    try {
-      const res = await clientApi<PropertyRecord[]>(`/api/self-assessment/${taxYear}/properties`);
-      setRecords(res);
-    } catch { /* */ } finally { setLoading(false); }
+    try { setRecords(await clientApi<PropertyRecord[]>(`/api/self-assessment/${taxYear}/properties`)); } catch {} finally { setLoading(false); }
   }, [taxYear]);
 
   useEffect(() => { if (expanded) void load(); }, [expanded, load]); // eslint-disable-line react-hooks/set-state-in-effect
@@ -61,6 +73,8 @@ export function PropertySection({ taxYear }: { taxYear: number }) {
       propertyAddress: r.propertyAddress,
       propertyType: r.propertyType,
       rentReceivedPence: r.rentReceivedPence,
+      premiumPence: r.premiumPence,
+      reversePremiumPence: r.reversePremiumPence,
       repairsPence: r.repairsPence,
       agentFeesPence: r.agentFeesPence,
       insurancePence: r.insurancePence,
@@ -68,6 +82,8 @@ export function PropertySection({ taxYear }: { taxYear: number }) {
       groundRentPence: r.groundRentPence,
       mortgageInterestPence: r.mortgageInterestPence,
       otherExpensesPence: r.otherExpensesPence,
+      isJointlyLet: r.isJointlyLet,
+      rentARoomRelief: r.rentARoomRelief,
     });
     setShowForm(true);
   }
@@ -83,10 +99,11 @@ export function PropertySection({ taxYear }: { taxYear: number }) {
   }
 
   async function handleDelete(id: string) {
-    try { await clientApi(`/api/self-assessment/${taxYear}/properties`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }); void load(); } catch (e) { setError(errorMessage(e, "Delete failed")); }
+    try { await clientApi(`/api/self-assessment/${taxYear}/properties`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }); void load(); } catch { /* */ }
   }
 
   const totalRent = records.reduce((s, r) => s + r.rentReceivedPence, 0);
+  const typeInfo = PROPERTY_TYPES.find((t) => t.v === form.propertyType);
 
   return (
     <Card className="overflow-hidden">
@@ -107,14 +124,18 @@ export function PropertySection({ taxYear }: { taxYear: number }) {
         <div className="space-y-3 p-4">
           {loading ? <div className="flex items-center justify-center py-6"><Loader2 className="size-5 animate-spin text-slate-400" /></div> : (
             <>
+              {records.length === 0 && !showForm && (
+                <p className="text-xs text-slate-500">No property income recorded. Add rental income from UK properties here. Skip if you don&apos;t rent out property.</p>
+              )}
               {records.map((r) => {
                 const totalExp = r.repairsPence + r.agentFeesPence + r.insurancePence + r.legalFeesPence + r.groundRentPence + r.mortgageInterestPence + r.otherExpensesPence;
+                const type = PROPERTY_TYPES.find((t) => t.v === r.propertyType);
                 return (
                   <div key={r.id} className="rounded-lg border border-slate-200 p-3">
                     <div className="flex items-start justify-between">
                       <div>
                         <p className="text-sm font-medium text-slate-800">{r.propertyAddress}</p>
-                        <p className="text-xs text-slate-500">{r.propertyType}</p>
+                        <p className="text-xs text-slate-500">{type?.l ?? r.propertyType}{r.isJointlyLet ? " · Jointly let" : ""}{r.rentARoomRelief ? " · Rent a Room" : ""}</p>
                       </div>
                       <div className="flex items-center gap-1">
                         <Button variant="ghost" size="sm" onClick={() => startEdit(r)} icon={<Pencil className="size-3" />} />
@@ -131,28 +152,98 @@ export function PropertySection({ taxYear }: { taxYear: number }) {
 
               {showForm && (
                 <div className="rounded-lg border border-primary-200 bg-primary-50/30 p-3 space-y-3">
-                  <h4 className="text-xs font-semibold text-slate-700">{editing ? "Edit Property" : "Add Property"}</h4>
+                  <h4 className="text-xs font-semibold text-slate-700">{editing ? "Edit" : "Add"} Property</h4>
                   <div className="grid gap-2 sm:grid-cols-2">
-                    <P label="Property address" v={form.propertyAddress} onChange={(v) => setForm({ ...form, propertyAddress: v })} />
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-600">Type</label>
-                      <select value={form.propertyType} onChange={(e) => setForm({ ...form, propertyType: e.target.value })} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500">
-                        <option value="RESIDENTIAL">Residential</option>
-                        <option value="FURNISHED_HOLIDAY">Furnished Holiday Letting</option>
-                        <option value="COMMERCIAL">Commercial</option>
-                        <option value="MIXED">Mixed Use</option>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Property address</label>
+                      <input
+                        type="text"
+                        value={form.propertyAddress}
+                        onChange={(e) => setForm({ ...form, propertyAddress: e.target.value })}
+                        placeholder="e.g. 10 Downing Street, London"
+                        className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Property type</label>
+                      <select
+                        value={form.propertyType}
+                        onChange={(e) => setForm({ ...form, propertyType: e.target.value })}
+                        className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                      >
+                        {PROPERTY_TYPES.map((t) => <option key={t.v} value={t.v}>{t.l}</option>)}
                       </select>
+                      <p className="mt-0.5 text-[10px] text-slate-400">{typeInfo?.desc}</p>
                     </div>
                   </div>
-                  <MP label="Rent received" v={form.rentReceivedPence} onChange={(v) => setForm({ ...form, rentReceivedPence: v })} />
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600">Rent received</label>
+                    <MoneyInput
+                      valuePence={form.rentReceivedPence}
+                      onChange={(v) => setForm({ ...form, rentReceivedPence: v ?? 0 })}
+                      placeholder="0.00"
+                    />
+                  </div>
                   <div className="grid gap-2 sm:grid-cols-2">
-                    <MP label="Repairs" v={form.repairsPence} onChange={(v) => setForm({ ...form, repairsPence: v })} />
-                    <MP label="Agent fees" v={form.agentFeesPence} onChange={(v) => setForm({ ...form, agentFeesPence: v })} />
-                    <MP label="Insurance" v={form.insurancePence} onChange={(v) => setForm({ ...form, insurancePence: v })} />
-                    <MP label="Legal fees" v={form.legalFeesPence} onChange={(v) => setForm({ ...form, legalFeesPence: v })} />
-                    <MP label="Ground rent" v={form.groundRentPence} onChange={(v) => setForm({ ...form, groundRentPence: v })} />
-                    <MP label="Mortgage interest" v={form.mortgageInterestPence} onChange={(v) => setForm({ ...form, mortgageInterestPence: v })} />
-                    <MP label="Other expenses" v={form.otherExpensesPence} onChange={(v) => setForm({ ...form, otherExpensesPence: v })} />
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Repairs & maintenance</label>
+                      <MoneyInput valuePence={form.repairsPence} onChange={(v) => setForm({ ...form, repairsPence: v ?? 0 })} placeholder="0.00" />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Letting agent fees</label>
+                      <MoneyInput valuePence={form.agentFeesPence} onChange={(v) => setForm({ ...form, agentFeesPence: v ?? 0 })} placeholder="0.00" />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Insurance</label>
+                      <MoneyInput valuePence={form.insurancePence} onChange={(v) => setForm({ ...form, insurancePence: v ?? 0 })} placeholder="0.00" />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Legal & accountancy fees</label>
+                      <MoneyInput valuePence={form.legalFeesPence} onChange={(v) => setForm({ ...form, legalFeesPence: v ?? 0 })} placeholder="0.00" />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Ground rent & service charge</label>
+                      <MoneyInput valuePence={form.groundRentPence} onChange={(v) => setForm({ ...form, groundRentPence: v ?? 0 })} placeholder="0.00" />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Mortgage interest</label>
+                      <MoneyInput valuePence={form.mortgageInterestPence} onChange={(v) => setForm({ ...form, mortgageInterestPence: v ?? 0 })} placeholder="0.00" />
+                      <p className="mt-0.5 text-[10px] text-slate-400">Only the interest — not capital repayment. Basic rate tax credit is applied automatically.</p>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Other expenses</label>
+                      <MoneyInput valuePence={form.otherExpensesPence} onChange={(v) => setForm({ ...form, otherExpensesPence: v ?? 0 })} placeholder="0.00" />
+                    </div>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Premium paid for lease</label>
+                      <MoneyInput valuePence={form.premiumPence} onChange={(v) => setForm({ ...form, premiumPence: v ?? 0 })} placeholder="0.00" />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Reverse premium received</label>
+                      <MoneyInput valuePence={form.reversePremiumPence} onChange={(v) => setForm({ ...form, reversePremiumPence: v ?? 0 })} placeholder="0.00" />
+                    </div>
+                  </div>
+                  <div className="flex gap-4">
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={form.isJointlyLet}
+                        onChange={(e) => setForm({ ...form, isJointlyLet: e.target.checked })}
+                        className="size-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                      />
+                      <span className="text-xs font-medium text-slate-700">Jointly let property</span>
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={form.rentARoomRelief}
+                        onChange={(e) => setForm({ ...form, rentARoomRelief: e.target.checked })}
+                        className="size-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                      />
+                      <span className="text-xs font-medium text-slate-700">Rent a Room Relief</span>
+                    </label>
                   </div>
                   {error && <p className="text-xs text-red-600">{error}</p>}
                   <div className="flex gap-2">
@@ -168,14 +259,4 @@ export function PropertySection({ taxYear }: { taxYear: number }) {
       )}
     </Card>
   );
-}
-
-function P({ label, v, onChange }: { label: string; v: string; onChange: (s: string) => void }) {
-  return (<div><label className="mb-1 block text-xs font-medium text-slate-600">{label}</label><input type="text" value={v} onChange={(e) => onChange(e.target.value)} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500" /></div>);
-}
-
-function MP({ label, v, onChange }: { label: string; v: number; onChange: (n: number) => void }) {
-  const [text, setText] = useState(v > 0 ? (v / 100).toFixed(2) : "");
-  function handleBlur() { const n = parseFloat(text); onChange(Number.isFinite(n) ? Math.round(n * 100) : 0); }
-  return (<div><label className="mb-1 block text-xs font-medium text-slate-600">{label}</label><input type="text" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} onBlur={handleBlur} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500" /></div>);
 }

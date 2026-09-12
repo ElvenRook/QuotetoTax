@@ -622,6 +622,8 @@ model BusinessSettings {
   nin                 String? // National Insurance Number
   dateOfBirth         DateTime? // for SA100 personal details
   businessDescription String? // trade description (e.g. "Web design consultancy")
+  businessStartDate   DateTime? // SA103: when self-employment started
+  businessCessationDate DateTime? // SA103: when self-employment ceased (null = still trading)
 
   // Stripe Connect integration (platform-managed)
   stripeAccountId         String?   // Connected account ID (e.g. acct_xxx)
@@ -1724,10 +1726,17 @@ model TaxAdjustment {
   pensionContributionsPence BigInt @default(0)
   marriageAllowancePence    BigInt @default(0)
   studentLoanPence          BigInt @default(0)
+  studentLoanPlan           String @default("NONE") // NONE | PLAN_1 | PLAN_2 | PLAN_4 | POSTGRAD
   giftAidPence              BigInt @default(0)
 
+  // Allowances & credits
+  blindPersonAllowance Boolean @default(false)
+  childBenefitAmountPence BigInt @default(0) // annual child benefit received (HICBC)
+  statePensionPence       BigInt @default(0) // state pension income
+
   // Tax already paid (pence)
-  taxAlreadyPaidPence BigInt @default(0)
+  taxAlreadyPaidPence     BigInt @default(0)
+  paymentsOnAccountPence  BigInt @default(0) // payments on account for this tax year
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

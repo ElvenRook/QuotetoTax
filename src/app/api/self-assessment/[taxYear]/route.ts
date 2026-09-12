@@ -3,6 +3,8 @@ import { requireApiUser } from "@/server/session";
 import { buildSelfAssessment, type TaxAdjustments } from "@/server/self-assessment";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 
+const VALID_STUDENT_LOAN_PLANS = ["NONE", "PLAN_1", "PLAN_2", "PLAN_4", "POSTGRAD"];
+
 function parseAdjustments(searchParams: URLSearchParams): Partial<TaxAdjustments> {
   const adj: Partial<TaxAdjustments> = {};
   const fields: Array<[string, keyof TaxAdjustments]> = [
@@ -10,18 +12,33 @@ function parseAdjustments(searchParams: URLSearchParams): Partial<TaxAdjustments
     ["savingsIncome", "savingsIncomePence"],
     ["dividendsIncome", "dividendsIncomePence"],
     ["propertyIncome", "propertyIncomePence"],
+    ["statePension", "statePensionPence"],
     ["pensionContributions", "pensionContributionsPence"],
     ["marriageAllowance", "marriageAllowancePence"],
     ["studentLoan", "studentLoanPence"],
     ["giftAid", "giftAidPence"],
+    ["childBenefitAmount", "childBenefitAmountPence"],
     ["taxAlreadyPaid", "taxAlreadyPaidPence"],
+    ["paymentsOnAccount", "paymentsOnAccountPence"],
   ];
   for (const [param, key] of fields) {
     const v = searchParams.get(param);
     if (v !== null) {
       const n = Number(v);
-      if (Number.isFinite(n) && n >= 0) adj[key] = Math.round(n);
+      if (Number.isFinite(n) && n >= 0) {
+        (adj as Record<string, unknown>)[key] = Math.round(n);
+      }
     }
+  }
+  // Student loan plan
+  const plan = searchParams.get("studentLoanPlan");
+  if (plan && VALID_STUDENT_LOAN_PLANS.includes(plan)) {
+    adj.studentLoanPlan = plan;
+  }
+  // Blind Person's Allowance
+  const bpa = searchParams.get("blindPersonAllowance");
+  if (bpa === "true" || bpa === "1") {
+    adj.blindPersonAllowance = true;
   }
   return adj;
 }

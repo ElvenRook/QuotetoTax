@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Calculator, Download, ChevronDown, ChevronUp, FileText, Landmark, Car, Banknote, AlertCircle, Package } from "lucide-react";
+import { Calculator, Download, ChevronDown, ChevronUp, FileText, Landmark, Car, Banknote, AlertCircle, Package, Info, HelpCircle } from "lucide-react";
 import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { MoneyInput } from "@/components/ui/inputs";
@@ -57,14 +57,28 @@ interface EstimatedTax {
   savingsIncomePence: number;
   dividendsIncomePence: number;
   propertyIncomePence: number;
+  statePensionPence: number;
   pensionReliefPence: number;
+  blindPersonAllowancePence: number;
   marriageAllowancePence: number;
   studentLoanPence: number;
   giftAidExtendPence: number;
   taxAlreadyPaidPence: number;
+  paymentsOnAccountPence: number;
   totalTaxBeforeCreditsPence: number;
   totalCreditsPence: number;
   balanceDuePence: number;
+  taxBreakdown: {
+    nonSavingsBasicPence: number;
+    nonSavingsHigherPence: number;
+    nonSavingsAdditionalPence: number;
+    savingsBasicPence: number;
+    savingsHigherPence: number;
+    savingsAdditionalPence: number;
+    dividendBasicPence: number;
+    dividendHigherPence: number;
+    dividendAdditionalPence: number;
+  };
   rates: {
     personalAllowance: number;
     basicRate: number;
@@ -72,11 +86,17 @@ interface EstimatedTax {
     additionalRate: number;
     dividendBasicRate: number;
     dividendHigherRate: number;
+    dividendAdditionalRate: number;
+    dividendAllowance: number;
     savingsStartRate: number;
     savingsBasicRate: number;
+    savingsAllowanceBasic: number;
+    savingsAllowanceHigher: number;
+    savingsAllowanceAdditional: number;
     basicThreshold: number;
     higherThreshold: number;
     additionalThreshold: number;
+    paTaperThreshold: number;
     class2WeeklyPence: number;
     class2ThresholdPence: number;
     class4Lower: number;
@@ -84,9 +104,13 @@ interface EstimatedTax {
     class4Rate: number;
     class4HigherRate: number;
     marriageAllowance: number;
+    blindPersonAllowance: number;
     pensionReliefRate: number;
     giftAidExtendRate: number;
-    studentLoanRate: number;
+    studentLoanPlan1: { rate: number; threshold: number };
+    studentLoanPlan2: { rate: number; threshold: number };
+    studentLoanPlan4: { rate: number; threshold: number };
+    studentLoanPostgrad: { rate: number; threshold: number };
   };
 }
 
@@ -115,11 +139,16 @@ interface TaxAdjustments {
   savingsIncome: number;
   dividendsIncome: number;
   propertyIncome: number;
+  statePension: number;
   pensionContributions: number;
   marriageAllowance: number;
+  blindPersonAllowance: boolean;
   studentLoan: number;
+  studentLoanPlan: string;
   giftAid: number;
+  childBenefitAmount: number;
   taxAlreadyPaid: number;
+  paymentsOnAccount: number;
 }
 
 const DEFAULT_ADJUSTMENTS: TaxAdjustments = {
@@ -127,11 +156,16 @@ const DEFAULT_ADJUSTMENTS: TaxAdjustments = {
   savingsIncome: 0,
   dividendsIncome: 0,
   propertyIncome: 0,
+  statePension: 0,
   pensionContributions: 0,
   marriageAllowance: 0,
+  blindPersonAllowance: false,
   studentLoan: 0,
+  studentLoanPlan: "NONE",
   giftAid: 0,
+  childBenefitAmount: 0,
   taxAlreadyPaid: 0,
+  paymentsOnAccount: 0,
 };
 
 // ---------------------------------------------------------------------------
@@ -162,6 +196,75 @@ function pct(value: number, total: number): string {
 }
 
 // ---------------------------------------------------------------------------
+// New to Self Assessment? Intro Card
+// ---------------------------------------------------------------------------
+
+function IntroCard() {
+  const [dismissed, setDismissed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("sa-intro-dismissed") === "true";
+  });
+  const [expanded, setExpanded] = useState(false);
+
+  if (dismissed) return null;
+
+  function dismiss() {
+    localStorage.setItem("sa-intro-dismissed", "true");
+    setDismissed(true);
+  }
+
+  return (
+    <Card className="border border-primary-200 bg-primary-50/40">
+      <div className="p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <HelpCircle className="size-5 text-primary-600" />
+            <h2 className="text-sm font-semibold text-primary-800">New to Self Assessment?</h2>
+          </div>
+          <div className="flex gap-1">
+            <Button variant="ghost" size="sm" onClick={() => setExpanded(!expanded)}>
+              {expanded ? "Less" : "More"}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={dismiss}>Dismiss</Button>
+          </div>
+        </div>
+        <div className="mt-2 space-y-2 text-xs text-primary-700">
+          <p>
+            <strong>What is Self Assessment?</strong> It&apos;s how HMRC collects income tax from self-employed people, landlords, and anyone with income outside PAYE. You submit a tax return once a year and pay by <strong>31 January</strong>.
+          </p>
+          {expanded && (
+            <>
+              <p>
+                <strong>Key deadlines:</strong> 31 October (paper filing) or 31 January (online filing) following the end of the tax year. Late filing incurs a £100 penalty, increasing over time.
+              </p>
+              <p>
+                <strong>How this tool works:</strong> Your trading income (invoices + expenses) is auto-computed from your Quotation Master data. The sections below are for additional information that goes on your SA100 return — employment, savings, dividends, pensions, etc. Fill in only what applies to you.
+              </p>
+              <p>
+                <strong>Sections that don&apos;t apply to you? Skip them.</strong> Most sole traders only need the trading income (auto-filled) and maybe savings or property income.
+              </p>
+              <div className="rounded-lg bg-white/60 p-3">
+                <p className="font-semibold text-primary-800">Which sections apply?</p>
+                <ul className="mt-1 space-y-1 text-primary-600">
+                  <li>• <strong>Trading Income</strong> — always applies (auto-filled)</li>
+                  <li>• <strong>Employment</strong> — if you have PAYE income alongside self-employment</li>
+                  <li>• <strong>Property</strong> — if you rent out UK property</li>
+                  <li>• <strong>Savings</strong> — if you earned bank interest</li>
+                  <li>• <strong>Dividends</strong> — if you own shares/funds that paid dividends</li>
+                  <li>• <strong>Capital Gains</strong> — if you sold assets above the annual exempt amount</li>
+                  <li>• <strong>Pensions &amp; Gift Aid</strong> — if you made personal pension contributions or Gift Aid donations</li>
+                  <li>• <strong>Capital Allowances</strong> — if you claimed AIA, WDA, or other allowances</li>
+                </ul>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
@@ -178,18 +281,23 @@ export function SelfAssessmentPage() {
     let cancelled = false;
     async function loadAdjustments() {
       try {
-        const res = await clientApi<{ employmentIncome: number; savingsIncome: number; dividendsIncome: number; propertyIncome: number; pensionContributions: number; marriageAllowance: number; studentLoan: number; giftAid: number; taxAlreadyPaid: number }>(`/api/self-assessment/${taxYear}/adjustments`);
+        const res = await clientApi<{ employmentIncome: number; savingsIncome: number; dividendsIncome: number; propertyIncome: number; statePension: number; pensionContributions: number; marriageAllowance: number; blindPersonAllowance: boolean; studentLoan: number; studentLoanPlan: string; giftAid: number; childBenefitAmount: number; taxAlreadyPaid: number; paymentsOnAccount: number }>(`/api/self-assessment/${taxYear}/adjustments`);
         if (cancelled) return;
         setAdjustments({
           employmentIncome: res.employmentIncome ?? 0,
           savingsIncome: res.savingsIncome ?? 0,
           dividendsIncome: res.dividendsIncome ?? 0,
           propertyIncome: res.propertyIncome ?? 0,
+          statePension: res.statePension ?? 0,
           pensionContributions: res.pensionContributions ?? 0,
           marriageAllowance: res.marriageAllowance ?? 0,
+          blindPersonAllowance: res.blindPersonAllowance ?? false,
           studentLoan: res.studentLoan ?? 0,
+          studentLoanPlan: res.studentLoanPlan ?? "NONE",
           giftAid: res.giftAid ?? 0,
+          childBenefitAmount: res.childBenefitAmount ?? 0,
           taxAlreadyPaid: res.taxAlreadyPaid ?? 0,
+          paymentsOnAccount: res.paymentsOnAccount ?? 0,
         });
       } catch {
         // Ignore errors on load - adjustments default to zero
@@ -202,7 +310,13 @@ export function SelfAssessmentPage() {
   const buildUrl = useCallback(() => {
     const params = new URLSearchParams({ method: accountingMethod });
     for (const [k, v] of Object.entries(adjustments)) {
-      if (v > 0) params.set(k, String(v));
+      if (k === "blindPersonAllowance") {
+        if (v) params.set("blindPersonAllowance", "true");
+      } else if (k === "studentLoanPlan") {
+        params.set("studentLoanPlan", String(v));
+      } else if (typeof v === "number" && v > 0) {
+        params.set(k, String(v));
+      }
     }
     return `/api/self-assessment/${taxYear}?${params.toString()}`;
   }, [taxYear, accountingMethod, adjustments]);
@@ -245,7 +359,13 @@ export function SelfAssessmentPage() {
   function handleExport() {
     const params = new URLSearchParams({ method: accountingMethod });
     for (const [k, v] of Object.entries(adjustments)) {
-      if (v > 0) params.set(k, String(v));
+      if (k === "blindPersonAllowance") {
+        if (v) params.set("blindPersonAllowance", "true");
+      } else if (k === "studentLoanPlan") {
+        params.set("studentLoanPlan", String(v));
+      } else if (typeof v === "number" && v > 0) {
+        params.set(k, String(v));
+      }
     }
     window.open(`/api/self-assessment/${taxYear}/export?${params.toString()}`, "_blank", "noopener,noreferrer");
   }
@@ -254,7 +374,7 @@ export function SelfAssessmentPage() {
     window.open(`/api/self-assessment/${taxYear}/tax-pack?method=${accountingMethod}`, "_blank", "noopener,noreferrer");
   }
 
-  function updateAdjustment(key: keyof TaxAdjustments, value: number) {
+  function updateAdjustment(key: keyof TaxAdjustments, value: number | string | boolean) {
     setAdjustments((prev) => ({ ...prev, [key]: value }));
   }
 
@@ -264,7 +384,7 @@ export function SelfAssessmentPage() {
     <div className="space-y-6">
       <PageHeader
         title="Self Assessment"
-        description="SA103 Self-Employment summary for your tax return"
+        description="Your tax return at a glance — SA100 with SA103 self-employment details"
         icon={<Calculator className="size-6" />}
         actions={
           result ? (
@@ -279,6 +399,8 @@ export function SelfAssessmentPage() {
           ) : undefined
         }
       />
+
+      <IntroCard />
 
       {/* Controls */}
       <Card className="p-4">
@@ -298,7 +420,12 @@ export function SelfAssessmentPage() {
             </select>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-slate-500 dark:text-zinc-500">Accounting</span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-medium text-slate-500 dark:text-zinc-500">Accounting</span>
+              <span title="Cash basis: record income when received, expenses when paid. Most sole traders use this. Accruals basis: record income when invoiced and expenses when incurred, regardless of when cash moves.">
+                <Info className="size-3.5 text-slate-400" />
+              </span>
+            </div>
             <select
               value={accountingMethod}
               onChange={(e) => setAccountingMethod(e.target.value as "cash" | "accruals")}
@@ -308,6 +435,11 @@ export function SelfAssessmentPage() {
               <option value="accruals">Accruals basis</option>
             </select>
           </label>
+          <p className="text-[10px] text-slate-400 max-w-xs">
+            {accountingMethod === "cash"
+              ? "Cash basis: income counted when received, expenses when paid. Simpler — most sole traders use this."
+              : "Accruals: income counted when invoiced, expenses when incurred. More complex — may be needed if turnover exceeds £150k."}
+          </p>
         </div>
       </Card>
 
@@ -364,10 +496,22 @@ function TaxAdjustmentsPanel({
   onUpdate,
 }: {
   adjustments: TaxAdjustments;
-  onUpdate: (key: keyof TaxAdjustments, value: number) => void;
+  onUpdate: (key: keyof TaxAdjustments, value: number | string | boolean) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const hasAny = Object.values(adjustments).some((v) => v > 0);
+  const hasAny = Object.values(adjustments).some((v) => {
+    if (typeof v === "boolean") return v;
+    if (typeof v === "string") return v !== "NONE";
+    return v > 0;
+  });
+
+  const STUDENT_LOAN_PLANS = [
+    { value: "NONE", label: "No student loan" },
+    { value: "PLAN_1", label: "Plan 1 (pre-2012)" },
+    { value: "PLAN_2", label: "Plan 2 (post-2012)" },
+    { value: "PLAN_4", label: "Plan 4 (Scottish)" },
+    { value: "POSTGRAD", label: "Postgraduate loan" },
+  ];
 
   return (
     <Card className="overflow-hidden">
@@ -381,7 +525,7 @@ function TaxAdjustmentsPanel({
           <div>
             <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Tax Adjustments</h2>
             <p className="text-xs text-slate-500 dark:text-zinc-500">
-              {hasAny ? "Adjustments applied" : "Add other income, pension, payments, etc."}
+              {hasAny ? "Adjustments applied" : "Other income, pension, allowances, payments, etc."}
             </p>
           </div>
         </div>
@@ -397,46 +541,105 @@ function TaxAdjustmentsPanel({
       {expanded && (
         <div className="space-y-4 p-4">
           <p className="text-xs text-slate-500 dark:text-zinc-500">
-            Enter additional information to get a more accurate tax estimate. All fields are optional.
+            Enter additional information to get a more accurate tax estimate. All fields are optional — skip anything that doesn&apos;t apply to you.
           </p>
 
           {/* Other Income */}
           <div>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">Other Income</h3>
+            <p className="mb-2 text-[10px] text-slate-400">Income outside your self-employment. Only fill in what applies to you.</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <AdjustmentField label="Employment income (PAYE)" value={adjustments.employmentIncome} onChange={(v) => onUpdate("employmentIncome", v)} hint="From your P60" />
-              <AdjustmentField label="Savings interest" value={adjustments.savingsIncome} onChange={(v) => onUpdate("savingsIncome", v)} hint="Bank interest received" />
-              <AdjustmentField label="Dividend income" value={adjustments.dividendsIncome} onChange={(v) => onUpdate("dividendsIncome", v)} hint="From shares/funds" />
-              <AdjustmentField label="Property/rental income" value={adjustments.propertyIncome} onChange={(v) => onUpdate("propertyIncome", v)} hint="UK property income" />
+              <AdjustmentField label="Employment income (PAYE)" value={adjustments.employmentIncome} onChange={(v) => onUpdate("employmentIncome", v)} hint="Total gross pay from P60 — box 1 of SA102" />
+              <AdjustmentField label="Savings interest" value={adjustments.savingsIncome} onChange={(v) => onUpdate("savingsIncome", v)} hint="Total gross interest from all banks/building societies" />
+              <AdjustmentField label="Dividend income" value={adjustments.dividendsIncome} onChange={(v) => onUpdate("dividendsIncome", v)} hint="Total gross dividends before tax credit (SA105 Section D)" />
+              <AdjustmentField label="Property/rental income" value={adjustments.propertyIncome} onChange={(v) => onUpdate("propertyIncome", v)} hint="Net rental income from SA105 Section F (or this section)" />
+              <AdjustmentField label="State Pension" value={adjustments.statePension} onChange={(v) => onUpdate("statePension", v)} hint="State Pension received during the tax year — found on P60 or pension statement" />
             </div>
           </div>
 
           {/* Tax Reliefs */}
           <div>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">Tax Reliefs</h3>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">Tax Reliefs &amp; Allowances</h3>
+            <p className="mb-2 text-[10px] text-slate-400">Amounts that reduce your taxable income or tax bill.</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <AdjustmentField label="Personal pension contributions" value={adjustments.pensionContributions} onChange={(v) => onUpdate("pensionContributions", v)} hint="Amount you paid into a personal pension" />
-              <AdjustmentField label="Marriage Allowance" value={adjustments.marriageAllowance} onChange={(v) => onUpdate("marriageAllowance", v)} hint="Tick if claiming £126 from spouse" isToggle />
-              <AdjustmentField label="Gift Aid donations" value={adjustments.giftAid} onChange={(v) => onUpdate("giftAid", v)} hint="Extends basic rate band by 25%" />
-              <AdjustmentField label="Student loan repayment" value={adjustments.studentLoan} onChange={(v) => onUpdate("studentLoan", v)} hint="Plan 2: 9% above £27,295" />
+              <AdjustmentField label="Personal pension contributions" value={adjustments.pensionContributions} onChange={(v) => onUpdate("pensionContributions", v)} hint="Net contributions — tax relief is added automatically (e.g. £80 → £100 gross)" />
+              <AdjustmentField label="Marriage Allowance" value={adjustments.marriageAllowance} onChange={(v) => onUpdate("marriageAllowance", v)} hint="Your spouse transfers £1,260 of their PA to you. Saves up to £252 if basic-rate taxpayer." isToggle />
+              <AdjustmentField label="Gift Aid donations" value={adjustments.giftAid} onChange={(v) => onUpdate("giftAid", v)} hint="Gross amount — extends basic rate band by 25% of the donation" />
+              <div className="rounded-lg border border-slate-200 dark:border-zinc-700 p-3">
+                <label className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={adjustments.blindPersonAllowance}
+                    onChange={(e) => onUpdate("blindPersonAllowance", e.target.checked ? 1 : 0)}
+                    className="size-4 rounded border-slate-300 dark:border-zinc-700 text-primary-600 focus:ring-primary-500"
+                  />
+                  <div>
+                    <span className="text-sm font-medium text-slate-700 dark:text-zinc-300">Blind Person&apos;s Allowance</span>
+                    <p className="text-xs text-slate-500 dark:text-zinc-500">Adds £2,520 to your Personal Allowance. Tick if registered blind or severely sight-impaired.</p>
+                  </div>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          {/* Student Loan */}
+          <div>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">Student Loan</h3>
+            <p className="mb-2 text-[10px] text-slate-400">Repayments via Self Assessment (not deducted by employer via PAYE).</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-zinc-300">Student loan plan</label>
+                <select
+                  value={adjustments.studentLoanPlan}
+                  onChange={(e) => onUpdate("studentLoanPlan", e.target.value)}
+                  className="h-10 w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 text-sm text-slate-900 dark:text-zinc-100 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                >
+                  {STUDENT_LOAN_PLANS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                </select>
+                {adjustments.studentLoanPlan !== "NONE" && (
+                  <p className="mt-1 text-[10px] text-slate-400">
+                    Repayment auto-calculated from your total income. Only applies to self-assessment — employer deductions are separate.
+                  </p>
+                )}
+              </div>
+              {adjustments.studentLoanPlan !== "NONE" && (
+                <AdjustmentField label="Manual override (optional)" value={adjustments.studentLoan} onChange={(v) => onUpdate("studentLoan", v)} hint="Leave at 0 for auto-calculation. Enter a value to override." />
+              )}
+            </div>
+          </div>
+
+          {/* Child Benefit (HICBC) */}
+          <div>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">Child Benefit (HICBC)</h3>
+            <p className="mb-2 text-[10px] text-slate-400">If your income is over £60k, HMRC claws back some or all child benefit via your tax return.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <AdjustmentField label="Annual child benefit received" value={adjustments.childBenefitAmount} onChange={(v) => onUpdate("childBenefitAmount", v)} hint="Total child benefit for the tax year. Only needed if income exceeds £60k." />
             </div>
           </div>
 
           {/* Tax Already Paid */}
           <div>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">Tax Already Paid</h3>
+            <p className="mb-2 text-[10px] text-slate-400">Credits for tax you&apos;ve already paid — this reduces what you owe.</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <AdjustmentField label="PAYE tax deducted" value={adjustments.taxAlreadyPaid} onChange={(v) => onUpdate("taxAlreadyPaid", v)} hint="Total tax already paid via employment" />
+              <AdjustmentField label="PAYE tax deducted" value={adjustments.taxAlreadyPaid} onChange={(v) => onUpdate("taxAlreadyPaid", v)} hint="Total income tax deducted via PAYE (box 8 of P60)" />
+              <AdjustmentField label="Payments on account" value={adjustments.paymentsOnAccount} onChange={(v) => onUpdate("paymentsOnAccount", v)} hint="Amounts already paid towards this year's tax (check your HMRC statement)" />
             </div>
           </div>
 
           <div className="rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3">
             <div className="flex items-start gap-2">
               <AlertCircle className="size-4 shrink-0 text-amber-600 mt-0.5" />
-              <p className="text-xs text-amber-700 dark:text-amber-300">
-                This is an estimate based on HMRC standard rates. Your actual tax bill may differ due to
-                capital gains, overseas income, benefits in kind, or other factors. Always consult your accountant.
-              </p>
+              <div className="text-xs text-amber-700 dark:text-amber-300 space-y-1">
+                <p className="font-semibold">Important: This is an estimate, not your final tax bill.</p>
+                <p>The calculation uses standard HMRC rates for the selected tax year. Your actual liability may differ due to:</p>
+                <ul className="list-disc pl-4">
+                  <li>Capital gains (use the Capital Gains section above)</li>
+                  <li>Benefits in kind (company car, private medical)</li>
+                  <li>Overseas income or gains</li>
+                </ul>
+                <p className="mt-1">Always verify with your accountant before filing. The tool helps you understand your liability — it doesn&apos;t replace professional advice.</p>
+              </div>
             </div>
           </div>
         </div>
@@ -521,7 +724,7 @@ function SelfAssessmentContent({
         <div className="border-b border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900/50 px-4 py-3">
           <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">SA103 Short — Box Values</h2>
           <p className="text-xs text-slate-500 dark:text-zinc-500">
-            {result.taxYearLabel} ({result.startDate.split("T")[0]} to {result.endDate.split("T")[0]})
+            {result.taxYearLabel} ({result.startDate.split("T")[0]} to {result.endDate.split("T")[0]}) · Auto-computed from your invoices and expenses
           </p>
         </div>
         <div className="divide-y divide-slate-100 dark:divide-zinc-800">
@@ -691,6 +894,50 @@ function SelfAssessmentContent({
                 <div>
                   <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">Income Tax</h3>
                   <TaxRow label="Income tax (20% / 40% / 45%)" value={et.incomeTaxPence} />
+
+                  {/* Tax Band Breakdown */}
+                  {et.incomeTaxPence > 0 && (
+                    <div className="mt-3 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900/50 p-3">
+                      <p className="mb-2 text-[11px] font-medium text-slate-600 dark:text-zinc-400">How your income tax is calculated</p>
+                      {(() => {
+                        const bands: Array<{ label: string; rate: number; pence: number; color: string }> = [];
+                        const tb = et.taxBreakdown;
+                        // Non-savings income bands
+                        if (tb.nonSavingsBasicPence > 0) bands.push({ label: `Non-savings at ${et.rates.basicRate}%`, rate: et.rates.basicRate, pence: tb.nonSavingsBasicPence, color: "bg-primary-500" });
+                        if (tb.nonSavingsHigherPence > 0) bands.push({ label: `Non-savings at ${et.rates.higherRate}%`, rate: et.rates.higherRate, pence: tb.nonSavingsHigherPence, color: "bg-amber-500" });
+                        if (tb.nonSavingsAdditionalPence > 0) bands.push({ label: `Non-savings at ${et.rates.additionalRate}%`, rate: et.rates.additionalRate, pence: tb.nonSavingsAdditionalPence, color: "bg-red-500" });
+                        // Savings income bands
+                        if (tb.savingsBasicPence > 0) bands.push({ label: `Savings at ${et.rates.savingsBasicRate}%`, rate: et.rates.savingsBasicRate, pence: tb.savingsBasicPence, color: "bg-teal-500" });
+                        if (tb.savingsHigherPence > 0) bands.push({ label: `Savings at ${et.rates.higherRate}%`, rate: et.rates.higherRate, pence: tb.savingsHigherPence, color: "bg-cyan-600" });
+                        if (tb.savingsAdditionalPence > 0) bands.push({ label: `Savings at ${et.rates.additionalRate}%`, rate: et.rates.additionalRate, pence: tb.savingsAdditionalPence, color: "bg-blue-600" });
+                        // Dividend income bands
+                        if (tb.dividendBasicPence > 0) bands.push({ label: `Dividends at ${et.rates.dividendBasicRate}%`, rate: et.rates.dividendBasicRate, pence: tb.dividendBasicPence, color: "bg-violet-500" });
+                        if (tb.dividendHigherPence > 0) bands.push({ label: `Dividends at ${et.rates.dividendHigherRate}%`, rate: et.rates.dividendHigherRate, pence: tb.dividendHigherPence, color: "bg-purple-600" });
+                        if (tb.dividendAdditionalPence > 0) bands.push({ label: `Dividends at ${et.rates.dividendAdditionalRate ?? 39.35}%`, rate: et.rates.dividendAdditionalRate ?? 39.35, pence: tb.dividendAdditionalPence, color: "bg-fuchsia-600" });
+
+                        if (bands.length === 0) return null;
+
+                        const maxPence = Math.max(...bands.map((b) => b.pence), 1);
+
+                        return (
+                          <div className="space-y-1.5">
+                            {bands.map((b, i) => {
+                              const pct = Math.round((b.pence / maxPence) * 100);
+                              return (
+                                <div key={i} className="flex items-center gap-2">
+                                  <div className="w-[140px] shrink-0 text-[10px] leading-tight text-slate-600 dark:text-zinc-400">{b.label}</div>
+                                  <div className="h-3.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-zinc-700">
+                                    <div className={`h-full rounded-full ${b.color}`} style={{ width: `${pct}%` }} />
+                                  </div>
+                                  <div className="w-[70px] shrink-0 text-right text-[10px] font-medium text-slate-700 dark:text-zinc-300">{formatPenceAsGBP(b.pence)}</div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  )}
                 </div>
               </>
             )}

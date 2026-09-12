@@ -4,17 +4,29 @@ import { useCallback, useEffect, useState } from "react";
 import { TrendingDown, ChevronDown, ChevronUp, Plus, Trash2, Pencil, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
+import { MoneyInput } from "@/components/ui/inputs";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { formatPenceAsGBP } from "@/lib/money";
 
-interface CGRecord { id: string; assetDescription: string; category: string; acquisitionDate: string | null; acquisitionCostPence: number; disposalDate: string | null; disposalProceedsPence: number; allowableCostsPence: number; }
-const EMPTY_FORM = { assetDescription: "", category: "other", acquisitionDate: "", acquisitionCostPence: 0, disposalDate: "", disposalProceedsPence: 0, allowableCostsPence: 0 };
+interface CGRecord {
+  id: string;
+  assetDescription: string;
+  category: string;
+  acquisitionDate: string | null;
+  acquisitionCostPence: number;
+  disposalDate: string | null;
+  disposalProceedsPence: number;
+  allowableCostsPence: number;
+}
+
+const EMPTY_FORM = { assetDescription: "", category: "OTHER", acquisitionDate: "", acquisitionCostPence: 0, disposalDate: "", disposalProceedsPence: 0, allowableCostsPence: 0 };
+
 const CATEGORIES = [
-  { v: "shares", l: "Shares & Securities" },
-  { v: "property", l: "Property" },
-  { v: "other", l: "Other Assets" },
-  { v: "crypto", l: "Cryptoassets" },
-  { v: "chattels", l: "Chattels (over £6,000)" },
+  { v: "LISTED_SHARES", l: "Listed Shares & Securities", desc: "Shares on a recognised stock exchange (e.g. LSE, AIM)" },
+  { v: "UNLISTED_SHARES", l: "Unlisted Shares", desc: "Shares in private companies not on a stock exchange" },
+  { v: "RESIDENTIAL", l: "Residential Property", desc: "Sale of UK residential property (may be subject to CGT)"},
+  { v: "OTHER", l: "Other Assets", desc: "Land, business assets, furniture, collectables, etc." },
+  { v: "CRYPTO", l: "Cryptoassets", desc: "Bitcoin, Ethereum, NFTs, and other cryptocurrencies" },
 ];
 
 export function CapitalGainsSection({ taxYear }: { taxYear: number }) {
@@ -31,7 +43,19 @@ export function CapitalGainsSection({ taxYear }: { taxYear: number }) {
   useEffect(() => { if (expanded) void load(); }, [expanded, load]); // eslint-disable-line react-hooks/set-state-in-effect
 
   function startAdd() { setEditing(null); setForm(EMPTY_FORM); setShowForm(true); }
-  function startEdit(r: CGRecord) { setEditing(r.id); setForm({ assetDescription: r.assetDescription, category: r.category, acquisitionDate: r.acquisitionDate ? r.acquisitionDate.split("T")[0] : "", acquisitionCostPence: r.acquisitionCostPence, disposalDate: r.disposalDate ? r.disposalDate.split("T")[0] : "", disposalProceedsPence: r.disposalProceedsPence, allowableCostsPence: r.allowableCostsPence }); setShowForm(true); }
+  function startEdit(r: CGRecord) {
+    setEditing(r.id);
+    setForm({
+      assetDescription: r.assetDescription,
+      category: r.category,
+      acquisitionDate: r.acquisitionDate ? r.acquisitionDate.split("T")[0] : "",
+      acquisitionCostPence: r.acquisitionCostPence,
+      disposalDate: r.disposalDate ? r.disposalDate.split("T")[0] : "",
+      disposalProceedsPence: r.disposalProceedsPence,
+      allowableCostsPence: r.allowableCostsPence,
+    });
+    setShowForm(true);
+  }
 
   async function handleSave() {
     if (!form.assetDescription.trim()) { setError("Asset description is required"); return; }
@@ -41,6 +65,7 @@ export function CapitalGainsSection({ taxYear }: { taxYear: number }) {
   async function handleDelete(id: string) { try { await clientApi(`/api/self-assessment/${taxYear}/capital-gains`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }); void load(); } catch {} }
 
   const totalGain = records.reduce((s, r) => s + (r.disposalProceedsPence - r.acquisitionCostPence - r.allowableCostsPence), 0);
+  const catInfo = CATEGORIES.find((c) => c.v === form.category);
 
   return (
     <Card className="overflow-hidden">
@@ -61,6 +86,9 @@ export function CapitalGainsSection({ taxYear }: { taxYear: number }) {
         <div className="space-y-3 p-4">
           {loading ? <div className="flex items-center justify-center py-6"><Loader2 className="size-5 animate-spin text-slate-400" /></div> : (
             <>
+              {records.length === 0 && !showForm && (
+                <p className="text-xs text-slate-500">No capital disposals recorded. Add any assets you&apos;ve sold during the tax year above the annual exempt amount (£3,000 for 2024/25). Skip if you haven&apos;t sold anything.</p>
+              )}
               {records.map((r) => {
                 const gain = r.disposalProceedsPence - r.acquisitionCostPence - r.allowableCostsPence;
                 return (
@@ -87,13 +115,71 @@ export function CapitalGainsSection({ taxYear }: { taxYear: number }) {
                 <div className="rounded-lg border border-primary-200 bg-primary-50/30 p-3 space-y-3">
                   <h4 className="text-xs font-semibold text-slate-700">{editing ? "Edit" : "Add"} Disposal</h4>
                   <div className="grid gap-2 sm:grid-cols-2">
-                    <FP label="Asset description" v={form.assetDescription} onChange={(v) => setForm({ ...form, assetDescription: v })} />
-                    <div><label className="mb-1 block text-xs font-medium text-slate-600">Category</label><select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500">{CATEGORIES.map((c) => <option key={c.v} value={c.v}>{c.l}</option>)}</select></div>
-                    <FP label="Acquisition date" v={form.acquisitionDate} onChange={(v) => setForm({ ...form, acquisitionDate: v })} />
-                    <FP label="Disposal date" v={form.disposalDate} onChange={(v) => setForm({ ...form, disposalDate: v })} />
-                    <FM label="Acquisition cost" v={form.acquisitionCostPence} onChange={(v) => setForm({ ...form, acquisitionCostPence: v })} />
-                    <FM label="Disposal proceeds" v={form.disposalProceedsPence} onChange={(v) => setForm({ ...form, disposalProceedsPence: v })} />
-                    <FM label="Allowable costs" v={form.allowableCostsPence} onChange={(v) => setForm({ ...form, allowableCostsPence: v })} />
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Asset description</label>
+                      <input
+                        type="text"
+                        value={form.assetDescription}
+                        onChange={(e) => setForm({ ...form, assetDescription: e.target.value })}
+                        placeholder="e.g. 100 shares in Acme Ltd"
+                        className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Category</label>
+                      <select
+                        value={form.category}
+                        onChange={(e) => setForm({ ...form, category: e.target.value })}
+                        className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                      >
+                        {CATEGORIES.map((c) => <option key={c.v} value={c.v}>{c.l}</option>)}
+                      </select>
+                      <p className="mt-0.5 text-[10px] text-slate-400">{catInfo?.desc}</p>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Acquisition date</label>
+                      <input
+                        type="date"
+                        value={form.acquisitionDate}
+                        onChange={(e) => setForm({ ...form, acquisitionDate: e.target.value })}
+                        className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Disposal date</label>
+                      <input
+                        type="date"
+                        value={form.disposalDate}
+                        onChange={(e) => setForm({ ...form, disposalDate: e.target.value })}
+                        className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Acquisition cost</label>
+                      <MoneyInput
+                        valuePence={form.acquisitionCostPence}
+                        onChange={(v) => setForm({ ...form, acquisitionCostPence: v ?? 0 })}
+                        placeholder="0.00"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Disposal proceeds</label>
+                      <MoneyInput
+                        valuePence={form.disposalProceedsPence}
+                        onChange={(v) => setForm({ ...form, disposalProceedsPence: v ?? 0 })}
+                        placeholder="0.00"
+                      />
+                      <p className="mt-0.5 text-[10px] text-slate-400">What you sold it for (minus disposal costs like agent fees)</p>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Allowable costs</label>
+                      <MoneyInput
+                        valuePence={form.allowableCostsPence}
+                        onChange={(v) => setForm({ ...form, allowableCostsPence: v ?? 0 })}
+                        placeholder="0.00"
+                      />
+                      <p className="mt-0.5 text-[10px] text-slate-400">Original purchase price plus incidental costs (stamp duty, legal fees, etc.)</p>
+                    </div>
                   </div>
                   {error && <p className="text-xs text-red-600">{error}</p>}
                   <div className="flex gap-2">
@@ -109,13 +195,4 @@ export function CapitalGainsSection({ taxYear }: { taxYear: number }) {
       )}
     </Card>
   );
-}
-
-function FP({ label, v, onChange }: { label: string; v: string; onChange: (s: string) => void }) {
-  return (<div><label className="mb-1 block text-xs font-medium text-slate-600">{label}</label><input type="text" value={v} onChange={(e) => onChange(e.target.value)} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500" /></div>);
-}
-function FM({ label, v, onChange }: { label: string; v: number; onChange: (n: number) => void }) {
-  const [text, setText] = useState(v > 0 ? (v / 100).toFixed(2) : "");
-  function handleBlur() { const n = parseFloat(text); onChange(Number.isFinite(n) ? Math.round(n * 100) : 0); }
-  return (<div><label className="mb-1 block text-xs font-medium text-slate-600">{label}</label><input type="text" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} onBlur={handleBlur} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500" /></div>);
 }

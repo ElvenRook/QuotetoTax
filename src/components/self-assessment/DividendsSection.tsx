@@ -4,11 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import { TrendingUp, ChevronDown, ChevronUp, Plus, Trash2, Pencil, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
+import { MoneyInput } from "@/components/ui/inputs";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { formatPenceAsGBP } from "@/lib/money";
 
-interface DividendRecord { id: string; companyName: string; shareClass: string | null; amountPence: number; taxCreditPence: number; }
-const EMPTY_FORM = { companyName: "", shareClass: "", amountPence: 0, taxCreditPence: 0 };
+interface DividendRecord { id: string; companyName: string; shareClass: string | null; amountPence: number; taxCreditPence: number; paymentDate: string | null; }
+const EMPTY_FORM = { companyName: "", shareClass: "", amountPence: 0, taxCreditPence: 0, paymentDate: "" };
 
 export function DividendsSection({ taxYear }: { taxYear: number }) {
   const [expanded, setExpanded] = useState(false);
@@ -24,7 +25,7 @@ export function DividendsSection({ taxYear }: { taxYear: number }) {
   useEffect(() => { if (expanded) void load(); }, [expanded, load]); // eslint-disable-line react-hooks/set-state-in-effect
 
   function startAdd() { setEditing(null); setForm(EMPTY_FORM); setShowForm(true); }
-  function startEdit(r: DividendRecord) { setEditing(r.id); setForm({ companyName: r.companyName, shareClass: r.shareClass ?? "", amountPence: r.amountPence, taxCreditPence: r.taxCreditPence }); setShowForm(true); }
+  function startEdit(r: DividendRecord) { setEditing(r.id); setForm({ companyName: r.companyName, shareClass: r.shareClass ?? "", amountPence: r.amountPence, taxCreditPence: r.taxCreditPence, paymentDate: r.paymentDate ? r.paymentDate.split("T")[0] : "" }); setShowForm(true); }
 
   async function handleSave() {
     if (!form.companyName.trim()) { setError("Company name is required"); return; }
@@ -54,6 +55,9 @@ export function DividendsSection({ taxYear }: { taxYear: number }) {
         <div className="space-y-3 p-4">
           {loading ? <div className="flex items-center justify-center py-6"><Loader2 className="size-5 animate-spin text-slate-400" /></div> : (
             <>
+              {records.length === 0 && !showForm && (
+                <p className="text-xs text-slate-500">No dividend income recorded. Add dividends from shares, funds, or ISAs here. You can find amounts on your dividend voucher or SA302.</p>
+              )}
               {records.map((r) => (
                 <div key={r.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
                   <div className="min-w-0 flex-1">
@@ -71,10 +75,30 @@ export function DividendsSection({ taxYear }: { taxYear: number }) {
                 <div className="rounded-lg border border-primary-200 bg-primary-50/30 p-3 space-y-3">
                   <h4 className="text-xs font-semibold text-slate-700">{editing ? "Edit" : "Add"} Dividend</h4>
                   <div className="grid gap-2 sm:grid-cols-2">
-                    <FP label="Company name" v={form.companyName} onChange={(v) => setForm({ ...form, companyName: v })} />
-                    <FP label="Share class" v={form.shareClass} onChange={(v) => setForm({ ...form, shareClass: v })} />
-                    <FM label="Dividend amount" v={form.amountPence} onChange={(v) => setForm({ ...form, amountPence: v })} />
-                    <FM label="Tax credit" v={form.taxCreditPence} onChange={(v) => setForm({ ...form, taxCreditPence: v })} />
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Company name</label>
+                      <input type="text" value={form.companyName} onChange={(e) => setForm({ ...form, companyName: e.target.value })} placeholder="e.g. Acme Ltd" className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500" />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Share class</label>
+                      <input type="text" value={form.shareClass} onChange={(e) => setForm({ ...form, shareClass: e.target.value })} placeholder="e.g. Ordinary" className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500" />
+                      <p className="mt-0.5 text-[10px] text-slate-400">Optional — Ordinary, Preference, etc.</p>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Dividend amount</label>
+                      <MoneyInput valuePence={form.amountPence} onChange={(v) => setForm({ ...form, amountPence: v ?? 0 })} placeholder="0.00" />
+                      <p className="mt-0.5 text-[10px] text-slate-400">Gross amount before tax credit</p>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Tax credit</label>
+                      <MoneyInput valuePence={form.taxCreditPence} onChange={(v) => setForm({ ...form, taxCreditPence: v ?? 0 })} placeholder="0.00" />
+                      <p className="mt-0.5 text-[10px] text-slate-400">Usually 8.33% of gross dividend — shown on dividend voucher</p>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Payment date</label>
+                      <input type="date" value={form.paymentDate} onChange={(e) => setForm({ ...form, paymentDate: e.target.value })} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500" />
+                      <p className="mt-0.5 text-[10px] text-slate-400">When the dividend was paid (from dividend voucher)</p>
+                    </div>
                   </div>
                   {error && <p className="text-xs text-red-600">{error}</p>}
                   <div className="flex gap-2">
@@ -90,13 +114,4 @@ export function DividendsSection({ taxYear }: { taxYear: number }) {
       )}
     </Card>
   );
-}
-
-function FP({ label, v, onChange }: { label: string; v: string; onChange: (s: string) => void }) {
-  return (<div><label className="mb-1 block text-xs font-medium text-slate-600">{label}</label><input type="text" value={v} onChange={(e) => onChange(e.target.value)} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500" /></div>);
-}
-function FM({ label, v, onChange }: { label: string; v: number; onChange: (n: number) => void }) {
-  const [text, setText] = useState(v > 0 ? (v / 100).toFixed(2) : "");
-  function handleBlur() { const n = parseFloat(text); onChange(Number.isFinite(n) ? Math.round(n * 100) : 0); }
-  return (<div><label className="mb-1 block text-xs font-medium text-slate-600">{label}</label><input type="text" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} onBlur={handleBlur} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500" /></div>);
 }

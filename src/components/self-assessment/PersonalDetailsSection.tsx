@@ -11,9 +11,11 @@ interface PersonalDetails {
   nin: string;
   dateOfBirth: string;
   businessDescription: string;
+  businessStartDate: string;
+  businessCessationDate: string;
 }
 
-const EMPTY: PersonalDetails = { utrNumber: "", nin: "", dateOfBirth: "", businessDescription: "" };
+const EMPTY: PersonalDetails = { utrNumber: "", nin: "", dateOfBirth: "", businessDescription: "", businessStartDate: "", businessCessationDate: "" };
 
 export function PersonalDetailsSection({ taxYear }: { taxYear: number }) {
   const [expanded, setExpanded] = useState(false);
@@ -33,8 +35,10 @@ export function PersonalDetailsSection({ taxYear }: { taxYear: number }) {
         setDetails({
           utrNumber: res.utrNumber ?? "",
           nin: res.nin ?? "",
-          dateOfBirth: res.dateOfBirth ?? "",
+          dateOfBirth: res.dateOfBirth ? res.dateOfBirth.split("T")[0] : "",
           businessDescription: res.businessDescription ?? "",
+          businessStartDate: res.businessStartDate ? res.businessStartDate.split("T")[0] : "",
+          businessCessationDate: res.businessCessationDate ? res.businessCessationDate.split("T")[0] : "",
         });
       } catch {
         // First load may return empty
@@ -49,7 +53,6 @@ export function PersonalDetailsSection({ taxYear }: { taxYear: number }) {
   const save = useCallback(async () => {
     setSaving(true);
     setError(null);
-    setSaved(false);
     try {
       await clientApi(`/api/self-assessment/${taxYear}/tax-identity`, {
         method: "PUT",
@@ -65,7 +68,7 @@ export function PersonalDetailsSection({ taxYear }: { taxYear: number }) {
     }
   }, [taxYear, details]);
 
-  const hasData = details.utrNumber || details.nin || details.dateOfBirth || details.businessDescription;
+  const hasData = details.utrNumber || details.nin || details.dateOfBirth || details.businessDescription || details.businessStartDate || details.businessCessationDate;
 
   return (
     <Card className="overflow-hidden">
@@ -79,7 +82,7 @@ export function PersonalDetailsSection({ taxYear }: { taxYear: number }) {
           <div>
             <h2 className="text-sm font-semibold text-slate-800">Personal Details</h2>
             <p className="text-xs text-slate-500">
-              {hasData ? "UTR, NIN, DOB, business description" : "Add UTR, NIN, DOB for your accountant"}
+              {hasData ? "UTR, NIN, DOB, business dates" : "Your tax reference numbers and basic info for the SA100 return"}
             </p>
           </div>
         </div>
@@ -101,14 +104,33 @@ export function PersonalDetailsSection({ taxYear }: { taxYear: number }) {
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="UTR Number" value={details.utrNumber} onChange={(v) => setDetails({ ...details, utrNumber: v })} placeholder="1234567890" />
                 <Field label="National Insurance Number" value={details.nin} onChange={(v) => setDetails({ ...details, nin: v })} placeholder="AB123456C" />
-                <Field label="Date of Birth" value={details.dateOfBirth} onChange={(v) => setDetails({ ...details, dateOfBirth: v })} placeholder="DD/MM/YYYY" />
+                <Field label="Date of Birth" value={details.dateOfBirth} onChange={(v) => setDetails({ ...details, dateOfBirth: v })} type="date" />
                 <Field label="Business Description" value={details.businessDescription} onChange={(v) => setDetails({ ...details, businessDescription: v })} placeholder="e.g. Plumbing services" />
+              </div>
+              <div className="border-t border-slate-100 pt-3">
+                <p className="mb-2 text-xs font-semibold text-slate-600">SA103 Self-Employment Dates</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field
+                    label="Business start date"
+                    value={details.businessStartDate}
+                    onChange={(v) => setDetails({ ...details, businessStartDate: v })}
+                    type="date"
+                  />
+                  <Field
+                    label="Cessation date"
+                    value={details.businessCessationDate}
+                    onChange={(v) => setDetails({ ...details, businessCessationDate: v })}
+                    type="date"
+                  />
+                </div>
+                <p className="mt-1 text-[10px] text-slate-400">Leave start date blank if trading for many years. Cessation date only if you stopped trading during this tax year.</p>
               </div>
               {error && <p className="text-xs text-red-600">{error}</p>}
               <div className="flex items-center gap-3">
                 <Button variant="primary" size="sm" onClick={save} disabled={saving} icon={saving ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}>
                   {saving ? "Saving..." : saved ? "Saved" : "Save"}
                 </Button>
+                {saved && <span className="text-xs text-green-600">Saved successfully</span>}
               </div>
             </>
           )}
@@ -118,16 +140,16 @@ export function PersonalDetailsSection({ taxYear }: { taxYear: number }) {
   );
 }
 
-function Field({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+function Field({ label, value, onChange, placeholder, type = "text" }: { label: string; value: string; onChange: (s: string) => void; placeholder?: string; type?: string }) {
   return (
     <div>
-      <label className="mb-1 block text-sm font-medium text-slate-700">{label}</label>
+      <label className="mb-1 block text-xs font-medium text-slate-600">{label}</label>
       <input
-        type="text"
+        type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+        className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
       />
     </div>
   );
