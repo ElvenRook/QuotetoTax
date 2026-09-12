@@ -104,10 +104,12 @@ function computeItem(item: CalcLineItemInput, config: CalcConfig): CalcItemResul
     item.category === "LABOUR" &&
     item.labourHours !== null &&
     item.labourHours !== undefined &&
+    item.labourHours > 0 &&
     item.labourRatePencePerHour !== null &&
-    item.labourRatePencePerHour !== undefined
+    item.labourRatePencePerHour !== undefined &&
+    item.labourRatePencePerHour > 0
       ? mulHoursPrice(item.labourHours, item.labourRatePencePerHour)
-      : mulQtyPrice(item.quantity, item.unitCostPence ?? 0);
+      : mulQtyPrice(item.quantity, Math.max(item.unitCostPence ?? 0, 0));
 
   const markupBp = resolveMarkup(item, config);
   const markupPence = mulBp(amountPence, markupBp);

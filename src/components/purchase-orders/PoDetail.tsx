@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft, Save, Loader2, Trash2, Send, CheckCircle2, Package,
-  FileText, XCircle, Clock, Plus, Pencil, Download,
+  FileText, XCircle, Clock, Plus, Pencil, Download, Link2, Unlink,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
@@ -32,6 +32,13 @@ interface PurchaseOrder {
   supplierName: string | null;
   jobId: string | null;
   quotationId: string | null;
+  invoiceId: string | null;
+  invoice: {
+    id: string;
+    invoiceNumber: string;
+    grandTotalPence: number;
+    status: string;
+  } | null;
   deliveryAddress: string | null;
   requiredDate: string | null;
   expectedDate: string | null;
@@ -55,6 +62,15 @@ interface PoActivity {
 interface Supplier {
   id: string;
   name: string;
+}
+
+interface InvoiceOption {
+  id: string;
+  invoiceNumber: string;
+  grandTotalPence: number;
+  status: string;
+  clientName: string | null;
+  issuedAt: string | null;
 }
 
 interface PoDetailProps {
@@ -89,6 +105,11 @@ export function PoDetail({ poId }: PoDetailProps) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<Partial<PurchaseOrder>>({});
   const [lineItems, setLineItems] = useState<PoLineItem[]>([]);
+  const [showInvoiceModal, setShowInvoiceModal] = useState(false);
+  const [invoiceOptions, setInvoiceOptions] = useState<InvoiceOption[]>([]);
+  const [invoiceLoading, setInvoiceLoading] = useState(false);
+  const [invoiceSaving, setInvoiceSaving] = useState(false);
+  const [invoiceSearch, setInvoiceSearch] = useState("");
 
   useEffect(() => {
     (async () => {
@@ -180,6 +201,61 @@ export function PoDetail({ poId }: PoDetailProps) {
       setError(errorMessage(e, "Failed to delete purchase order"));
     }
   }, [poId, router]);
+
+  const handleLinkInvoice = useCallback(async (invoiceId: string) => {
+    setInvoiceSaving(true);
+    setError(null);
+    try {
+      const updated = await clientApi<PurchaseOrder>(`/api/purchase-orders/${poId}/invoice`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invoiceId }),
+      });
+      setPo(updated);
+      setForm(updated);
+      setLineItems(updated.lineItems);
+      setShowInvoiceModal(false);
+      const actData = await clientApi<PoActivity[]>(`/api/purchase-orders/${poId}/activity`);
+      setActivities(actData);
+    } catch (e) {
+      setError(errorMessage(e, "Failed to link invoice"));
+    } finally {
+      setInvoiceSaving(false);
+    }
+  }, [poId]);
+
+  const handleUnlinkInvoice = useCallback(async () => {
+    if (!confirm("Unlink the invoice? The PO status will revert to RECEIVED.")) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await clientApi<PurchaseOrder>(`/api/purchase-orders/${poId}/invoice`, {
+        method: "DELETE",
+      });
+      setPo(updated);
+      setForm(updated);
+      setLineItems(updated.lineItems);
+      const actData = await clientApi<PoActivity[]>(`/api/purchase-orders/${poId}/activity`);
+      setActivities(actData);
+    } catch (e) {
+      setError(errorMessage(e, "Failed to unlink invoice"));
+    } finally {
+      setSaving(false);
+    }
+  }, [poId]);
+
+  const openInvoiceModal = useCallback(async () => {
+    setShowInvoiceModal(true);
+    setInvoiceLoading(true);
+    try {
+      const invoices = await clientApi<InvoiceOption[]>("/api/invoices?status=DRAFT,SENT,PAID");
+      setInvoiceOptions(invoices);
+    } catch {
+      setInvoiceOptions([]);
+    } finally {
+      setInvoiceLoading(false);
+    }
+  }, []);
 
   const addLineItem = useCallback(() => {
     setLineItems(prev => [...prev, {
@@ -301,6 +377,118 @@ export function PoDetail({ poId }: PoDetailProps) {
               {STATUS_LABELS[next] ?? next}
             </Button>
           ))}
+        </div>
+      )}
+
+      {/* Invoice linking */}
+      {(po.status === "RECEIVED" || po.status === "BILLED") && (
+        <div className="rounded-lg border border-slate-200 p-4 dark:border-zinc-700">
+          <div className="flex items-center justify-between">
+            <h3 className="font-medium text-slate-900 dark:text-zinc-100">Linked Invoice</h3>
+            {po.invoice ? (
+              <div className="flex items-center gap-3">
+                <div className="text-sm">
+                  <span className="font-medium text-slate-900 dark:text-zinc-100">{po.invoice.invoiceNumber}</span>
+                  <span className="ml-2 text-slate-500 dark:text-zinc-400">
+                    {penceToInputString(po.invoice.grandTotalPence)}
+                  </span>
+                  <span className={cn(
+                    "ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
+                    po.invoice.status === "PAID" ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300" :
+                    po.invoice.status === "VOID" ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300" :
+                    "bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300"
+                  )}>
+                    {po.invoice.status}
+                  </span>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleUnlinkInvoice}
+                  loading={saving}
+                  icon={<Unlink className="size-4" />}
+                >
+                  Unlink
+                </Button>
+              </div>
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={openInvoiceModal}
+                icon={<Link2 className="size-4" />}
+              >
+                Link Invoice
+              </Button>
+            )}
+          </div>
+          {!po.invoice && (
+            <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
+              Link a supplier invoice to track billing against this purchase order.
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Invoice linking modal */}
+      {showInvoiceModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="mx-4 w-full max-w-lg rounded-xl bg-white p-6 shadow-xl dark:bg-zinc-900">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold text-slate-900 dark:text-zinc-100">Link Invoice</h3>
+              <Button variant="ghost" size="sm" onClick={() => setShowInvoiceModal(false)} icon={<XCircle className="size-4" />} />
+            </div>
+            <Input
+              value={invoiceSearch}
+              onChange={(e) => setInvoiceSearch(e.target.value)}
+              placeholder="Search invoices..."
+              className="mb-3"
+            />
+            {invoiceLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="size-5 animate-spin text-slate-400" />
+              </div>
+            ) : (
+              <div className="max-h-80 overflow-y-auto space-y-2">
+                {invoiceOptions
+                  .filter(inv => {
+                    if (!invoiceSearch) return true;
+                    const q = invoiceSearch.toLowerCase();
+                    return (
+                      inv.invoiceNumber.toLowerCase().includes(q) ||
+                      (inv.clientName ?? "").toLowerCase().includes(q)
+                    );
+                  })
+                  .map(inv => (
+                    <button
+                      key={inv.id}
+                      onClick={() => handleLinkInvoice(inv.id)}
+                      disabled={invoiceSaving}
+                      className="w-full rounded-lg border border-slate-200 p-3 text-left hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800 disabled:opacity-50"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-medium text-slate-900 dark:text-zinc-100">{inv.invoiceNumber}</span>
+                        <span className="text-sm tabular-nums text-slate-700 dark:text-zinc-300">{penceToInputString(inv.grandTotalPence)}</span>
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
+                        <span>{inv.clientName ?? "No client"}</span>
+                        {inv.issuedAt && <span>· {new Date(inv.issuedAt).toLocaleDateString("en-GB")}</span>}
+                        <span className={cn(
+                          "ml-auto inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium",
+                          inv.status === "PAID" ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300" :
+                          "bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300"
+                        )}>
+                          {inv.status}
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                {invoiceOptions.length === 0 && (
+                  <p className="py-4 text-center text-sm text-slate-500 dark:text-zinc-400">No invoices available</p>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

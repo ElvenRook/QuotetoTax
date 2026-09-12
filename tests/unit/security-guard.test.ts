@@ -41,7 +41,7 @@ describe("security guard escalation ladder", () => {
 
     const result = guardCheck(key);
     expect(result.allow).toBe(false);
-    expect(result.status).toBe(403);
+    expect(result.status).toBe(429);
     expect(result.level).toBe("ban");
     expect(result.headers["retry-after"]).toBe("300");
   });
@@ -60,7 +60,7 @@ describe("security guard escalation ladder", () => {
     vi.setSystemTime(new Date("2026-08-18T12:06:00Z"));
     failBurst();
     result = guardCheck(key);
-    expect(result.status).toBe(403);
+    expect(result.status).toBe(429);
     expect(result.headers["retry-after"]).toBe("1800");
 
     vi.setSystemTime(new Date("2026-08-18T12:37:00Z"));
@@ -110,7 +110,7 @@ describe("security guard escalation ladder", () => {
     // A small burst now would have been strike 2 (30 min) without the 24h reset.
     for (let i = 0; i < 14; i++) guardNote(key, "auth-fail");
     const result = guardCheck(key);
-    expect(result.status).toBe(403);
+    expect(result.status).toBe(429);
     expect(result.headers["retry-after"]).toBe("300");
   });
 

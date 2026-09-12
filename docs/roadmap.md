@@ -275,10 +275,10 @@
 **Goal:** Fill remaining gaps and add niche differentiators.
 
 ### 7.1 Purchase Orders + Suppliers
-- [ ] PO creation linked to jobs/quotations
-- [ ] Supplier database
-- [ ] Material cost tracking vs estimates
-- [ ] PO-to-invoice matching
+- [x] PO creation linked to jobs/quotations
+- [x] Supplier database
+- [x] Material cost tracking vs estimates
+- [x] PO-to-invoice matching
 
 ### 7.2 SMS Notifications (Twilio)
 - [ ] Appointment reminders (day before + morning of)

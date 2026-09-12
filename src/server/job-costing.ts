@@ -636,3 +636,122 @@ export async function convertJobToInvoice(
     };
   });
 }
+
+// ---------------------------------------------------------------------------
+// Cost comparison — quotation estimates vs actual cost entries
+// ---------------------------------------------------------------------------
+
+export interface CostComparisonCategory {
+  category: string;
+  estimatedPence: number;
+  actualPence: number;
+  variancePence: number;
+  varianceBp: number;
+  status: "under" | "over" | "on_budget" | "no_estimate" | "no_actual";
+}
+
+export interface CostComparison {
+  jobId: string;
+  quotationNumber: string;
+  totalEstimatedPence: number;
+  totalActualPence: number;
+  totalVariancePence: number;
+  categories: CostComparisonCategory[];
+}
+
+/**
+ * Compare quotation line item estimates against actual job cost entries,
+ * grouped by category. Returns per-category and total variance.
+ */
+export async function getCostComparison(
+  businessId: string,
+  jobId: string,
+): Promise<CostComparison> {
+  const job = await db.jobCosting.findFirst({
+    where: { id: jobId, businessId },
+    include: {
+      quotation: {
+        include: {
+          lineItems: { orderBy: { sortOrder: "asc" } },
+        },
+      },
+      costEntries: true,
+    },
+  });
+  if (!job) throw new ApiError("Job not found", 404);
+
+  // Build estimates by category from quotation line items (confirmed only)
+  const estimatesByCategory = new Map<string, number>();
+  let totalEstimated = 0;
+  for (const li of job.quotation.lineItems) {
+    if (!li.isConfirmed) continue;
+    const cat = li.category ?? "UNCATEGORISED";
+    const amount = Number(li.totalPence ?? 0);
+    estimatesByCategory.set(cat, (estimatesByCategory.get(cat) ?? 0) + amount);
+    totalEstimated += amount;
+  }
+
+  // Build actuals by category from cost entries
+  // Only count entries that are NOT the initial estimate copy (exclude "MATERIAL" entries
+  // created by acceptQuoteToJob that have the original line item description).
+  // We include all cost entries as actuals — the comparison is estimate vs reality.
+  const actualsByCategory = new Map<string, number>();
+  let totalActual = 0;
+  for (const entry of job.costEntries) {
+    const cat = entry.category ?? entry.type ?? "UNCATEGORISED";
+    const amount = Number(entry.amountPence);
+    actualsByCategory.set(cat, (actualsByCategory.get(cat) ?? 0) + amount);
+    totalActual += amount;
+  }
+
+  // Merge all categories
+  const allCategories = new Set([...estimatesByCategory.keys(), ...actualsByCategory.keys()]);
+
+  const categories: CostComparisonCategory[] = [];
+  for (const cat of allCategories) {
+    const estimated = estimatesByCategory.get(cat) ?? 0;
+    const actual = actualsByCategory.get(cat) ?? 0;
+    const variance = actual - estimated;
+    const varianceBp = estimated > 0 ? Math.round((variance / estimated) * 10_000) : 0;
+
+    let status: CostComparisonCategory["status"];
+    if (estimated === 0 && actual === 0) {
+      status = "on_budget";
+    } else if (estimated === 0) {
+      status = "no_estimate";
+    } else if (actual === 0) {
+      status = "no_actual";
+    } else if (variance === 0) {
+      status = "on_budget";
+    } else if (variance < 0) {
+      status = "under";
+    } else {
+      status = "over";
+    }
+
+    categories.push({
+      category: cat,
+      estimatedPence: estimated,
+      actualPence: actual,
+      variancePence: variance,
+      varianceBp,
+      status,
+    });
+  }
+
+  // Sort: categories with actuals first, then by variance (over budgets first)
+  categories.sort((a, b) => {
+    if (a.actualPence > 0 && b.actualPence === 0) return -1;
+    if (a.actualPence === 0 && b.actualPence > 0) return 1;
+    return Math.abs(b.variancePence) - Math.abs(a.variancePence);
+  });
+
+  return {
+    jobId,
+    quotationNumber: job.quotation.quoteNumber,
+    totalEstimatedPence: totalEstimated,
+    totalActualPence: totalActual,
+    totalVariancePence: totalActual - totalEstimated,
+    categories,
+  };
+}

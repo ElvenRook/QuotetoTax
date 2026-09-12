@@ -14,6 +14,7 @@ import { formatPenceAsGBP } from "@/lib/money";
 import { cn } from "@/lib/cn";
 import { CostEntryForm } from "@/components/jobs/CostEntryForm";
 import { CostBreakdownDonut } from "@/components/jobs/CostBreakdownDonut";
+import { CostComparison } from "@/components/jobs/CostComparison";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 interface CostEntry {
@@ -267,6 +268,15 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
           </Card>
         </div>
       )}
+
+      {/* Cost comparison — estimates vs actuals */}
+      <div className="mt-6">
+        <h2 className="text-base font-semibold text-slate-900">Cost comparison</h2>
+        <p className="mt-1 text-xs text-slate-500">Quotation estimates vs actual cost entries by category.</p>
+        <div className="mt-3">
+          <CostComparison jobId={jobId} />
+        </div>
+      </div>
 
       {/* Cost breakdown */}
       <div className="mt-6">

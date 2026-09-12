@@ -35,6 +35,13 @@ export interface PurchaseOrderDto {
   supplierName: string | null;
   jobId: string | null;
   quotationId: string | null;
+  invoiceId: string | null;
+  invoice: {
+    id: string;
+    invoiceNumber: string;
+    grandTotalPence: number;
+    status: string;
+  } | null;
   deliveryAddress: string | null;
   requiredDate: string | null;
   expectedDate: string | null;
@@ -140,6 +147,8 @@ function serializePo(row: {
   supplier?: { name: string } | null;
   jobId: string | null;
   quotationId: string | null;
+  invoiceId: string | null;
+  invoice?: { id: string; invoiceNumber: string; grandTotalPence: unknown; status: string } | null;
   deliveryAddress: string | null;
   requiredDate: Date | null;
   expectedDate: Date | null;
@@ -175,6 +184,15 @@ function serializePo(row: {
     supplierName: row.supplier?.name ?? null,
     jobId: row.jobId,
     quotationId: row.quotationId,
+    invoiceId: row.invoiceId ?? null,
+    invoice: row.invoice
+      ? {
+          id: row.invoice.id,
+          invoiceNumber: row.invoice.invoiceNumber,
+          grandTotalPence: Number(row.invoice.grandTotalPence),
+          status: row.invoice.status,
+        }
+      : null,
     deliveryAddress: row.deliveryAddress,
     requiredDate: row.requiredDate?.toISOString() ?? null,
     expectedDate: row.expectedDate?.toISOString() ?? null,
@@ -266,6 +284,7 @@ export async function getPoActivity(businessId: string, poId: string): Promise<P
 const PO_INCLUDE = {
   supplier: { select: { name: true } },
   lineItems: true,
+  invoice: { select: { id: true, invoiceNumber: true, grandTotalPence: true, status: true } },
 } as const;
 
 /** List purchase orders for a business, optionally filtered by status. */
@@ -512,19 +531,28 @@ export async function transitionPoStatus(
   );
 
   // Create job cost entry when received (materials cost flows to job costing)
+  // Idempotent: skip if a cost entry already exists for this PO
   if (nextStatus === "RECEIVED" && existing.jobId) {
-    const poData = serializePo(row);
-    await db.jobCostEntry.create({
-      data: {
+    const existingEntry = await db.jobCostEntry.findFirst({
+      where: {
         jobId: existing.jobId,
-        type: "MATERIAL",
-        description: `PO ${existing.poNumber} — materials received`,
-        amountPence: BigInt(poData.subtotalPence),
-        category: "MATERIAL",
-        notes: `Purchase order ${existing.poNumber}`,
+        notes: { contains: existing.poNumber },
       },
     });
-    log("info", "purchase_order.cost_recorded", { poId: id, jobId: existing.jobId, amount: poData.subtotalPence });
+    if (!existingEntry) {
+      const poData = serializePo(row);
+      await db.jobCostEntry.create({
+        data: {
+          jobId: existing.jobId,
+          type: "MATERIAL",
+          description: `PO ${existing.poNumber} — materials received`,
+          amountPence: BigInt(poData.subtotalPence),
+          category: "MATERIAL",
+          notes: `Purchase order ${existing.poNumber}`,
+        },
+      });
+      log("info", "purchase_order.cost_recorded", { poId: id, jobId: existing.jobId, amount: poData.subtotalPence });
+    }
   }
 
   log("info", "purchase_order.status_changed", { poId: id, from: existing.status, to: nextStatus });
@@ -583,4 +611,123 @@ export async function copyQuotationToPo(
     notes: `Copied from quotation ${quote.quoteNumber}`,
     lineItems,
   });
+}
+
+// ---------------------------------------------------------------------------
+// Invoice matching
+// ---------------------------------------------------------------------------
+
+/**
+ * Link an invoice to a purchase order.
+ * The PO must be in RECEIVED or BILLED status and belong to the same business.
+ * The invoice must also belong to the same business.
+ * Sets billedAt on the PO if transitioning from RECEIVED.
+ */
+export async function matchInvoice(
+  businessId: string,
+  poId: string,
+  invoiceId: string,
+  userId: string,
+  userName: string,
+): Promise<PurchaseOrderDto> {
+  const po = await db.purchaseOrder.findFirst({
+    where: { id: poId, businessId },
+  });
+  if (!po) throw new ApiError("Purchase order not found", 404);
+
+  if (po.status !== "RECEIVED" && po.status !== "BILLED") {
+    throw new ApiError("Can only link invoices to purchase orders in RECEIVED or BILLED status", 400);
+  }
+
+  if (po.invoiceId) {
+    throw new ApiError("Purchase order is already linked to an invoice. Unlink first.", 409);
+  }
+
+  const invoice = await db.invoice.findFirst({
+    where: { id: invoiceId, businessId },
+  });
+  if (!invoice) throw new ApiError("Invoice not found", 404);
+
+  if (invoice.status === "VOID") {
+    throw new ApiError("Cannot link a VOID invoice", 400);
+  }
+
+  const updateData: Record<string, unknown> = { invoiceId };
+  if (po.status === "RECEIVED") {
+    updateData.billedAt = new Date();
+    updateData.status = "BILLED";
+  }
+
+  const row = await db.purchaseOrder.update({
+    where: { id: poId },
+    data: updateData,
+    include: PO_INCLUDE,
+  });
+
+  const transition = po.status === "RECEIVED" ? "RECEIVED → BILLED" : "BILLED (invoice linked)";
+  await logActivity(
+    poId,
+    "invoice_linked",
+    userId,
+    userName,
+    `Invoice ${invoice.invoiceNumber} linked (${transition})`,
+  );
+
+  log("info", "purchase_order.invoice_linked", {
+    poId,
+    invoiceId,
+    poNumber: po.poNumber,
+    invoiceNumber: invoice.invoiceNumber,
+    businessId,
+  });
+
+  return serializePo(row);
+}
+
+/**
+ * Unlink an invoice from a purchase order.
+ * The PO must currently have an invoice linked.
+ * Reverts status from BILLED → RECEIVED if the PO was auto-promoted on link.
+ */
+export async function unmatchInvoice(
+  businessId: string,
+  poId: string,
+  userId: string,
+  userName: string,
+): Promise<PurchaseOrderDto> {
+  const po = await db.purchaseOrder.findFirst({
+    where: { id: poId, businessId },
+    include: { invoice: { select: { invoiceNumber: true } } },
+  });
+  if (!po) throw new ApiError("Purchase order not found", 404);
+
+  if (!po.invoiceId) {
+    throw new ApiError("Purchase order is not linked to an invoice", 400);
+  }
+
+  const invoiceNumber = po.invoice?.invoiceNumber ?? "unknown";
+
+  const row = await db.purchaseOrder.update({
+    where: { id: poId },
+    data: { invoiceId: null, billedAt: null, status: "RECEIVED" },
+    include: PO_INCLUDE,
+  });
+
+  await logActivity(
+    poId,
+    "invoice_unlinked",
+    userId,
+    userName,
+    `Invoice ${invoiceNumber} unlinked — reverted to RECEIVED`,
+  );
+
+  log("info", "purchase_order.invoice_unlinked", {
+    poId,
+    invoiceId: po.invoiceId,
+    poNumber: po.poNumber,
+    invoiceNumber,
+    businessId,
+  });
+
+  return serializePo(row);
 }

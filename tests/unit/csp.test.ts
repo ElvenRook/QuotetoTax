@@ -26,7 +26,7 @@ describe("buildCsp", () => {
       nonce: "abc123",
       sentryDsn: "https://key@glitchtip.example.com/42",
     });
-    expect(csp).toContain("connect-src 'self' https://challenges.cloudflare.com https://*.stripe.com https://glitchtip.example.com");
+    expect(csp).toContain("connect-src 'self' https://challenges.cloudflare.com https://api.stripe.com https://*.stripe.com https://glitchtip.example.com");
   });
 
   it("ignores a malformed DSN", () => {
@@ -38,7 +38,16 @@ describe("buildCsp", () => {
     const csp = buildCsp({ nonce: "abc123", isDev: false });
     expect(csp).toContain("script-src 'self' 'nonce-abc123' 'strict-dynamic' https://challenges.cloudflare.com");
     expect(csp).toContain("frame-src https://challenges.cloudflare.com");
-    expect(csp).toContain("connect-src 'self' https://challenges.cloudflare.com https://*.stripe.com");
+    expect(csp).toContain("connect-src 'self' https://challenges.cloudflare.com https://api.stripe.com https://*.stripe.com");
+  });
+
+  it("narrows Stripe script-src to js.stripe.com only", () => {
+    const csp = buildCsp({ nonce: "abc123", isDev: false });
+    expect(csp).toContain("https://js.stripe.com");
+    // Ensure *.stripe.com wildcard is NOT in script-src (only js.stripe.com)
+    const scriptSrcSection = csp.split(";").find((s) => s.trim().startsWith("script-src"));
+    expect(scriptSrcSection).toBeDefined();
+    expect(scriptSrcSection).not.toContain("*.stripe.com");
   });
 
   it("keeps the static directives intact", () => {

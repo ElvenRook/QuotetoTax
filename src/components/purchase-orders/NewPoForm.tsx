@@ -29,6 +29,7 @@ export function NewPoForm() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [vatRateBp, setVatRateBp] = useState(2000);
   const [form, setForm] = useState({
     supplierId: "",
     requiredDate: "",
@@ -43,10 +44,16 @@ export function NewPoForm() {
   useEffect(() => {
     (async () => {
       try {
-        const data = await clientApi<Supplier[]>("/api/suppliers");
-        setSuppliers(data);
-      } catch {
-        // Suppliers list is optional
+        const [suppliersData, businessData] = await Promise.all([
+          clientApi<Supplier[]>("/api/suppliers").catch(() => []),
+          clientApi("/api/business").catch(() => ({} as Record<string, unknown>)),
+        ]);
+        setSuppliers(suppliersData);
+        const bizData = businessData as Record<string, unknown>;
+        const settings = bizData.settings as { vatRateBp?: number } | undefined;
+        if (settings?.vatRateBp) {
+          setVatRateBp(settings.vatRateBp);
+        }
       } finally {
         setLoading(false);
       }
@@ -97,7 +104,7 @@ export function NewPoForm() {
   }, []);
 
   const subtotal = lineItems.reduce((sum, li) => sum + Math.round(li.unitCostPence * li.quantity), 0);
-  const vat = Math.round(subtotal * 0.2);
+  const vat = Math.round(subtotal * vatRateBp / 10000);
   const total = subtotal + vat;
 
   if (loading) {
@@ -221,7 +228,7 @@ export function NewPoForm() {
             <span className="tabular-nums text-slate-900 dark:text-zinc-100">{penceToInputString(subtotal)}</span>
           </div>
           <div className="flex justify-between text-sm">
-            <span className="text-slate-500 dark:text-zinc-400">VAT (20%)</span>
+            <span className="text-slate-500 dark:text-zinc-400">VAT ({(vatRateBp / 100).toFixed(1)}%)</span>
             <span className="tabular-nums text-slate-900 dark:text-zinc-100">{penceToInputString(vat)}</span>
           </div>
           <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold dark:border-zinc-700">

@@ -585,6 +585,9 @@ export async function createInvoiceFromQuotation(
         // Display-only unit price; the copied line value drives the subtotal so
         // per-line amounts match what the client accepted.
         unitCostPence: Math.round(net / qty),
+        // NOTE: labourHours/labourRate are intentionally nulled here — the
+        // accepted figure is a lump-sum total from the quote, not a hours×rate
+        // breakdown. The balance line absorbs any rounding from Math.round(net/qty).
         labourHours: null,
         labourRatePencePerHour: null,
         vatRateBp: quote.vatRateBp,
@@ -1315,6 +1318,9 @@ export async function setInvoiceStatus(businessId: string, invoiceId: string, st
       }
       const now = new Date();
       const issued = opts.issuedAt ? new Date(`${opts.issuedAt}T00:00:00`) : now;
+      // NOTE: T00:00:00 uses local midnight — correct for single-user local
+      // deployments where server tz = user tz. For multi-tenant/server
+      // deployments, use T00:00:00.000Z (UTC midnight) instead.
       if (Number.isNaN(issued.getTime())) throw new ApiError("Invalid issue date", 400);
       const dueAt = addDays(issued, inv.paymentDueDays || 30);
       const updated = await tx.invoice.update({

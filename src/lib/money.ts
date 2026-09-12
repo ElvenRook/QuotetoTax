@@ -62,7 +62,9 @@ export function mulQtyPrice(quantity: number, unitCostPence: Money): Money {
   const absRem = rem < 0n ? -rem : rem;
   product /= 1000n;
   if (absRem * 2n >= 1000n) product += sign;
-  return Number(product);
+  const result = Number(product);
+  if (!Number.isSafeInteger(result)) throw new Error("mulQtyPrice: result exceeds safe integer range");
+  return result;
 }
 
 /** Apply a fractional-hours × hourly-rate (both integer-based, exact). */
@@ -89,6 +91,7 @@ export function parsePence(input: string): Money | null {
   const w = whole === "" ? 0 : Number(whole);
   const f = frac ? Number(frac.padEnd(2, "0")) : 0;
   const pence = Math.abs(w) * 100 + f;
+  if (!Number.isSafeInteger(pence)) return null;
   return (cleaned.startsWith("-") ? -pence : pence);
 }
 

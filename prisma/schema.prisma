@@ -1033,6 +1033,7 @@ model Invoice {
   vatTransactions   VatTransaction[]
   jobCosting        JobCosting?
   bankTransactions  BankTransaction[]
+  purchaseOrders    PurchaseOrder[]
 
   @@unique([businessId, invoiceNumber])
   @@index([businessId, status])
@@ -2247,6 +2248,8 @@ model PurchaseOrder {
   job               JobCosting?  @relation(fields: [jobId], references: [id], onDelete: SetNull)
   quotationId       String?
   quotation         Quotation?   @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  invoiceId         String?
+  invoice           Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   deliveryAddress   String?
   requiredDate      DateTime?
   expectedDate      DateTime?
@@ -2268,6 +2271,7 @@ model PurchaseOrder {
   @@index([businessId, status])
   @@index([businessId, supplierId])
   @@index([businessId, jobId])
+  @@index([invoiceId])
   @@index([organizationId])
 }
 

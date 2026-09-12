@@ -53,7 +53,7 @@ export function guardKeyForIp(ip: string | null): string {
 export function guardCheck(
   key: string,
   opts: { route?: string } = {},
-): { allow: boolean; status: 429 | 403; level: Level; message: string; headers: Record<string, string> } {
+): { allow: boolean; status: 429; level: Level; message: string; headers: Record<string, string> } {
   void opts;
   sweep();
   const now = Date.now();
@@ -64,7 +64,7 @@ export function guardCheck(
     const retryAfter = Math.max(1, Math.ceil((entry.banUntil - now) / 1000));
     return {
       allow: false,
-      status: 403,
+      status: 429,
       level: "ban",
       message: "This address is temporarily blocked. Please try again later.",
       headers: { "retry-after": String(retryAfter) },
@@ -133,6 +133,9 @@ export function guardStats(): { entries: number; bans: number } {
 }
 
 function sweep(): void {
+  // Only sweep under memory pressure (store full). This preserves strike
+  // history across ban periods — the escalation ladder depends on entries
+  // persisting until STRIKE_RESET_MS (24h) elapses.
   if (store.size < MAX_ENTRIES) return;
   const now = Date.now();
   for (const [key, entry] of store) {
