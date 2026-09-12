@@ -470,3 +470,53 @@ export const recurringInvoicePatchSchema = z.object({
   endAt: z.string().trim().nullable().optional(),
   remindDaysBefore: z.number().int().min(0).max(365).optional(),
 });
+
+// ---------------------------------------------------------------------------
+// Time Tracking
+// ---------------------------------------------------------------------------
+
+export const timeTrackingSettingsPatchSchema = z.object({
+  timerMode: z.enum(["daily_clock_in", "per_job"]).optional(),
+  breakTracking: z.boolean().optional(),
+  gpsEnabled: z.boolean().optional(),
+  gpsOnClockIn: z.boolean().optional(),
+  gpsOnClockOut: z.boolean().optional(),
+  gpsOnStatusChange: z.boolean().optional(),
+  offlineEnabled: z.boolean().optional(),
+  defaultLabourRatePence: z.number().int().min(0).nullable().optional(),
+  gdprNoticeShown: z.boolean().optional(),
+  gdprConsentAt: z.string().datetime().nullable().optional(),
+});
+
+export const timeEntryCreateSchema = z.object({
+  calendarEventId: z.string().min(1).nullable().optional(),
+  jobId: z.string().min(1).nullable().optional(),
+  type: z.enum(["LABOUR", "TRAVEL", "BREAK"]).optional(),
+  startedAt: z.string().datetime().optional(),
+  notes: z.string().max(2000).optional(),
+  // Manual entry fields
+  isManualEntry: z.boolean().optional(),
+  durationMinutes: z.number().int().min(1).max(1440).optional(),
+  // GPS from client
+  startLatitude: z.number().min(-90).max(90).optional(),
+  startLongitude: z.number().min(-180).max(180).optional(),
+  startAccuracy: z.number().min(0).optional(),
+});
+
+export const timeEntryPatchSchema = z.object({
+  endedAt: z.string().datetime().optional(),
+  durationMinutes: z.number().int().min(1).max(1440).nullable().optional(),
+  notes: z.string().max(2000).nullable().optional(),
+  type: z.enum(["LABOUR", "TRAVEL", "BREAK"]).optional(),
+  // GPS from client on stop
+  endLatitude: z.number().min(-90).max(90).optional(),
+  endLongitude: z.number().min(-180).max(180).optional(),
+  endAccuracy: z.number().min(0).optional(),
+});
+
+export const timeEntryStopSchema = z.object({
+  endLatitude: z.number().min(-90).max(90).optional(),
+  endLongitude: z.number().min(-180).max(180).optional(),
+  endAccuracy: z.number().min(0).optional(),
+  notes: z.string().max(2000).optional(),
+});

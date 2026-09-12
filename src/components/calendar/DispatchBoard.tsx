@@ -198,6 +198,7 @@ export function DispatchBoard() {
                 status={status}
                 events={byStatus(status)}
                 onStatusChange={moveEvent}
+                onRefresh={refetch}
               />
             ))}
           </div>

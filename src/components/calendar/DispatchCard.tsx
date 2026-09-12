@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/format";
 import type { CalendarItem } from "@/server/calendar";
 import type { CalendarEventStatus } from "@prisma/client";
+import { TimerWidget } from "@/components/time-tracking/TimerWidget";
 
 const STATUS_LABELS: Record<CalendarEventStatus, string> = {
   SCHEDULED: "Scheduled",
@@ -47,10 +48,12 @@ function formatTime(isoString: string | null | undefined): string {
 export function DispatchCard({
   event,
   onStatusChange,
+  onRefresh,
   overlay,
 }: {
   event: Extract<CalendarItem, { kind: "event" }>;
   onStatusChange?: (eventId: string, status: CalendarEventStatus) => void;
+  onRefresh?: () => void;
   overlay?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: event.id, disabled: overlay });
@@ -125,6 +128,18 @@ export function DispatchCard({
           </select>
         )}
       </div>
+
+      {/* Timer */}
+      {!overlay && (event.status === "EN_ROUTE" || event.status === "ON_SITE") && (
+        <div className="mt-2 pt-2 border-t border-slate-100 dark:border-zinc-800">
+          <TimerWidget
+            calendarEventId={event.id}
+            compact
+            onTimerStarted={onRefresh}
+            onTimerStopped={onRefresh}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -18,10 +18,12 @@ export function DispatchColumn({
   status,
   events,
   onStatusChange,
+  onRefresh,
 }: {
   status: CalendarEventStatus;
   events: Extract<CalendarItem, { kind: "event" }>[];
   onStatusChange?: (eventId: string, status: CalendarEventStatus) => void;
+  onRefresh?: () => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
   const style = COLUMN_STYLES[status];
@@ -48,7 +50,7 @@ export function DispatchColumn({
           </div>
         ) : (
           events.map((event) => (
-            <DispatchCard key={event.id} event={event} onStatusChange={onStatusChange} />
+            <DispatchCard key={event.id} event={event} onStatusChange={onStatusChange} onRefresh={onRefresh} />
           ))
         )}
       </div>

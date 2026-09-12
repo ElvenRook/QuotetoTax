@@ -516,6 +516,8 @@ model Business {
   certificates            Certificate[]
   apiKeys                  ApiKey[]
   webhookSubscriptions     WebhookSubscription[]
+  timeTrackingSettings     TimeTrackingSettings?
+  timeEntries              TimeEntry[]
 
   @@index([ownerId])
   @@index([organizationId])
@@ -1359,10 +1361,18 @@ model CalendarEvent {
   // Google Calendar sync
   googleEventId     String?
   syncedAt          DateTime?
+  // Time tracking GPS
+  enRouteStartedAt  DateTime?
+  onSiteStartedAt   DateTime?
+  arrivalLatitude   Float?
+  arrivalLongitude  Float?
+  departureLatitude Float?
+  departureLongitude Float?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
 
   statusLogs        CalendarEventStatusLog[]
+  timeEntries       TimeEntry[]
 
   @@index([businessId, date])
   @@index([organizationId])
@@ -1380,6 +1390,83 @@ model CalendarEventStatusLog {
   changedAt       DateTime            @default(now())
 
   @@index([calendarEventId])
+}
+
+// ---------------------------------------------------------------------------
+// Time Tracking & GPS
+// ---------------------------------------------------------------------------
+
+model TimeTrackingSettings {
+  id                String   @id @default(cuid())
+  businessId        String   @unique
+  business          Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  // Timer modes
+  timerMode         String   @default("per_job")       // "daily_clock_in" | "per_job"
+  breakTracking     Boolean  @default(false)            // separate unpaid break entries
+  // GPS
+  gpsEnabled        Boolean  @default(false)
+  gpsOnClockIn      Boolean  @default(true)             // capture GPS on timer start
+  gpsOnClockOut     Boolean  @default(true)             // capture GPS on timer stop
+  gpsOnStatusChange Boolean  @default(true)             // capture on EN_ROUTE/ON_SITE transitions
+  // Offline
+  offlineEnabled    Boolean  @default(false)            // queue entries in IndexedDB
+  // Labour costing
+  defaultLabourRatePence BigInt?                        // fallback rate if not from quote
+  // GDPR
+  gdprNoticeShown   Boolean  @default(false)
+  gdprConsentAt     DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model TimeEntry {
+  id                String   @id @default(cuid())
+  businessId        String
+  business          Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId    String?
+  userId            String   // who clocked in
+  calendarEventId   String?  // linked job (per-job mode)
+  calendarEvent     CalendarEvent? @relation(fields: [calendarEventId], references: [id], onDelete: SetNull)
+  jobId             String?  // linked JobCosting for costing
+  // Timer
+  type              String   @default("LABOUR")         // LABOUR | TRAVEL | BREAK
+  startedAt         DateTime
+  endedAt           DateTime?
+  durationMinutes   Int?     // computed on stop, or manual entry
+  // Manual entry flag
+  isManualEntry     Boolean  @default(false)
+  // GPS (captured via Geolocation API)
+  startLatitude     Float?
+  startLongitude    Float?
+  startAccuracy     Float?
+  endLatitude       Float?
+  endLongitude      Float?
+  endAccuracy       Float?
+  // Source
+  source            String   @default("TIMER")          // TIMER | MANUAL | GEOFENCE
+  // Notes
+  notes             String?
+  // Audit
+  createdBy         String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  // Relations
+  gpsLogs           GpsLog[]
+
+  @@index([businessId, userId, startedAt])
+  @@index([businessId, calendarEventId])
+}
+
+model GpsLog {
+  id              String    @id @default(cuid())
+  timeEntryId     String
+  timeEntry       TimeEntry @relation(fields: [timeEntryId], references: [id], onDelete: Cascade)
+  latitude        Float
+  longitude       Float
+  accuracy        Float?
+  recordedAt      DateTime  @default(now())
+
+  @@index([timeEntryId, recordedAt])
 }
 
 model Template {
@@ -1982,8 +2069,8 @@ model JobCosting {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
-  costEntries JobCostEntry[]
-  jobAssets   JobAsset[]
+  costEntries  JobCostEntry[]
+  jobAssets     JobAsset[]
   purchaseOrders PurchaseOrder[]
 
   @@index([businessId, status])

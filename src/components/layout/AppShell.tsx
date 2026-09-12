@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp, Wallet, Car, Briefcase, Landmark, Calculator, FileImage, FileSpreadsheet, ClipboardList, Package, Search, Truck, ShoppingCart, Shield } from "lucide-react";
+import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp, Wallet, Car, Briefcase, Landmark, Calculator, FileImage, FileSpreadsheet, ClipboardList, Package, Search, Truck, ShoppingCart, Shield, Clock } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { signOut } from "@/lib/auth-client";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -23,6 +23,7 @@ const NAV = [
   { href: "/bank-imports", label: "Bank Imports", icon: FileSpreadsheet },
   { href: "/receipts", label: "Receipts", icon: FileImage },
   { href: "/mileage", label: "Mileage", icon: Car },
+  { href: "/time-tracking", label: "Time Tracking", icon: Clock },
   { href: "/jobs", label: "Jobs", icon: Briefcase },
   { href: "/suppliers", label: "Suppliers", icon: Truck },
   { href: "/purchase-orders", label: "Purchase Orders", icon: ShoppingCart },
@@ -198,6 +199,7 @@ export function AppShell({
           <BottomLink href="/calendar" label="Calendar" icon={CalendarDays} active={active("/calendar")} />
           <BottomLink href="/expenses" label="Expenses" icon={Wallet} active={active("/expenses")} />
           <BottomLink href="/mileage" label="Mileage" icon={Car} active={active("/mileage")} />
+          <BottomLink href="/time-tracking" label="Time" icon={Clock} active={active("/time-tracking")} />
           <BottomLink href="/clients" label="Clients" icon={Users} active={active("/clients")} />
           <BottomLink href="/settings" label="Settings" icon={Settings} active={active("/settings")} />
         </div>
