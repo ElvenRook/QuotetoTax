@@ -44,7 +44,7 @@ export default function ForgotPasswordForm({ emailConfigured }: { emailConfigure
         // Generic message on every path — never reveal whether the account exists.
         setError("Could not send a reset email. Please try again shortly.");
         setCfToken(null);
-        setWidgetKey((k) => k + 1);
+        if (turnstileEnabled) setWidgetKey((k) => k + 1);
         return;
       }
       setSubmitted(true);

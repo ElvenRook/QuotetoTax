@@ -10,10 +10,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   try {
     const orgCtx = await requireOrg();
 
-    const { session } = orgCtx;
+    const { businessId } = orgCtx;
     authorizeOrg(orgCtx, "invoice:read");
     const { id } = await params;
-    const revisions = await listInvoiceRevisions(session.user.id, id);
+    const revisions = await listInvoiceRevisions(businessId, id);
     return jsonOk({ revisions });
   } catch (e) {
     return handleApiError(e);

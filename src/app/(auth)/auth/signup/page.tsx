@@ -7,7 +7,7 @@ import { signUp } from "@/lib/auth-client";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/inputs";
+import { Input, PasswordInput } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 
 const turnstileEnabled = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
@@ -84,10 +84,10 @@ export default function SignUpPage() {
           <Input id="email" type="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
         </Field>
         <Field label="Password" htmlFor="password" hint="At least 12 characters.">
-          <Input id="password" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
+          <PasswordInput id="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
         </Field>
         <Field label="Confirm password" htmlFor="confirm">
-          <Input id="confirm" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="••••••••" />
+          <PasswordInput id="confirm" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="••••••••" />
         </Field>
 
         {error ? (

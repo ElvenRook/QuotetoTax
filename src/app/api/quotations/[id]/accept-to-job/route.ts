@@ -11,14 +11,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     const orgCtx = await requireOrg();
 
-    const { session } = orgCtx;
+    const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "quotation:create");
     const { id } = await params;
 
     const bucketKey = `job:${session.user.id}`;
     const rl = rateLimitHeaders(bucketKey, { limit: 20, windowMs: 60_000 }); if (rl) return rl;
 
-    const job = await acceptQuoteToJob(session.user.id, id);
+    const job = await acceptQuoteToJob(businessId, id);
 
     await writeAudit({
       action: "job.accept-quote",

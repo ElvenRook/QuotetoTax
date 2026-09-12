@@ -108,7 +108,12 @@ export const auth = betterAuth({
   database: prismaAdapter(db, { provider: "sqlite" }),
   secret: env.authSecret,
   baseURL: env.appUrl,
-  trustedOrigins: [env.appUrl],
+  trustedOrigins: [
+    env.appUrl,
+    // Also trust the HTTP variant so the dev HTTPS redirect (port 3000→3001)
+    // doesn't break if the browser briefly hits the HTTP origin.
+    env.appUrl.replace("https://", "http://"),
+  ],
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 12,

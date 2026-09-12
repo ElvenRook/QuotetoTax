@@ -6,7 +6,7 @@ import Link from "next/link";
 import { resetPassword } from "@/lib/auth-client";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/inputs";
+import { PasswordInput } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 
 function ResetPasswordForm() {
@@ -52,9 +52,8 @@ function ResetPasswordForm() {
     >
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         <Field label="New password" htmlFor="password" hint="At least 12 characters.">
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             autoComplete="new-password"
             required
             value={password}
@@ -63,9 +62,8 @@ function ResetPasswordForm() {
           />
         </Field>
         <Field label="Confirm new password" htmlFor="confirm">
-          <Input
+          <PasswordInput
             id="confirm"
-            type="password"
             autoComplete="new-password"
             required
             value={confirm}

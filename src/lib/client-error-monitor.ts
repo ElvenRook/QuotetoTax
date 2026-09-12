@@ -45,11 +45,14 @@ export function captureClientError(
   context: { url?: string; method?: string; status?: number; requestId?: string } = {},
 ): void {
   const detail = error instanceof Error ? error.message : String(error);
-  console.error("[api]", context.method ?? "GET", context.url ?? "(unknown)", {
-    status: context.status ?? 0,
-    requestId: context.requestId ?? null,
+  console.error(
+    "[api]",
+    context.method ?? "GET",
+    context.url ?? "(unknown)",
+    `status=${context.status ?? 0}`,
+    `requestId=${context.requestId ?? "none"}`,
     detail,
-  });
+  );
   void getSentry().then((sdk) => {
     if (!sdk) return;
     sdk.captureException(error, {

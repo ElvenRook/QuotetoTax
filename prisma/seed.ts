@@ -62,20 +62,33 @@ async function main() {
   await seedHmrcCategories();
 
   const existing = await db.user.findUnique({ where: { email: SEED_EMAIL } });
+
+  let user = existing;
   if (existing) {
-    console.log(`Seed skipped — ${SEED_EMAIL} already exists (id ${existing.id}).`);
-    return;
+    // User exists — check if the credential account is intact.
+    // Changing BETTER_AUTH_SECRET invalidates stored password hashes, so if the
+    // account row is missing we re-create it to avoid a silent lockout.
+    const credAccount = await db.account.findFirst({
+      where: { userId: existing.id, providerId: "credential" },
+    });
+    if (credAccount) {
+      console.log(`Seed skipped — ${SEED_EMAIL} already exists (id ${existing.id}).`);
+      return;
+    }
+    console.log(`User ${SEED_EMAIL} exists but credential account is missing — re-seeding password.`);
   }
 
   const passwordHash = await hashPassword(SEED_PASSWORD);
 
-  const user = await db.user.create({
-    data: {
-      name: "Demo Owner",
-      email: SEED_EMAIL,
-      emailVerified: true,
-    },
-  });
+  if (!user) {
+    user = await db.user.create({
+      data: {
+        name: "Demo Owner",
+        email: SEED_EMAIL,
+        emailVerified: true,
+      },
+    });
+  }
 
   // Better Auth 1.7+ requires accountId === userId and issuer for credential accounts
   await db.account.create({

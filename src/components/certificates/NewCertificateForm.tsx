@@ -1,143 +1,35 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { FileText, Upload, ArrowLeft, Info } from "lucide-react";
+import { Upload, ArrowLeft, X, FileText, Check } from "lucide-react";
 import { PageHeader, Card } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { clientApi } from "@/lib/client-api";
 import { cn } from "@/lib/cn";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-type CertificateType =
-  // Gas & Oil
-  | "CP12"
-  | "CP14"
-  | "BOILER_INSTALL"
-  | "BOILER_SERVICE"
-  | "COMMERCIAL_GAS"
-  | "OIL_INSTALL"
-  | "OIL_SERVICE"
-  | "OIL_LANDLORD"
-  | "OIL_WARNING"
-  // Electrical
-  | "EICR"
-  | "EIC"
-  | "MINOR_WORKS"
-  | "PAT"
-  | "DANGER_NOTICE"
-  | "EV_CHARGER"
-  | "SOLAR_PV"
-  // Fire Safety
-  | "FIRE_ALARM"
-  | "EMERGENCY_LIGHT"
-  | "FIRE_RISK"
-  // Safety & Access
-  | "LEGIONELLA"
-  | "RISK_ASSESSMENT"
-  | "METHOD_STATEMENT"
-  | "ASBESTOS"
-  | "PASMA"
-  | "IPAF"
-  | "CSCS"
-  // Water & Environmental
-  | "WATER_REGS"
-  | "F_GAS"
-  // Renewables & Energy
-  | "MCS"
-  | "EPC"
-  // Catch-all
-  | "UPLOAD";
-
-type CertificateCategory = "gas" | "oil" | "electrical" | "fire" | "safety" | "renewables" | "general";
-
-interface CertificateOption {
-  type: CertificateType;
-  label: string;
-  description: string;
-  category: CertificateCategory;
-  tier: 2 | 3;
-}
+import {
+  type CertificateType,
+  CERT_TYPE_LABELS,
+  CERT_TYPE_CATEGORY,
+  CATEGORY_LABELS,
+  CATEGORY_COLORS,
+  CATEGORY_ACTIVE_COLORS,
+  CERT_TYPES_ORDERED,
+  DEFAULT_VALIDITY_DAYS,
+} from "@/lib/certificate-types";
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
-const CERTIFICATE_OPTIONS: CertificateOption[] = [
-  // Gas & Oil — Tier 2 (dedicated templates)
-  { type: "CP12", label: "Gas Safety Certificate (CP12)", description: "Annual gas safety check for landlords", category: "gas", tier: 2 },
-  { type: "CP14", label: "Gas Warning Notice (CP14)", description: "Immediate danger notice for gas appliances", category: "gas", tier: 2 },
-  { type: "BOILER_INSTALL", label: "Boiler Installation Certificate", description: "Boiler commissioning certificate", category: "gas", tier: 2 },
-  { type: "BOILER_SERVICE", label: "Boiler Service Record", description: "Annual boiler maintenance record", category: "gas", tier: 2 },
-  { type: "COMMERCIAL_GAS", label: "Commercial Catering Gas Inspection", description: "Commercial kitchen gas appliance inspection", category: "gas", tier: 2 },
-  { type: "OIL_INSTALL", label: "Oil Installation Completion (CD/10)", description: "Oil firing installation completion report", category: "oil", tier: 2 },
-  { type: "OIL_SERVICE", label: "Oil Service & Commissioning (CD/11)", description: "Oil firing servicing & commissioning report", category: "oil", tier: 2 },
-  { type: "OIL_LANDLORD", label: "Landlord Oil Safety Check (CD/12)", description: "Landlord oil installation safety check", category: "oil", tier: 2 },
-  { type: "OIL_WARNING", label: "Oil Warning Notice (CD/14)", description: "Oil warning and advice notice", category: "oil", tier: 2 },
-  // Electrical — Tier 2
-  { type: "EICR", label: "EICR (Electrical Installation Condition Report)", description: "5-yearly electrical safety report (BS 7671)", category: "electrical", tier: 2 },
-  { type: "EIC", label: "Electrical Installation Certificate", description: "New installation or major alteration (BS 7671)", category: "electrical", tier: 2 },
-  { type: "MINOR_WORKS", label: "Minor Works Certificate", description: "Small electrical installation works (BS 7671)", category: "electrical", tier: 2 },
-  { type: "PAT", label: "PAT Test Certificate", description: "Portable appliance testing", category: "electrical", tier: 2 },
-  { type: "DANGER_NOTICE", label: "Electrical Danger Notice", description: "Immediate electrical danger notification", category: "electrical", tier: 2 },
-  // Electrical — Tier 3 (upload only)
-  { type: "EV_CHARGER", label: "EV Charger Installation Certificate", description: "Electric vehicle charger installation (EVEIC)", category: "electrical", tier: 3 },
-  { type: "SOLAR_PV", label: "Solar PV Installation Certificate", description: "Solar photovoltaic system installation", category: "renewables", tier: 3 },
-  // Fire Safety — Tier 2
-  { type: "FIRE_ALARM", label: "Fire Alarm Certificate", description: "Fire detection & alarm system installation/testing", category: "fire", tier: 2 },
-  { type: "EMERGENCY_LIGHT", label: "Emergency Lighting Certificate", description: "Emergency lighting installation/testing", category: "fire", tier: 2 },
-  { type: "FIRE_RISK", label: "Fire Risk Assessment", description: "Fire safety risk assessment", category: "fire", tier: 2 },
-  // Safety & Access — Tier 2
-  { type: "LEGIONELLA", label: "Legionella Risk Assessment", description: "Water hygiene risk assessment", category: "safety", tier: 2 },
-  { type: "RISK_ASSESSMENT", label: "Generic Risk Assessment", description: "General health & safety risk assessment", category: "safety", tier: 2 },
-  { type: "METHOD_STATEMENT", label: "Method Statement", description: "Safe work method statement", category: "safety", tier: 2 },
-  // Safety & Access — Tier 3 (upload only)
-  { type: "ASBESTOS", label: "Asbestos Management Certificate", description: "Asbestos survey/management/removal", category: "safety", tier: 3 },
-  { type: "PASMA", label: "PASMA Certificate", description: "Mobile tower scaffolding competency", category: "safety", tier: 3 },
-  { type: "IPAF", label: "IPAF Certificate", description: "Mobile elevating work platform competency", category: "safety", tier: 3 },
-  { type: "CSCS", label: "CSCS Card", description: "Construction skills certification", category: "safety", tier: 3 },
-  // Water & Environmental — Tier 3 (upload only)
-  { type: "WATER_REGS", label: "Water Regulations Certificate", description: "Water regulations compliance (G3/WRAS)", category: "general", tier: 3 },
-  { type: "F_GAS", label: "F-Gas Certificate", description: "F-gas refrigerant handling certification", category: "general", tier: 3 },
-  // Renewables & Energy — Tier 3 (upload only)
-  { type: "MCS", label: "MCS Installation Certificate", description: "Microgeneration certification (renewables)", category: "renewables", tier: 3 },
-  { type: "EPC", label: "Energy Performance Certificate", description: "EPC rating assessment", category: "renewables", tier: 3 },
-];
-
-const CATEGORY_COLORS: Record<CertificateCategory, string> = {
-  gas: "border-amber-200 bg-amber-50 hover:bg-amber-100",
-  oil: "border-orange-200 bg-orange-50 hover:bg-orange-100",
-  electrical: "border-blue-200 bg-blue-50 hover:bg-blue-100",
-  fire: "border-red-200 bg-red-50 hover:bg-red-100",
-  safety: "border-yellow-200 bg-yellow-50 hover:bg-yellow-100",
-  renewables: "border-green-200 bg-green-50 hover:bg-green-100",
-  general: "border-gray-200 bg-gray-50 hover:bg-gray-100",
-};
-
-const CATEGORY_ACTIVE_COLORS: Record<CertificateCategory, string> = {
-  gas: "border-amber-500 bg-amber-100 ring-2 ring-amber-500",
-  oil: "border-orange-500 bg-orange-100 ring-2 ring-orange-500",
-  electrical: "border-blue-500 bg-blue-100 ring-2 ring-blue-500",
-  fire: "border-red-500 bg-red-100 ring-2 ring-red-500",
-  safety: "border-yellow-500 bg-yellow-100 ring-2 ring-yellow-500",
-  renewables: "border-green-500 bg-green-100 ring-2 ring-green-500",
-  general: "border-gray-500 bg-gray-100 ring-2 ring-gray-500",
-};
-
-const CATEGORY_LABELS: Record<CertificateCategory, string> = {
-  gas: "Gas & Oil",
-  oil: "Oil",
-  electrical: "Electrical",
-  fire: "Fire Safety",
-  safety: "Safety & Access",
-  renewables: "Renewables",
-  general: "General",
-};
-
 const ACCEPTED_FILE_TYPES = ".pdf,.jpg,.jpeg,.png,.webp";
+
+interface ClientOption {
+  id: string;
+  name: string;
+  companyName: string | null;
+  email: string | null;
+}
 
 // ---------------------------------------------------------------------------
 // Component
@@ -145,26 +37,79 @@ const ACCEPTED_FILE_TYPES = ".pdf,.jpg,.jpeg,.png,.webp";
 
 export function NewCertificateForm() {
   const router = useRouter();
-  const [mode, setMode] = useState<"template" | "upload">("template");
+
+  // Form state
   const [selectedType, setSelectedType] = useState<CertificateType | null>(null);
-  const [filterCategory, setFilterCategory] = useState<CertificateCategory | "">("");
   const [uploadFile, setUploadFile] = useState<File | null>(null);
-  const [inspectionDate, setInspectionDate] = useState(new Date().toISOString().split("T")[0]);
+  const [inspectionDate, setInspectionDate] = useState(
+    new Date().toISOString().split("T")[0]
+  );
+  const [validUntil, setValidUntil] = useState("");
   const [customLabel, setCustomLabel] = useState("");
+  const [clientId, setClientId] = useState("");
+  const [propertyAddressLine1, setPropertyAddressLine1] = useState("");
+  const [propertyAddressLine2, setPropertyAddressLine2] = useState("");
+  const [propertyCity, setPropertyCity] = useState("");
+  const [propertyPostcode, setPropertyPostcode] = useState("");
+
+  // UI state
+  const [filterCategory, setFilterCategory] = useState<string>("");
+  const [typeDropdownOpen, setTypeDropdownOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [clients, setClients] = useState<ClientOption[]>([]);
+  const [clientsLoading, setClientsLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const typeDropdownRef = useRef<HTMLDivElement>(null);
 
-  const selectedOption = CERTIFICATE_OPTIONS.find((o) => o.type === selectedType);
-  const isTier3 = selectedOption?.tier === 3;
+  // Fetch clients on mount
+  useEffect(() => {
+    const controller = new AbortController();
+    let cancelled = false;
+    clientApi<{ items: ClientOption[] }>("/api/clients?take=200", {
+      signal: controller.signal,
+    })
+      .then((res) => { if (!cancelled) setClients(res.items); })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setClientsLoading(false); });
+    return () => { cancelled = true; controller.abort(); };
+  }, []);
 
-  const filteredOptions = filterCategory
-    ? CERTIFICATE_OPTIONS.filter((o) => o.category === filterCategory)
-    : CERTIFICATE_OPTIONS;
+  // Compute suggested validUntil based on selected type and inspection date
+  function suggestValidUntil(type: CertificateType | null, inspDate: string): string {
+    if (!type) return "";
+    const days = DEFAULT_VALIDITY_DAYS[type];
+    if (!days) return "";
+    const insp = new Date(inspDate);
+    if (isNaN(insp.getTime())) return "";
+    insp.setDate(insp.getDate() + days);
+    return insp.toISOString().split("T")[0];
+  }
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (typeDropdownRef.current && !typeDropdownRef.current.contains(e.target as Node)) {
+        setTypeDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
+
+  const filteredTypes = filterCategory
+    ? CERT_TYPES_ORDERED.filter((t) => CERT_TYPE_CATEGORY[t] === filterCategory)
+    : CERT_TYPES_ORDERED;
+
+  const selectedLabel = selectedType ? CERT_TYPE_LABELS[selectedType] : null;
 
   async function handleSubmit() {
-    if (mode === "template" && !selectedType) {
+    if (!selectedType) {
       setError("Please select a certificate type");
+      return;
+    }
+    if (!uploadFile) {
+      setError("Please select a file to upload");
       return;
     }
 
@@ -172,24 +117,19 @@ export function NewCertificateForm() {
     setError(null);
 
     try {
-      if (mode === "upload" && uploadFile) {
-        const form = new FormData();
-        form.append("file", uploadFile);
-        form.append("certificateType", "UPLOAD");
-        form.append("inspectionDate", inspectionDate);
-        if (customLabel) form.append("customLabel", customLabel);
-        await clientApi("/api/certificates/create", { method: "POST", body: form });
-      } else {
-        await clientApi("/api/certificates/create", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            certificateType: selectedType,
-            inspectionDate,
-            customLabel: customLabel || undefined,
-          }),
-        });
-      }
+      const form = new FormData();
+      form.append("file", uploadFile);
+      form.append("certificateType", selectedType);
+      form.append("inspectionDate", inspectionDate);
+      if (validUntil) form.append("validUntil", validUntil);
+      if (customLabel) form.append("customLabel", customLabel);
+      if (clientId) form.append("clientId", clientId);
+      if (propertyAddressLine1) form.append("propertyAddressLine1", propertyAddressLine1);
+      if (propertyAddressLine2) form.append("propertyAddressLine2", propertyAddressLine2);
+      if (propertyCity) form.append("propertyCity", propertyCity);
+      if (propertyPostcode) form.append("propertyPostcode", propertyPostcode);
+
+      await clientApi("/api/certificates/create", { method: "POST", body: form });
       router.push("/certificates");
     } catch {
       setError("Failed to create certificate");
@@ -201,8 +141,8 @@ export function NewCertificateForm() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New Certificate"
-        description="Create a certificate from a template or upload an existing one"
+        title="Upload Certificate"
+        description="Upload a completed certificate and add metadata for tracking"
         actions={
           <Button variant="ghost" size="sm" onClick={() => router.push("/certificates")}>
             <ArrowLeft className="h-4 w-4" />
@@ -215,156 +155,302 @@ export function NewCertificateForm() {
         <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div>
       )}
 
-      {/* Mode selector */}
-      <div className="flex gap-4">
-        <button
-          onClick={() => setMode("template")}
-          className={cn(
-            "flex-1 rounded-lg border-2 p-4 text-left transition-all",
-            mode === "template"
-              ? "border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500"
-              : "border-gray-200 bg-white hover:border-gray-300"
-          )}
-        >
-          <FileText className="h-6 w-6 text-emerald-600" />
-          <div className="mt-2 font-medium text-gray-900">From Template</div>
-          <div className="mt-1 text-sm text-gray-500">
-            Generate a certificate using industry-standard templates
-          </div>
-        </button>
-        <button
-          onClick={() => setMode("upload")}
-          className={cn(
-            "flex-1 rounded-lg border-2 p-4 text-left transition-all",
-            mode === "upload"
-              ? "border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500"
-              : "border-gray-200 bg-white hover:border-gray-300"
-          )}
-        >
-          <Upload className="h-6 w-6 text-emerald-600" />
-          <div className="mt-2 font-medium text-gray-900">Upload Existing</div>
-          <div className="mt-1 text-sm text-gray-500">
-            Upload a PDF or image of an existing certificate
-          </div>
-        </button>
-      </div>
+      {/* Step 1: Certificate Type */}
+      <Card className="p-6">
+        <h3 className="mb-1 text-lg font-medium text-gray-900">
+          1. Certificate Type <span className="text-red-500">*</span>
+        </h3>
+        <p className="mb-4 text-sm text-gray-500">
+          Select the type of certificate you are uploading
+        </p>
 
-      {/* Template selection */}
-      {mode === "template" && (
-        <Card className="p-6">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h3 className="text-lg font-medium text-gray-900">Select Certificate Type</h3>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {/* Category filter */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Filter by category
+            </label>
             <select
               value={filterCategory}
-              onChange={(e) => setFilterCategory(e.target.value as CertificateCategory | "")}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              onChange={(e) => setFilterCategory(e.target.value)}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             >
-              <option value="">All Categories</option>
+              <option value="">All categories</option>
               {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
-                <option key={key} value={key}>{label}</option>
+                <option key={key} value={key}>
+                  {label}
+                </option>
               ))}
             </select>
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredOptions.map((opt) => (
-              <button
-                key={opt.type}
-                onClick={() => setSelectedType(opt.type)}
-                className={cn(
-                  "rounded-lg border-2 p-4 text-left transition-all",
-                  selectedType === opt.type
-                    ? CATEGORY_ACTIVE_COLORS[opt.category]
-                    : CATEGORY_COLORS[opt.category]
-                )}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="font-medium text-gray-900">{opt.label}</div>
-                  {opt.tier === 3 && (
-                    <span className="shrink-0 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-medium text-blue-700">
-                      Upload Only
-                    </span>
-                  )}
-                </div>
-                <div className="mt-1 text-sm text-gray-600">{opt.description}</div>
-              </button>
-            ))}
-          </div>
-        </Card>
-      )}
 
-      {/* Tier 3 info banner */}
-      {mode === "template" && isTier3 && (
-        <div className="flex gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
-          <Info className="h-5 w-5 shrink-0 text-blue-600" />
-          <div className="text-sm text-blue-800">
-            <p className="font-medium">Upload-only certificate type</p>
-            <p className="mt-1">
-              This certificate type uses the generic template. Select &quot;Upload Existing&quot; above
-              to upload a PDF or image of the official certificate, or create a draft record using
-              the form fields below.
-            </p>
+          {/* Type dropdown */}
+          <div className="relative" ref={typeDropdownRef}>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Certificate type <span className="text-red-500">*</span>
+            </label>
+            <button
+              type="button"
+              onClick={() => setTypeDropdownOpen(!typeDropdownOpen)}
+              className={cn(
+                "w-full rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                selectedType
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                  : "border-gray-300 bg-white text-gray-700 hover:border-gray-400"
+              )}
+            >
+              {selectedType ? (
+                <span className="flex items-center gap-2">
+                  <Check className="h-4 w-4 text-emerald-600" />
+                  {selectedLabel}
+                </span>
+              ) : (
+                <span className="text-gray-400">Select a certificate type...</span>
+              )}
+            </button>
+
+            {typeDropdownOpen && (
+              <div className="absolute z-20 mt-1 w-full rounded-lg border border-gray-200 bg-white shadow-lg max-h-80 overflow-y-auto">
+                {filteredTypes.map((type) => {
+                  const cat = CERT_TYPE_CATEGORY[type];
+                  const isSelected = type === selectedType;
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => {
+                        setSelectedType(type);
+                        setTypeDropdownOpen(false);
+                        // Auto-suggest validUntil based on the new type
+                        const suggested = suggestValidUntil(type, inspectionDate);
+                        if (suggested) setValidUntil(suggested);
+                      }}
+                      className={cn(
+                        "w-full px-3 py-2.5 text-left text-sm transition-colors",
+                        isSelected
+                          ? CATEGORY_ACTIVE_COLORS[cat]
+                          : "hover:bg-gray-50",
+                        "border-b border-gray-100 last:border-0"
+                      )}
+                    >
+                      <div className="font-medium text-gray-900">
+                        {CERT_TYPE_LABELS[type]}
+                      </div>
+                      <div className="mt-0.5 text-xs text-gray-500">
+                        {CATEGORY_LABELS[cat]}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
-      )}
 
-      {/* Upload selection */}
-      {mode === "upload" && (
-        <Card className="p-6">
-          <h3 className="mb-4 text-lg font-medium text-gray-900">Upload Certificate</h3>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={ACCEPTED_FILE_TYPES}
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) setUploadFile(file);
-            }}
-          />
+        {/* Selected type badge */}
+        {selectedType && (
+          <div className="mt-3">
+            <span
+              className={cn(
+                "inline-flex items-center rounded-full border px-3 py-1 text-sm font-medium",
+                CATEGORY_COLORS[CERT_TYPE_CATEGORY[selectedType]]
+              )}
+            >
+              {CATEGORY_LABELS[CERT_TYPE_CATEGORY[selectedType]]}
+            </span>
+          </div>
+        )}
+      </Card>
+
+      {/* Step 2: Upload File */}
+      <Card className="p-6">
+        <h3 className="mb-1 text-lg font-medium text-gray-900">
+          2. Certificate File <span className="text-red-500">*</span>
+        </h3>
+        <p className="mb-4 text-sm text-gray-500">
+          Upload the completed certificate (PDF, JPEG, PNG, or WebP, max 20MB)
+        </p>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept={ACCEPTED_FILE_TYPES}
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) {
+              if (file.size > 20 * 1024 * 1024) {
+                setError("File must be under 20MB");
+                return;
+              }
+              setUploadFile(file);
+              setError(null);
+            }
+          }}
+        />
+
+        {uploadFile ? (
+          <div className="flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+            <FileText className="h-8 w-8 text-emerald-600 shrink-0" />
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-medium text-emerald-900 truncate">
+                {uploadFile.name}
+              </div>
+              <div className="text-xs text-emerald-600">
+                {(uploadFile.size / 1024).toFixed(0)} KB
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setUploadFile(null)}
+              className="shrink-0 rounded-full p-1 text-emerald-600 hover:bg-emerald-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
           <div
             onClick={() => fileInputRef.current?.click()}
-            className={cn(
-              "flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-8 transition-colors cursor-pointer",
-              uploadFile
-                ? "border-emerald-500 bg-emerald-50"
-                : "border-gray-300 hover:border-gray-400 hover:bg-gray-50"
-            )}
+            className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-gray-300 p-8 transition-colors cursor-pointer hover:border-emerald-400 hover:bg-emerald-50/50"
           >
-            <Upload className="h-8 w-8 text-gray-400" />
-            {uploadFile ? (
-              <div className="mt-2 text-sm font-medium text-emerald-700">{uploadFile.name}</div>
-            ) : (
-              <>
-                <div className="mt-2 text-sm font-medium text-gray-700">Click to select a file</div>
-                <div className="mt-1 text-xs text-gray-500">PDF, JPEG, PNG, or WebP (max 20MB)</div>
-              </>
-            )}
+            <Upload className="h-10 w-10 text-gray-400" />
+            <div className="mt-3 text-sm font-medium text-gray-700">
+              Click to select a file
+            </div>
+            <div className="mt-1 text-xs text-gray-500">
+              PDF, JPEG, PNG, or WebP — max 20MB
+            </div>
           </div>
-        </Card>
-      )}
+        )}
+      </Card>
 
-      {/* Common fields */}
+      {/* Step 3: Details */}
       <Card className="p-6">
-        <h3 className="mb-4 text-lg font-medium text-gray-900">Details</h3>
+        <h3 className="mb-1 text-lg font-medium text-gray-900">3. Details</h3>
+        <p className="mb-4 text-sm text-gray-500">
+          Add metadata to help track and find this certificate
+        </p>
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {/* Inspection Date */}
           <div>
-            <label className="block text-sm font-medium text-gray-700">Inspection Date *</label>
+            <label className="block text-sm font-medium text-gray-700">
+              Inspection / Issue Date <span className="text-red-500">*</span>
+            </label>
             <input
               type="date"
               value={inspectionDate}
-              onChange={(e) => setInspectionDate(e.target.value)}
+              onChange={(e) => {
+                const newDate = e.target.value;
+                setInspectionDate(newDate);
+                // Re-suggest validUntil when inspection date changes
+                if (selectedType) {
+                  const suggested = suggestValidUntil(selectedType, newDate);
+                  if (suggested) setValidUntil(suggested);
+                }
+              }}
               className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             />
           </div>
+
+          {/* Valid Until */}
           <div>
-            <label className="block text-sm font-medium text-gray-700">Custom Label</label>
+            <label className="block text-sm font-medium text-gray-700">
+              Valid Until
+            </label>
+            <input
+              type="date"
+              value={validUntil}
+              onChange={(e) => setValidUntil(e.target.value)}
+              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            />
+            {selectedType && DEFAULT_VALIDITY_DAYS[selectedType] && (
+              <p className="mt-1 text-xs text-gray-500">
+                Auto-suggested: {DEFAULT_VALIDITY_DAYS[selectedType]} days from inspection date
+              </p>
+            )}
+          </div>
+
+          {/* Custom Label */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700">
+              Custom Label
+            </label>
             <input
               type="text"
               value={customLabel}
               onChange={(e) => setCustomLabel(e.target.value)}
-              placeholder="e.g. Main property boiler service"
+              placeholder="e.g. 42 Elm Street — annual gas safety"
               className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             />
+          </div>
+
+          {/* Client */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700">
+              Client
+            </label>
+            <select
+              value={clientId}
+              onChange={(e) => setClientId(e.target.value)}
+              disabled={clientsLoading}
+              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:bg-gray-50"
+            >
+              <option value="">
+                {clientsLoading ? "Loading clients..." : "No client"}
+              </option>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.companyName || c.name}
+                  {c.companyName && c.name ? ` (${c.name})` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Property address */}
+        <div className="mt-6">
+          <h4 className="text-sm font-medium text-gray-700 mb-3">
+            Property Address <span className="text-gray-400 font-normal">(optional)</span>
+          </h4>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <input
+                type="text"
+                value={propertyAddressLine1}
+                onChange={(e) => setPropertyAddressLine1(e.target.value)}
+                placeholder="Address line 1"
+                className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <input
+                type="text"
+                value={propertyAddressLine2}
+                onChange={(e) => setPropertyAddressLine2(e.target.value)}
+                placeholder="Address line 2"
+                className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              />
+            </div>
+            <div>
+              <input
+                type="text"
+                value={propertyCity}
+                onChange={(e) => setPropertyCity(e.target.value)}
+                placeholder="City / Town"
+                className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              />
+            </div>
+            <div>
+              <input
+                type="text"
+                value={propertyPostcode}
+                onChange={(e) => setPropertyPostcode(e.target.value)}
+                placeholder="Postcode"
+                className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              />
+            </div>
           </div>
         </div>
       </Card>
@@ -377,9 +463,9 @@ export function NewCertificateForm() {
         <Button
           variant="primary"
           onClick={handleSubmit}
-          disabled={loading || (mode === "template" && !selectedType) || (mode === "upload" && !uploadFile)}
+          disabled={loading || !selectedType || !uploadFile}
         >
-          {loading ? "Creating..." : "Create Certificate"}
+          {loading ? "Uploading..." : "Upload Certificate"}
         </Button>
       </div>
     </div>

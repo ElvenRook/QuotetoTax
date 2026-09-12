@@ -95,10 +95,14 @@ async function sendAndRecord(opts: SendAndRecordOpts): Promise<{ record: { id: s
     });
     return { record: updated };
   } catch (e) {
-    await db.emailRecord.update({
-      where: { id: record.id },
-      data: { status: "FAILED", error: e instanceof Error ? e.message.slice(0, 500) : "Unknown send error" },
-    });
+    try {
+      await db.emailRecord.update({
+        where: { id: record.id },
+        data: { status: "FAILED", error: e instanceof Error ? e.message.slice(0, 500) : "Unknown send error" },
+      });
+    } catch (updateErr) {
+      log("error", "email.record_update_failed", { recordId: record.id, error: updateErr instanceof Error ? updateErr.message : String(updateErr) });
+    }
     if (opts.throwOnFailure) {
       throw new ApiError(emailFailureMessage(e), 502);
     }
@@ -134,8 +138,10 @@ export async function sendTestEmail(to: string): Promise<void> {
 
 /**
  * Send a password-reset link (Better Auth `sendResetPassword`).
- * Best-effort: never throws — Better Auth treats a throw as a 500 and we don't
- * want a broken reset request to leak whether an account exists.
+ * When no email transport is configured, silently skips (no account-leak risk).
+ * When transport exists but sending fails, throws so Better Auth returns an
+ * error to the client — the user sees "Could not send a reset email" instead
+ * of a false "Check your email" when the SMTP connection is broken.
  */
 export async function sendPasswordResetEmail(user: { email: string; name?: string }, token: string): Promise<void> {
   const send = getTransport();
@@ -143,32 +149,28 @@ export async function sendPasswordResetEmail(user: { email: string; name?: strin
     log("warn", "email.reset_password_skipped", { reason: "email not configured" });
     return;
   }
-  try {
-    const resetUrl = `${env.appUrl}/auth/reset-password?token=${encodeURIComponent(token)}`;
-    const subject = "Reset your Quotation Master password";
-    const message = [
-      `Hi ${user.name || "there"},`,
-      "",
-      "We received a request to reset the password for your Quotation Master account.",
-      "",
-      "Click the link below to choose a new password. It expires in 1 hour.",
-      "",
-      resetUrl,
-      "",
-      "If you didn't ask for this, you can safely ignore this email — your password won't change.",
-    ].join("\n");
-    await emailBreaker.call(
-      () => retry(() => send.send({ to: user.email, subject, text: message }), {
-        attempts: 3,
-        baseDelayMs: 300,
-        maxDelayMs: 2000,
-        isRetryable: emailRetryable,
-      }),
-      emailRetryable,
-    );
-  } catch (e) {
-    log("error", "email.password_reset_failed", { error: e instanceof Error ? e.message : String(e) });
-  }
+  const resetUrl = `${env.appUrl}/auth/reset-password?token=${encodeURIComponent(token)}`;
+  const subject = "Reset your Quotation Master password";
+  const message = [
+    `Hi ${user.name || "there"},`,
+    "",
+    "We received a request to reset the password for your Quotation Master account.",
+    "",
+    "Click the link below to choose a new password. It expires in 1 hour.",
+    "",
+    resetUrl,
+    "",
+    "If you didn't ask for this, you can safely ignore this email — your password won't change.",
+  ].join("\n");
+  await emailBreaker.call(
+    () => retry(() => send.send({ to: user.email, subject, text: message }), {
+      attempts: 3,
+      baseDelayMs: 300,
+      maxDelayMs: 2000,
+      isRetryable: emailRetryable,
+    }),
+    emailRetryable,
+  );
 }
 
 /**
@@ -230,8 +232,16 @@ export async function sendQuoteEmail(
   const photoAttachments: EmailAttachment[] = [];
   for (const photo of photos) {
     if (!photo.storagePath) continue;
-    const content = await readAttachmentFile(photo.storagePath);
-    photoAttachments.push({ filename: photo.filename, content });
+    try {
+      const content = await readAttachmentFile(photo.storagePath);
+      photoAttachments.push({ filename: photo.filename, content });
+    } catch (e) {
+      log("warn", "email.photo_attachment_missing", {
+        quotationId: quote.id,
+        storagePath: photo.storagePath,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
   }
 
   return sendAndRecord({

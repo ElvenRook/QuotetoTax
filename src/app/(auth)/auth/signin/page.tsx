@@ -8,7 +8,7 @@ import { AuthCard } from "@/components/auth/AuthCard";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/inputs";
+import { Input, PasswordInput } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 
 type Step = "password" | "twoFactor";
@@ -152,9 +152,8 @@ function SignInForm() {
               />
             </Field>
             <Field label="Password" htmlFor="password">
-              <Input
+              <PasswordInput
                 id="password"
-                type="password"
                 autoComplete="current-password"
                 required
                 value={password}
@@ -216,8 +215,17 @@ export default function SignInPage() {
 function prettySignInError(error: { message?: string; code?: string; status?: number } | null) {
   if (!error) return "Unable to sign in.";
   if (error.status === 429) return "Too many attempts. Please wait a minute and try again.";
-  // Generic on every credential failure — never reveal whether an account exists.
-  return "Incorrect email or password.";
+  if (error.status === 500 || error.status === 502 || error.status === 503) {
+    return "Something went wrong on our end. Please try again shortly.";
+  }
+  // Credential failures (401/400 with no specific message) — never reveal
+  // whether an account exists.
+  if (error.status === 401 || (error.status === 400 && !error.message)) {
+    return "Incorrect email or password.";
+  }
+  // Other errors (origin, validation, etc.) — surface the message so the user
+  // (or developer) can diagnose instead of guessing the password.
+  return error.message || "Unable to sign in.";
 }
 
 // Only allow same-site relative paths as post-sign-in destinations, so a crafted

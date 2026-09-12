@@ -7,10 +7,12 @@ import {
   FileText, XCircle, Clock, Plus, Pencil, Download, Link2, Unlink,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/inputs";
+import { Input, Select, MoneyInput } from "@/components/ui/inputs";
 import { cn } from "@/lib/cn";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { penceToInputString } from "@/lib/money";
+import { CATEGORY_LABELS, CATEGORY_OPTIONS } from "@/lib/calc/types";
+import type { LineItemCategory } from "@prisma/client";
 
 interface PoLineItem {
   id: string;
@@ -93,6 +95,8 @@ const STATUS_LABELS: Record<string, string> = {
   BILLED: "Mark billed",
   CANCELLED: "Cancel",
 };
+
+const UNITS = ["", "unit", "hrs", "day", "m", "m²", "m³", "kg", "no.", "call-out", "box", "pack"] as const;
 
 export function PoDetail({ poId }: PoDetailProps) {
   const router = useRouter();
@@ -271,11 +275,10 @@ export function PoDetail({ poId }: PoDetailProps) {
     }]);
   }, []);
 
-  const updateLineItem = useCallback((idx: number, field: string, value: unknown) => {
-    setLineItems(prev => prev.map((li, i) => {
-      if (i !== idx) return li;
+  const updateLineItem = useCallback((id: string, field: keyof PoLineItem, value: unknown) => {
+    setLineItems(prev => prev.map((li) => {
+      if (li.id !== id) return li;
       const updated = { ...li, [field]: value };
-      // Recalculate total
       if (field === "quantity" || field === "unitCostPence") {
         updated.totalPence = Math.round(updated.unitCostPence * updated.quantity);
       }
@@ -283,8 +286,8 @@ export function PoDetail({ poId }: PoDetailProps) {
     }));
   }, []);
 
-  const removeLineItem = useCallback((idx: number) => {
-    setLineItems(prev => prev.filter((_, i) => i !== idx));
+  const removeLineItem = useCallback((id: string) => {
+    setLineItems(prev => prev.filter(li => li.id !== id));
   }, []);
 
   if (loading) {
@@ -577,67 +580,102 @@ export function PoDetail({ poId }: PoDetailProps) {
         {lineItems.length === 0 ? (
           <p className="text-sm text-slate-500 dark:text-zinc-400 text-center py-4">No line items</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-left text-xs font-medium uppercase text-slate-500 dark:border-zinc-700 dark:text-zinc-400">
-                  <th className="pb-2">Description</th>
-                  <th className="pb-2 text-right">Qty</th>
-                  <th className="pb-2 text-right">Unit cost</th>
-                  <th className="pb-2 text-right">Total</th>
-                  {editing && <th className="pb-2" />}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
-                {lineItems.map((li, idx) => (
-                  <tr key={li.id}>
-                    <td className="py-2">
-                      {editing ? (
-                        <Input
-                          value={li.description}
-                          onChange={(e) => updateLineItem(idx, "description", e.target.value)}
-                          className="h-8 text-xs"
-                        />
-                      ) : (
-                        <span className="text-slate-900 dark:text-zinc-100">{li.description}</span>
-                      )}
-                    </td>
-                    <td className="py-2 text-right">
-                      {editing ? (
-                        <Input
-                          type="number"
-                          value={li.quantity}
-                          onChange={(e) => updateLineItem(idx, "quantity", parseFloat(e.target.value) || 0)}
-                          className="h-8 w-16 text-xs text-right"
-                        />
-                      ) : (
-                        <span className="tabular-nums">{li.quantity}</span>
-                      )}
-                    </td>
-                    <td className="py-2 text-right">
-                      {editing ? (
-                        <Input
-                          type="number"
-                          value={li.unitCostPence}
-                          onChange={(e) => updateLineItem(idx, "unitCostPence", parseInt(e.target.value) || 0)}
-                          className="h-8 w-20 text-xs text-right"
-                        />
-                      ) : (
-                        <span className="tabular-nums">{penceToInputString(li.unitCostPence)}</span>
-                      )}
-                    </td>
-                    <td className="py-2 text-right tabular-nums">{penceToInputString(li.totalPence)}</td>
-                    {editing && (
-                      <td className="py-2">
-                        <Button variant="ghost" size="sm" onClick={() => removeLineItem(idx)} className="h-7 w-7 p-0">
-                          <Trash2 className="size-3.5 text-red-500" />
-                        </Button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="space-y-3">
+            {/* Column headers (desktop only) */}
+            {editing && (
+              <div className="hidden sm:grid sm:grid-cols-[1fr,100px,80px,110px,90px,auto] sm:gap-2 sm:px-1">
+                <span className="text-xs font-medium text-slate-500 dark:text-zinc-400">Description</span>
+                <span className="text-xs font-medium text-slate-500 dark:text-zinc-400">Unit cost</span>
+                <span className="text-xs font-medium text-slate-500 dark:text-zinc-400 text-right">Qty</span>
+                <span className="text-xs font-medium text-slate-500 dark:text-zinc-400">Category</span>
+                <span className="text-xs font-medium text-slate-500 dark:text-zinc-400">Unit</span>
+                <span className="text-xs font-medium text-slate-500 dark:text-zinc-400 text-right">Total</span>
+              </div>
+            )}
+            {lineItems.map((li) => (
+              <div
+                key={li.id}
+                className={cn(
+                  "space-y-2 rounded-lg p-3 dark:border-zinc-800 sm:grid sm:items-center sm:gap-2 sm:space-y-0 sm:p-0",
+                  editing
+                    ? "border border-slate-100 sm:border-0"
+                    : "border border-slate-200 dark:border-zinc-700 sm:border-0 sm:py-2 sm:border-b sm:last:border-b-0"
+                )}
+              >
+                {editing ? (
+                  <>
+                    <Input
+                      value={li.description}
+                      onChange={(e) => updateLineItem(li.id, "description", e.target.value)}
+                      placeholder="Item description"
+                      aria-label="Description"
+                    />
+                    <MoneyInput
+                      valuePence={li.unitCostPence}
+                      onChange={(pence) => updateLineItem(li.id, "unitCostPence", pence ?? 0)}
+                      aria-label="Unit cost"
+                    />
+                    <Input
+                      type="number"
+                      value={li.quantity}
+                      onChange={(e) => updateLineItem(li.id, "quantity", parseFloat(e.target.value) || 0)}
+                      placeholder="Qty"
+                      className="text-right"
+                      aria-label="Quantity"
+                      min={0}
+                    />
+                    <Select
+                      value={li.category ?? "OTHER"}
+                      onChange={(e) => updateLineItem(li.id, "category", e.target.value)}
+                      aria-label="Category"
+                    >
+                      {CATEGORY_OPTIONS.map((c) => (
+                        <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>
+                      ))}
+                    </Select>
+                    <Select
+                      value={li.unit}
+                      onChange={(e) => updateLineItem(li.id, "unit", e.target.value)}
+                      aria-label="Unit"
+                    >
+                      {UNITS.map((u) => (
+                        <option key={u} value={u}>{u || "—"}</option>
+                      ))}
+                    </Select>
+                    <div className="flex items-center justify-between gap-2 sm:justify-end">
+                      <span className="text-sm tabular-nums text-slate-700 dark:text-zinc-300 sm:min-w-[80px] sm:text-right">
+                        {penceToInputString(li.totalPence)}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => removeLineItem(li.id)}
+                        className="h-8 w-8 shrink-0 p-0"
+                        aria-label={`Remove line item: ${li.description || "unnamed"}`}
+                      >
+                        <Trash2 className="size-4 text-red-500" />
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate">{li.description || "—"}</p>
+                      <p className="text-xs text-slate-500 dark:text-zinc-400">
+                        {li.category ? CATEGORY_LABELS[li.category as LineItemCategory] : ""}
+                        {li.unit ? ` · ${li.unit}` : ""}
+                      </p>
+                    </div>
+                    <div className="text-right tabular-nums text-sm text-slate-700 dark:text-zinc-300">
+                      {li.quantity} × {penceToInputString(li.unitCostPence)}
+                    </div>
+                    <div className="text-right text-sm font-medium tabular-nums text-slate-900 dark:text-zinc-100">
+                      {penceToInputString(li.totalPence)}
+                    </div>
+                  </>
+                )}
+              </div>
+            ))}
           </div>
         )}
       </div>

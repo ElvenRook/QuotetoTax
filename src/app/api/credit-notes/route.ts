@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
   try {
     const orgCtx = await requireOrg();
 
-    const { session } = orgCtx;
+    const { businessId } = orgCtx;
     authorizeOrg(orgCtx, "invoice:read");
     const url = new URL(req.url);
     const status = url.searchParams.get("status");
@@ -98,7 +98,7 @@ export async function GET(req: NextRequest) {
       limit: intParam(url.searchParams.get("limit"), 20, { min: 1 }),
       sort: (url.searchParams.get("sort") as InvoiceListOptions["sort"]) ?? "updated",
     };
-    const result = await listInvoices(session.user.id, opts);
+    const result = await listInvoices(businessId, opts);
     return jsonOk(result);
   } catch (e) {
     return handleApiError(e);

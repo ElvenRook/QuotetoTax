@@ -70,6 +70,7 @@ function smtpTransport(): EmailTransport | null {
         to: message.to,
         subject: message.subject,
         text: message.text,
+        html: textToHtml(message.text),
         attachments: message.attachments,
       });
       return { providerMessageId: sent.messageId ?? null };
@@ -96,6 +97,7 @@ function resendTransport(): EmailTransport | null {
           to: [message.to],
           subject: message.subject,
           text: message.text,
+          html: textToHtml(message.text),
           attachments:
             message.attachments?.map((a) => ({ filename: a.filename, content: a.content.toString("base64") })) ?? [],
         }),
@@ -111,6 +113,22 @@ function resendTransport(): EmailTransport | null {
       return { providerMessageId: data?.id ?? null };
     },
   };
+}
+
+// ----------------------------------------------------------------------------
+// Plain-text → HTML with clickable links (used by both transports)
+// ----------------------------------------------------------------------------
+
+const URL_RE = /https?:\/\/[^\s<>)\]]+/g;
+
+/** Escape HTML special chars, convert newlines, and auto-link URLs. */
+function textToHtml(text: string): string {
+  const escaped = text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  const linked = escaped.replace(URL_RE, (url) => `<a href="${url}">${url}</a>`);
+  return linked.replace(/\n/g, "<br>");
 }
 
 // ----------------------------------------------------------------------------

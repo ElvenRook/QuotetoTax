@@ -125,7 +125,7 @@ describe("logClientError", () => {
   it("reports the request context via console.error", () => {
     logClientError(new ClientApiError("boom", 500, undefined, "req-1"), { url: "/api/x", method: "POST", status: 500, requestId: "req-1" });
     expect(console.error).toHaveBeenCalledTimes(1);
-    expect(console.error).toHaveBeenCalledWith("[api]", "POST", "/api/x", expect.objectContaining({ status: 500, requestId: "req-1" }));
+    expect(console.error).toHaveBeenCalledWith("[api]", "POST", "/api/x", "status=500", "requestId=req-1", "boom");
   });
 
   it("never throws even if console.error is unavailable", () => {

@@ -16,52 +16,21 @@ import { PageHeader, Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { clientApi } from "@/lib/client-api";
 import { cn } from "@/lib/cn";
+import {
+  type CertificateType,
+  type CertificateStatus,
+  CERT_TYPE_LABELS,
+  CERT_TYPE_CATEGORY,
+  CATEGORY_LABELS,
+  CATEGORY_COLORS,
+  STATUS_LABELS,
+  STATUS_COLORS,
+} from "@/lib/certificate-types";
+import { SignaturePad } from "@/components/share/SignaturePad";
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-type CertificateType =
-  // Gas & Oil
-  | "CP12"
-  | "CP14"
-  | "BOILER_INSTALL"
-  | "BOILER_SERVICE"
-  | "COMMERCIAL_GAS"
-  | "OIL_INSTALL"
-  | "OIL_SERVICE"
-  | "OIL_LANDLORD"
-  | "OIL_WARNING"
-  // Electrical
-  | "EICR"
-  | "EIC"
-  | "MINOR_WORKS"
-  | "PAT"
-  | "DANGER_NOTICE"
-  | "EV_CHARGER"
-  | "SOLAR_PV"
-  // Fire Safety
-  | "FIRE_ALARM"
-  | "EMERGENCY_LIGHT"
-  | "FIRE_RISK"
-  // Safety & Access
-  | "LEGIONELLA"
-  | "RISK_ASSESSMENT"
-  | "METHOD_STATEMENT"
-  | "ASBESTOS"
-  | "PASMA"
-  | "IPAF"
-  | "CSCS"
-  // Water & Environmental
-  | "WATER_REGS"
-  | "F_GAS"
-  // Renewables & Energy
-  | "MCS"
-  | "EPC"
-  // Catch-all
-  | "UPLOAD";
-
-type CertificateStatus = "DRAFT" | "COMPLETED" | "ARCHIVED";
 
 interface Certificate {
   id: string;
@@ -93,57 +62,6 @@ interface Certificate {
   createdAt: string;
   updatedAt: string;
 }
-
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-const CERT_TYPE_LABELS: Record<CertificateType, string> = {
-  // Gas & Oil
-  CP12: "Gas Safety (CP12)",
-  CP14: "Gas Warning (CP14)",
-  BOILER_INSTALL: "Boiler Installation",
-  BOILER_SERVICE: "Boiler Service",
-  COMMERCIAL_GAS: "Commercial Gas",
-  OIL_INSTALL: "Oil Installation (CD/10)",
-  OIL_SERVICE: "Oil Service (CD/11)",
-  OIL_LANDLORD: "Landlord Oil (CD/12)",
-  OIL_WARNING: "Oil Warning (CD/14)",
-  // Electrical
-  EICR: "EICR",
-  EIC: "EIC",
-  MINOR_WORKS: "Minor Works",
-  PAT: "PAT Test",
-  DANGER_NOTICE: "Danger Notice",
-  EV_CHARGER: "EV Charger",
-  SOLAR_PV: "Solar PV",
-  // Fire Safety
-  FIRE_ALARM: "Fire Alarm",
-  EMERGENCY_LIGHT: "Emergency Light",
-  FIRE_RISK: "Fire Risk Assessment",
-  // Safety & Access
-  LEGIONELLA: "Legionella",
-  RISK_ASSESSMENT: "Risk Assessment",
-  METHOD_STATEMENT: "Method Statement",
-  ASBESTOS: "Asbestos",
-  PASMA: "PASMA",
-  IPAF: "IPAF",
-  CSCS: "CSCS",
-  // Water & Environmental
-  WATER_REGS: "Water Regulations",
-  F_GAS: "F-Gas",
-  // Renewables & Energy
-  MCS: "MCS",
-  EPC: "EPC",
-  // Catch-all
-  UPLOAD: "Uploaded Certificate",
-};
-
-const STATUS_CONFIG: Record<CertificateStatus, { label: string; icon: typeof Clock; color: string }> = {
-  DRAFT: { label: "Draft", icon: Clock, color: "text-amber-600 bg-amber-50" },
-  COMPLETED: { label: "Completed", icon: CheckCircle, color: "text-emerald-600 bg-emerald-50" },
-  ARCHIVED: { label: "Archived", icon: Archive, color: "text-gray-600 bg-gray-50" },
-};
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -191,6 +109,7 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
   const [signing, setSigning] = useState(false);
   const [signName, setSignName] = useState("");
   const [signRegNumber, setSignRegNumber] = useState("");
+  const [signDataUrl, setSignDataUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -239,7 +158,7 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
   }
 
   async function handleSign() {
-    if (!certificate || !signName.trim()) return;
+    if (!certificate || !signName.trim() || !signDataUrl) return;
     setSigning(true);
     try {
       const result = await clientApi<{ certificate: Certificate }>(`/api/certificates/${certificate.id}/sign`, {
@@ -247,18 +166,24 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: signName,
-          signatureDataUrl: "data:image/png;base64,...", // Placeholder — real implementation would use signature pad
+          signatureDataUrl: signDataUrl,
           regNumber: signRegNumber || undefined,
         }),
       });
       setCertificate(result.certificate);
       setSignName("");
       setSignRegNumber("");
+      setSignDataUrl(null);
     } catch {
       setError("Failed to sign certificate");
     } finally {
       setSigning(false);
     }
+  }
+
+  function handleDownload() {
+    if (!certificate) return;
+    window.open(`/api/certificates/${certificate.id}/download`, "_blank");
   }
 
   if (loading) {
@@ -288,7 +213,6 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
     );
   }
 
-  const statusConfig = STATUS_CONFIG[certificate.status];
   const isExpired = certificate.validUntil && daysUntil(certificate.validUntil) < 0;
   const isExpiringSoon = certificate.validUntil && daysUntil(certificate.validUntil) <= 30 && !isExpired;
 
@@ -323,9 +247,14 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
 
       {/* Status badges */}
       <div className="flex flex-wrap gap-2">
-        <span className={cn("inline-flex items-center rounded-full px-3 py-1 text-sm font-medium", statusConfig.color)}>
-          <statusConfig.icon className="mr-1.5 h-4 w-4" />
-          {statusConfig.label}
+        <span className={cn("inline-flex items-center rounded-full px-3 py-1 text-sm font-medium", STATUS_COLORS[certificate.status])}>
+          {certificate.status === "DRAFT" && <Clock className="mr-1.5 h-4 w-4" />}
+          {certificate.status === "COMPLETED" && <CheckCircle className="mr-1.5 h-4 w-4" />}
+          {certificate.status === "ARCHIVED" && <Archive className="mr-1.5 h-4 w-4" />}
+          {STATUS_LABELS[certificate.status]}
+        </span>
+        <span className={cn("inline-flex items-center rounded-full border px-3 py-1 text-sm font-medium", CATEGORY_COLORS[CERT_TYPE_CATEGORY[certificate.certificateType]])}>
+          {CATEGORY_LABELS[CERT_TYPE_CATEGORY[certificate.certificateType]]}
         </span>
         {certificate.source === "UPLOADED" && (
           <span className="inline-flex items-center rounded-full bg-blue-50 px-3 py-1 text-sm font-medium text-blue-700">
@@ -424,10 +353,9 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
                 </div>
               )}
             </dl>
-          ) : certificate.status === "COMPLETED" ? (
-            <p className="text-sm text-gray-500">Not yet signed</p>
           ) : (
             <div className="space-y-3">
+              <p className="text-sm text-gray-500">Not yet signed</p>
               <div>
                 <label className="block text-sm font-medium text-gray-700">Engineer Name</label>
                 <input
@@ -448,11 +376,19 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
                   className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 />
               </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Signature</label>
+                <SignaturePad
+                  onSignature={(dataUrl) => setSignDataUrl(dataUrl)}
+                  onClear={() => setSignDataUrl(null)}
+                  disabled={signing}
+                />
+              </div>
               <Button
                 variant="primary"
                 size="sm"
                 onClick={handleSign}
-                disabled={signing || !signName.trim()}
+                disabled={signing || !signName.trim() || !signDataUrl}
               >
                 {signing ? "Signing..." : "Sign Certificate"}
               </Button>
@@ -466,15 +402,15 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
           {certificate.pdfPath ? (
             <div className="flex items-center gap-3">
               <FileText className="h-8 w-8 text-gray-400" />
-              <div>
-                <div className="text-sm font-medium text-gray-900">
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium text-gray-900 truncate">
                   {certificate.originalFileName || "Certificate file"}
                 </div>
                 <div className="text-xs text-gray-500">
                   {certificate.mimeType} · {certificate.fileSizeBytes ? `${(certificate.fileSizeBytes / 1024).toFixed(1)} KB` : "Unknown size"}
                 </div>
               </div>
-              <Button variant="ghost" size="sm">
+              <Button variant="ghost" size="sm" onClick={handleDownload}>
                 <Download className="h-4 w-4" />
               </Button>
             </div>

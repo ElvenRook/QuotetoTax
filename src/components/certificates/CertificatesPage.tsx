@@ -21,52 +21,21 @@ import { clientApi } from "@/lib/client-api";
 import { cn } from "@/lib/cn";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
+import {
+  type CertificateType,
+  type CertificateStatus,
+  CERT_TYPE_LABELS,
+  CERT_TYPE_CATEGORY,
+  CATEGORY_LABELS,
+  CATEGORY_COLORS,
+  STATUS_LABELS,
+  STATUS_COLORS,
+  CERT_TYPES_ORDERED,
+} from "@/lib/certificate-types";
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-type CertificateType =
-  // Gas & Oil
-  | "CP12"
-  | "CP14"
-  | "BOILER_INSTALL"
-  | "BOILER_SERVICE"
-  | "COMMERCIAL_GAS"
-  | "OIL_INSTALL"
-  | "OIL_SERVICE"
-  | "OIL_LANDLORD"
-  | "OIL_WARNING"
-  // Electrical
-  | "EICR"
-  | "EIC"
-  | "MINOR_WORKS"
-  | "PAT"
-  | "DANGER_NOTICE"
-  | "EV_CHARGER"
-  | "SOLAR_PV"
-  // Fire Safety
-  | "FIRE_ALARM"
-  | "EMERGENCY_LIGHT"
-  | "FIRE_RISK"
-  // Safety & Access
-  | "LEGIONELLA"
-  | "RISK_ASSESSMENT"
-  | "METHOD_STATEMENT"
-  | "ASBESTOS"
-  | "PASMA"
-  | "IPAF"
-  | "CSCS"
-  // Water & Environmental
-  | "WATER_REGS"
-  | "F_GAS"
-  // Renewables & Energy
-  | "MCS"
-  | "EPC"
-  // Catch-all
-  | "UPLOAD";
-
-type CertificateStatus = "DRAFT" | "COMPLETED" | "ARCHIVED";
 
 interface Certificate {
   id: string;
@@ -88,57 +57,6 @@ interface CertificateSummary {
   expired: number;
   byType: { type: CertificateType; count: number }[];
 }
-
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-const CERT_TYPE_LABELS: Record<CertificateType, string> = {
-  // Gas & Oil
-  CP12: "Gas Safety (CP12)",
-  CP14: "Gas Warning (CP14)",
-  BOILER_INSTALL: "Boiler Installation",
-  BOILER_SERVICE: "Boiler Service",
-  COMMERCIAL_GAS: "Commercial Gas",
-  OIL_INSTALL: "Oil Installation (CD/10)",
-  OIL_SERVICE: "Oil Service (CD/11)",
-  OIL_LANDLORD: "Landlord Oil (CD/12)",
-  OIL_WARNING: "Oil Warning (CD/14)",
-  // Electrical
-  EICR: "EICR",
-  EIC: "EIC",
-  MINOR_WORKS: "Minor Works",
-  PAT: "PAT Test",
-  DANGER_NOTICE: "Danger Notice",
-  EV_CHARGER: "EV Charger",
-  SOLAR_PV: "Solar PV",
-  // Fire Safety
-  FIRE_ALARM: "Fire Alarm",
-  EMERGENCY_LIGHT: "Emergency Light",
-  FIRE_RISK: "Fire Risk Assessment",
-  // Safety & Access
-  LEGIONELLA: "Legionella",
-  RISK_ASSESSMENT: "Risk Assessment",
-  METHOD_STATEMENT: "Method Statement",
-  ASBESTOS: "Asbestos",
-  PASMA: "PASMA",
-  IPAF: "IPAF",
-  CSCS: "CSCS",
-  // Water & Environmental
-  WATER_REGS: "Water Regulations",
-  F_GAS: "F-Gas",
-  // Renewables & Energy
-  MCS: "MCS",
-  EPC: "EPC",
-  // Catch-all
-  UPLOAD: "Uploaded Certificate",
-};
-
-const STATUS_CONFIG: Record<CertificateStatus, { label: string; icon: typeof Clock; color: string }> = {
-  DRAFT: { label: "Draft", icon: Clock, color: "text-amber-600 bg-amber-50" },
-  COMPLETED: { label: "Completed", icon: CheckCircle, color: "text-emerald-600 bg-emerald-50" },
-  ARCHIVED: { label: "Archived", icon: Archive, color: "text-gray-600 bg-gray-50" },
-};
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -313,7 +231,7 @@ export function CertificatesPage() {
               disabled={uploading}
             >
               {uploading ? <Spinner className="h-4 w-4" /> : <Upload className="h-4 w-4" />}
-              <span className="ml-1">Upload</span>
+              <span className="ml-1">Quick Upload</span>
             </Button>
             <Button
               variant="primary"
@@ -321,7 +239,7 @@ export function CertificatesPage() {
               onClick={() => router.push("/certificates/new")}
             >
               <FileText className="h-4 w-4" />
-              <span className="ml-1">New Certificate</span>
+              <span className="ml-1">Upload Certificate</span>
             </Button>
           </div>
         }
@@ -388,8 +306,8 @@ export function CertificatesPage() {
             className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
           >
             <option value="">All Types</option>
-            {Object.entries(CERT_TYPE_LABELS).map(([key, label]) => (
-              <option key={key} value={key}>{label}</option>
+            {CERT_TYPES_ORDERED.map((type) => (
+              <option key={type} value={type}>{CERT_TYPE_LABELS[type]}</option>
             ))}
           </select>
           <select
@@ -414,7 +332,7 @@ export function CertificatesPage() {
         <EmptyState
           icon={<Shield className="h-12 w-12" />}
           title="No certificates"
-          description="Upload an existing certificate or create a new one from a template."
+          description="Upload an existing certificate to start tracking."
           action={
             <Button variant="primary" onClick={() => fileInputRef.current?.click()}>
               <Upload className="h-4 w-4" />
@@ -425,8 +343,8 @@ export function CertificatesPage() {
       ) : (
         <div className="space-y-3">
           {certificates.map((cert) => {
-            const statusConfig = STATUS_CONFIG[cert.status];
             const expiryBadge = getExpiryBadge(cert.validUntil);
+            const cat = CERT_TYPE_CATEGORY[cert.certificateType];
             return (
               <Card key={cert.id} className="p-4 hover:shadow-md transition-shadow">
                 <div className="flex items-start justify-between gap-4">
@@ -435,9 +353,14 @@ export function CertificatesPage() {
                       <span className="font-mono text-sm font-semibold text-emerald-700">
                         {cert.certificateNumber}
                       </span>
-                      <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium", statusConfig.color)}>
-                        <statusConfig.icon className="mr-1 h-3 w-3" />
-                        {statusConfig.label}
+                      <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium", STATUS_COLORS[cert.status])}>
+                        {cert.status === "DRAFT" && <Clock className="mr-1 h-3 w-3" />}
+                        {cert.status === "COMPLETED" && <CheckCircle className="mr-1 h-3 w-3" />}
+                        {cert.status === "ARCHIVED" && <Archive className="mr-1 h-3 w-3" />}
+                        {STATUS_LABELS[cert.status]}
+                      </span>
+                      <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium", CATEGORY_COLORS[cat])}>
+                        {CATEGORY_LABELS[cat]}
                       </span>
                       {cert.source === "UPLOADED" && (
                         <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">

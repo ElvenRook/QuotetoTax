@@ -18,7 +18,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const rl = rateLimitHeaders(`share:${session.user.id}`, { limit: 20, windowMs: 60_000 }); if (rl) return rl;
 
-    const share = await createShareLink(session.user.id, { invoiceId: id });
+    const share = await createShareLink(businessId, { invoiceId: id });
 
     await writeAudit({
       action: "invoice.share.created",

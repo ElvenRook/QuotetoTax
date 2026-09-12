@@ -5,7 +5,7 @@ import { ShieldCheck, ShieldAlert, MonitorSmartphone } from "lucide-react";
 import { authClient, revokeOtherSessions } from "@/lib/auth-client";
 import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/inputs";
+import { Input, PasswordInput } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 
 type Stage = "idle" | "confirmPassword" | "setup";
@@ -150,9 +150,8 @@ export function SecuritySettings({ require2fa = false }: { require2fa?: boolean 
         <form onSubmit={disable} className="mt-5 flex flex-col gap-4">
           <p className="text-sm text-slate-500">Sign-in will ask for a code from your authenticator app.</p>
           <Field label="Current password" htmlFor="2fa-disable-password">
-            <Input
+            <PasswordInput
               id="2fa-disable-password"
-              type="password"
               autoComplete="current-password"
               required
               value={password}
@@ -188,9 +187,8 @@ export function SecuritySettings({ require2fa = false }: { require2fa?: boolean 
             Enter your password to set up an authenticator app.
           </p>
           <Field label="Current password" htmlFor="2fa-password">
-            <Input
+            <PasswordInput
               id="2fa-password"
-              type="password"
               autoComplete="current-password"
               required
               value={password}
