@@ -1,13 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { CalendarDays, ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { CalendarDays, ChevronDown, ChevronUp, Info, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/display";
 import { Select } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 import { clientApi, errorMessage } from "@/lib/client-api";
-import { CATEGORY_LABELS, CATEGORY_OPTIONS } from "@/lib/calc/types";
+import {
+  CATEGORY_LABELS,
+  CATEGORY_OPTIONS,
+  SA103S_BOXES,
+  SA103F_BOXES,
+  type HmrcBox,
+} from "@/lib/calc/types";
 
 interface TaxQuarterData {
   id: string;
@@ -24,6 +30,7 @@ interface HmrcCategory {
   id: string;
   name: string;
   code: string;
+  isDisallowable: boolean;
 }
 
 interface CategoryMapping {
@@ -41,6 +48,10 @@ const STATUS_COLORS: Record<string, string> = {
   SUBMITTED: "bg-purple-100 text-purple-700",
 };
 
+function penceToGBP(pence: number): string {
+  return `£${(pence / 100).toLocaleString("en-GB", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+}
+
 export function TaxQuartersSection({
   accountingMethod,
   onChangeAccountingMethod,
@@ -53,12 +64,25 @@ export function TaxQuartersSection({
   const [mappings, setMappings] = useState<CategoryMapping[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [taxYearInput, setTaxYearInput] = useState(String(new Date().getFullYear()));
+  const [taxYearInput, setTaxYearInput] = useState(() => {
+    const now = new Date();
+    const month = now.getMonth();
+    const day = now.getDate();
+    const calendarYear = now.getFullYear();
+    const isBeforeApril6 = month < 3 || (month === 3 && day < 6);
+    return String(isBeforeApril6 ? calendarYear : calendarYear + 1);
+  });
   const [ensuring, setEnsuring] = useState(false);
   const [mappingsExpanded, setMappingsExpanded] = useState(false);
   const [newMappingCategory, setNewMappingCategory] = useState("");
   const [newMappingHmrc, setNewMappingHmrc] = useState("");
   const [savingMapping, setSavingMapping] = useState(false);
+
+  // Form detection state
+  const [turnoverPence, setTurnoverPence] = useState(0);
+  const [detectedForm, setDetectedForm] = useState<"SA103S" | "SA103F">("SA103S");
+  const [taxFormPreference, setTaxFormPreference] = useState<string | null>(null);
+  const [savingFormPreference, setSavingFormPreference] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,14 +91,25 @@ export function TaxQuartersSection({
       setError(null);
       try {
         const [quartersRes, hmrcRes, mappingsRes] = await Promise.all([
-          clientApi<{ quarters: TaxQuarterData[]; currentYear: number; currentQuarter: number }>("/api/tax-quarters"),
+          clientApi<{
+            quarters: TaxQuarterData[];
+            currentYear: number;
+            currentQuarter: number;
+            turnoverPence: number;
+            detectedForm: "SA103S" | "SA103F";
+            taxFormPreference: string | null;
+          }>("/api/tax-quarters"),
           clientApi<HmrcCategory[]>("/api/hmrc-categories"),
           clientApi<CategoryMapping[]>("/api/category-mappings"),
         ]);
         if (cancelled) return;
         setQuarters(quartersRes.quarters);
+        setTaxYearInput(String(quartersRes.currentYear));
         setHmrcCategories(hmrcRes);
         setMappings(mappingsRes);
+        setTurnoverPence(quartersRes.turnoverPence);
+        setDetectedForm(quartersRes.detectedForm);
+        setTaxFormPreference(quartersRes.taxFormPreference);
       } catch (e) {
         if (!cancelled) setError(errorMessage(e, "Failed to load tax quarter data"));
       } finally {
@@ -84,6 +119,52 @@ export function TaxQuartersSection({
     void load();
     return () => { cancelled = true; };
   }, []);
+
+  const effectiveForm: "SA103S" | "SA103F" = (taxFormPreference as "SA103S" | "SA103F") ?? detectedForm;
+  const activeBoxes: HmrcBox[] = effectiveForm === "SA103S" ? SA103S_BOXES : SA103F_BOXES;
+
+  // Build a lookup from HMRC code -> category object
+  const hmrcByCode = useMemo(() => {
+    const map = new Map<string, HmrcCategory>();
+    for (const c of hmrcCategories) map.set(c.code, c);
+    return map;
+  }, [hmrcCategories]);
+
+  // Group existing mappings by their SA103S/SA103F box
+  const mappingsByBox = useMemo(() => {
+    const result: Array<{ box: HmrcBox; items: CategoryMapping[] }> = [];
+    const used = new Set<string>();
+
+    for (const box of activeBoxes) {
+      const items = mappings.filter((m) => {
+        const cat = hmrcByCode.get(m.hmrcCategory.code);
+        if (!cat) return false;
+        if (box.codes.includes(m.hmrcCategory.code)) {
+          used.add(m.lineItemCategoryId);
+          return true;
+        }
+        return false;
+      });
+      if (items.length > 0) result.push({ box, items });
+    }
+
+    // Mappings that don't belong to the active form
+    const orphaned = mappings.filter((m) => !used.has(m.lineItemCategoryId));
+    if (orphaned.length > 0) {
+      result.push({
+        box: { box: "—", label: "Not on " + effectiveForm, codes: [] },
+        items: orphaned,
+      });
+    }
+
+    return result;
+  }, [mappings, activeBoxes, hmrcByCode, effectiveForm]);
+
+  // HMRC categories available for the active form (for the dropdown)
+  const availableHmrcForForm = useMemo(() => {
+    const codes = new Set(activeBoxes.flatMap((b) => b.codes));
+    return hmrcCategories.filter((c) => codes.has(c.code));
+  }, [hmrcCategories, activeBoxes]);
 
   async function ensureQuarters() {
     setEnsuring(true);
@@ -154,6 +235,23 @@ export function TaxQuartersSection({
       setMappings((prev) => prev.filter((m) => m.lineItemCategoryId !== lineItemCategoryId));
     } catch (e) {
       setError(errorMessage(e, "Failed to remove mapping"));
+    }
+  }
+
+  async function handleFormPreferenceChange(value: string) {
+    setSavingFormPreference(true);
+    try {
+      const patch = value === "auto" ? { taxFormPreference: null } : { taxFormPreference: value };
+      await clientApi("/api/business", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      setTaxFormPreference(value === "auto" ? null : value);
+    } catch (e) {
+      setError(errorMessage(e, "Failed to save form preference"));
+    } finally {
+      setSavingFormPreference(false);
     }
   }
 
@@ -311,28 +409,81 @@ export function TaxQuartersSection({
         </p>
 
         {mappingsExpanded && (
-          <div className="mt-3 space-y-3">
-            {/* Existing mappings */}
-            {mappings.length > 0 ? (
-              <div className="space-y-1">
-                {mappings.map((m) => (
-                  <div
-                    key={m.lineItemCategoryId}
-                    className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2"
-                  >
-                    <span className="text-sm text-slate-700">
-                      <span className="font-medium">{CATEGORY_LABELS[m.lineItemCategoryId as keyof typeof CATEGORY_LABELS] ?? m.lineItemCategoryId}</span>
-                      {" → "}
-                      <span className="text-primary-700">{m.hmrcCategory.name}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void removeMapping(m.lineItemCategoryId)}
-                      className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                      aria-label={`Remove mapping for ${m.lineItemCategoryId}`}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
+          <div className="mt-3 space-y-4">
+            {/* Form detection banner */}
+            <div className="rounded-lg bg-blue-50 px-3 py-2">
+              <div className="flex items-start gap-2">
+                <Info className="mt-0.5 size-4 shrink-0 text-blue-600" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm text-blue-800">
+                    {taxFormPreference ? (
+                      <>
+                        Using <span className="font-semibold">{taxFormPreference}</span> (full) form
+                        (manually overridden from auto-detected {detectedForm}).
+                      </>
+                    ) : (
+                      <>
+                        Based on your annual turnover of <span className="font-semibold">{penceToGBP(turnoverPence)}</span>,
+                        you&apos;ll need the <span className="font-semibold">{detectedForm}</span> form.
+                      </>
+                    )}
+                  </p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <Field label="Tax form" htmlFor="taxFormPref" className="!mb-0">
+                      <Select
+                        id="taxFormPref"
+                        value={taxFormPreference ?? "auto"}
+                        onChange={(e) => void handleFormPreferenceChange(e.target.value)}
+                        disabled={savingFormPreference}
+                        className="!h-8 !text-xs"
+                      >
+                        <option value="auto">Auto-detect ({penceToGBP(turnoverPence)} turnover)</option>
+                        <option value="SA103S">SA103S — short (under £90,000)</option>
+                        <option value="SA103F">SA103F — full (£90,000+)</option>
+                      </Select>
+                    </Field>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Existing mappings grouped by box */}
+            {mappingsByBox.length > 0 ? (
+              <div className="space-y-3">
+                {mappingsByBox.map(({ box, items }) => (
+                  <div key={box.box}>
+                    <h5 className="text-xs font-semibold text-slate-500">
+                      {box.box !== "—" ? `Box ${box.box}` : ""} — {box.label}
+                    </h5>
+                    <div className="mt-1 space-y-1">
+                      {items.map((m) => (
+                        <div
+                          key={m.lineItemCategoryId}
+                          className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2"
+                        >
+                          <span className="text-sm text-slate-700">
+                            <span className="font-medium">
+                              {CATEGORY_LABELS[m.lineItemCategoryId as keyof typeof CATEGORY_LABELS] ?? m.lineItemCategoryId}
+                            </span>
+                            {" → "}
+                            <span className="text-primary-700">{m.hmrcCategory.name}</span>
+                            {m.hmrcCategory.isDisallowable && (
+                              <span className="ml-1.5 inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
+                                Disallowable
+                              </span>
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void removeMapping(m.lineItemCategoryId)}
+                            className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                            aria-label={`Remove mapping for ${m.lineItemCategoryId}`}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -364,11 +515,19 @@ export function TaxQuartersSection({
                     onChange={(e) => setNewMappingHmrc(e.target.value)}
                   >
                     <option value="">Select…</option>
-                    {hmrcCategories.map((cat) => (
-                      <option key={cat.id} value={cat.id}>
-                        {cat.name}
-                      </option>
-                    ))}
+                    {activeBoxes.map((box) => {
+                      const cats = availableHmrcForForm.filter((c) => box.codes.includes(c.code));
+                      if (cats.length === 0) return null;
+                      return (
+                        <optgroup key={box.box} label={`Box ${box.box} — ${box.label}`}>
+                          {cats.map((cat) => (
+                            <option key={cat.id} value={cat.id}>
+                              {cat.name}{cat.isDisallowable ? " (disallowable)" : ""}
+                            </option>
+                          ))}
+                        </optgroup>
+                      );
+                    })}
                   </Select>
                 </Field>
                 <Button

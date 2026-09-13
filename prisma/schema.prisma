@@ -569,6 +569,9 @@ model BusinessSettings {
   // HMRC MTD: cash basis (default) or accruals
   accountingMethod String @default("cash")
 
+  // HMRC Self Assessment form preference: null = auto-detect from turnover, "SA103S" or "SA103F" = override
+  taxFormPreference String?
+
   // Payment & validity
   paymentTerms String @default("Payment due within 14 days of the quotation issue date.")
   validityDays Int    @default(30)
@@ -1676,11 +1679,12 @@ model Notification {
 // ---------------------------------------------------------------------------
 
 model HmrcExpenseCategory {
-  id        String   @id @default(cuid())
-  name      String   @unique
-  code      String   @unique
-  isDefault Boolean  @default(true)
-  createdAt DateTime @default(now())
+  id             String   @id @default(cuid())
+  name           String   @unique
+  code           String   @unique
+  isDefault      Boolean  @default(true)
+  isDisallowable Boolean  @default(false)
+  createdAt      DateTime @default(now())
 
   expenses                 BusinessExpense[]
   lineItemCategoryMappings LineItemCategoryMapping[]

@@ -155,6 +155,7 @@ function splitPatch(body: Record<string, unknown>) {
     "reminderConfigJson",
     "mileageRateConfig",
     "bankPaymentReference",
+    "taxFormPreference",
   ];
   const profile: Record<string, unknown> = {};
   const settings: Record<string, unknown> = {};

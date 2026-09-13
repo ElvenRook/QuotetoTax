@@ -5,6 +5,7 @@ import {
   listTaxQuarters,
   ensureTaxQuartersForYear,
   currentTaxYearAndQuarter,
+  computeTurnoverAndForm,
 } from "@/server/tax-quarters";
 import { buildYearToDateSummary } from "@/lib/calc/quarterly";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
@@ -41,8 +42,20 @@ export async function GET(req: NextRequest) {
 
     const quarters = await listTaxQuarters(session.user.id, businessId, taxYear);
     const { taxYear: currentYear, quarter: currentQtr } = currentTaxYearAndQuarter();
+    const targetYear = taxYear ?? currentYear;
+    const { turnoverPence, detectedForm } = await computeTurnoverAndForm(session.user.id, businessId, targetYear);
 
-    return jsonOk({ quarters, currentYear, currentQuarter: currentQtr });
+    const business = await getBusinessWithSettings(session.user.id, businessId);
+    const taxFormPreference = business?.settings?.taxFormPreference ?? null;
+
+    return jsonOk({
+      quarters,
+      currentYear,
+      currentQuarter: currentQtr,
+      turnoverPence,
+      detectedForm,
+      taxFormPreference,
+    });
   } catch (e) {
     return handleApiError(e);
   }

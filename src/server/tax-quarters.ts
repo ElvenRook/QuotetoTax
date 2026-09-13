@@ -5,6 +5,8 @@ import { ApiError } from "@/server/errors";
 import { saveAttachmentFile, deleteAttachmentFile } from "@/server/storage";
 import { log } from "@/lib/log";
 import { sniffMimeType } from "@/server/receipts";
+import { getBusinessWithSettings } from "@/server/businesses";
+import { buildYearToDateSummary } from "@/lib/calc/quarterly";
 import type { TaxQuarterStatus } from "@prisma/client";
 
 // ---------------------------------------------------------------------------
@@ -99,6 +101,7 @@ export async function ensureTaxQuartersForYear(ownerId: string, businessId: stri
   for (const q of quarters) {
     const existing = await db.taxQuarter.findUnique({
       where: { businessId_taxYear_quarter: { businessId, taxYear, quarter: q.quarter } },
+      include: { _count: { select: { expenses: true } } },
     });
     if (existing) {
       results.push(existing);
@@ -113,6 +116,7 @@ export async function ensureTaxQuartersForYear(ownerId: string, businessId: stri
           deadline: q.deadline,
           status: q.quarter === 1 ? "CURRENT" : "OPEN",
         },
+        include: { _count: { select: { expenses: true } } },
       });
       results.push(created);
     }
@@ -182,6 +186,23 @@ export async function deleteCategoryMapping(ownerId: string, businessId: string,
   if (!mapping) throw new ApiError("Category mapping not found", 404);
 
   await db.lineItemCategoryMapping.delete({ where: { id: mapping.id } });
+}
+
+/**
+ * Compute annual turnover from invoice income and determine which HMRC
+ * self-employment form the business needs (SA103S < £90k, SA103F ≥ £90k).
+ */
+export async function computeTurnoverAndForm(
+  ownerId: string,
+  businessId: string,
+  taxYear: number,
+): Promise<{ turnoverPence: number; detectedForm: "SA103S" | "SA103F" }> {
+  const business = await getBusinessWithSettings(ownerId, businessId);
+  const accountingMethod = business?.settings?.accountingMethod ?? "cash";
+  const ytd = await buildYearToDateSummary(businessId, taxYear, accountingMethod);
+  const turnoverPence = ytd.totalIncomePence;
+  const detectedForm = turnoverPence >= 90_000_00 ? "SA103F" : "SA103S";
+  return { turnoverPence, detectedForm };
 }
 
 // ---------------------------------------------------------------------------

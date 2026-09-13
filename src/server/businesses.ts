@@ -163,6 +163,7 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch, b
     "ecaRegistrationNumber",
     "competentPersonSchemeId",
     "defaultCertReminderDays",
+    "taxFormPreference",
   ]);
   const cleaned = sanitizeNumbers(allowed, [
     "vatRateBp",

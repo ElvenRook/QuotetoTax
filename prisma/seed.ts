@@ -17,11 +17,10 @@ const SEED_PASSWORD = "Passw0rd!2026";
 const SEED_BUSINESS_NAME = "Acme Roofing Ltd";
 const SEED_BUSINESS_SLUG = "acme-roofing-ltd";
 
-// 21 HMRC Self Assessment expense categories (GOV.UK SA103F)
+// 22 HMRC Self Assessment expense categories (GOV.UK SA103F / SA103S)
 // Cross-referenced with HMRC Helpsheet 222 and SA103F notes 2025-26.
-// "Entertainment" (client entertainment) is NOT allowable — removed.
-// "Tax" (Income Tax) is NOT an allowable expense — removed.
-// Added: CIS, repairs, bank charges, insurance, bad debts, depreciation.
+// "Tax" (Income Tax) is NOT an allowable expense — excluded.
+// Depreciation and client entertainment are included but flagged isDisallowable.
 const HMRC_CATEGORIES = [
   { name: "Office costs", code: "office" },
   { name: "Travel costs", code: "travel" },
@@ -41,17 +40,18 @@ const HMRC_CATEGORIES = [
   { name: "Bank, credit card and financial charges", code: "bankcharges" },
   { name: "Insurance (business-specific policies)", code: "insurance" },
   { name: "Irrecoverable debts written off", code: "baddebts" },
-  { name: "Depreciation and loss on sale of assets", code: "depreciation" },
+  { name: "Depreciation and loss on sale of assets", code: "depreciation", isDisallowable: true },
   { name: "Other business expenses", code: "other" },
   { name: "Mileage (simplified expenses / AMAP)", code: "mileage" },
+  { name: "Client entertainment", code: "entertainment", isDisallowable: true },
 ] as const;
 
 async function seedHmrcCategories() {
   for (const cat of HMRC_CATEGORIES) {
     await db.hmrcExpenseCategory.upsert({
       where: { code: cat.code },
-      create: { name: cat.name, code: cat.code },
-      update: { name: cat.name },
+      create: { name: cat.name, code: cat.code, isDisallowable: "isDisallowable" in cat ? cat.isDisallowable : false },
+      update: { name: cat.name, isDisallowable: "isDisallowable" in cat ? cat.isDisallowable : false },
     });
   }
   console.log(`Seeded ${HMRC_CATEGORIES.length} HMRC expense categories.`);
