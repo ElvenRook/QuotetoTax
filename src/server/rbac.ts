@@ -7,12 +7,20 @@ export type { AppRole } from "@/server/auth";
 export type Permission = string;
 
 // Permission matrix — mirrors the roles defined in auth.ts
+// Includes visibility permissions (resource:visibility) that control sidebar display.
 const MATRIX: Record<AppRole, Permission[]> = {
   owner: [
     "quotation:*", "invoice:*", "client:*", "calendar:*", "settings:*",
     "team:*", "expense:*", "mileage:*", "job:*", "asset:*", "bank:*",
     "receipt:*", "vat:*", "cis:*", "tax:*", "recurringInvoice:*", "floorPlan:*",
-    "audit:*", "notification:*", "certificate:*",
+    "audit:*", "notification:*", "certificate:*", "timeTracking:*",
+    // Visibility — owner sees everything
+    "dashboard:visibility", "quotations:visibility", "invoices:visibility",
+    "recurringInvoices:visibility", "calendar:visibility", "expenses:visibility",
+    "bank:visibility", "mileage:visibility", "timeTracking:visibility",
+    "jobs:visibility", "assets:visibility", "certificates:visibility",
+    "cis:visibility", "vat:visibility", "selfAssessment:visibility",
+    "clients:visibility", "settings:visibility", "help:visibility",
   ],
   admin: [
     "quotation:*", "invoice:*", "client:*", "calendar:*", "settings:read",
@@ -20,7 +28,14 @@ const MATRIX: Record<AppRole, Permission[]> = {
     "expense:*", "mileage:*", "job:*", "asset:*", "bank:*",
     "receipt:*", "vat:*", "cis:*", "tax:read",
     "recurringInvoice:*", "floorPlan:*",
-    "audit:read", "notification:*", "certificate:*",
+    "audit:read", "notification:*", "certificate:*", "timeTracking:*",
+    // Visibility — admin sees everything by default
+    "dashboard:visibility", "quotations:visibility", "invoices:visibility",
+    "recurringInvoices:visibility", "calendar:visibility", "expenses:visibility",
+    "bank:visibility", "mileage:visibility", "timeTracking:visibility",
+    "jobs:visibility", "assets:visibility", "certificates:visibility",
+    "cis:visibility", "vat:visibility", "selfAssessment:visibility",
+    "clients:visibility", "settings:visibility", "help:visibility",
   ],
   member: [
     "quotation:create", "quotation:read", "quotation:update",
@@ -40,6 +55,7 @@ const MATRIX: Record<AppRole, Permission[]> = {
     "recurringInvoice:create", "recurringInvoice:read",
     "floorPlan:create", "floorPlan:read", "floorPlan:update",
     "certificate:create", "certificate:read", "certificate:update",
+    "timeTracking:create", "timeTracking:read", "timeTracking:update",
   ],
 };
 

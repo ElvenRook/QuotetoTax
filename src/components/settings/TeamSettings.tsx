@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, useTransition, type FormEvent } from "react";
-import { Users, UserPlus, Crown, Shield, User, Trash2, ChevronDown, Mail, Clock } from "lucide-react";
+import { Users, UserPlus, Crown, Shield, User, Trash2, ChevronDown, Mail, Clock, Sparkles } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
@@ -10,6 +10,7 @@ import { Field } from "@/components/ui/Field";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { cn } from "@/lib/cn";
 import { clientApi } from "@/lib/client-api";
+import { RBAC_PRESETS, matchPreset } from "@/lib/rbac-presets";
 
 interface MemberUser {
   id: string;
@@ -63,22 +64,103 @@ function RoleBadge({ role }: { role: string }) {
   );
 }
 
-const ALL_PERMISSIONS = [
-  "quotation:create", "quotation:read", "quotation:update",
-  "invoice:create", "invoice:read",
-  "client:create", "client:read",
-  "calendar:create", "calendar:read", "calendar:update",
-  "team:create", "team:read", "team:update", "team:delete",
-  "expense:create", "expense:read", "expense:update",
-  "mileage:create", "mileage:read", "mileage:update",
-  "job:create", "job:read", "job:update",
-  "asset:read", "bank:read",
-  "receipt:create", "receipt:read",
-  "vat:read", "cis:read", "tax:read",
-  "recurringInvoice:create", "recurringInvoice:read",
-  "floorPlan:create", "floorPlan:read", "floorPlan:update",
-  "audit:read", "notification:*",
-] as const;
+// ---------------------------------------------------------------------------
+// Grouped permissions — used for the regrouped checkbox list
+// ---------------------------------------------------------------------------
+
+interface PermissionGroup {
+  label: string;
+  permissions: string[];
+}
+
+const PERMISSION_GROUPS: PermissionGroup[] = [
+  {
+    label: "Quotations",
+    permissions: ["quotation:create", "quotation:read", "quotation:update", "quotation:delete"],
+  },
+  {
+    label: "Invoices",
+    permissions: ["invoice:create", "invoice:read", "invoice:update", "invoice:delete"],
+  },
+  {
+    label: "Recurring Invoices",
+    permissions: ["recurringInvoice:create", "recurringInvoice:read", "recurringInvoice:update", "recurringInvoice:delete"],
+  },
+  {
+    label: "Clients",
+    permissions: ["client:create", "client:read", "client:update", "client:delete"],
+  },
+  {
+    label: "Calendar",
+    permissions: ["calendar:create", "calendar:read", "calendar:update", "calendar:delete"],
+  },
+  {
+    label: "Jobs",
+    permissions: ["job:create", "job:read", "job:update", "job:delete"],
+  },
+  {
+    label: "Expenses & Receipts",
+    permissions: ["expense:create", "expense:read", "expense:update", "expense:delete", "receipt:create", "receipt:read"],
+  },
+  {
+    label: "Mileage",
+    permissions: ["mileage:create", "mileage:read", "mileage:update", "mileage:delete"],
+  },
+  {
+    label: "Time Tracking",
+    permissions: ["timeTracking:create", "timeTracking:read", "timeTracking:update", "timeTracking:delete"],
+  },
+  {
+    label: "Assets",
+    permissions: ["asset:read", "asset:create", "asset:update", "asset:delete"],
+  },
+  {
+    label: "Bank",
+    permissions: ["bank:read", "bank:create", "bank:update", "bank:delete"],
+  },
+  {
+    label: "VAT",
+    permissions: ["vat:read", "vat:create", "vat:update", "vat:delete"],
+  },
+  {
+    label: "CIS",
+    permissions: ["cis:read", "cis:create", "cis:update", "cis:delete"],
+  },
+  {
+    label: "Tax & Self Assessment",
+    permissions: ["tax:read", "tax:create", "tax:update", "tax:delete"],
+  },
+  {
+    label: "Floor Plans",
+    permissions: ["floorPlan:create", "floorPlan:read", "floorPlan:update", "floorPlan:delete"],
+  },
+  {
+    label: "Certificates",
+    permissions: ["certificate:create", "certificate:read", "certificate:update", "certificate:delete"],
+  },
+  {
+    label: "Team",
+    permissions: ["team:create", "team:read", "team:update", "team:delete"],
+  },
+  {
+    label: "Audit & Notifications",
+    permissions: ["audit:read", "notification:*"],
+  },
+];
+
+const VISIBILITY_GROUP: PermissionGroup = {
+  label: "Section visibility (controls sidebar display)",
+  permissions: [
+    "dashboard:visibility", "quotations:visibility", "invoices:visibility",
+    "recurringInvoices:visibility", "calendar:visibility", "expenses:visibility",
+    "bank:visibility", "mileage:visibility", "timeTracking:visibility",
+    "jobs:visibility", "assets:visibility", "certificates:visibility",
+    "cis:visibility", "vat:visibility", "selfAssessment:visibility",
+    "clients:visibility", "settings:visibility", "help:visibility",
+  ],
+};
+
+// ---------------------------------------------------------------------------
 
 export function TeamSettings() {
   const { data: session, isPending: sessionPending } = authClient.useSession();
@@ -135,7 +217,7 @@ export function TeamSettings() {
         setInvitations((data.invitations ?? []).filter((i) => i.status === "pending"));
       }
     } catch {
-      // Silently ignore — invitations are non-critical
+      // Silently ignore
     }
   }, [canManage]);
 
@@ -235,35 +317,46 @@ export function TeamSettings() {
   }
 
   async function loadPermissions(userId: string) {
-  try {
-    const res = await clientApi<{ permissions: string[] }>(`/api/team-members/permissions?userId=${userId}`);
-    setMemberPermissions((prev) => ({ ...prev, [userId]: res.permissions }));
-  } catch {
-    // Silently ignore
+    try {
+      const res = await clientApi<{ permissions: string[] }>(`/api/team-members/permissions?userId=${userId}`);
+      setMemberPermissions((prev) => ({ ...prev, [userId]: res.permissions }));
+    } catch {
+      // Silently ignore
+    }
   }
-}
 
-async function savePermissions(userId: string, permissions: string[]) {
-  setSavingPermissions(userId);
-  try {
-    await clientApi(`/api/team-members/permissions?userId=${userId}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId, permissions }),
-    });
-    setMemberPermissions((prev) => ({ ...prev, [userId]: permissions }));
-  } catch {
-    // Silently ignore
-  } finally {
-    setSavingPermissions(null);
+  async function savePermissions(userId: string, permissions: string[]) {
+    setSavingPermissions(userId);
+    try {
+      await clientApi(`/api/team-members/permissions?userId=${userId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, permissions }),
+      });
+      setMemberPermissions((prev) => ({ ...prev, [userId]: permissions }));
+    } catch {
+      // Silently ignore
+    } finally {
+      setSavingPermissions(null);
+    }
   }
-}
 
-function togglePermission(perms: string[], perm: string): string[] {
-  return perms.includes(perm) ? perms.filter((p) => p !== perm) : [...perms, perm];
-}
+  /** Apply a preset: set role to "member" and replace all custom permissions. */
+  async function applyPreset(memberId: string, userId: string, presetId: string) {
+    const preset = RBAC_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
 
-if (sessionPending || loading) {
+    // Set base role to "member" (all presets use member as base)
+    await changeRole(memberId, "member");
+    // Set custom permissions
+    await savePermissions(userId, preset.permissions);
+  }
+
+  function togglePermission(perms: string[], perm: string): string[] {
+    return perms.includes(perm) ? perms.filter((p) => p !== perm) : [...perms, perm];
+  }
+
+  if (sessionPending || loading) {
     return (
       <Card className="p-6">
         <div className="flex justify-center py-8">
@@ -387,6 +480,8 @@ if (sessionPending || loading) {
                 canManage && !isCurrentUser && !isOwner;
               const isUpdating = updatingRole === member.id;
               const isRemovingMember = removing === member.id;
+              const perms = memberPermissions[member.userId] ?? [];
+              const matchedPresetId = matchPreset(perms);
 
               return (
                 <li
@@ -402,6 +497,12 @@ if (sessionPending || loading) {
                         <span className="text-xs text-slate-400">(you)</span>
                       ) : null}
                       <RoleBadge role={member.role} />
+                      {matchedPresetId !== "custom" && perms.length > 0 ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-primary-50 px-2 py-0.5 text-[10px] font-medium text-primary-700">
+                          <Sparkles className="size-2.5" aria-hidden />
+                          {RBAC_PRESETS.find((p) => p.id === matchedPresetId)?.label ?? matchedPresetId}
+                        </span>
+                      ) : null}
                     </div>
                     <p className="mt-0.5 truncate text-sm text-slate-500">
                       {memberUser.email}
@@ -416,94 +517,158 @@ if (sessionPending || loading) {
                     </p>
                   </div>
 
-{canEditMember ? (
-                     <div className="flex items-center gap-2">
-                       {currentUserRole === "owner" && !isOwner ? (
-                         <div className="relative">
-                           <select
-                             value={member.role}
-                             onChange={(e) =>
-                               void changeRole(member.id, e.target.value)
-                             }
-                             disabled={isUpdating}
-                             className="h-9 appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:border-slate-300 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600/20 disabled:opacity-50 dark:bg-zinc-900 dark:text-zinc-300 dark:border-zinc-700 dark:hover:border-zinc-600"
-                           >
-                             <option value="admin">Admin</option>
-                             <option value="member">Member</option>
-                           </select>
-                           <ChevronDown className="pointer-events-none absolute right-2 top-1/2 size-3 -translate-y-1/2 text-slate-400" />
-                         </div>
-                       ) : null}
-                       {member.role !== "owner" ? (
-                         <>
-                           <Button
-                             type="button"
-                             variant="ghost"
-                             size="sm"
-                             onClick={() => {
-                               const expanded = permissionsExpanded === member.userId;
-                               if (!expanded) void loadPermissions(member.userId);
-                               setPermissionsExpanded(expanded ? null : member.userId);
-                             }}
-                             className="text-slate-600 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-                             aria-label={`Permissions for ${memberUser.name || memberUser.email}`}
-                           >
-                             <Shield className="size-4" />
-                           </Button>
-                           {permissionsExpanded === member.userId ? (
-                             <div className="absolute right-0 z-10 mt-1 w-64 rounded-lg border border-slate-200 bg-white p-3 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 sm:w-72">
-                               <p className="mb-2 text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                                 Custom permissions
-                               </p>
-                               <div className="max-h-48 overflow-y-auto space-y-1">
-                                 {ALL_PERMISSIONS.map((perm) => {
-                                   const perms = memberPermissions[member.userId] ?? [];
-                                   const checked = perms.includes(perm);
-                                   return (
-                                     <label key={perm} className="flex items-center gap-2 cursor-pointer py-0.5">
-                                       <input
-                                         type="checkbox"
-                                         checked={checked}
-                                         onChange={() => {
-                                           const next = togglePermission(perms, perm);
-                                           setMemberPermissions((prev) => ({ ...prev, [member.userId]: next }));
-                                         }}
-                                         className="size-3.5 rounded border-slate-300 text-primary-600 focus:ring-primary-600/20 dark:border-zinc-600"
-                                       />
-                                       <span className="text-xs text-slate-600 dark:text-zinc-400">{perm}</span>
-                                     </label>
-                                   );
-                                 })}
-                               </div>
-                               <Button
-                                 type="button"
-                                 variant="secondary"
-                                 size="sm"
-                                 loading={savingPermissions === member.userId}
-                                 loadingLabel="Saving…"
-                                 onClick={() => void savePermissions(member.userId, memberPermissions[member.userId] ?? [])}
-                                 className="mt-2 w-full"
-                               >
-                                 Save permissions
-                               </Button>
-                             </div>
-                           ) : null}
-                         </>
-                       ) : null}
-                       <Button
-                         type="button"
-                         variant="ghost"
-                         size="sm"
-                         loading={isRemovingMember}
-                         loadingLabel=""
-                         onClick={() => void removeMember(member)}
-                         className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                         aria-label={`Remove ${memberUser.name || memberUser.email}`}
-                       >
-                         <Trash2 className="size-4" aria-hidden />
-                       </Button>
-                     </div>
-                   ) : null}
+                  {canEditMember ? (
+                    <div className="flex items-center gap-2">
+                      {currentUserRole === "owner" && !isOwner ? (
+                        <div className="relative">
+                          <select
+                            value={member.role}
+                            onChange={(e) =>
+                              void changeRole(member.id, e.target.value)
+                            }
+                            disabled={isUpdating}
+                            className="h-9 appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:border-slate-300 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600/20 disabled:opacity-50 dark:bg-zinc-900 dark:text-zinc-300 dark:border-zinc-700 dark:hover:border-zinc-600"
+                          >
+                            <option value="admin">Admin</option>
+                            <option value="member">Member</option>
+                          </select>
+                          <ChevronDown className="pointer-events-none absolute right-2 top-1/2 size-3 -translate-y-1/2 text-slate-400" />
+                        </div>
+                      ) : null}
+                      {member.role !== "owner" ? (
+                        <>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              const expanded = permissionsExpanded === member.userId;
+                              if (!expanded) void loadPermissions(member.userId);
+                              setPermissionsExpanded(expanded ? null : member.userId);
+                            }}
+                            className="text-slate-600 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                            aria-label={`Permissions for ${memberUser.name || memberUser.email}`}
+                          >
+                            <Shield className="size-4" />
+                          </Button>
+                          {permissionsExpanded === member.userId ? (
+                            <div className="absolute right-0 z-10 mt-1 w-80 rounded-lg border border-slate-200 bg-white p-3 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 sm:w-96">
+                              <p className="mb-2 text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                                Permissions & access
+                              </p>
+
+                              {/* Preset selector */}
+                              <div className="mb-3 rounded-lg bg-slate-50 p-2 dark:bg-zinc-800">
+                                <label className="mb-1 block text-[10px] font-medium text-slate-500 dark:text-zinc-400">
+                                  Quick preset
+                                </label>
+                                <div className="flex flex-wrap gap-1">
+                                  {RBAC_PRESETS.map((preset) => (
+                                    <button
+                                      key={preset.id}
+                                      type="button"
+                                      onClick={() => void applyPreset(member.id, member.userId, preset.id)}
+                                      disabled={savingPermissions === member.userId}
+                                      className={cn(
+                                        "rounded-md px-2 py-1 text-[10px] font-medium transition-colors",
+                                        matchedPresetId === preset.id
+                                          ? "bg-primary-100 text-primary-700 ring-1 ring-primary-300"
+                                          : "bg-white text-slate-600 hover:bg-slate-100 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700",
+                                      )}
+                                      title={preset.description}
+                                    >
+                                      {preset.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+
+                              {/* Grouped permissions */}
+                              <div className="max-h-64 overflow-y-auto space-y-3">
+                                {PERMISSION_GROUPS.map((group) => (
+                                  <div key={group.label}>
+                                    <p className="mb-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wider dark:text-zinc-500">
+                                      {group.label}
+                                    </p>
+                                    <div className="space-y-0.5">
+                                      {group.permissions.map((perm) => {
+                                        const checked = perms.includes(perm);
+                                        return (
+                                          <label key={perm} className="flex items-center gap-2 cursor-pointer py-0.5">
+                                            <input
+                                              type="checkbox"
+                                              checked={checked}
+                                              onChange={() => {
+                                                const next = togglePermission(perms, perm);
+                                                setMemberPermissions((prev) => ({ ...prev, [member.userId]: next }));
+                                              }}
+                                              className="size-3.5 rounded border-slate-300 text-primary-600 focus:ring-primary-600/20 dark:border-zinc-600"
+                                            />
+                                            <span className="text-xs text-slate-600 dark:text-zinc-400">{perm}</span>
+                                          </label>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                ))}
+
+                                {/* Visibility section */}
+                                <div>
+                                  <p className="mb-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wider dark:text-zinc-500">
+                                    {VISIBILITY_GROUP.label}
+                                  </p>
+                                  <div className="space-y-0.5">
+                                    {VISIBILITY_GROUP.permissions.map((perm) => {
+                                      const checked = perms.includes(perm);
+                                      const label = perm.replace(":visibility", "").replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase());
+                                      return (
+                                        <label key={perm} className="flex items-center gap-2 cursor-pointer py-0.5">
+                                          <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={() => {
+                                              const next = togglePermission(perms, perm);
+                                              setMemberPermissions((prev) => ({ ...prev, [member.userId]: next }));
+                                            }}
+                                            className="size-3.5 rounded border-slate-300 text-primary-600 focus:ring-primary-600/20 dark:border-zinc-600"
+                                          />
+                                          <span className="text-xs text-slate-600 dark:text-zinc-400">{label}</span>
+                                        </label>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                loading={savingPermissions === member.userId}
+                                loadingLabel="Saving…"
+                                onClick={() => void savePermissions(member.userId, memberPermissions[member.userId] ?? [])}
+                                className="mt-2 w-full"
+                              >
+                                Save permissions
+                              </Button>
+                            </div>
+                          ) : null}
+                        </>
+                      ) : null}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        loading={isRemovingMember}
+                        loadingLabel=""
+                        onClick={() => void removeMember(member)}
+                        className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                        aria-label={`Remove ${memberUser.name || memberUser.email}`}
+                      >
+                        <Trash2 className="size-4" aria-hidden />
+                      </Button>
+                    </div>
+                  ) : null}
                 </li>
               );
             })}

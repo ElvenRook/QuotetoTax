@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp, Wallet, Car, Briefcase, Landmark, Calculator, FileImage, FileSpreadsheet, ClipboardList, Package, Search, Truck, ShoppingCart, Shield, Clock } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { can, toAppRole } from "@/lib/rbac-utils";
 import { signOut } from "@/lib/auth-client";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { OrgSwitcher, OrgSwitcherMobile } from "@/components/org/OrgSwitcher";
@@ -13,45 +14,77 @@ import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { SessionWarningBanner } from "@/components/layout/SessionWarningBanner";
 
 const NAV = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/quotations", label: "Quotations", icon: FileText },
-  { href: "/invoices", label: "Invoices", icon: ReceiptText },
-  { href: "/credit-notes", label: "Credit Notes", icon: CreditCard },
-  { href: "/recurring-invoices", label: "Recurring", icon: RefreshCw },
-  { href: "/calendar", label: "Calendar", icon: CalendarDays },
-  { href: "/expenses", label: "Expenses", icon: Wallet },
-  { href: "/bank-imports", label: "Bank Imports", icon: FileSpreadsheet },
-  { href: "/receipts", label: "Receipts", icon: FileImage },
-  { href: "/mileage", label: "Mileage", icon: Car },
-  { href: "/time-tracking", label: "Time Tracking", icon: Clock },
-  { href: "/jobs", label: "Jobs", icon: Briefcase },
-  { href: "/suppliers", label: "Suppliers", icon: Truck },
-  { href: "/purchase-orders", label: "Purchase Orders", icon: ShoppingCart },
-  { href: "/assets", label: "Assets", icon: Package },
-  { href: "/certificates", label: "Certificates", icon: Shield },
-  { href: "/cis", label: "CIS", icon: Landmark },
-  { href: "/vat", label: "VAT", icon: Calculator },
-  { href: "/self-assessment", label: "Self Assessment", icon: ClipboardList },
-  { href: "/clients", label: "Clients", icon: Users },
-  { href: "/help", label: "Help", icon: CircleHelp },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, permission: "dashboard:visibility" },
+  { href: "/quotations", label: "Quotations", icon: FileText, permission: "quotations:visibility" },
+  { href: "/invoices", label: "Invoices", icon: ReceiptText, permission: "invoices:visibility" },
+  { href: "/credit-notes", label: "Credit Notes", icon: CreditCard, permission: "invoices:visibility" },
+  { href: "/recurring-invoices", label: "Recurring", icon: RefreshCw, permission: "recurringInvoices:visibility" },
+  { href: "/calendar", label: "Calendar", icon: CalendarDays, permission: "calendar:visibility" },
+  { href: "/expenses", label: "Expenses", icon: Wallet, permission: "expenses:visibility" },
+  { href: "/bank-imports", label: "Bank Imports", icon: FileSpreadsheet, permission: "bank:visibility" },
+  { href: "/receipts", label: "Receipts", icon: FileImage, permission: "expenses:visibility" },
+  { href: "/mileage", label: "Mileage", icon: Car, permission: "mileage:visibility" },
+  { href: "/time-tracking", label: "Time Tracking", icon: Clock, permission: "timeTracking:visibility" },
+  { href: "/jobs", label: "Jobs", icon: Briefcase, permission: "jobs:visibility" },
+  { href: "/suppliers", label: "Suppliers", icon: Truck, permission: "jobs:visibility" },
+  { href: "/purchase-orders", label: "Purchase Orders", icon: ShoppingCart, permission: "jobs:visibility" },
+  { href: "/assets", label: "Assets", icon: Package, permission: "assets:visibility" },
+  { href: "/certificates", label: "Certificates", icon: Shield, permission: "certificates:visibility" },
+  { href: "/cis", label: "CIS", icon: Landmark, permission: "cis:visibility" },
+  { href: "/vat", label: "VAT", icon: Calculator, permission: "vat:visibility" },
+  { href: "/self-assessment", label: "Self Assessment", icon: ClipboardList, permission: "selfAssessment:visibility" },
+  { href: "/clients", label: "Clients", icon: Users, permission: "clients:visibility" },
+  { href: "/help", label: "Help", icon: CircleHelp, permission: "help:visibility" },
+  { href: "/settings", label: "Settings", icon: Settings, permission: "settings:visibility" },
+] as const;
+
+/** Mobile bottom tab bar items — subset with their own visibility permissions. */
+const MOBILE_NAV = [
+  { href: "/dashboard", label: "Home", icon: LayoutDashboard, permission: "dashboard:visibility" },
+  { href: "/quotations", label: "Quotes", icon: FileText, permission: "quotations:visibility" },
+  { href: "/invoices", label: "Invoices", icon: ReceiptText, permission: "invoices:visibility" },
+  { href: "/credit-notes", label: "Credit", icon: CreditCard, permission: "invoices:visibility" },
+  { href: "/calendar", label: "Calendar", icon: CalendarDays, permission: "calendar:visibility" },
+  { href: "/expenses", label: "Expenses", icon: Wallet, permission: "expenses:visibility" },
+  { href: "/mileage", label: "Mileage", icon: Car, permission: "mileage:visibility" },
+  { href: "/time-tracking", label: "Time", icon: Clock, permission: "timeTracking:visibility" },
+  { href: "/clients", label: "Clients", icon: Users, permission: "clients:visibility" },
+  { href: "/settings", label: "Settings", icon: Settings, permission: "settings:visibility" },
 ] as const;
 
 export function AppShell({
   businessName,
   children,
   uaChanged,
+  role: roleProp,
+  customPermissions,
 }: {
   businessName: string;
   children: React.ReactNode;
   uaChanged?: boolean;
+  role?: string;
+  customPermissions?: string[];
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const role = toAppRole(roleProp);
+  const perms = useMemo(() => customPermissions ?? [], [customPermissions]);
+
   const active = useMemo(() => {
     return (href: string) =>
       pathname === href || (href !== "/dashboard" && pathname.startsWith(href + "/"));
   }, [pathname]);
+
+  // Filter NAV items by visibility permissions
+  const visibleNav = useMemo(
+    () => NAV.filter((item) => can(role, item.permission, perms)),
+    [role, perms],
+  );
+
+  const visibleMobileNav = useMemo(
+    () => MOBILE_NAV.filter((item) => can(role, item.permission, perms)),
+    [role, perms],
+  );
 
   async function handleSignOut() {
     await signOut();
@@ -82,14 +115,16 @@ export function AppShell({
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-2" aria-label="Main navigation">
-          <Link
-            href="/quotations/new"
-            className="mb-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary-700 text-sm font-medium text-white hover:bg-primary-800"
-          >
-            <Plus className="size-4" aria-hidden /> New quotation
-          </Link>
+          {can(role, "quotations:create", perms) && (
+            <Link
+              href="/quotations/new"
+              className="mb-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary-700 text-sm font-medium text-white hover:bg-primary-800"
+            >
+              <Plus className="size-4" aria-hidden /> New quotation
+            </Link>
+          )}
           <ul className="flex flex-col gap-1">
-            {NAV.map((item) => {
+            {visibleNav.map((item) => {
               const Icon = item.icon;
               const isActive = active(item.href);
               return (
@@ -154,13 +189,15 @@ export function AppShell({
           <TeamSwitcherMobile />
           <NotificationBell />
           <ThemeToggle />
-          <Link
-            href="/help"
-            aria-label="Help"
-            className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-          >
-            <CircleHelp className="size-5" aria-hidden />
-          </Link>
+          {can(role, "help:visibility", perms) && (
+            <Link
+              href="/help"
+              aria-label="Help"
+              className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+            >
+              <CircleHelp className="size-5" aria-hidden />
+            </Link>
+          )}
           <button
             onClick={handleSignOut}
             className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
@@ -185,23 +222,27 @@ export function AppShell({
         className="print-hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 lg:hidden"
       >
         <div className="flex items-stretch justify-around pb-[env(safe-area-inset-bottom)]">
-          <BottomLink href="/dashboard" label="Home" icon={LayoutDashboard} active={active("/dashboard")} />
-          <BottomLink href="/quotations" label="Quotes" icon={FileText} active={active("/quotations")} />
-          <BottomLink href="/invoices" label="Invoices" icon={ReceiptText} active={active("/invoices")} />
-          <BottomLink href="/credit-notes" label="Credit" icon={CreditCard} active={active("/credit-notes")} />
-          <Link
-            href="/quotations/new"
-            aria-label="New quotation"
-            className="-mt-4 flex size-14 shrink-0 items-center justify-center rounded-full bg-primary-700 text-white shadow-lg"
-          >
-            <Plus className="size-6" aria-hidden />
-          </Link>
-          <BottomLink href="/calendar" label="Calendar" icon={CalendarDays} active={active("/calendar")} />
-          <BottomLink href="/expenses" label="Expenses" icon={Wallet} active={active("/expenses")} />
-          <BottomLink href="/mileage" label="Mileage" icon={Car} active={active("/mileage")} />
-          <BottomLink href="/time-tracking" label="Time" icon={Clock} active={active("/time-tracking")} />
-          <BottomLink href="/clients" label="Clients" icon={Users} active={active("/clients")} />
-          <BottomLink href="/settings" label="Settings" icon={Settings} active={active("/settings")} />
+          {visibleMobileNav.map((item) => {
+            const Icon = item.icon;
+            return (
+              <BottomLink
+                key={item.href}
+                href={item.href}
+                label={item.label}
+                icon={Icon}
+                active={active(item.href)}
+              />
+            );
+          })}
+          {can(role, "quotations:create", perms) && (
+            <Link
+              href="/quotations/new"
+              aria-label="New quotation"
+              className="-mt-4 flex size-14 shrink-0 items-center justify-center rounded-full bg-primary-700 text-white shadow-lg"
+            >
+              <Plus className="size-6" aria-hidden />
+            </Link>
+          )}
         </div>
       </nav>
     </div>

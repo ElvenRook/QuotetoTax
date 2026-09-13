@@ -34,6 +34,7 @@ const ac = createAccessControl({
   floorPlan: ["create", "read", "update", "delete"],
   audit: ["read"],
   invitation: ["create", "cancel"],
+  timeTracking: ["create", "read", "update", "delete"],
 });
 
 export const roles = {
@@ -57,6 +58,7 @@ export const roles = {
     floorPlan: ["create", "read", "update", "delete"],
     audit: ["read"],
     invitation: ["create", "cancel"],
+    timeTracking: ["create", "read", "update", "delete"],
   }),
   admin: ac.newRole({
     quotation: ["create", "read", "update", "delete"],
@@ -78,6 +80,7 @@ export const roles = {
     floorPlan: ["create", "read", "update", "delete"],
     audit: ["read"],
     invitation: ["create", "cancel"],
+    timeTracking: ["create", "read", "update", "delete"],
   }),
   member: ac.newRole({
     quotation: ["create", "read", "update"],
@@ -98,6 +101,7 @@ export const roles = {
     recurringInvoice: ["create", "read"],
     floorPlan: ["create", "read", "update"],
     invitation: [],
+    timeTracking: ["create", "read", "update"],
   }),
 };
 
