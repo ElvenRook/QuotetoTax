@@ -924,18 +924,9 @@ export async function buildSelfAssessment(
 // CSV export for accountant handoff
 // ---------------------------------------------------------------------------
 
-/** Format pence as pounds with 2 decimal places. */
-function penceToPounds(pence: number): string {
-  return (pence / 100).toFixed(2);
-}
+import { penceToDecimalString as penceToPounds } from "@/lib/money";
+import { csvEscape as escapeCsv } from "@/lib/csv";
 
-/** Escape a CSV field if needed. */
-function escapeCsv(field: string): string {
-  if (/[,"\n\r]/.test(field)) {
-    return `"${field.replace(/"/g, '""')}"`;
-  }
-  return field;
-}
 
 /**
  * Generate a CSV of SA103 box values for the accountant.
