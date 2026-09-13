@@ -38,7 +38,7 @@ interface DetectedRoom {
   floorTag?: string;
 }
 
-// Mirror of sniffMimeType from src/server/floor-plans.ts
+// Mirror of sniffMimeType from src/lib/sniff.ts
 function sniffMimeType(buffer: Buffer): string | null {
   const sig = buffer.subarray(0, 8).toString("hex");
   if (sig.startsWith("89504e470d0a1a0a")) return "image/png";

@@ -16,6 +16,8 @@
  *   - Quarter totals and category breakdowns
  */
 import type { QuarterSummary, YearToDateSummary } from "@/lib/calc/quarterly";
+import { penceToDecimalString as penceToPounds } from "@/lib/money";
+import { csvEscape as escapeCsvField } from "@/lib/csv";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -32,20 +34,6 @@ export interface ExportResult {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/** Format integer pence as pounds with 2 decimal places (no currency symbol). */
-function penceToPounds(pence: number): string {
-  const pounds = pence / 100;
-  return pounds.toFixed(2);
-}
-
-/** Escape a CSV field if it contains commas, quotes, or newlines. */
-function escapeCsvField(field: string): string {
-  if (/[,"\n\r]/.test(field)) {
-    return `"${field.replace(/"/g, '""')}"`;
-  }
-  return field;
-}
 
 /** Format a date range string for filenames (e.g. "2026-Q1"). */
 function quarterFilename(taxYear: number, quarter: number): string {

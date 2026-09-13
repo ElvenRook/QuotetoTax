@@ -5,20 +5,13 @@ import { ApiError } from "@/server/errors";
 import { sendInvoiceEmail, sendPreDueReminder } from "@/server/email";
 import { getInvoiceForOwner } from "@/server/invoices";
 import { writeAudit } from "@/server/audit";
+import { parseReminderConfig, type ReminderConfig, DEFAULT_REMINDER_CONFIG } from "@/lib/reminder-config";
+
+export { parseReminderConfig, type ReminderConfig, DEFAULT_REMINDER_CONFIG };
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-export interface ReminderConfig {
-  intervalDays: number[];
-  maxReminders: number;
-}
-
-const DEFAULT_CONFIG: ReminderConfig = {
-  intervalDays: [7, 14, 21],
-  maxReminders: 3,
-};
 
 export interface ReminderDto {
   id: string;
@@ -35,23 +28,6 @@ export interface ReminderDto {
 // ---------------------------------------------------------------------------
 // Config helpers
 // ---------------------------------------------------------------------------
-
-export function parseReminderConfig(json: string | null | undefined): ReminderConfig {
-  if (!json) return DEFAULT_CONFIG;
-  try {
-    const parsed = JSON.parse(json) as Partial<ReminderConfig>;
-    const intervalDays = Array.isArray(parsed.intervalDays)
-      ? parsed.intervalDays.filter((d): d is number => typeof d === "number" && d > 0)
-      : DEFAULT_CONFIG.intervalDays;
-    const maxReminders =
-      typeof parsed.maxReminders === "number" && parsed.maxReminders > 0
-        ? Math.min(parsed.maxReminders, 10)
-        : DEFAULT_CONFIG.maxReminders;
-    return { intervalDays: intervalDays.length > 0 ? intervalDays : DEFAULT_CONFIG.intervalDays, maxReminders };
-  } catch {
-    return DEFAULT_CONFIG;
-  }
-}
 
 export async function getReminderConfig(businessId: string): Promise<ReminderConfig> {
   const settings = await db.businessSettings.findFirst({

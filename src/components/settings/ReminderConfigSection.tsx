@@ -3,26 +3,7 @@
 import { useState } from "react";
 import { Input } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
-
-interface ReminderConfig {
-  intervalDays: number[];
-  maxReminders: number;
-}
-
-const DEFAULT_REMINDER_CONFIG: ReminderConfig = { intervalDays: [7, 14, 21], maxReminders: 3 };
-
-function parseReminderConfig(json: string): ReminderConfig {
-  if (!json) return DEFAULT_REMINDER_CONFIG;
-  try {
-    const parsed = JSON.parse(json) as Partial<ReminderConfig>;
-    return {
-      intervalDays: Array.isArray(parsed.intervalDays) ? parsed.intervalDays.filter((d): d is number => typeof d === "number" && d > 0) : DEFAULT_REMINDER_CONFIG.intervalDays,
-      maxReminders: typeof parsed.maxReminders === "number" && parsed.maxReminders > 0 ? Math.min(parsed.maxReminders, 10) : DEFAULT_REMINDER_CONFIG.maxReminders,
-    };
-  } catch {
-    return DEFAULT_REMINDER_CONFIG;
-  }
-}
+import { parseReminderConfig } from "@/lib/reminder-config";
 
 export function ReminderConfigSection({ reminderConfigJson, onChange }: { reminderConfigJson: string; onChange: (json: string) => void }) {
   const config = parseReminderConfig(reminderConfigJson);

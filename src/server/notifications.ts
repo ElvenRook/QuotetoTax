@@ -51,11 +51,6 @@ export async function createNotification(input: CreateNotificationInput): Promis
   }
 }
 
-/** Create the same notification for multiple users (fire-and-forget per user). */
-export async function notifyUsers(inputs: CreateNotificationInput[]): Promise<void> {
-  await Promise.allSettled(inputs.map((i) => createNotification(i)));
-}
-
 /** Get unread count for a user. */
 export async function getUnreadCount(userId: string): Promise<number> {
   try {

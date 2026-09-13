@@ -9,6 +9,7 @@
  * multiple times without side effects.
  */
 import { PrismaClient } from "@prisma/client";
+import { parseReminderConfig } from "@/lib/reminder-config";
 
 const db = new PrismaClient();
 
@@ -95,36 +96,6 @@ async function scheduleRemindersForInvoice(businessId: string, invoiceId: string
       nextSendAt,
     },
   });
-}
-
-// ---------------------------------------------------------------------------
-// Reminder config
-// ---------------------------------------------------------------------------
-
-interface ReminderConfig {
-  intervalDays: number[];
-  maxReminders: number;
-}
-
-const DEFAULT_REMINDER_CONFIG: ReminderConfig = {
-  intervalDays: [7, 14, 21],
-  maxReminders: 3,
-};
-
-function parseReminderConfig(json: string | null | undefined): ReminderConfig {
-  if (!json) return DEFAULT_REMINDER_CONFIG;
-  try {
-    const parsed = JSON.parse(json);
-    if (Array.isArray(parsed.intervalDays) && parsed.intervalDays.length > 0) {
-      return {
-        intervalDays: parsed.intervalDays.map(Number),
-        maxReminders: typeof parsed.maxReminders === "number" ? parsed.maxReminders : 3,
-      };
-    }
-  } catch {
-    // fall through
-  }
-  return DEFAULT_REMINDER_CONFIG;
 }
 
 // ---------------------------------------------------------------------------

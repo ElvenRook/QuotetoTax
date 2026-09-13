@@ -4,6 +4,7 @@ import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { saveAttachmentFile, readAttachmentFile, deleteAttachmentFile } from "@/server/storage";
 import { log } from "@/lib/log";
+import { sniffMimeType } from "@/lib/sniff";
 
 // ---------------------------------------------------------------------------
 // PDF-to-Image conversion (dynamic import to avoid build issues)
@@ -202,43 +203,6 @@ export const ALLOWED_FLOOR_PLAN_TYPES = new Set([
 ]);
 
 // ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-export function sniffMimeType(buffer: Buffer): string | null {
-  const sig = buffer.subarray(0, 8).toString("hex");
-  if (sig.startsWith("89504e470d0a1a0a")) return "image/png";
-  if (sig.startsWith("ffd8ff")) return "image/jpeg";
-  if (sig.startsWith("52494646")) return "image/webp";
-  if (sig.startsWith("255044462d")) return "application/pdf";
-  return null;
-}
-
-// ---------------------------------------------------------------------------
-// Room recalculation
-// ---------------------------------------------------------------------------
-
-/** Recalculate derived fields (wallAreaM2, areaM2) from primary inputs. */
-export function recalculateRoom(room: DetectedRoom): DetectedRoom {
-  // Recalculate wall area: perimeter × ceiling height × 0.85 (minus doors/windows)
-  const grossWallArea = room.perimeterM * room.ceilingHeightM;
-  const doorArea = room.doorCount * 1.95; // standard door 0.83m × 2.1m ≈ 1.74m², plus frame ~1.95m²
-  const windowArea = room.windowAreaM2;
-  const netWallArea = Math.max(0, grossWallArea - doorArea - windowArea);
-
-  // Recalculate area from width × length if they look consistent
-  const derivedArea = room.widthM * room.lengthM;
-  // Use the larger of user-provided area and derived area (prevents zeroing out)
-  const areaM2 = Math.max(room.areaM2, derivedArea);
-
-  return {
-    ...room,
-    areaM2: Math.round(areaM2 * 100) / 100,
-    wallAreaM2: Math.round(netWallArea * 100) / 100,
-  };
-}
-
-// ---------------------------------------------------------------------------
 // CSV Export
 // ---------------------------------------------------------------------------
 
@@ -303,12 +267,7 @@ export function exportRoomsToCsv(rooms: DetectedRoom[]): string {
   return [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
 }
 
-function csvEscape(value: string): string {
-  if (value.includes(",") || value.includes('"') || value.includes("\n")) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
-}
+import { csvEscape } from "@/lib/csv";
 
 // ---------------------------------------------------------------------------
 // Helpers

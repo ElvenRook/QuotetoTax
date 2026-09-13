@@ -32,12 +32,7 @@ function pence(n: number): string {
   return (n / 100).toFixed(2);
 }
 
-function csvEscape(field: string): string {
-  if (/[,"\n\r]/.test(field)) {
-    return `"${field.replace(/"/g, '""')}"`;
-  }
-  return field;
-}
+import { csvEscape } from "@/lib/csv";
 
 function ddmmmyyyy(d: Date | null): string {
   if (!d) return "";

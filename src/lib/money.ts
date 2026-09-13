@@ -159,3 +159,8 @@ export function parsePercentToBp(input: string): number | null {
   if (!Number.isFinite(n)) return null;
   return Math.round(n * 100);
 }
+
+/** Format integer pence as a plain decimal pounds string, e.g. 1250 → "12.50". No currency symbol. */
+export function penceToDecimalString(pence: number): string {
+  return (pence / 100).toFixed(2);
+}
