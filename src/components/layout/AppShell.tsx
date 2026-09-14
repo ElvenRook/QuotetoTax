@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp, Wallet, Car, Briefcase, Landmark, Calculator, FileImage, FileSpreadsheet, ClipboardList, Package, Search, Truck, ShoppingCart, Shield, Clock } from "lucide-react";
+import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp, Wallet, Car, Briefcase, Landmark, Calculator, FileImage, FileSpreadsheet, ClipboardList, Package, Search, Truck, ShoppingCart, Shield, Clock, Database } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { can, toAppRole } from "@/lib/rbac-utils";
 import { signOut } from "@/lib/auth-client";
@@ -34,6 +34,7 @@ const NAV = [
   { href: "/vat", label: "VAT", icon: Calculator, permission: "vat:visibility" },
   { href: "/self-assessment", label: "Self Assessment", icon: ClipboardList, permission: "selfAssessment:visibility" },
   { href: "/clients", label: "Clients", icon: Users, permission: "clients:visibility" },
+  { href: "/import", label: "Import", icon: Database, permission: "settings:visibility" },
   { href: "/help", label: "Help", icon: CircleHelp, permission: "help:visibility" },
   { href: "/settings", label: "Settings", icon: Settings, permission: "settings:visibility" },
 ] as const;

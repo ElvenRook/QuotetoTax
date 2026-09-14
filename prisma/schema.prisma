@@ -518,6 +518,8 @@ model Business {
   webhookSubscriptions     WebhookSubscription[]
   timeTrackingSettings     TimeTrackingSettings?
   timeEntries              TimeEntry[]
+  oauthConnections         OAuthConnection[]
+  importJobs               ImportJob[]
 
   @@index([ownerId])
   @@index([organizationId])
@@ -2460,4 +2462,54 @@ model WebhookDelivery {
 
   @@index([webhookId, status])
   @@index([webhookId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// OAuth connections for third-party accounting software (Xero, QuickBooks, FreeAgent)
+// ---------------------------------------------------------------------------
+
+model OAuthConnection {
+  id              String   @id @default(cuid())
+  businessId      String
+  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  provider        String   // "xero" | "quickbooks" | "freeagent"
+  providerUserId  String   // Xero tenant ID, QBO realmId, FA user URL
+  accessToken     String   // encrypted
+  refreshToken    String   // encrypted
+  expiresAt       DateTime
+  scope           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([businessId, provider])
+  @@index([businessId])
+}
+
+// ---------------------------------------------------------------------------
+// Background import jobs — tracks large CSV imports running asynchronously
+// ---------------------------------------------------------------------------
+
+model ImportJob {
+  id                   String   @id @default(cuid())
+  businessId           String
+  business             Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userId               String
+  type                 String   // ImportType: "clients" | "invoices" | etc.
+  status               String   @default("pending") // "pending" | "processing" | "completed" | "failed"
+  csvText              String   // raw CSV content (kept for retry/error-recovery)
+  mappingJson          String?  // JSON-encoded header→field mapping overrides
+  depth                String?  // invoice depth: "minimal" | "full"
+  totalRows            Int      @default(0)
+  processedRows        Int      @default(0)
+  importedCount        Int      @default(0)
+  skippedExistingCount Int      @default(0)
+  skippedInFileCount   Int      @default(0)
+  errorCount           Int      @default(0)
+  errorsJson           String?  // JSON-encoded RowError[] (truncated to 500)
+  errorMessage         String?  // top-level failure reason (status = "failed")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([businessId, status])
+  @@index([userId])
 }

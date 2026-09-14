@@ -2,7 +2,8 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, FileText, Send, Sparkles, UserPlus, ArrowRight } from "lucide-react";
+import Link from "next/link";
+import { ChevronDown, FileText, Send, Sparkles, UserPlus, ArrowRight, Database } from "lucide-react";
 import { Card } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/inputs";
@@ -165,6 +166,24 @@ export default function OnboardingPage() {
               {clientError}
             </p>
           ) : null}
+
+          {/* Migration prompt for users with existing data */}
+          <div className="sm:col-span-2">
+            <div className="flex items-start gap-3 rounded-lg border border-primary-200 bg-primary-50 p-4 dark:border-primary-800 dark:bg-primary-950/30">
+              <Database className="mt-0.5 size-5 shrink-0 text-primary-700 dark:text-primary-400" />
+              <div>
+                <p className="text-sm font-medium text-primary-800 dark:text-primary-300">
+                  Migrating from another system?
+                </p>
+                <p className="mt-0.5 text-xs text-primary-700 dark:text-primary-400">
+                  Import your clients, invoices, and more from a CSV file or connect to Xero, QuickBooks, or FreeAgent.{" "}
+                  <Link href="/import" className="font-semibold underline underline-offset-2 hover:text-primary-900 dark:hover:text-primary-200">
+                    Go to Import
+                  </Link>
+                </p>
+              </div>
+            </div>
+          </div>
 
           <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row">
             <Button type="submit" loading={clientPending} loadingLabel="Adding…" fullWidth>

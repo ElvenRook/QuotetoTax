@@ -77,6 +77,22 @@ export const env = {
   // Stripe Connect — platform-level keys (required for payments)
   stripeSecretKey: text("STRIPE_SECRET_KEY"),
   stripeWebhookSecret: text("STRIPE_WEBHOOK_SECRET"),
+
+  // Xero OAuth (optional) — for importing from Xero
+  xeroClientId: text("XERO_CLIENT_ID"),
+  xeroClientSecret: text("XERO_CLIENT_SECRET"),
+  xeroRedirectUri: text("XERO_REDIRECT_URI"),
+
+  // QuickBooks OAuth (optional) — for importing from QuickBooks Online
+  quickbooksClientId: text("QUICKBOOKS_CLIENT_ID"),
+  quickbooksClientSecret: text("QUICKBOOKS_CLIENT_SECRET"),
+  quickbooksRedirectUri: text("QUICKBOOKS_REDIRECT_URI"),
+  quickbooksEnvironment: text("QUICKBOOKS_ENVIRONMENT") || "sandbox", // "production" | "sandbox"
+
+  // FreeAgent OAuth (optional) — for importing from FreeAgent
+  freeagentClientId: text("FREEAGENT_CLIENT_ID"),
+  freeagentClientSecret: text("FREEAGENT_CLIENT_SECRET"),
+  freeagentRedirectUri: text("FREEAGENT_REDIRECT_URI"),
 } as const;
 
 export function hasMissingSecrets(): string[] {
