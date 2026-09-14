@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   Link2,
@@ -80,22 +80,22 @@ export function OAuthConnectorPage({ provider }: { provider: string }) {
   const errorParam = searchParams.get("error");
 
   // Fetch connection status
-  const fetchStatus = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await clientApi<ConnectionStatus>(`/api/import/providers/${provider}/status`);
-      setStatus(data);
-    } catch {
-      setError("Failed to check connection status");
-    } finally {
-      setLoading(false);
-    }
-  }, [provider]);
-
   useEffect(() => {
-    fetchStatus();
-  }, [fetchStatus]);
+    let cancelled = false;
+    void (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await clientApi<ConnectionStatus>(`/api/import/providers/${provider}/status`);
+        if (!cancelled) setStatus(data);
+      } catch {
+        if (!cancelled) setError("Failed to check connection status");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [provider]);
 
   // Clean up URL params after handling them
   useEffect(() => {
@@ -106,12 +106,25 @@ export function OAuthConnectorPage({ provider }: { provider: string }) {
       window.history.replaceState({}, "", url.toString());
     }
     if (connected) {
-      fetchStatus();
+      let cancelled = false;
+      void (async () => {
+        setLoading(true);
+        setError(null);
+        try {
+          const data = await clientApi<ConnectionStatus>(`/api/import/providers/${provider}/status`);
+          if (!cancelled) setStatus(data);
+        } catch {
+          if (!cancelled) setError("Failed to check connection status");
+        } finally {
+          if (!cancelled) setLoading(false);
+        }
+      })();
+      return () => { cancelled = true; };
     }
     if (errorParam) {
-      setError(errorParam);
+      queueMicrotask(() => setError(errorParam));
     }
-  }, [connected, errorParam, fetchStatus]);
+  }, [connected, errorParam, provider]);
 
   // Connect — redirect to OAuth authorization
   const handleConnect = async () => {
@@ -159,7 +172,16 @@ export function OAuthConnectorPage({ provider }: { provider: string }) {
     setError(null);
     try {
       await clientApi(`/api/import/providers/${provider}/disconnect`, { method: "POST" });
-      fetchStatus();
+      // Re-fetch status after disconnect
+      setLoading(true);
+      try {
+        const data = await clientApi<ConnectionStatus>(`/api/import/providers/${provider}/status`);
+        setStatus(data);
+      } catch {
+        setError("Failed to check connection status");
+      } finally {
+        setLoading(false);
+      }
     } catch {
       setError("Failed to disconnect");
     } finally {

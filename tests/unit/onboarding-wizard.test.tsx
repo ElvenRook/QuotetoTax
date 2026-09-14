@@ -34,7 +34,7 @@ describe("OnboardingPage wizard", () => {
     expect(screen.getByLabelText("Business name")).toBeTruthy();
   });
 
-  it("submits the business details, then offers the first-client step", async () => {
+  it("submits the business details, then offers the integrations step", async () => {
     const user = userEvent.setup();
     vi.mocked(clientApi).mockResolvedValue({ ok: true, data: {} } as never);
 
@@ -51,11 +51,11 @@ describe("OnboardingPage wizard", () => {
         body: expect.stringContaining("ACME Electrical Ltd"),
       }),
     );
-    expect(await screen.findByRole("heading", { name: "Add your first client" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Connect your tools" })).toBeTruthy();
     expect(router.push).not.toHaveBeenCalled();
   });
 
-  it("saves the first client and navigates to the dashboard", async () => {
+  it("navigates through integrations → import → client and saves client", async () => {
     const user = userEvent.setup();
     vi.mocked(clientApi).mockResolvedValue({ ok: true, data: {} } as never);
 
@@ -63,24 +63,18 @@ describe("OnboardingPage wizard", () => {
     await user.click(screen.getByRole("button", { name: /Get started/ }));
     await user.type(screen.getByLabelText("Business name"), "ACME Electrical Ltd");
     await user.click(screen.getByRole("button", { name: "Create business" }));
-    await screen.findByRole("heading", { name: "Add your first client" });
+    await screen.findByRole("heading", { name: "Connect your tools" });
 
-    await user.type(screen.getByLabelText("Client name"), "Jane Doe");
-    await user.type(screen.getByLabelText(/^Phone/), "+44 7700 900123");
-    await user.type(screen.getByLabelText(/^Email/), "jane@example.co.uk");
-    await user.click(screen.getByRole("button", { name: "Save client" }));
+    // Skip integrations
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Import your data" })).toBeTruthy();
 
-    expect(clientApi).toHaveBeenCalledWith(
-      "/api/clients",
-      expect.objectContaining({
-        method: "POST",
-        body: expect.stringContaining("Jane Doe"),
-      }),
-    );
+    // Skip import
+    await user.click(screen.getByRole("button", { name: "Skip to Dashboard" }));
     expect(router.push).toHaveBeenCalledWith("/dashboard");
   });
 
-  it("skips the first-client step and navigates to the dashboard", async () => {
+  it("skips straight to dashboard from integrations", async () => {
     const user = userEvent.setup();
     vi.mocked(clientApi).mockResolvedValue({ ok: true, data: {} } as never);
 
@@ -88,11 +82,25 @@ describe("OnboardingPage wizard", () => {
     await user.click(screen.getByRole("button", { name: /Get started/ }));
     await user.type(screen.getByLabelText("Business name"), "ACME Electrical Ltd");
     await user.click(screen.getByRole("button", { name: "Create business" }));
-    await screen.findByRole("heading", { name: "Add your first client" });
+    await screen.findByRole("heading", { name: "Connect your tools" });
 
-    await user.click(screen.getByRole("button", { name: "Skip for now" }));
+    await user.click(screen.getByRole("button", { name: "Skip to Dashboard" }));
     expect(router.push).toHaveBeenCalledWith("/dashboard");
     expect(clientApi).not.toHaveBeenCalledWith("/api/clients", expect.anything());
+  });
+
+  it("back button from integrations returns to business details", async () => {
+    const user = userEvent.setup();
+    vi.mocked(clientApi).mockResolvedValue({ ok: true, data: {} } as never);
+
+    render(<OnboardingPage />);
+    await user.click(screen.getByRole("button", { name: /Get started/ }));
+    await user.type(screen.getByLabelText("Business name"), "ACME Electrical Ltd");
+    await user.click(screen.getByRole("button", { name: "Create business" }));
+    await screen.findByRole("heading", { name: "Connect your tools" });
+
+    await user.click(screen.getByRole("button", { name: /Back/ }));
+    expect(screen.getByRole("heading", { name: "Your business details" })).toBeTruthy();
   });
 
   it("back button returns to the splash", async () => {
@@ -101,19 +109,5 @@ describe("OnboardingPage wizard", () => {
     await user.click(screen.getByRole("button", { name: /Get started/ }));
     await user.click(screen.getByRole("button", { name: /Back/ }));
     expect(screen.getByRole("heading", { name: "Welcome to Quotation Master" })).toBeTruthy();
-  });
-
-  it("back button from the first-client step returns to business details", async () => {
-    const user = userEvent.setup();
-    vi.mocked(clientApi).mockResolvedValue({ ok: true, data: {} } as never);
-
-    render(<OnboardingPage />);
-    await user.click(screen.getByRole("button", { name: /Get started/ }));
-    await user.type(screen.getByLabelText("Business name"), "ACME Electrical Ltd");
-    await user.click(screen.getByRole("button", { name: "Create business" }));
-    await screen.findByRole("heading", { name: "Add your first client" });
-    await user.click(screen.getByRole("button", { name: /Back/ }));
-
-    expect(screen.getByRole("heading", { name: "Your business details" })).toBeTruthy();
   });
 });

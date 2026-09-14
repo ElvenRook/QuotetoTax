@@ -19,7 +19,7 @@ export async function GET(
 
     const { businessId } = await requireOrg();
     const status = await getConnectionStatus(businessId, provider);
-    const config = getProviderConfig(provider);
+    const config = await getProviderConfig(provider, businessId);
 
     return jsonOk({
       ...status,

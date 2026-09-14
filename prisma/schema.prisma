@@ -519,6 +519,7 @@ model Business {
   timeTrackingSettings     TimeTrackingSettings?
   timeEntries              TimeEntry[]
   oauthConnections         OAuthConnection[]
+  integrationConfigs       IntegrationConfig[]
   importJobs               ImportJob[]
 
   @@index([ownerId])
@@ -2512,4 +2513,24 @@ model ImportJob {
 
   @@index([businessId, status])
   @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Integration configs — stores OAuth client credentials per provider (encrypted)
+// ---------------------------------------------------------------------------
+
+model IntegrationConfig {
+  id           String   @id @default(cuid())
+  businessId   String
+  business     Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  provider     String   // "xero" | "quickbooks" | "freeagent"
+  clientId     String   // encrypted AES-256-GCM
+  clientSecret String   // encrypted AES-256-GCM
+  redirectUri  String?  // optional override; falls back to env/default
+  environment  String?  // quickbooks: "sandbox" | "production"
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([businessId, provider])
+  @@index([businessId])
 }

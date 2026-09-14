@@ -3,6 +3,7 @@ import "server-only";
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from "node:crypto";
 import { db } from "@/server/db";
 import { env } from "@/lib/env";
+import { getIntegrationConfig } from "@/server/integrations";
 
 // ---------------------------------------------------------------------------
 // Token encryption — AES-256-GCM with per-record IV
@@ -70,10 +71,36 @@ interface ProviderConfig {
   redirectUri: string;
 }
 
-export function getProviderConfig(provider: OAuthProvider): ProviderConfig | null {
+export async function getProviderConfig(
+  provider: OAuthProvider,
+  businessId?: string,
+): Promise<ProviderConfig | null> {
+  // 1. Try database-stored credentials first (admin-entered via settings UI)
+  if (businessId) {
+    const dbConfig = await getIntegrationConfig(businessId, provider);
+    if (dbConfig) {
+      return buildProviderConfig(provider, dbConfig.clientId, dbConfig.clientSecret, dbConfig.redirectUri ?? undefined, dbConfig.environment ?? undefined);
+    }
+  }
+
+  // 2. Fall back to environment variables (backwards-compatible)
+  return getEnvProviderConfig(provider);
+}
+
+/**
+ * Build a ProviderConfig from explicit credentials (DB or env vars).
+ */
+function buildProviderConfig(
+  provider: OAuthProvider,
+  clientId: string,
+  clientSecret: string,
+  redirectUriOverride?: string,
+  environment?: string,
+): ProviderConfig | null {
+  if (!clientId || !clientSecret) return null;
+
   switch (provider) {
     case "xero":
-      if (!env.xeroClientId || !env.xeroClientSecret) return null;
       return {
         authorizeUrl: "https://login.xero.com/identity/connect/authorize",
         tokenUrl: "https://identity.xero.com/connect/token",
@@ -89,32 +116,47 @@ export function getProviderConfig(provider: OAuthProvider): ProviderConfig | nul
           "accounting.attachments.read",
           "files.read",
         ],
-        clientId: env.xeroClientId,
-        clientSecret: env.xeroClientSecret,
-        redirectUri: env.xeroRedirectUri || `${env.appUrl}/api/import/xero/callback`,
+        clientId,
+        clientSecret,
+        redirectUri: redirectUriOverride || `${env.appUrl}/api/import/xero/callback`,
       };
     case "quickbooks":
-      if (!env.quickbooksClientId || !env.quickbooksClientSecret) return null;
       return {
-        authorizeUrl: env.quickbooksEnvironment === "production"
+        authorizeUrl: environment === "production"
           ? "https://appcenter.intuit.com/connect/oauth2"
           : "https://appcenter.intuit.com/connect/oauth2",
         tokenUrl: "https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer",
         scopes: ["com.intuit.quickbooks.accounting"],
-        clientId: env.quickbooksClientId,
-        clientSecret: env.quickbooksClientSecret,
-        redirectUri: env.quickbooksRedirectUri || `${env.appUrl}/api/import/quickbooks/callback`,
+        clientId,
+        clientSecret,
+        redirectUri: redirectUriOverride || `${env.appUrl}/api/import/quickbooks/callback`,
       };
     case "freeagent":
-      if (!env.freeagentClientId || !env.freeagentClientSecret) return null;
       return {
         authorizeUrl: "https://api.freeagent.com/v2/approve_app",
         tokenUrl: "https://api.freeagent.com/v2/token_endpoint",
         scopes: ["full_access"],
-        clientId: env.freeagentClientId,
-        clientSecret: env.freeagentClientSecret,
-        redirectUri: env.freeagentRedirectUri || `${env.appUrl}/api/import/freeagent/callback`,
+        clientId,
+        clientSecret,
+        redirectUri: redirectUriOverride || `${env.appUrl}/api/import/freeagent/callback`,
       };
+  }
+}
+
+/**
+ * Read provider config from environment variables only (sync, backwards-compatible).
+ */
+function getEnvProviderConfig(provider: OAuthProvider): ProviderConfig | null {
+  switch (provider) {
+    case "xero":
+      if (!env.xeroClientId || !env.xeroClientSecret) return null;
+      return buildProviderConfig(provider, env.xeroClientId, env.xeroClientSecret, env.xeroRedirectUri || undefined);
+    case "quickbooks":
+      if (!env.quickbooksClientId || !env.quickbooksClientSecret) return null;
+      return buildProviderConfig(provider, env.quickbooksClientId, env.quickbooksClientSecret, env.quickbooksRedirectUri || undefined, env.quickbooksEnvironment || undefined);
+    case "freeagent":
+      if (!env.freeagentClientId || !env.freeagentClientSecret) return null;
+      return buildProviderConfig(provider, env.freeagentClientId, env.freeagentClientSecret, env.freeagentRedirectUri || undefined);
   }
 }
 
@@ -130,7 +172,7 @@ export async function createAuthorizationUrl(
   businessId: string,
   provider: OAuthProvider,
 ): Promise<string> {
-  const config = getProviderConfig(provider);
+  const config = await getProviderConfig(provider, businessId);
   if (!config) {
     throw new Error(`${provider} is not configured. Set the required environment variables.`);
   }
@@ -190,7 +232,7 @@ export async function exchangeCodeForTokens(
   code: string,
   _state: string,
 ): Promise<{ providerUserId: string }> {
-  const config = getProviderConfig(provider);
+  const config = await getProviderConfig(provider, businessId);
   if (!config) throw new Error(`${provider} is not configured`);
 
   // Verify state (CSRF protection) — the state parameter is stored as the "scope" field
@@ -315,7 +357,7 @@ export async function refreshAccessToken(
   businessId: string,
   provider: OAuthProvider,
 ): Promise<string> {
-  const config = getProviderConfig(provider);
+  const config = await getProviderConfig(provider, businessId);
   if (!config) throw new Error(`${provider} is not configured`);
 
   const connection = await db.oAuthConnection.findUnique({
