@@ -7,8 +7,26 @@ import { createAccessControl } from "better-auth/plugins/access";
 import { db } from "@/server/db";
 import { env, assertEnvOk } from "@/lib/env";
 import { sendPasswordResetEmail } from "@/server/email";
+import { networkInterfaces } from "node:os";
 
 assertEnvOk();
+
+// In development, also trust the LAN IP for mobile testing.
+function getDevLanOrigins(): string[] {
+  if (process.env.NODE_ENV !== "development") return [];
+  const origins: string[] = [];
+  for (const iface of Object.values(networkInterfaces())) {
+    for (const info of iface ?? []) {
+      if (info.family === "IPv4" && !info.internal) {
+        origins.push(`https://${info.address}:3001`);
+        origins.push(`http://${info.address}:3001`);
+        origins.push(`https://${info.address}:3000`);
+        origins.push(`http://${info.address}:3000`);
+      }
+    }
+  }
+  return origins;
+}
 
 // ---------------------------------------------------------------------------
 // RBAC — role → permission matrix
@@ -117,6 +135,8 @@ export const auth = betterAuth({
     // Also trust the HTTP variant so the dev HTTPS redirect (port 3000→3001)
     // doesn't break if the browser briefly hits the HTTP origin.
     env.appUrl.replace("https://", "http://"),
+    // In development, also trust the LAN IP for mobile testing.
+    ...getDevLanOrigins(),
   ],
   emailAndPassword: {
     enabled: true,

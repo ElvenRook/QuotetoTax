@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { buildCsp } from "./lib/csp";
 
-const protectedPrefixes = ["/dashboard", "/quotations", "/invoices", "/clients", "/calendar", "/settings", "/onboarding", "/expenses", "/mileage", "/jobs", "/cis", "/vat", "/bank-imports", "/receipts", "/self-assessment", "/suppliers", "/purchase-orders", "/certificates", "/import"];
+const protectedPrefixes = ["/dashboard", "/quotations", "/invoices", "/clients", "/calendar", "/settings", "/onboarding", "/expenses", "/mileage", "/jobs", "/cis", "/vat", "/bank-imports", "/receipts", "/self-assessment", "/suppliers", "/purchase-orders", "/certificates", "/import", "/time-tracking", "/supplier-bills"];
 const authPrefixes = ["/auth"];
 // Client Self-Service Portal — uses its own session system (qm.portal-session),
 // NOT Better Auth. Must NOT be in protectedPrefixes (would redirect to /auth/signin)

@@ -436,6 +436,131 @@ export async function getRunningTimer(
   });
 }
 
+/**
+ * Get a single time entry by ID (tenant-scoped).
+ */
+export async function getTimeEntry(
+  businessId: string,
+  entryId: string,
+): Promise<TimeEntryData> {
+  const entry = await db.timeEntry.findFirst({
+    where: { id: entryId, businessId },
+  });
+  if (!entry) throw new ApiError("Time entry not found", 404);
+  return entry;
+}
+
+/**
+ * Update a time entry (type, notes, duration adjustment).
+ */
+export async function updateTimeEntry(
+  businessId: string,
+  entryId: string,
+  userId: string,
+  patch: {
+    type?: string;
+    notes?: string | null;
+    durationMinutes?: number | null;
+    endedAt?: string;
+    endLatitude?: number;
+    endLongitude?: number;
+    endAccuracy?: number;
+  },
+): Promise<TimeEntryData> {
+  const entry = await db.timeEntry.findFirst({
+    where: { id: entryId, businessId },
+  });
+  if (!entry) throw new ApiError("Time entry not found", 404);
+
+  // Only the owner or creator can edit
+  if (entry.userId !== userId && entry.createdBy !== userId) {
+    throw new ApiError("You can only edit your own time entries", 403);
+  }
+
+  const data: Record<string, unknown> = {};
+
+  if (patch.type !== undefined) data.type = patch.type;
+  if (patch.notes !== undefined) data.notes = patch.notes;
+  if (patch.durationMinutes !== undefined) data.durationMinutes = patch.durationMinutes;
+  if (patch.endLatitude !== undefined) data.endLatitude = patch.endLatitude;
+  if (patch.endLongitude !== undefined) data.endLongitude = patch.endLongitude;
+  if (patch.endAccuracy !== undefined) data.endAccuracy = patch.endAccuracy;
+
+  if (patch.endedAt !== undefined) {
+    data.endedAt = new Date(patch.endedAt);
+    // Recalculate duration if endedAt changes
+    const durationMs = new Date(patch.endedAt).getTime() - entry.startedAt.getTime();
+    data.durationMinutes = Math.max(1, Math.round(durationMs / 60_000));
+  }
+
+  if (Object.keys(data).length === 0) return entry;
+
+  return db.timeEntry.update({
+    where: { id: entryId },
+    data,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// GPS Log — continuous tracking during active timers
+// ---------------------------------------------------------------------------
+
+export type GpsLogData = {
+  id: string;
+  timeEntryId: string;
+  latitude: number;
+  longitude: number;
+  accuracy: number | null;
+  recordedAt: Date;
+};
+
+/**
+ * Record a GPS log point during an active timer.
+ */
+export async function createGpsLog(
+  businessId: string,
+  entryId: string,
+  latitude: number,
+  longitude: number,
+  accuracy?: number,
+): Promise<GpsLogData> {
+  // Verify the entry belongs to this business
+  const entry = await db.timeEntry.findFirst({
+    where: { id: entryId, businessId },
+    select: { id: true },
+  });
+  if (!entry) throw new ApiError("Time entry not found", 404);
+
+  return db.gpsLog.create({
+    data: {
+      timeEntryId: entryId,
+      latitude,
+      longitude,
+      accuracy: accuracy ?? null,
+    },
+  });
+}
+
+/**
+ * List GPS log points for a time entry.
+ */
+export async function listGpsLogs(
+  businessId: string,
+  entryId: string,
+): Promise<GpsLogData[]> {
+  // Verify the entry belongs to this business
+  const entry = await db.timeEntry.findFirst({
+    where: { id: entryId, businessId },
+    select: { id: true },
+  });
+  if (!entry) throw new ApiError("Time entry not found", 404);
+
+  return db.gpsLog.findMany({
+    where: { timeEntryId: entryId },
+    orderBy: { recordedAt: "asc" },
+  });
+}
+
 // ---------------------------------------------------------------------------
 // JobCosting Integration — convert time entries to labour cost entries
 // ---------------------------------------------------------------------------

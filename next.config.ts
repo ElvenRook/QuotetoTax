@@ -25,6 +25,11 @@ const nextConfig: NextConfig = {
     : process.env.NODE_ENV === "development"
       ? ".next-dev"
       : ".next",
+  // Allow LAN origins for mobile testing — the dev script auto-detects the
+  // machine's LAN IP and sets NEXT_ALLOWED_DEV_ORIGINS.
+  allowedDevOrigins: process.env.NEXT_ALLOWED_DEV_ORIGINS
+    ? process.env.NEXT_ALLOWED_DEV_ORIGINS.split(",")
+    : [],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

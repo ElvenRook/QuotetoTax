@@ -399,6 +399,7 @@ model Organization {
   invoicePayments          InvoicePayment[]
   aiGenerations            AiGeneration[]
   emailRecords             EmailRecord[]
+  smsRecords               SmsRecord[]
   shareLinks               ShareLink[]
   calendarEvents           CalendarEvent[]
   templates                Template[]
@@ -435,6 +436,7 @@ model Organization {
   businessSettings         BusinessSettings[]
   notifications            Notification[]
   purchaseOrders           PurchaseOrder[]
+  supplierBills            SupplierBill[]
 }
 
 // ---------------------------------------------------------------------------
@@ -481,6 +483,7 @@ model Business {
   templates                Template[]
   attachments              Attachment[]
   emailRecords             EmailRecord[]
+  smsRecords               SmsRecord[]
   shareLinks               ShareLink[]
   aiGenerations            AiGeneration[]
   auditEvents              AuditEvent[]
@@ -513,6 +516,7 @@ model Business {
   stripeCustomers          StripeCustomer[]
   suppliers                Supplier[]
   purchaseOrders           PurchaseOrder[]
+  supplierBills            SupplierBill[]
   certificates            Certificate[]
   apiKeys                  ApiKey[]
   webhookSubscriptions     WebhookSubscription[]
@@ -887,9 +891,10 @@ model Quotation {
 
   lineItems     QuotationLineItem[]
   revisions     QuotationRevision[]
-  emailRecords  EmailRecord[]
-  aiGenerations AiGeneration[]
-  attachments   Attachment[]
+   emailRecords  EmailRecord[]
+   smsRecords    SmsRecord[]
+   aiGenerations AiGeneration[]
+   attachments   Attachment[]
   floorPlans    FloorPlan[]
   auditEvents   AuditEvent[]
   invoices      Invoice[]
@@ -1034,9 +1039,10 @@ model Invoice {
   lineItems         InvoiceLineItem[]
   payments          InvoicePayment[]
   revisions         InvoiceRevision[]
-  emailRecords      EmailRecord[]
-  aiGenerations     AiGeneration[]
-  auditEvents       AuditEvent[]
+   emailRecords      EmailRecord[]
+   smsRecords        SmsRecord[]
+   aiGenerations     AiGeneration[]
+   auditEvents       AuditEvent[]
   shareLinks        ShareLink[]
   reminderSchedules ReminderSchedule[]
   cisDeductions     CisDeduction[]
@@ -1188,6 +1194,46 @@ model EmailRecord {
   @@index([invoiceId])
   @@index([providerMessageId])
   @@index([organizationId])
+}
+
+model SmsRecord {
+  id                String       @id @default(cuid())
+  businessId        String
+  business          Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  quotationId       String?
+  quotation         Quotation?   @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  invoiceId         String?
+  invoice           Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  to                String       // E.164 phone number
+  body              String
+  provider          String       // "twilio" | "http"
+  providerMessageId String?
+  status            SmsStatus    @default(PENDING)
+  error             String?
+  attempts          Int          @default(0)
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  failedAt          DateTime?
+  // UK GDPR: retained alongside the linked quotation/invoice
+  retainedUntil     DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  @@index([businessId, createdAt])
+  @@index([quotationId])
+  @@index([invoiceId])
+  @@index([providerMessageId])
+  @@index([organizationId])
+}
+
+enum SmsStatus {
+  PENDING
+  SENDING
+  SENT
+  DELIVERED
+  FAILED
 }
 
 model ShareLink {
@@ -1967,21 +2013,25 @@ model CapitalAllowanceClaim {
 }
 
 model BusinessExpense {
-  id             String              @id @default(cuid())
-  businessId     String
-  business       Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  organizationId String?
-  organization   Organization?        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  taxQuarterId   String
-  taxQuarter     TaxQuarter          @relation(fields: [taxQuarterId], references: [id], onDelete: Cascade)
-  hmrcCategoryId String
-  hmrcCategory   HmrcExpenseCategory @relation(fields: [hmrcCategoryId], references: [id], onDelete: Restrict)
-  date           DateTime
-  description    String
-  amountPence    BigInt
-  receiptPath    String?
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
+  id                  String              @id @default(cuid())
+  businessId          String
+  business            Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId      String?
+  organization        Organization?       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  taxQuarterId        String
+  taxQuarter          TaxQuarter          @relation(fields: [taxQuarterId], references: [id], onDelete: Cascade)
+  hmrcCategoryId      String
+  hmrcCategory        HmrcExpenseCategory @relation(fields: [hmrcCategoryId], references: [id], onDelete: Restrict)
+  date                DateTime
+  description         String
+  amountPence         BigInt
+  receiptPath         String?
+  vatRateBp           Int?                // null = no VAT / flat-rate scheme / not reclaimable
+  vatAmountPence      BigInt?             // computed VAT amount
+  isVatReclaimable    Boolean             @default(false)
+  supplierVatNumber   String?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
 
   receipts         Receipt[]
   bankTransactions BankTransaction[]
@@ -2085,9 +2135,10 @@ model JobCosting {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
-  costEntries  JobCostEntry[]
+  costEntries   JobCostEntry[]
   jobAssets     JobAsset[]
   purchaseOrders PurchaseOrder[]
+  supplierBills  SupplierBill[]
 
   @@index([businessId, status])
   @@index([businessId, createdAt])
@@ -2209,8 +2260,10 @@ model VatTransaction {
   id             String         @id @default(cuid())
   computationId  String
   computation    VatComputation @relation(fields: [computationId], references: [id], onDelete: Cascade)
-  invoiceId      String
-  invoice        Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  invoiceId      String?
+  invoice        Invoice?       @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  supplierBillId String?
+  supplierBill   SupplierBill?  @relation(fields: [supplierBillId], references: [id], onDelete: Restrict)
   type           String // SALES | PURCHASES
   amountPence    BigInt
   vatAmountPence BigInt
@@ -2219,6 +2272,7 @@ model VatTransaction {
 
   @@index([computationId])
   @@index([invoiceId])
+  @@index([supplierBillId])
 }
 
 // ---------------------------------------------------------------------------
@@ -2333,6 +2387,7 @@ model Supplier {
   updatedAt   DateTime     @updatedAt
 
   purchaseOrders PurchaseOrder[]
+  supplierBills  SupplierBill[]
 
   @@index([businessId, name])
 }
@@ -2368,8 +2423,9 @@ model PurchaseOrder {
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 
-  lineItems  PurchaseOrderLineItem[]
-  activities PurchaseOrderActivity[]
+  lineItems     PurchaseOrderLineItem[]
+  activities    PurchaseOrderActivity[]
+  supplierBills SupplierBill[]
 
   @@index([businessId, status])
   @@index([businessId, supplierId])
@@ -2407,6 +2463,64 @@ model PurchaseOrderActivity {
   createdAt DateTime @default(now())
 
   @@index([poId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Supplier Bills — purchase invoices for VAT reclaim
+// ---------------------------------------------------------------------------
+
+model SupplierBill {
+  id                String       @id @default(cuid())
+  businessId        String
+  business          Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplierId        String?
+  supplier          Supplier?    @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  billNumber        String       // supplier's invoice reference number
+  status            String       @default("RECEIVED") // DRAFT | RECEIVED | VERIFIED | PAID
+  supplierVatNumber String?      // supplier's VAT registration number
+  isVatRegistered   Boolean      @default(true)
+  dateIssued        DateTime     // supplier's invoice date (tax point)
+  dateReceived      DateTime?
+  datePaid          DateTime?
+  subtotalPence     BigInt       @default(0)  // net of VAT
+  vatAmountPence    BigInt       @default(0)  // total VAT on this bill
+  totalPence        BigInt       @default(0)  // gross amount
+  notes             String?
+  poId              String?      // optional link to PurchaseOrder
+  po                PurchaseOrder? @relation(fields: [poId], references: [id], onDelete: SetNull)
+  jobId             String?      // optional job costing linkage
+  job               JobCosting?  @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  lineItems       SupplierBillLineItem[]
+  vatTransactions VatTransaction[]
+
+  @@unique([businessId, billNumber])
+  @@index([businessId, status])
+  @@index([businessId, dateIssued])
+  @@index([supplierId])
+  @@index([organizationId])
+}
+
+model SupplierBillLineItem {
+  id            String       @id @default(cuid())
+  billId        String
+  bill          SupplierBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+  description   String
+  quantity      Float        @default(1)
+  unit          String       @default("")
+  unitCostPence BigInt
+  vatRateBp     Int          @default(2000) // per-line VAT rate
+  totalPence    BigInt       // line total excl VAT
+  category      String?      // LABOUR | MATERIAL | EQUIPMENT | SUBCONTRACTOR | TRAVEL | OTHER
+  notes         String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([billId])
 }
 
 // ---------------------------------------------------------------------------

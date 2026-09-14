@@ -97,23 +97,19 @@ import { sniffMimeType } from "@/lib/sniff";
 export { sniffMimeType };
 
 // ---------------------------------------------------------------------------
-// OCR stub — deterministic offline extraction
+// OCR — AI vision extraction (with offline fallback)
 // ---------------------------------------------------------------------------
 
 /**
- * Placeholder OCR processor. In production this would call an AI vision API.
- * For now it returns a minimal stub so the upload→process→match flow works
- * end-to-end without external dependencies.
+ * Process receipt OCR. Uses AI vision API when configured, falls back to
+ * a manual-review stub when AI is not available.
  */
 async function processOcrInternal(
   _receiptId: string,
-  _imagePath: string,
+  imagePath: string,
 ): Promise<OcrResult> {
-  // TODO: Integrate real OCR (AI vision API or third-party service).
-  // For now, return a stub indicating manual review needed.
-  return {
-    rawText: "[OCR not configured — manual review required]",
-  };
+  const { runReceiptOcr } = await import("@/server/ai/receipt-ocr");
+  return runReceiptOcr(imagePath);
 }
 
 // ---------------------------------------------------------------------------

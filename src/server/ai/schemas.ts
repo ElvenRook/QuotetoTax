@@ -177,6 +177,24 @@ export const aiSummarizeReceivablesSchema = z.object({
   summary: z.string().trim().min(1).max(2000),
 });
 
+/** Receipt OCR extraction — vendor, date, line items, VAT, total. */
+export const aiReceiptOcrSchema = z.object({
+  vendorName: z.string().trim().min(1).max(200).nullish(),
+  date: z.string().trim().max(40).nullish(),
+  totalPence: z.number().int().min(0).nullish(),
+  vatPence: z.number().int().min(0).nullish(),
+  items: z
+    .array(
+      z.object({
+        description: z.string().trim().min(1).max(500),
+        amountPence: z.number().int().min(0),
+      }),
+    )
+    .max(30)
+    .nullish(),
+  rawText: z.string().max(10_000).nullish(),
+});
+
 export const AI_SCHEMAS = {
   generateQuote: aiQuoteSuggestionSchema,
   suggestLineItems: z.object({ lineItems: aiLineItemsSchema }),

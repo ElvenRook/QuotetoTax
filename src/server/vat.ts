@@ -6,10 +6,9 @@ import { ApiError } from "@/server/errors";
 // ---------------------------------------------------------------------------
 // VAT Computation
 //
-// This module aggregates sales (invoices issued) and purchases (invoices
-// received) by VAT rate across a date range, computes VAT due and reclaimable,
-// and stores the result as a VatComputation record. The accountant can then
-// use these computations when preparing the VAT return.
+// This module aggregates sales (invoices issued) and purchases (supplier bills
+// + credit notes) by VAT rate across a date range, computes VAT due and
+// reclaimable, and stores the result as a VatComputation record.
 //
 // Money convention: all amounts in integer pence. Rates in basis points.
 // ---------------------------------------------------------------------------
@@ -43,7 +42,8 @@ export interface VatComputationDto {
 export interface VatTransactionDto {
   id: string;
   computationId: string;
-  invoiceId: string;
+  invoiceId: string | null;
+  supplierBillId: string | null;
   type: "SALES" | "PURCHASES";
   amountPence: number;
   vatAmountPence: number;
@@ -94,37 +94,28 @@ function serializeVatComputation(row: {
 }
 
 // ---------------------------------------------------------------------------
-// Helpers
+// Helpers — aggregation
 // ---------------------------------------------------------------------------
 
 /**
- * Group confirmed invoice line items by VAT rate and compute net + VAT per rate.
- * Only invoices with status SENT, PARTIAL, PAID, OVERDUE, or ISSUED count.
+ * Aggregate confirmed invoice line items by VAT rate (sales-side).
  */
-async function aggregateByVatRate(
+async function aggregateSalesByVatRate(
   businessId: string,
   startDate: Date,
   endDate: Date,
-  type: "SALES" | "PURCHASES",
 ): Promise<{ breakdown: VatRateBreakdown[]; totalNetPence: number; totalVatPence: number }> {
-  // For SALES: invoices issued by this business (type=INVOICE)
-  // For PURCHASES: credit notes (type=CREDIT_NOTE) reduce the total
-  const invoiceType = type === "SALES" ? "INVOICE" : "CREDIT_NOTE";
-
   const invoices = await db.invoice.findMany({
     where: {
       businessId,
-      type: invoiceType,
+      type: "INVOICE",
       status: { in: ["SENT", "PARTIAL", "PAID", "OVERDUE", "ISSUED"] },
       issuedAt: { gte: startDate, lte: endDate },
     },
     include: {
       lineItems: {
         where: { isConfirmed: true },
-        select: {
-          vatRateBp: true,
-          subtotalPence: true,
-        },
+        select: { vatRateBp: true, subtotalPence: true },
       },
     },
   });
@@ -136,24 +127,103 @@ async function aggregateByVatRate(
   for (const inv of invoices) {
     for (const li of inv.lineItems) {
       const net = Number(li.subtotalPence ?? 0);
-      const vatRate = li.vatRateBp;
-      // VAT is computed as net * rate / 10000
-      const vat = Math.round((net * vatRate) / 10_000);
+      const vat = Math.round((net * li.vatRateBp) / 10_000);
+      totalNetPence += net;
+      totalVatPence += vat;
 
-      // For credit notes, negate amounts
-      const multiplier = type === "PURCHASES" ? -1 : 1;
-      const adjNet = net * multiplier;
-      const adjVat = vat * multiplier;
-
-      totalNetPence += adjNet;
-      totalVatPence += adjVat;
-
-      if (!byRate[vatRate]) {
-        byRate[vatRate] = { totalNetPence: 0, totalVatPence: 0, count: 0 };
+      if (!byRate[li.vatRateBp]) {
+        byRate[li.vatRateBp] = { totalNetPence: 0, totalVatPence: 0, count: 0 };
       }
-      byRate[vatRate].totalNetPence += adjNet;
-      byRate[vatRate].totalVatPence += adjVat;
-      byRate[vatRate].count += 1;
+      byRate[li.vatRateBp].totalNetPence += net;
+      byRate[li.vatRateBp].totalVatPence += vat;
+      byRate[li.vatRateBp].count += 1;
+    }
+  }
+
+  const breakdown: VatRateBreakdown[] = Object.entries(byRate)
+    .map(([rate, data]) => ({
+      vatRateBp: Number(rate),
+      totalNetPence: data.totalNetPence,
+      totalVatPence: data.totalVatPence,
+      transactionCount: data.count,
+    }))
+    .sort((a, b) => a.vatRateBp - b.vatRateBp);
+
+  return { breakdown, totalNetPence, totalVatPence };
+}
+
+/**
+ * Aggregate supplier bills by VAT rate (purchase-side).
+ * Also includes credit notes (negated) for completeness.
+ */
+async function aggregatePurchasesByVatRate(
+  businessId: string,
+  startDate: Date,
+  endDate: Date,
+): Promise<{ breakdown: VatRateBreakdown[]; totalNetPence: number; totalVatPence: number }> {
+  // Supplier bills in RECEIVED, VERIFIED, or PAID status
+  const bills = await db.supplierBill.findMany({
+    where: {
+      businessId,
+      status: { in: ["RECEIVED", "VERIFIED", "PAID"] },
+      dateIssued: { gte: startDate, lte: endDate },
+    },
+    include: {
+      lineItems: true,
+    },
+  });
+
+  // Credit notes (negated)
+  const creditNotes = await db.invoice.findMany({
+    where: {
+      businessId,
+      type: "CREDIT_NOTE",
+      status: { in: ["SENT", "PARTIAL", "PAID", "OVERDUE", "ISSUED"] },
+      issuedAt: { gte: startDate, lte: endDate },
+    },
+    include: {
+      lineItems: {
+        where: { isConfirmed: true },
+        select: { vatRateBp: true, subtotalPence: true },
+      },
+    },
+  });
+
+  const byRate: Record<number, { totalNetPence: number; totalVatPence: number; count: number }> = {};
+  let totalNetPence = 0;
+  let totalVatPence = 0;
+
+  // Process supplier bills (positive amounts)
+  for (const bill of bills) {
+    for (const li of bill.lineItems) {
+      const net = Number(li.totalPence ?? 0);
+      const vat = Math.round((net * li.vatRateBp) / 10_000);
+      totalNetPence += net;
+      totalVatPence += vat;
+
+      if (!byRate[li.vatRateBp]) {
+        byRate[li.vatRateBp] = { totalNetPence: 0, totalVatPence: 0, count: 0 };
+      }
+      byRate[li.vatRateBp].totalNetPence += net;
+      byRate[li.vatRateBp].totalVatPence += vat;
+      byRate[li.vatRateBp].count += 1;
+    }
+  }
+
+  // Process credit notes (negative amounts)
+  for (const inv of creditNotes) {
+    for (const li of inv.lineItems) {
+      const net = Math.abs(Number(li.subtotalPence ?? 0));
+      const vat = Math.round((net * li.vatRateBp) / 10_000);
+      totalNetPence -= net;
+      totalVatPence -= vat;
+
+      if (!byRate[li.vatRateBp]) {
+        byRate[li.vatRateBp] = { totalNetPence: 0, totalVatPence: 0, count: 0 };
+      }
+      byRate[li.vatRateBp].totalNetPence -= net;
+      byRate[li.vatRateBp].totalVatPence -= vat;
+      byRate[li.vatRateBp].count += 1;
     }
   }
 
@@ -175,8 +245,8 @@ async function aggregateByVatRate(
 
 /**
  * Compute VAT for a given period. Aggregates sales (invoices) and purchases
- * (credit notes) by VAT rate, then stores the result as a VatComputation
- * record with associated VatTransaction rows.
+ * (supplier bills + credit notes) by VAT rate, then stores the result as a
+ * VatComputation record with associated VatTransaction rows.
  */
 export async function computeVat(
   ownerId: string,
@@ -190,8 +260,8 @@ export async function computeVat(
   }
 
   // Aggregate sales and purchases by VAT rate
-  const sales = await aggregateByVatRate(businessId, periodStart, periodEnd, "SALES");
-  const purchases = await aggregateByVatRate(businessId, periodStart, periodEnd, "PURCHASES");
+  const sales = await aggregateSalesByVatRate(businessId, periodStart, periodEnd);
+  const purchases = await aggregatePurchasesByVatRate(businessId, periodStart, periodEnd);
 
   const vatDuePence = sales.totalVatPence;
   const vatReclaimedPence = Math.abs(purchases.totalVatPence);
@@ -199,7 +269,7 @@ export async function computeVat(
 
   const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true } });
 
-  // Create the computation record with transactions in a single write
+  // Create the computation record
   const computation = await db.vatComputation.create({
     data: {
       businessId,
@@ -217,7 +287,18 @@ export async function computeVat(
   });
 
   // Create individual transaction records for audit trail
-  // Sales transactions
+  const txData: Array<{
+    computationId: string;
+    invoiceId?: string;
+    supplierBillId?: string;
+    type: string;
+    amountPence: bigint;
+    vatAmountPence: bigint;
+    vatRateBp: number;
+    date: Date;
+  }> = [];
+
+  // Sales transactions (invoices)
   const salesInvoices = await db.invoice.findMany({
     where: {
       businessId,
@@ -228,23 +309,10 @@ export async function computeVat(
     include: {
       lineItems: {
         where: { isConfirmed: true },
-        select: {
-          vatRateBp: true,
-          subtotalPence: true,
-        },
+        select: { vatRateBp: true, subtotalPence: true },
       },
     },
   });
-
-  const txData: Array<{
-    computationId: string;
-    invoiceId: string;
-    type: string;
-    amountPence: bigint;
-    vatAmountPence: bigint;
-    vatRateBp: number;
-    date: Date;
-  }> = [];
 
   for (const inv of salesInvoices) {
     for (const li of inv.lineItems) {
@@ -262,8 +330,34 @@ export async function computeVat(
     }
   }
 
-  // Purchase transactions (credit notes)
-  const purchaseInvoices = await db.invoice.findMany({
+  // Purchase transactions (supplier bills)
+  const purchaseBills = await db.supplierBill.findMany({
+    where: {
+      businessId,
+      status: { in: ["RECEIVED", "VERIFIED", "PAID"] },
+      dateIssued: { gte: periodStart, lte: periodEnd },
+    },
+    include: { lineItems: true },
+  });
+
+  for (const bill of purchaseBills) {
+    for (const li of bill.lineItems) {
+      const net = Number(li.totalPence ?? 0);
+      const vat = Math.round((net * li.vatRateBp) / 10_000);
+      txData.push({
+        computationId: computation.id,
+        supplierBillId: bill.id,
+        type: "PURCHASES",
+        amountPence: BigInt(net),
+        vatAmountPence: BigInt(vat),
+        vatRateBp: li.vatRateBp,
+        date: bill.dateIssued,
+      });
+    }
+  }
+
+  // Credit note transactions (negated)
+  const purchaseCreditNotes = await db.invoice.findMany({
     where: {
       businessId,
       type: "CREDIT_NOTE",
@@ -273,15 +367,12 @@ export async function computeVat(
     include: {
       lineItems: {
         where: { isConfirmed: true },
-        select: {
-          vatRateBp: true,
-          subtotalPence: true,
-        },
+        select: { vatRateBp: true, subtotalPence: true },
       },
     },
   });
 
-  for (const inv of purchaseInvoices) {
+  for (const inv of purchaseCreditNotes) {
     for (const li of inv.lineItems) {
       const net = Math.abs(Number(li.subtotalPence ?? 0));
       const vat = Math.round((net * li.vatRateBp) / 10_000);
@@ -361,28 +452,28 @@ export async function exportVatCsv(
   const compIds = computations.map((c) => c.id);
 
   if (compIds.length === 0) {
-    return "Date,Type,Invoice Number,Net (£),VAT (£),VAT Rate (%)\n";
+    return "Date,Type,Reference,Net (£),VAT (£),VAT Rate (%)\n";
   }
 
   const transactions = await db.vatTransaction.findMany({
     where: { computationId: { in: compIds } },
     include: {
-      invoice: {
-        select: { invoiceNumber: true },
-      },
+      invoice: { select: { invoiceNumber: true } },
+      supplierBill: { select: { billNumber: true } },
     },
     orderBy: { date: "asc" },
   });
 
-  const header = "Date,Type,Invoice Number,Net (£),VAT (£),VAT Rate (%)";
+  const header = "Date,Type,Reference,Net (£),VAT (£),VAT Rate (%)";
   const lines = transactions.map((tx) => {
     const netGBP = (Number(tx.amountPence) / 100).toFixed(2);
     const vatGBP = (Number(tx.vatAmountPence) / 100).toFixed(2);
     const ratePercent = (tx.vatRateBp / 100).toFixed(1);
+    const reference = tx.invoice?.invoiceNumber ?? tx.supplierBill?.billNumber ?? "";
     return [
       tx.date.toISOString().split("T")[0],
       tx.type,
-      tx.invoice.invoiceNumber,
+      reference,
       netGBP,
       vatGBP,
       ratePercent,

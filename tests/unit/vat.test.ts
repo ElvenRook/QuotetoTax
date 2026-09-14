@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 const { mockDb } = vi.hoisted(() => {
   const mockDb = {
     invoice: { findMany: vi.fn().mockResolvedValue([]) },
+    supplierBill: { findMany: vi.fn().mockResolvedValue([]) },
     business: { findUnique: vi.fn().mockResolvedValue({ id: "biz-1", organizationId: "org-1" }) },
     vatComputation: {
       create: vi.fn().mockImplementation(({ data }) =>
@@ -90,6 +91,7 @@ describe("aggregateByVatRate (via computeVat)", () => {
         { id: "inv-2", subtotalPence: 50_000, vatRateBp: 500 },
       ]))
       .mockResolvedValueOnce([]);
+    mockDb.supplierBill.findMany.mockResolvedValue([]);
 
     const result = await computeVat("owner-1", "biz-1", new Date("2026-01-01"), new Date("2026-03-31"));
 
@@ -113,6 +115,7 @@ describe("aggregateByVatRate (via computeVat)", () => {
       .mockResolvedValueOnce(makeCreditNotes([
         { id: "cn-1", subtotalPence: 10_000, vatRateBp: 2000 },
       ]));
+    mockDb.supplierBill.findMany.mockResolvedValue([]);
 
     const result = await computeVat("owner-1", "biz-1", new Date("2026-01-01"), new Date("2026-03-31"));
 
@@ -137,6 +140,7 @@ describe("aggregateByVatRate (via computeVat)", () => {
       .mockResolvedValueOnce(makeCreditNotes([
         { id: "cn-1", subtotalPence: 30_000, vatRateBp: 2000 },
       ]));
+    mockDb.supplierBill.findMany.mockResolvedValue([]);
 
     const result = await computeVat("owner-1", "biz-1", new Date("2026-01-01"), new Date("2026-03-31"));
 
@@ -147,6 +151,7 @@ describe("aggregateByVatRate (via computeVat)", () => {
 
   it("returns zero VAT when no invoices in period", async () => {
     mockDb.invoice.findMany.mockResolvedValue([]);
+    mockDb.supplierBill.findMany.mockResolvedValue([]);
 
     const result = await computeVat("owner-1", "biz-1", new Date("2026-01-01"), new Date("2026-03-31"));
 
@@ -168,6 +173,7 @@ describe("aggregateByVatRate (via computeVat)", () => {
         { id: "inv-2", subtotalPence: 30_000, vatRateBp: 2000 },
       ]))
       .mockResolvedValueOnce([]);
+    mockDb.supplierBill.findMany.mockResolvedValue([]);
 
     const result = await computeVat("owner-1", "biz-1", new Date("2026-01-01"), new Date("2026-03-31"));
 
@@ -192,7 +198,7 @@ describe("exportVatCsv", () => {
 
     const csv = await exportVatCsv("owner-1", "biz-1", new Date("2026-01-01"), new Date("2026-03-31"));
 
-    expect(csv).toBe("Date,Type,Invoice Number,Net (£),VAT (£),VAT Rate (%)\n");
+    expect(csv).toBe("Date,Type,Reference,Net (£),VAT (£),VAT Rate (%)\n");
   });
 
   it("returns correct CSV with header and data rows", async () => {
@@ -202,6 +208,7 @@ describe("exportVatCsv", () => {
         date: new Date("2026-01-15"),
         type: "SALES",
         invoice: { invoiceNumber: "INV-00001-2026" },
+        supplierBill: null,
         amountPence: BigInt(100_000),
         vatAmountPence: BigInt(20_000),
         vatRateBp: 2000,
@@ -210,6 +217,7 @@ describe("exportVatCsv", () => {
         date: new Date("2026-02-10"),
         type: "PURCHASES",
         invoice: { invoiceNumber: "CN-00001-2026" },
+        supplierBill: null,
         amountPence: BigInt(50_000),
         vatAmountPence: BigInt(10_000),
         vatRateBp: 2000,
@@ -219,7 +227,7 @@ describe("exportVatCsv", () => {
     const csv = await exportVatCsv("owner-1", "biz-1", new Date("2026-01-01"), new Date("2026-03-31"));
     const lines = csv.split("\n");
 
-    expect(lines[0]).toBe("Date,Type,Invoice Number,Net (£),VAT (£),VAT Rate (%)");
+    expect(lines[0]).toBe("Date,Type,Reference,Net (£),VAT (£),VAT Rate (%)");
     expect(lines[1]).toBe("2026-01-15,SALES,INV-00001-2026,1000.00,200.00,20.0");
     expect(lines[2]).toBe("2026-02-10,PURCHASES,CN-00001-2026,500.00,100.00,20.0");
     expect(lines.length).toBe(3);

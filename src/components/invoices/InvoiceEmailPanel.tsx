@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Send, MailCheck, Sparkles, RefreshCw, MessageCircle, Link2, Check } from "lucide-react";
+import { Send, MailCheck, Sparkles, RefreshCw, MessageCircle, Link2, Check, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Input, Textarea } from "@/components/ui/inputs";
@@ -31,6 +31,8 @@ export function InvoiceEmailPanel({
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [smsSent, setSmsSent] = useState(false);
+  const [sendingSms, setSendingSms] = useState(false);
   const { applyDefaults, markSubjectTouched, markMessageTouched } = useEmailDefaults();
 
   // Fill from business settings, but never clobber an AI-drafted chaser or
@@ -113,6 +115,40 @@ export function InvoiceEmailPanel({
     }
   }
 
+  async function shareSms() {
+    setError(null);
+    setSmsSent(false);
+    const phone = toE164(invoice.client?.phone);
+    if (!phone) {
+      setError(
+        invoice.client?.phone
+          ? "Include the country code in the client's phone number for SMS (e.g. +44…)."
+          : "Add a phone number on the Client step of this invoice to send via SMS.",
+      );
+      return;
+    }
+    setSendingSms(true);
+    try {
+      const url = await createShare();
+      if (!url) return;
+      await clientApi(`/api/invoices/${invoice.id}/sms`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to: phone,
+          shareUrl: url,
+          invoiceNumber: invoice.invoiceNumber,
+          totalPence: invoice.grandTotalPence,
+        }),
+      });
+      setSmsSent(true);
+    } catch (e) {
+      setError(errorMessage(e, "Could not send SMS"));
+    } finally {
+      setSendingSms(false);
+    }
+  }
+
   async function draftChaser() {
     setAiBusy(true);
     setError(null);
@@ -146,7 +182,7 @@ export function InvoiceEmailPanel({
       <p className="mt-1 text-xs text-slate-500">
         {isChaser
           ? "Sends the invoice as a PDF attachment."
-          : "Email sends the invoice as a PDF. WhatsApp shares a secure link that stays live for 30 days."}
+          : "Email sends the invoice as a PDF. WhatsApp and SMS share a secure link that stays live for 30 days."}
       </p>
 
       <div className="mt-2">
@@ -169,6 +205,11 @@ export function InvoiceEmailPanel({
       {sent ? (
         <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-xs text-green-700">
           Email sent — status: {sent}.
+        </p>
+      ) : null}
+      {smsSent ? (
+        <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-xs text-green-700">
+          SMS sent successfully.
         </p>
       ) : null}
 
@@ -211,6 +252,16 @@ export function InvoiceEmailPanel({
                 icon={<MessageCircle className="size-4" aria-hidden />}
               >
                 WhatsApp
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => void shareSms()}
+                loading={sendingSms}
+                loadingLabel="Sending…"
+                icon={<MessageSquare className="size-4" aria-hidden />}
+              >
+                SMS
               </Button>
               <Button
                 type="button"

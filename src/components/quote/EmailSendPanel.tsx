@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Send, MailCheck, ShieldAlert, MessageCircle, Link2, Check } from "lucide-react";
+import { Send, MailCheck, ShieldAlert, MessageCircle, Link2, Check, MessageSquare } from "lucide-react";
 import type { QuoteDto } from "@/server/quotations";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
@@ -19,6 +19,8 @@ export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; 
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [smsSent, setSmsSent] = useState(false);
+  const [sendingSms, setSendingSms] = useState(false);
   const { applyDefaults, markSubjectTouched, markMessageTouched } = useEmailDefaults();
 
   useEffect(() => {
@@ -98,13 +100,47 @@ export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; 
     }
   }
 
+  async function shareSms() {
+    setError(null);
+    setSmsSent(false);
+    const phone = toE164(quote.client?.phone);
+    if (!phone) {
+      setError(
+        quote.client?.phone
+          ? "Include the country code in the client's phone number for SMS (e.g. +44…)."
+          : "Add a phone number on the Client step of this quotation to send via SMS.",
+      );
+      return;
+    }
+    setSendingSms(true);
+    try {
+      const url = await createShare();
+      if (!url) return;
+      await clientApi(`/api/quotations/${quote.id}/sms`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to: phone,
+          shareUrl: url,
+          quoteNumber: quote.quoteNumber,
+          totalPence: quote.grandTotalPence,
+        }),
+      });
+      setSmsSent(true);
+    } catch (e) {
+      setError(errorMessage(e, "Could not send SMS"));
+    } finally {
+      setSendingSms(false);
+    }
+  }
+
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
       <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
         <MailCheck className="size-4 text-primary-600" aria-hidden /> Send to client
       </h3>
       <p className="mt-1 text-xs text-slate-500">
-        Email sends the quotation as a PDF. WhatsApp shares a secure link that stays live for 30 days.
+        Email sends the quotation as a PDF. WhatsApp and SMS share a secure link that stays live for 30 days.
       </p>
 
       {error ? (
@@ -113,6 +149,11 @@ export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; 
       {sent ? (
         <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-xs text-green-700">
           Email sent — status: {sent}.
+        </p>
+      ) : null}
+      {smsSent ? (
+        <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-xs text-green-700">
+          SMS sent successfully.
         </p>
       ) : null}
 
@@ -169,6 +210,17 @@ export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; 
             disabled={aiPending}
           >
             WhatsApp
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void shareSms()}
+            loading={sendingSms}
+            loadingLabel="Sending…"
+            icon={<MessageSquare className="size-4" aria-hidden />}
+            disabled={aiPending}
+          >
+            SMS
           </Button>
           <Button
             type="button"

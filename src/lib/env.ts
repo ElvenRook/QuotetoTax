@@ -93,6 +93,14 @@ export const env = {
   freeagentClientId: text("FREEAGENT_CLIENT_ID"),
   freeagentClientSecret: text("FREEAGENT_CLIENT_SECRET"),
   freeagentRedirectUri: text("FREEAGENT_REDIRECT_URI"),
+
+  // SMS — Twilio or generic HTTP API, optional
+  smsProvider: text("SMS_PROVIDER") || "twilio", // "twilio" | "http"
+  twilioAccountSid: text("TWILIO_ACCOUNT_SID"),
+  twilioAuthToken: text("TWILIO_AUTH_TOKEN"),
+  twilioFromNumber: text("TWILIO_FROM_NUMBER"),
+  smsHttpUrl: text("SMS_HTTP_URL"),       // generic HTTP API URL
+  smsHttpToken: text("SMS_HTTP_TOKEN"),   // generic HTTP API bearer token
 } as const;
 
 export function hasMissingSecrets(): string[] {
@@ -145,4 +153,12 @@ export function isEmailConfigured(): boolean {
     return Boolean(env.resendApiKey) && Boolean(env.emailFrom);
   }
   return Boolean(env.emailUser) && Boolean(env.emailPass);
+}
+
+export function isSmsConfigured(): boolean {
+  if (env.smsProvider === "http") {
+    return Boolean(env.smsHttpUrl);
+  }
+  // twilio (default)
+  return Boolean(env.twilioAccountSid) && Boolean(env.twilioAuthToken) && Boolean(env.twilioFromNumber);
 }
