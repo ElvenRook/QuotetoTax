@@ -31,7 +31,6 @@ export async function POST(
     const rawBody = await readJson(request);
     const body = importBodySchema.parse(rawBody);
 
-    // Verify we have a valid connection first
     try {
       await getValidAccessToken(businessId, provider);
     } catch {
@@ -39,8 +38,6 @@ export async function POST(
     }
 
     if (!body.confirm) {
-      // Dry-run: return a preview of what would be imported
-      // For OAuth imports, we show a confirmation dialog instead of CSV preview
       return jsonOk({
         preview: {
           provider,
@@ -51,7 +48,6 @@ export async function POST(
       });
     }
 
-    // Perform the actual import
     let result;
     switch (provider) {
       case "xero":

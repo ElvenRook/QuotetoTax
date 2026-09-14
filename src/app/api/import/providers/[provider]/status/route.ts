@@ -1,8 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
-import { getConnectionStatus, type OAuthProvider } from "@/server/oauth";
-import { getProviderConfig } from "@/server/oauth";
+import { getConnectionStatus, getProviderConfig, type OAuthProvider } from "@/server/oauth";
 
 const PROVIDERS: OAuthProvider[] = ["xero", "quickbooks", "freeagent"];
 

@@ -8,7 +8,12 @@ import { writeAudit } from "@/server/audit";
 import { parseCsv, CsvParseError, getSampleRows } from "@/lib/import-engine/csv-parser";
 import { mapHeaders } from "@/lib/import-engine/header-mapper";
 import { validateRows, dedupeInFile } from "@/lib/import-engine/validators";
-import { getTemplate, getSynonymMap, getRequiredFields, generateTemplateCsv } from "@/lib/import-engine/templates";
+import {
+  getTemplate,
+  getSynonymMap,
+  getRequiredFields,
+  generateTemplateCsv,
+} from "@/lib/import-engine/templates";
 import type { ImportType, ImportPreview, ImportResult } from "@/lib/import-engine/types";
 
 // Type-specific validation schemas
@@ -28,13 +33,9 @@ import { createImportJob, BACKGROUND_JOB_THRESHOLD } from "@/server/import/job-r
 // ---------------------------------------------------------------------------
 
 const importBodySchema = z.object({
-  /** Raw CSV text content. */
   csv: z.string().min(1, "CSV content is required"),
-  /** Optional user-provided header mapping overrides (header → field name). */
   mapping: z.record(z.string(), z.string().nullable()).optional(),
-  /** If true, actually imports the data. Without this, returns a dry-run preview. */
   confirm: z.boolean().optional(),
-  /** Invoice import depth: "minimal" (one row per invoice) or "full" (multi-row with line items). */
   depth: z.enum(["minimal", "full"]).optional(),
 });
 
@@ -56,23 +57,18 @@ const VALID_TYPES: ImportType[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// POST /api/import/[type]
+// POST /api/import/[...slug] — generic two-phase import
 // ---------------------------------------------------------------------------
 
-/**
- * Generic two-phase import endpoint.
- *
- * Phase 1 (dry-run): Parse CSV → auto-map headers → validate rows → return preview.
- * Phase 2 (confirm): Re-parse CSV → apply mapping → validate → bulk create → return result.
- */
 export async function POST(
   req: NextRequest,
-  { params }: { params: Promise<{ type: string }> },
+  { params }: { params: Promise<{ slug: string[] }> },
 ) {
   try {
-    const { type: typeParam } = await params;
+    const { slug } = await params;
+    const typeParam = slug[0];
 
-    if (!VALID_TYPES.includes(typeParam as ImportType)) {
+    if (!typeParam || !VALID_TYPES.includes(typeParam as ImportType)) {
       return jsonError(
         `Unknown import type: "${typeParam}". Valid types: ${VALID_TYPES.join(", ")}`,
         400,
@@ -127,9 +123,7 @@ export async function POST(
     const autoMapping = mapHeaders(headers, synonymMap, userMapping);
 
     // Check required fields are mapped
-    const mappedFields = new Set(
-      autoMapping.filter((m) => m.field).map((m) => m.field),
-    );
+    const mappedFields = new Set(autoMapping.filter((m) => m.field).map((m) => m.field));
     const missingRequired = requiredFields.filter((f) => {
       const synonyms = synonymMap[f] ?? [f];
       return !synonyms.some((s) => mappedFields.has(s));
@@ -180,8 +174,7 @@ export async function POST(
       return jsonError("No valid rows to import. Please fix the errors and try again.", 400);
     }
 
-    // Large imports run as background jobs so the client gets a fast 202 response
-    // and can poll for real progress instead of the request timing out.
+    // Large imports run as background jobs
     if (rows.length > BACKGROUND_JOB_THRESHOLD) {
       const job = await createImportJob({
         businessId,
@@ -200,7 +193,6 @@ export async function POST(
         ip: getClientIp(req),
       });
 
-      // 202 Accepted — the client should poll GET /api/import/status/[jobId]
       return jsonOk(
         {
           background: true,
@@ -217,7 +209,15 @@ export async function POST(
     const deduped = dedupeInFile(validationResult.validRows, dedupeKeyFn);
 
     const clientIp = getClientIp(req) ?? "unknown";
-    const importResult = await importByType(type, businessId, orgId, deduped.rows, session.user.id, clientIp, depth);
+    const importResult = await importByType(
+      type,
+      businessId,
+      orgId,
+      deduped.rows,
+      session.user.id,
+      clientIp,
+      depth,
+    );
 
     await writeAudit({
       action: `${type}.import`,
@@ -253,18 +253,19 @@ export async function POST(
 }
 
 // ---------------------------------------------------------------------------
-// GET /api/import/[type] — return template info
+// GET /api/import/[...slug] — return template info
 // ---------------------------------------------------------------------------
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: Promise<{ type: string }> },
+  { params }: { params: Promise<{ slug: string[] }> },
 ) {
   try {
-    const { type: typeParam } = await params;
+    const { slug } = await params;
+    const typeParam = slug[0];
     const depth = req.nextUrl.searchParams.get("depth") ?? undefined;
 
-    if (!VALID_TYPES.includes(typeParam as ImportType)) {
+    if (!typeParam || !VALID_TYPES.includes(typeParam as ImportType)) {
       return jsonError(`Unknown import type: "${typeParam}"`, 400);
     }
 
@@ -311,7 +312,9 @@ function getPermissionForType(type: ImportType): string {
 // Type → deduplication key function
 // ---------------------------------------------------------------------------
 
-function getDedupeKeyFn(type: ImportType): (row: Record<string, string>) => string | null {
+function getDedupeKeyFn(
+  type: ImportType,
+): (row: Record<string, string>) => string | null {
   const keyFns: Record<ImportType, (row: Record<string, string>) => string | null> = {
     clients: (row) => row.email?.trim().toLowerCase() || null,
     invoices: (row) => row.invoice_number?.trim().toUpperCase() || null,
@@ -364,7 +367,6 @@ function getValidationSchema(type: ImportType, depth?: string): z.ZodType {
     case "purchase-orders":
       return purchaseOrderImportSchema;
     default:
-      // Clients uses its own schema in the handler
       return z.record(z.string(), z.string());
   }
 }

@@ -84,7 +84,7 @@ export function OAuthConnectorPage({ provider }: { provider: string }) {
     setLoading(true);
     setError(null);
     try {
-      const data = await clientApi<ConnectionStatus>(`/api/import/${provider}/status`);
+      const data = await clientApi<ConnectionStatus>(`/api/import/providers/${provider}/status`);
       setStatus(data);
     } catch {
       setError("Failed to check connection status");
@@ -118,7 +118,7 @@ export function OAuthConnectorPage({ provider }: { provider: string }) {
     setConnecting(true);
     setError(null);
     try {
-      const data = await clientApi<{ url: string }>(`/api/import/${provider}/connect`);
+      const data = await clientApi<{ url: string }>(`/api/import/providers/${provider}/connect`);
       window.location.href = data.url;
     } catch (e) {
       const err = e as ClientApiError;
@@ -133,13 +133,13 @@ export function OAuthConnectorPage({ provider }: { provider: string }) {
     setError(null);
     try {
       // First, dry-run preview
-      await clientApi(`/api/import/${provider}/import`, {
+      await clientApi(`/api/import/providers/${provider}/import`, {
         method: "POST",
         body: JSON.stringify({ confirm: false }),
       });
 
       // Then, confirmed import
-      const result = await clientApi<Record<string, unknown>>(`/api/import/${provider}/import`, {
+      const result = await clientApi<Record<string, unknown>>(`/api/import/providers/${provider}/import`, {
         method: "POST",
         body: JSON.stringify({ confirm: true }),
       });
@@ -158,7 +158,7 @@ export function OAuthConnectorPage({ provider }: { provider: string }) {
     setDisconnecting(true);
     setError(null);
     try {
-      await clientApi(`/api/import/${provider}/disconnect`, { method: "POST" });
+      await clientApi(`/api/import/providers/${provider}/disconnect`, { method: "POST" });
       fetchStatus();
     } catch {
       setError("Failed to disconnect");

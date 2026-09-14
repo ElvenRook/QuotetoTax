@@ -20,7 +20,6 @@ export async function GET(
 
     const { businessId } = await requireOrg();
 
-    // Extract code and state from query parameters
     const searchParams = request.nextUrl.searchParams;
     const code = searchParams.get("code");
     const state = searchParams.get("state");
@@ -38,7 +37,6 @@ export async function GET(
       return jsonError("Missing authorization code or state", 400);
     }
 
-    // Exchange the authorization code for tokens
     const { providerUserId } = await exchangeCodeForTokens(
       businessId,
       provider,
@@ -48,11 +46,8 @@ export async function GET(
 
     log("info", "oauth.callback_success", { provider, businessId, providerUserId });
 
-    // Redirect to the import page with success message
     const appUrl = process.env.APP_URL || "http://localhost:3000";
-    return Response.redirect(
-      `${appUrl}/import?connected=${provider}`,
-    );
+    return Response.redirect(`${appUrl}/import?connected=${provider}`);
   } catch (e) {
     log("error", "oauth.callback_exception", { error: String(e) });
     const appUrl = process.env.APP_URL || "http://localhost:3000";

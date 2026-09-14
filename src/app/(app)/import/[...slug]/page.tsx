@@ -1,10 +1,24 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CsvImportPage } from "@/components/import/CsvImportPage";
+import { OAuthConnectorPage } from "@/components/import/OAuthConnectorPage";
 import type { ImportType } from "@/lib/import-engine/types";
 
 // ---------------------------------------------------------------------------
-// Type configurations
+// Provider pages (OAuth connectors)
+// ---------------------------------------------------------------------------
+
+const OAUTH_PROVIDERS = ["xero", "quickbooks", "freeagent"] as const;
+
+const PROVIDER_META: Record<string, { title: string }> = {
+  xero: { title: "Import from Xero" },
+  quickbooks: { title: "Import from QuickBooks" },
+  freeagent: { title: "Import from FreeAgent" },
+};
+
+// ---------------------------------------------------------------------------
+// CSV import type configurations
 // ---------------------------------------------------------------------------
 
 const TYPE_CONFIGS: Record<
@@ -21,7 +35,8 @@ const TYPE_CONFIGS: Record<
   },
   invoices: {
     label: "Invoices",
-    description: "Import historical invoices. Choose minimal (one row per invoice) or full (with line items) depth.",
+    description:
+      "Import historical invoices. Choose minimal (one row per invoice) or full (with line items) depth.",
   },
   quotes: {
     label: "Quotations",
@@ -58,37 +73,61 @@ const TYPE_CONFIGS: Record<
 };
 
 // ---------------------------------------------------------------------------
-// Page
+// Metadata
 // ---------------------------------------------------------------------------
 
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ type: string }>;
+  params: Promise<{ slug: string[] }>;
 }): Promise<Metadata> {
-  const { type } = await params;
-  const config = TYPE_CONFIGS[type as ImportType];
+  const { slug } = await params;
+  const segment = slug[0];
+
+  if (!segment) return { title: "Import Data" };
+
+  // OAuth provider page
+  if ((OAUTH_PROVIDERS as readonly string[]).includes(segment)) {
+    return { title: PROVIDER_META[segment]?.title ?? "Import" };
+  }
+
+  // CSV import type page
+  const config = TYPE_CONFIGS[segment as ImportType];
   if (!config) return { title: "Import — Not Found" };
   return { title: `Import ${config.label}` };
 }
 
-export default async function ImportTypePage({
+// ---------------------------------------------------------------------------
+// Page
+// ---------------------------------------------------------------------------
+
+export default async function ImportSlugPage({
   params,
 }: {
-  params: Promise<{ type: string }>;
+  params: Promise<{ slug: string[] }>;
 }) {
-  const { type } = await params;
+  const { slug } = await params;
+  const segment = slug[0];
 
-  if (!TYPE_CONFIGS[type as ImportType]) {
-    notFound();
+  if (!segment) notFound();
+
+  // OAuth provider page: /import/xero, /import/quickbooks, /import/freeagent
+  if ((OAUTH_PROVIDERS as readonly string[]).includes(segment)) {
+    return (
+      <Suspense>
+        <OAuthConnectorPage provider={segment as "xero" | "quickbooks" | "freeagent"} />
+      </Suspense>
+    );
   }
 
-  const config = TYPE_CONFIGS[type as ImportType];
+  // CSV import type page: /import/clients, /import/invoices, etc.
+  const config = TYPE_CONFIGS[segment as ImportType];
+  if (!config) notFound();
 
   return (
     <CsvImportPage
       config={{
-        type: type as ImportType,
+        type: segment as ImportType,
         label: config.label,
         description: config.description,
         extraBody: config.extraBody,
