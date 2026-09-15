@@ -39,9 +39,9 @@ export function turnstileConfigured(): boolean {
 
 /**
  * Validates a Turnstile widget token. Returns true when unconfigured (dev
- * convenience), or when the token passes siteverify. Never throws — a
- * verification outage must degrade to "allow" for real users, not lock them
- * out (the auth rate limiter still guards abuse).
+ * convenience), or when the token passes siteverify. On any error (provider
+ * unreachable, non-2xx response, malformed data) returns false — fail closed
+ * to prevent bypass. Never throws.
  */
 export async function verifyTurnstile(token: string | null | undefined, ip: string | null = null): Promise<boolean> {
   if (!env.turnstileSecretKey) return true;
