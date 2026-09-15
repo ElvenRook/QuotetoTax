@@ -147,7 +147,7 @@ export async function sendPasswordResetEmail(user: { email: string; name?: strin
   const send = getTransport();
   if (!send) {
     log("warn", "email.reset_password_skipped", { reason: "email not configured" });
-    return;
+    throw new ApiError("Password reset emails are not configured on this instance.", 503);
   }
   const resetUrl = `${env.appUrl}/auth/reset-password?token=${encodeURIComponent(token)}`;
   const subject = "Reset your Quotation Master password";
