@@ -17,14 +17,24 @@ const REQUEST_TIMEOUT_MS = 3_000;
 let warnedPartial = false;
 
 export function turnstileConfigured(): boolean {
-  const configured = Boolean(env.turnstileSecretKey);
-  if (configured && !warnedPartial) {
+  const serverKey = Boolean(env.turnstileSecretKey);
+  const clientKey = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
+  if (serverKey && !clientKey) {
+    if (!warnedPartial) {
+      warnedPartial = true;
+      log("warn", "turnstile.partial_config", {
+        message: "TURNSTILE_SECRET_KEY is set but NEXT_PUBLIC_TURNSTILE_SITE_KEY is missing. Turnstile enforcement is DISABLED to prevent lockout. Set both keys to enable.",
+      });
+    }
+    return false; // fail safe — don't enforce without a working widget
+  }
+  if (serverKey && !warnedPartial) {
     warnedPartial = true;
     log("warn", "turnstile.partial_config", {
       message: "TURNSTILE_SECRET_KEY is set. Ensure NEXT_PUBLIC_TURNSTILE_SITE_KEY is also configured on the client, or the challenge will not render.",
     });
   }
-  return configured;
+  return serverKey;
 }
 
 /**

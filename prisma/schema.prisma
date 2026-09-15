@@ -2591,8 +2591,8 @@ model OAuthConnection {
   business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
   provider        String   // "xero" | "quickbooks" | "freeagent"
   providerUserId  String   // Xero tenant ID, QBO realmId, FA user URL
-  accessToken     String   // encrypted
-  refreshToken    String   // encrypted
+  accessToken     String   // TODO: encrypt at rest — see security-audit.md F05
+  refreshToken    String   // TODO: encrypt at rest — see security-audit.md F05
   expiresAt       DateTime
   scope           String?
   createdAt       DateTime @default(now())
@@ -2632,7 +2632,8 @@ model ImportJob {
 }
 
 // ---------------------------------------------------------------------------
-// Integration configs — stores OAuth client credentials per provider (encrypted)
+// Integration configs — stores OAuth client credentials per provider
+// TODO: encrypt at rest — see security-audit.md F13
 // ---------------------------------------------------------------------------
 
 model IntegrationConfig {
@@ -2640,8 +2641,8 @@ model IntegrationConfig {
   businessId   String
   business     Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
   provider     String   // "xero" | "quickbooks" | "freeagent"
-  clientId     String   // encrypted AES-256-GCM
-  clientSecret String   // encrypted AES-256-GCM
+  clientId     String   // TODO: encrypt at rest — see security-audit.md F13
+  clientSecret String   // TODO: encrypt at rest — see security-audit.md F13
   redirectUri  String?  // optional override; falls back to env/default
   environment  String?  // quickbooks: "sandbox" | "production"
   createdAt    DateTime @default(now())
@@ -2656,8 +2657,8 @@ model SmsConfig {
   businessId  String
   business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
   provider    String   @default("twilio") // "twilio" | "http"
-  accountSid  String   // encrypted AES-256-GCM — Twilio Account SID or HTTP URL
-  authToken   String   // encrypted AES-256-GCM — Twilio Auth Token or HTTP Bearer token
+  accountSid  String   // TODO: encrypt at rest — see security-audit.md F12
+  authToken   String   // TODO: encrypt at rest — see security-audit.md F12
   fromNumber  String   // E.164 phone number (Twilio) or empty (HTTP)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

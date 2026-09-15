@@ -19,7 +19,7 @@ const SIGNIN_LIMIT = { limit: 5, windowMs: 15 * 60 * 1000 };
 const RESET_LIMIT = { limit: 3, windowMs: 15 * 60 * 1000 };
 
 // Auth paths that carry a form submission and require the Turnstile challenge.
-const TURNSTILE_PATHS = ["/sign-in/email", "/sign-up/email", "/forget-password/email"];
+const TURNSTILE_PATHS = ["/sign-in/email", "/sign-up/email", "/forget-password/email", "/reset-password"];
 
 export async function GET(req: NextRequest) {
   return authGet(req);
@@ -44,10 +44,18 @@ export async function POST(req: NextRequest) {
     }
 
     // Bot challenge: a configured Turnstile must pass before anything else.
-    const { email, cfTurnstileToken } = await readAuthBody(req);
+    const { email, cfTurnstileToken, password } = await readAuthBody(req);
     if (turnstileConfigured() && !(await verifyTurnstile(cfTurnstileToken, ip))) {
       await writeAudit({ action: "auth.challenge_failed", ip, metadata: { route: path } });
       return NextResponse.json({ ok: false, error: "Security check failed. Please try again." }, { status: 400 });
+    }
+
+    // Password complexity: enforce on sign-up and password reset
+    if (password && (path.endsWith("/sign-up/email") || path.endsWith("/reset-password"))) {
+      const complexityError = validatePasswordComplexity(password);
+      if (complexityError) {
+        return NextResponse.json({ ok: false, error: complexityError }, { status: 400 });
+      }
     }
 
     if (path.endsWith("/sign-in/email")) {
@@ -105,7 +113,7 @@ export async function POST(req: NextRequest) {
   return authPost(req);
 }
 
-async function readAuthBody(req: NextRequest): Promise<{ email: string | null; cfTurnstileToken: string | null }> {
+async function readAuthBody(req: NextRequest): Promise<{ email: string | null; cfTurnstileToken: string | null; password: string | null }> {
   try {
     const clone = req.clone();
     const text = await clone.text();
@@ -113,10 +121,28 @@ async function readAuthBody(req: NextRequest): Promise<{ email: string | null; c
     return {
       email: typeof body?.email === "string" ? body.email : null,
       cfTurnstileToken: typeof body?.cfTurnstileToken === "string" ? body.cfTurnstileToken : null,
+      password: typeof body?.password === "string" ? body.password : null,
     };
   } catch {
-    return { email: null, cfTurnstileToken: null };
+    return { email: null, cfTurnstileToken: null, password: null };
   }
+}
+
+/**
+ * Validate password complexity. Requires at least 3 of 4 character classes:
+ * uppercase, lowercase, digits, special characters.
+ * Enforced on sign-up and password reset.
+ */
+function validatePasswordComplexity(password: string): string | null {
+  let classes = 0;
+  if (/[A-Z]/.test(password)) classes++;
+  if (/[a-z]/.test(password)) classes++;
+  if (/[0-9]/.test(password)) classes++;
+  if (/[^A-Za-z0-9]/.test(password)) classes++;
+  if (classes < 3) {
+    return "Password must contain at least 3 of: uppercase letters, lowercase letters, numbers, and special characters.";
+  }
+  return null;
 }
 
 /**
