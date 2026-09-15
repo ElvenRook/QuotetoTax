@@ -102,6 +102,7 @@ export async function createClient(businessId: string, orgId: string, data: Clie
       businessId,
       organizationId: orgId,
       ...rest,
+      email: rest.email ? rest.email.trim().toLowerCase() : rest.email,
       ...(customValues && Object.keys(customValues).length > 0 ? { customValues } : {}),
     },
   });
@@ -111,6 +112,9 @@ export async function updateClient(businessId: string, clientId: string, data: P
   const existing = await db.client.findFirst({ where: { id: clientId, businessId, deletedAt: null } });
   if (!existing) throw new ApiError("Client not found", 404);
   const payload: Prisma.ClientUpdateInput = { ...(data as Prisma.ClientUpdateInput) };
+  if ("email" in data && typeof data.email === "string" && data.email) {
+    payload.email = data.email.trim().toLowerCase();
+  }
   if ("customValues" in data) {
     // An empty map means "clear all values" — persist as null, never stale data.
     payload.customValues =
@@ -250,6 +254,7 @@ export async function importClients(
         businessId,
         organizationId: orgId,
         ...rest,
+        email: rest.email ? rest.email.trim().toLowerCase() : rest.email,
         ...(customValues && Object.keys(customValues).length > 0 ? { customValues } : {}),
       };
     }),

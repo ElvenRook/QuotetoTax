@@ -15,10 +15,11 @@ import { TermsSection } from "@/components/settings/TermsSection";
 import { BankSection } from "@/components/settings/BankSection";
 import { StripeSection } from "@/components/settings/StripeSection";
 import { IntegrationsSection } from "@/components/settings/IntegrationsSection";
+import { NotificationPreferencesSection } from "@/components/settings/NotificationPreferencesSection";
 import { cn } from "@/lib/cn";
 import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
 
-type Section = "profile" | "defaults" | "terms" | "bank" | "payments" | "privacy" | "tax" | "reminders" | "integrations";
+type Section = "profile" | "defaults" | "terms" | "bank" | "payments" | "privacy" | "tax" | "reminders" | "integrations" | "notifications";
 
 interface BusinessData {
   business: {
@@ -307,6 +308,7 @@ export function Settings() {
             ["bank", "Bank details", Landmark],
             ["payments", "Online payments", CreditCard],
             ["reminders", "Payment reminders", Bell],
+            ["notifications", "Notification settings", Bell],
             ["tax", "Tax quarters", CalendarDays],
             ["privacy", "Data & privacy", ShieldEllipsis],
             ["integrations", "Integrations", Plug],
@@ -382,6 +384,8 @@ export function Settings() {
             {section === "privacy" ? <PrivacySection aiPrivacyMode={Boolean(settings.aiPrivacyMode)} onChangeAiPrivacyMode={(v) => setS("aiPrivacyMode", v)} /> : null}
 
             {section === "reminders" ? <ReminderConfigSection reminderConfigJson={String(settings.reminderConfigJson ?? "")} onChange={(v) => setS("reminderConfigJson", v)} /> : null}
+
+            {section === "notifications" ? <NotificationPreferencesSection /> : null}
 
             {section === "tax" ? (
               <TaxQuartersSection

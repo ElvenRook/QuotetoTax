@@ -279,7 +279,7 @@ export async function importFromXero(
             businessId,
             organizationId: orgId,
             name: contact.Name,
-            email: contact.EmailAddress || null,
+            email: contact.EmailAddress ? contact.EmailAddress.trim().toLowerCase() : null,
             phone: contact.Phone || null,
             mobile: contact.Mobile || null,
             website: contact.Website || null,

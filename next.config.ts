@@ -4,7 +4,11 @@ import type { NextConfig } from "next";
 // (src/proxy.ts via src/lib/csp.ts) emits it. The headers below are all
 // static values that don't change per request.
 const securityHeaders = [
-  { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+  // Only send HSTS in production — in dev the browser caches it and forces
+  // HTTP→HTTPS upgrades even after switching the dev server to plain HTTP.
+  ...(process.env.NODE_ENV === "production"
+    ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }]
+    : []),
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

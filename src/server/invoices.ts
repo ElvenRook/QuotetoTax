@@ -362,6 +362,18 @@ export async function sweepOverdue(businessId: string): Promise<{ overdueCount: 
 
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
+
+  // Find invoices that will become overdue so we can notify their assignees
+  const newlyOverdueInvoices = await db.invoice.findMany({
+    where: {
+      businessId,
+      type: "INVOICE",
+      status: { in: ["SENT", "PARTIAL"] },
+      dueAt: { lt: startOfToday },
+    },
+    select: { id: true, invoiceNumber: true, assignedToId: true, billToName: true, billToCompanyName: true },
+  });
+
   const result = await db.invoice.updateMany({
     where: {
       businessId,
@@ -371,6 +383,28 @@ export async function sweepOverdue(businessId: string): Promise<{ overdueCount: 
     },
     data: { status: "OVERDUE" },
   });
+
+  // Fire-and-forget: notify assignees of overdue invoices
+  if (newlyOverdueInvoices.length > 0) {
+    const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true, name: true } });
+    if (biz?.organizationId) {
+      for (const inv of newlyOverdueInvoices) {
+        if (inv.assignedToId) {
+          createNotification({
+            userId: inv.assignedToId,
+            organizationId: biz.organizationId,
+            businessId,
+            actorId: null,
+            type: NOTIFICATION_TYPES.INVOICE_OVERDUE,
+            title: `Invoice ${inv.invoiceNumber} is overdue`,
+            body: `Invoice for ${inv.billToCompanyName || inv.billToName || "the client"} has passed its due date.`,
+            resourceType: "invoice",
+            resourceId: inv.id,
+          });
+        }
+      }
+    }
+  }
 
   // Auto-schedule reminders for newly overdue invoices
   if (result.count > 0) {
@@ -672,6 +706,24 @@ export async function setInvoiceStatus(businessId: string, invoiceId: string, st
 
       // Schedule pre-due reminder (3 days before dueDate) outside the transaction
       schedulePreDueReminder(businessId, invoiceId, dueAt).catch((e) => log("warn", "fire_and_forget.schedule_reminder_failed", { error: e instanceof Error ? e.message : String(e) }));
+
+      // Fire-and-forget: notify the assigned user that the invoice was sent
+      if (inv.assignedToId && inv.assignedToId !== ownerId) {
+        const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true, name: true } });
+        if (biz?.organizationId) {
+          createNotification({
+            userId: inv.assignedToId,
+            organizationId: biz.organizationId,
+            businessId,
+            actorId: ownerId,
+            type: NOTIFICATION_TYPES.INVOICE_SENT,
+            title: `Invoice ${inv.invoiceNumber} sent`,
+            body: `Invoice has been sent to ${inv.billToCompanyName || inv.billToName || "the client"}.`,
+            resourceType: "invoice",
+            resourceId: invoiceId,
+          });
+        }
+      }
 
       return serializeInvoice(updated);
     }

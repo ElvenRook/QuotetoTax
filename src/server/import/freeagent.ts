@@ -209,7 +209,7 @@ export async function importFromFreeAgent(
           businessId,
           organizationId: orgId,
           name: contact.name,
-          email: contact.email || null,
+          email: contact.email ? contact.email.trim().toLowerCase() : null,
           phone: contact.phone || null,
           mobile: contact.mobile || null,
           website: contact.website || null,

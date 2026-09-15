@@ -218,6 +218,7 @@ model User {
   image            String?
   twoFactorEnabled Boolean  @default(false)
   twoFactorGracePeriodEndsAt DateTime? // grace period for 2FA enforcement
+  notificationPreferences String @default("{}")
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -524,6 +525,7 @@ model Business {
   timeEntries              TimeEntry[]
   oauthConnections         OAuthConnection[]
   integrationConfigs       IntegrationConfig[]
+  smsConfig                SmsConfig?
   importJobs               ImportJob[]
 
   @@index([ownerId])
@@ -2646,5 +2648,20 @@ model IntegrationConfig {
   updatedAt    DateTime @updatedAt
 
   @@unique([businessId, provider])
+  @@index([businessId])
+}
+
+model SmsConfig {
+  id          String   @id @default(cuid())
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  provider    String   @default("twilio") // "twilio" | "http"
+  accountSid  String   // encrypted AES-256-GCM — Twilio Account SID or HTTP URL
+  authToken   String   // encrypted AES-256-GCM — Twilio Auth Token or HTTP Bearer token
+  fromNumber  String   // E.164 phone number (Twilio) or empty (HTTP)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([businessId])
   @@index([businessId])
 }

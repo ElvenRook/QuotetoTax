@@ -5,6 +5,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { auth } from "@/server/auth";
 import { env } from "@/lib/env";
 import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
+import { createNotification, NOTIFICATION_TYPES } from "@/server/notifications";
 
 /**
  * POST /api/team/invite — invite a team member to the organization.
@@ -51,6 +52,19 @@ export async function POST(req: NextRequest) {
     const acceptUrl = invitationId
       ? `${env.appUrl}/auth/accept-invitation?id=${invitationId}`
       : "";
+
+    // Fire-and-forget: notify the inviter that an invitation was sent
+    const sessionUser = orgCtx.session?.user;
+    if (sessionUser) {
+      createNotification({
+        userId: sessionUser.id,
+        organizationId: orgId,
+        actorId: sessionUser.id,
+        type: NOTIFICATION_TYPES.TEAM_INVITE,
+        title: `Invitation sent to ${email}`,
+        body: `You invited ${email} to join as ${inviteRole}.`,
+      });
+    }
 
     return jsonOk({
       email,

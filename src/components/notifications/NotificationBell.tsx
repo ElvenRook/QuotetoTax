@@ -45,7 +45,7 @@ export function NotificationBell() {
     (signal) => clientApi<{ items: NotificationItem[]; unreadCount: number }>("/api/notifications?limit=20", { signal }),
     [],
   );
-  useRefreshOnFocus(refetch);
+  useRefreshOnFocus(refetch, { pollMs: 30_000 });
 
   const unread = data?.unreadCount ?? 0;
 

@@ -2,6 +2,7 @@ import "server-only";
 
 import { env, isSmsConfigured } from "@/lib/env";
 import { CircuitBreaker, CircuitOpenError } from "@/lib/circuit-breaker";
+import { getSmsConfig } from "@/server/sms-config";
 
 // ----------------------------------------------------------------------------
 // SMS Transport abstraction — Twilio API or generic HTTP API
@@ -165,7 +166,7 @@ export function smsRetryable(e: unknown): boolean {
 
 // ----------------------------------------------------------------------------
 // Status — read-only provider info for settings page
-// ----------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
 
 /** Read-only status for the settings page — what provider is configured. */
 export function smsStatus(): { configured: boolean; provider: string; from: string } {
@@ -177,4 +178,108 @@ export function smsStatus(): { configured: boolean; provider: string; from: stri
     provider: env.smsProvider,
     from: env.smsProvider === "twilio" ? env.twilioFromNumber : env.smsHttpUrl,
   };
+}
+
+// ----------------------------------------------------------------------------
+// Business-aware transport — DB config first, env vars as fallback
+// ----------------------------------------------------------------------------
+
+function twilioTransportWith(accountSid: string, authToken: string, fromNumber: string): SmsTransport {
+  return {
+    name: "twilio",
+    async send(message) {
+      const url = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`;
+      const credentials = Buffer.from(`${accountSid}:${authToken}`).toString("base64");
+
+      const body = new URLSearchParams({
+        To: message.to,
+        From: fromNumber,
+        Body: message.body,
+      });
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${credentials}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body,
+        signal: AbortSignal.timeout(20_000),
+      });
+
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        const err = new Error(`Twilio API error ${res.status}: ${text.slice(0, 300)}`);
+        (err as { status?: number }).status = res.status;
+        throw err;
+      }
+
+      const data = (await res.json().catch(() => null)) as { sid?: string } | null;
+      return { providerMessageId: data?.sid ?? null };
+    },
+  };
+}
+
+function httpTransportWith(httpUrl: string, httpToken: string): SmsTransport {
+  return {
+    name: "http",
+    async send(message) {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (httpToken) {
+        headers.Authorization = `Bearer ${httpToken}`;
+      }
+
+      const res = await fetch(httpUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ to: message.to, body: message.body }),
+        signal: AbortSignal.timeout(20_000),
+      });
+
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        const err = new Error(`SMS HTTP API error ${res.status}: ${text.slice(0, 300)}`);
+        (err as { status?: number }).status = res.status;
+        throw err;
+      }
+
+      const data = (await res.json().catch(() => null)) as { id?: string; sid?: string; messageId?: string } | null;
+      return { providerMessageId: data?.id ?? data?.sid ?? data?.messageId ?? null };
+    },
+  };
+}
+
+/**
+ * Get SMS transport for a specific business.
+ * Checks DB-stored config first, falls back to environment variables.
+ */
+export async function getTransportForBusiness(businessId: string): Promise<SmsTransport | null> {
+  const dbConfig = await getSmsConfig(businessId);
+  if (dbConfig) {
+    if (dbConfig.provider === "http") {
+      return httpTransportWith(dbConfig.accountSid, dbConfig.authToken);
+    }
+    return twilioTransportWith(dbConfig.accountSid, dbConfig.authToken, dbConfig.fromNumber);
+  }
+  return getTransport();
+}
+
+/**
+ * SMS status for a specific business.
+ * Checks DB-stored config first, falls back to environment variables.
+ */
+export async function smsStatusForBusiness(
+  businessId: string,
+): Promise<{ configured: boolean; provider: string; from: string }> {
+  const dbConfig = await getSmsConfig(businessId);
+  if (dbConfig) {
+    return {
+      configured: true,
+      provider: dbConfig.provider,
+      from: dbConfig.provider === "twilio" ? dbConfig.fromNumber : dbConfig.accountSid,
+    };
+  }
+  return smsStatus();
 }

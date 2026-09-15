@@ -373,7 +373,7 @@ function DayPanel({
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [members, setMembers] = useState<Array<{ id: string; user: { name: string } }>>([]);
+  const [members, setMembers] = useState<Array<{ id: string; userId: string; user: { name: string } }>>([]);
 
   // Load members for assignee dropdown when form opens
   useEffect(() => {
@@ -382,7 +382,7 @@ function DayPanel({
       try {
         const res = await authClient.organization.listMembers();
         if (!res.error) {
-          const data = res.data as unknown as { members: Array<{ id: string; user: { name: string } }> };
+          const data = res.data as unknown as { members: Array<{ id: string; userId: string; user: { name: string } }> };
           setMembers(data.members ?? []);
         }
       } catch { /* ignore */ }
@@ -547,7 +547,7 @@ function DayPanel({
                   >
                     <option value="">Unassigned</option>
                     {members.map((m) => (
-                      <option key={m.id} value={m.id}>{m.user.name}</option>
+                      <option key={m.id} value={m.userId}>{m.user.name}</option>
                     ))}
                   </Select>
                 </div>

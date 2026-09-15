@@ -18,6 +18,42 @@ export const NOTIFICATION_TYPES = {
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];
 
+/** User-friendly labels for each notification type. */
+export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
+  "quotation.assigned": "Quotation assigned to you",
+  "quotation.status_changed": "Quotation status changed",
+  "invoice.assigned": "Invoice assigned to you",
+  "invoice.sent": "Invoice sent",
+  "invoice.overdue": "Invoice overdue",
+  "calendar.assigned": "Calendar event assigned to you",
+  "calendar.status_changed": "Calendar event status changed",
+  "team.invite": "Team invitation",
+  "team.joined": "Team member joined",
+};
+
+export interface NotificationPreferences {
+  /** Disabled notification types. Missing key = enabled (opt-out model). */
+  disabled?: string[];
+}
+
+/** Parse the JSON preferences stored on the User row. */
+export function parsePreferences(raw: string): NotificationPreferences {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === "object" && Array.isArray((parsed as NotificationPreferences).disabled)) {
+      return { disabled: (parsed as NotificationPreferences).disabled };
+    }
+    return {};
+  } catch {
+    return {};
+  }
+}
+
+/** Check if a notification type is enabled for a user. */
+export function isNotificationEnabled(prefs: NotificationPreferences, type: NotificationType): boolean {
+  return !prefs.disabled?.includes(type);
+}
+
 export interface CreateNotificationInput {
   userId: string;
   organizationId: string;
@@ -33,6 +69,16 @@ export interface CreateNotificationInput {
 /** Best-effort: notification failures never break the caller. */
 export async function createNotification(input: CreateNotificationInput): Promise<void> {
   try {
+    // Check user preferences — skip if this type is disabled for the user.
+    const user = await db.user.findUnique({
+      where: { id: input.userId },
+      select: { notificationPreferences: true },
+    });
+    if (user) {
+      const prefs = parsePreferences(user.notificationPreferences);
+      if (!isNotificationEnabled(prefs, input.type)) return;
+    }
+
     await db.notification.create({
       data: {
         userId: input.userId,

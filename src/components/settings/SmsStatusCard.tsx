@@ -68,12 +68,13 @@ export function SmsStatusCard() {
       ) : (
         <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
           SMS sending is not configured. Set the SMS_* / TWILIO_* values in your
-          environment to enable text message notifications.
+          environment, or add credentials in the{" "}
+          <span className="font-medium">Integrations</span> tab to enable text message notifications.
         </p>
       )}
 
       <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
-        <Field label="Send a test SMS to" htmlFor="testSmsTo">
+        <Field label="Send a test SMS to" htmlFor="testSmsTo" className="sm:flex-1 sm:min-w-0">
           <Input
             id="testSmsTo"
             type="tel"

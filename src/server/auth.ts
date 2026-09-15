@@ -202,6 +202,25 @@ export const auth = betterAuth({
         afterAddTeamMember: async (data) => {
           const { recountTeamMembers } = await import("@/server/teams");
           await recountTeamMembers(data.team.id);
+
+          // Notify the new team member
+          try {
+            const { createNotification, NOTIFICATION_TYPES } = await import("@/server/notifications");
+            const memberUser = (data as { member?: { userId?: string }; user?: { id?: string } });
+            const newUserId = memberUser.member?.userId ?? memberUser.user?.id;
+            if (newUserId) {
+              createNotification({
+                userId: newUserId,
+                organizationId: data.team.organizationId,
+                actorId: null,
+                type: NOTIFICATION_TYPES.TEAM_JOINED,
+                title: "You joined the team",
+                body: `You are now a member of ${data.team.name ?? "the team"}.`,
+              });
+            }
+          } catch {
+            // best-effort — don't break the auth hook
+          }
         },
         afterRemoveTeamMember: async (data) => {
           const { recountTeamMembers } = await import("@/server/teams");

@@ -40,6 +40,11 @@ export async function handleApiError(e: unknown, context: { url?: string; method
   const code = (e as { code?: string }).code;
   if (code === "P2002") return jsonError("This record already exists", 409);
   if (code === "P2025") return jsonError("Record not found", 404);
+  if (code === "P2003") return jsonError("Related record not found — please check your input and try again.", 400);
+  if (code?.startsWith("P20") || code?.startsWith("P3") || code?.startsWith("P6")) {
+    log("error", "api.prisma_error", logFields({ code, error: e instanceof Error ? e.message : String(e) }));
+    return jsonError("Something went wrong. Please try again.", 500);
+  }
   captureServerError(e, { requestId, ...context });
   log("error", "api.unhandled_error", logFields({ error: e instanceof Error ? e.message : String(e) }));
   return jsonError("Something went wrong. Please try again.", 500);

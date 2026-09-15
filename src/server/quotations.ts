@@ -551,7 +551,7 @@ export async function requoteQuote(ownerId: string, quoteId: string) {
 // ----------------------------------------------------------------------------
 
 export async function setQuoteStatus(businessId: string, quoteId: string, status: QuoteStatus, ownerId: string) {
-  return db.$transaction(async (tx) => {
+  const txResult = await db.$transaction(async (tx) => {
     const quote = await tx.quotation.findFirst({ where: { id: quoteId, businessId } });
     if (!quote) throw new ApiError("Quotation not found", 404);
 
@@ -634,8 +634,28 @@ export async function setQuoteStatus(businessId: string, quoteId: string, status
       ).catch((e) => log("warn", "fire_and_forget.email_failed", { context: "quote_accepted_confirmation", error: e instanceof Error ? e.message : String(e) }));
     }
 
-    return result;
+    return { result, assignedToId: quote.assignedToId, prevStatus: quote.status, quoteNumber: quote.quoteNumber };
   });
+
+  // Fire-and-forget: notify the assigned user of the status change (after transaction commits)
+  if (txResult.assignedToId && txResult.assignedToId !== ownerId) {
+    const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true, name: true } });
+    if (biz?.organizationId) {
+      createNotification({
+        userId: txResult.assignedToId,
+        organizationId: biz.organizationId,
+        businessId,
+        actorId: ownerId,
+        type: NOTIFICATION_TYPES.QUOTATION_STATUS_CHANGED,
+        title: `Quotation ${txResult.quoteNumber} status changed`,
+        body: `Status changed from ${txResult.prevStatus} to ${status}.`,
+        resourceType: "quotation",
+        resourceId: quoteId,
+      });
+    }
+  }
+
+  return txResult.result;
 }
 
 /**

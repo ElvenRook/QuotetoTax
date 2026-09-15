@@ -1,7 +1,7 @@
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk } from "@/server/api-utils";
-import { smsStatus } from "@/server/sms-transport";
+import { smsStatusForBusiness } from "@/server/sms-transport";
 
 // GET /api/settings/sms-status
 export async function GET() {
@@ -9,7 +9,7 @@ export async function GET() {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "settings:read");
 
-    const status = smsStatus();
+    const status = await smsStatusForBusiness(orgCtx.businessId);
     return jsonOk({ status });
   } catch (e) {
     return handleApiError(e);

@@ -6,7 +6,7 @@ import { log } from "@/lib/log";
 import { retry } from "@/lib/retry";
 import { formatPenceAsGBP } from "@/lib/money";
 import {
-  getTransport,
+  getTransportForBusiness,
   smsBreaker,
   smsFailureMessage,
   smsRetryable,
@@ -29,7 +29,7 @@ interface SendSmsAndRecordOpts {
 async function sendSmsAndRecord(opts: SendSmsAndRecordOpts & { throwOnFailure: true }): Promise<{ record: { id: string } }>;
 async function sendSmsAndRecord(opts: SendSmsAndRecordOpts & { throwOnFailure?: false }): Promise<{ record: { id: string } } | null>;
 async function sendSmsAndRecord(opts: SendSmsAndRecordOpts): Promise<{ record: { id: string } } | null> {
-  const transport = getTransport();
+  const transport = await getTransportForBusiness(opts.businessId);
   if (!transport) {
     if (opts.throwOnFailure) {
       throw new ApiError("SMS sending is not configured for this instance.", 503);

@@ -233,7 +233,7 @@ export async function importFromQuickBooks(
           businessId,
           organizationId: orgId,
           name: cust.Name,
-          email: cust.PrimaryEmailAddr?.Address || null,
+          email: cust.PrimaryEmailAddr?.Address ? cust.PrimaryEmailAddr.Address.trim().toLowerCase() : null,
           phone: cust.PrimaryPhone?.FreeFormNumber || null,
           mobile: cust.Mobile?.FreeFormNumber || null,
           website: cust.WebAddr?.URI || null,
