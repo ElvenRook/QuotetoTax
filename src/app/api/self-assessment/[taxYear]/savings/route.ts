@@ -1,10 +1,10 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { db } from "@/server/db";
 import {
   parseTaxYear,
-  requireBusinessId,
   toPence,
   bigintToNumber,
 } from "@/server/tax-helpers";
@@ -31,9 +31,10 @@ export async function GET(
   { params }: { params: Promise<{ taxYear: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "tax:read");
+    const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
-    const businessId = await requireBusinessId(session.user.id);
 
     const records = await db.savingsIncome.findMany({
       where: { businessId, taxYear },
@@ -52,9 +53,10 @@ export async function POST(
   { params }: { params: Promise<{ taxYear: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "tax:create");
+    const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
-    const businessId = await requireBusinessId(session.user.id);
 
     const body = await req.json();
     if (!body.sourceName || typeof body.sourceName !== "string") {
@@ -90,9 +92,10 @@ export async function PUT(
   { params }: { params: Promise<{ taxYear: string }> },
 ) {
   try {
-    const session = await requireApiUser();
-    void parseTaxYear((await params).taxYear); // validated but not needed for ownership check
-    const businessId = await requireBusinessId(session.user.id);
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "tax:create");
+    const { businessId } = orgCtx;
+    void parseTaxYear((await params).taxYear);
 
     const body = await req.json();
     if (!body.id || typeof body.id !== "string") {
@@ -139,9 +142,10 @@ export async function DELETE(
   { params }: { params: Promise<{ taxYear: string }> },
 ) {
   try {
-    const session = await requireApiUser();
-    void parseTaxYear((await params).taxYear); // validated but not needed for ownership check
-    const businessId = await requireBusinessId(session.user.id);
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "tax:create");
+    const { businessId } = orgCtx;
+    void parseTaxYear((await params).taxYear);
 
     const body = await req.json();
     if (!body.id || typeof body.id !== "string") {

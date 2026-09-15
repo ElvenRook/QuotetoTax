@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError } from "@/server/api-utils";
 import { parseTaxYear } from "@/server/tax-helpers";
 import { buildTaxPack } from "@/server/tax-pack";
@@ -15,7 +16,8 @@ export async function GET(
   { params }: { params: Promise<{ taxYear: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "tax:read");
     const taxYear = parseTaxYear((await params).taxYear);
 
     const { searchParams } = new URL(req.url);
@@ -25,7 +27,7 @@ export async function GET(
     const accountingMethod = parsed.success ? parsed.data.method : "cash";
 
     const { stream, filename } = await buildTaxPack({
-      ownerId: session.user.id,
+      ownerId: orgCtx.session.user.id,
       taxYear,
       accountingMethod,
     });

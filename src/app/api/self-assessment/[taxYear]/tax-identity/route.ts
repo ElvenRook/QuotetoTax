@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { db } from "@/server/db";
-import { requireBusinessId } from "@/server/tax-helpers";
 
 function parseDate(raw: unknown): Date | null {
   if (raw === null || raw === undefined) return null;
@@ -32,9 +32,10 @@ export async function GET(
   { params }: { params: Promise<{ taxYear: string }> },
 ) {
   try {
-    const session = await requireApiUser();
-    await params; // validate route param exists
-    const businessId = await requireBusinessId(session.user.id);
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "tax:read");
+    const { businessId } = orgCtx;
+    await params;
 
     const settings = await db.businessSettings.findUnique({
       where: { businessId },
@@ -67,9 +68,10 @@ export async function PUT(
   { params }: { params: Promise<{ taxYear: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "tax:create");
+    const { businessId } = orgCtx;
     await params;
-    const businessId = await requireBusinessId(session.user.id);
 
     const body = await req.json();
 

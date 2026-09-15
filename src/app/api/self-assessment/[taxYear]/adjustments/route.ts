@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { db } from "@/server/db";
-import { getBusinessIdForOwner } from "@/server/businesses";
 
 const VALID_STUDENT_LOAN_PLANS = ["NONE", "PLAN_1", "PLAN_2", "PLAN_4", "POSTGRAD"];
 
@@ -12,16 +12,15 @@ export async function GET(
   { params }: { params: Promise<{ taxYear: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "tax:read");
+    const { businessId } = orgCtx;
     const { taxYear: taxYearStr } = await params;
     const taxYear = Number(taxYearStr);
 
     if (!Number.isFinite(taxYear) || taxYear < 2000 || taxYear > 2100) {
       return jsonError("Invalid tax year", 400);
     }
-
-    const businessId = await getBusinessIdForOwner(session.user.id);
-    if (!businessId) return jsonError("Business not found", 404);
 
     const record = await db.taxAdjustment.findUnique({
       where: { businessId_taxYear: { businessId, taxYear } },
@@ -73,16 +72,15 @@ export async function PUT(
   { params }: { params: Promise<{ taxYear: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "tax:create");
+    const { businessId } = orgCtx;
     const { taxYear: taxYearStr } = await params;
     const taxYear = Number(taxYearStr);
 
     if (!Number.isFinite(taxYear) || taxYear < 2000 || taxYear > 2100) {
       return jsonError("Invalid tax year", 400);
     }
-
-    const businessId = await getBusinessIdForOwner(session.user.id);
-    if (!businessId) return jsonError("Business not found", 404);
 
     const body = await req.json();
 

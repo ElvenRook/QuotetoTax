@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { buildSelfAssessment, type TaxAdjustments } from "@/server/self-assessment";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 
@@ -49,7 +50,8 @@ export async function GET(
   { params }: { params: Promise<{ taxYear: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "tax:read");
     const { taxYear: taxYearStr } = await params;
     const taxYear = Number(taxYearStr);
 
@@ -61,7 +63,7 @@ export async function GET(
     const accountingMethod = searchParams.get("method") === "accruals" ? "accruals" : "cash";
     const adjustments = parseAdjustments(searchParams);
 
-    const result = await buildSelfAssessment(session.user.id, taxYear, accountingMethod, adjustments);
+    const result = await buildSelfAssessment(orgCtx.session.user.id, taxYear, accountingMethod, adjustments);
     return jsonOk(result);
   } catch (e) {
     return handleApiError(e);

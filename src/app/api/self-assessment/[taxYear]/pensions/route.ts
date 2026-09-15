@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { db } from "@/server/db";
-import { parseTaxYear, requireBusinessId, toPence, toBool } from "@/server/tax-helpers";
+import { parseTaxYear, toPence, toBool } from "@/server/tax-helpers";
 
 const VALID_SCHEME_TYPES = ["RELIEF_AT_SOURCE", "NET_PAY", "RETIREMENT_ANNUITY", "OVERSEAS"] as const;
 
@@ -11,8 +12,9 @@ export async function GET(
   { params }: { params: Promise<{ taxYear: string }> },
 ) {
   try {
-    const session = await requireApiUser();
-    const businessId = await requireBusinessId(session.user.id);
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "tax:read");
+    const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
 
     const rows = await db.pensionContribution.findMany({
@@ -37,8 +39,9 @@ export async function POST(
   { params }: { params: Promise<{ taxYear: string }> },
 ) {
   try {
-    const session = await requireApiUser();
-    const businessId = await requireBusinessId(session.user.id);
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "tax:create");
+    const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
     const body = await req.json();
 
@@ -79,8 +82,9 @@ export async function PUT(
   { params }: { params: Promise<{ taxYear: string }> },
 ) {
   try {
-    const session = await requireApiUser();
-    const businessId = await requireBusinessId(session.user.id);
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "tax:create");
+    const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
     const body = await req.json();
 
@@ -127,8 +131,9 @@ export async function DELETE(
   { params }: { params: Promise<{ taxYear: string }> },
 ) {
   try {
-    const session = await requireApiUser();
-    const businessId = await requireBusinessId(session.user.id);
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "tax:create");
+    const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
     const body = await req.json();
 

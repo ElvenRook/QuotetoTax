@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { buildSelfAssessment, exportSelfAssessmentCsv } from "@/server/self-assessment";
 import { handleApiError, jsonError } from "@/server/api-utils";
 import { z } from "zod";
@@ -14,7 +15,8 @@ export async function GET(
   { params }: { params: Promise<{ taxYear: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "tax:read");
     const { taxYear: taxYearStr } = await params;
     const taxYear = Number(taxYearStr);
 
@@ -28,7 +30,7 @@ export async function GET(
     });
     const accountingMethod = parsed.success ? parsed.data.method : "cash";
 
-    const result = await buildSelfAssessment(session.user.id, taxYear, accountingMethod);
+    const result = await buildSelfAssessment(orgCtx.session.user.id, taxYear, accountingMethod);
     const csv = exportSelfAssessmentCsv(result);
     const filename = `SA103-${result.taxYearLabel.replace("/", "-")}.csv`;
 
