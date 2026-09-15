@@ -1,15 +1,29 @@
-import { createServer } from "node:http";
-import { spawn, execSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { readFileSync, existsSync } from "node:fs";
+import { createServer as createHttpsServer } from "node:https";
 import { networkInterfaces } from "node:os";
-import { existsSync, mkdirSync, writeFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
+import httpProxy from "http-proxy";
 
-const HTTP_PORT = 3000;
+// ---------------------------------------------------------------------------
+// Load .env if present (tsx doesn't auto-load it)
+// ---------------------------------------------------------------------------
+const envPath = join(import.meta.dirname ?? process.cwd(), "..", ".env");
+if (existsSync(envPath)) {
+  for (const line of readFileSync(envPath, "utf-8").split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq === -1) continue;
+    const key = trimmed.slice(0, eq).trim();
+    const val = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+    if (!(key in process.env)) process.env[key] = val;
+  }
+}
+
+const PORT = 3000;
 const HTTPS_PORT = 3001;
-const CERT_DIR = join(import.meta.dirname, "..", "certificates");
-const KEY_PATH = join(CERT_DIR, "localhost-key.pem");
-const CERT_PATH = join(CERT_DIR, "localhost.pem");
-const CNF_PATH = join(CERT_DIR, "openssl.cnf");
+const DEV_HTTPS = process.env.DEV_HTTPS === "true";
 
 // ---------------------------------------------------------------------------
 // LAN IP detection
@@ -26,97 +40,7 @@ function getLanIp(): string | null {
 const lanIp = getLanIp();
 
 // ---------------------------------------------------------------------------
-// Certificate generation — includes LAN IP so phones can connect
-// ---------------------------------------------------------------------------
-function findOpenSsl(): string | null {
-  try {
-    execSync("openssl version", { stdio: "pipe" });
-    return "openssl";
-  } catch { /* not in PATH */ }
-  const gitPaths = [
-    "C:\\Program Files\\Git\\usr\\bin\\openssl.exe",
-    "C:\\Program Files\\Git\\mingw64\\bin\\openssl.exe",
-  ];
-  for (const p of gitPaths) {
-    if (existsSync(p)) return p;
-  }
-  return null;
-}
-
-function ensureCerts() {
-  // Skip if certs exist and LAN IP hasn't changed (quick check)
-  if (existsSync(KEY_PATH) && existsSync(CERT_PATH) && !lanIp) return;
-
-  // Check if existing cert already covers the LAN IP
-  if (existsSync(CERT_PATH) && lanIp) {
-    try {
-      const text = execSync(`openssl x509 -in "${CERT_PATH}" -noout -text`, { stdio: "pipe" }).toString();
-      if (text.includes(lanIp)) return; // cert already covers this IP
-    } catch { /* can't check, regenerate */ }
-  }
-
-  const openssl = findOpenSsl();
-  if (!openssl) {
-    console.log("⚠ openssl not found — using existing certs (mobile may not connect)");
-    return;
-  }
-
-  if (!existsSync(CERT_DIR)) mkdirSync(CERT_DIR, { recursive: true });
-
-  const sans = ["localhost", "127.0.0.1"];
-  if (lanIp) sans.push(lanIp);
-
-  const sanEntries = sans.map((s) =>
-    s.match(/^\d+\.\d+\.\d+\.\d+$/) ? `IP:${s}` : `DNS:${s}`
-  );
-
-  const opensslCnf = [
-    "[req]",
-    "default_bits = 2048",
-    "prompt = no",
-    "default_md = sha256",
-    "distinguished_name = dn",
-    "x509_extensions = v3_ext",
-    "[dn]",
-    "CN = localhost",
-    "[v3_ext]",
-    `subjectAltName = ${sanEntries.join(",")}`,
-  ].join("\n");
-
-  writeFileSync(CNF_PATH, opensslCnf, "utf-8");
-  try {
-    execSync(
-      `"${openssl}" req -x509 -newkey rsa:2048 -nodes -keyout "${KEY_PATH}" -out "${CERT_PATH}" -days 365 -config "${CNF_PATH}"`,
-      { stdio: "pipe" },
-    );
-    console.log(`✓ Certs regenerated with SANs: ${sans.join(", ")}`);
-  } catch (e) {
-    console.log("⚠ Failed to regenerate certs:", (e as Error).message);
-  } finally {
-    try { unlinkSync(CNF_PATH); } catch { /* ignore */ }
-  }
-}
-
-ensureCerts();
-
-// ---------------------------------------------------------------------------
-// HTTP → HTTPS redirect server
-// ---------------------------------------------------------------------------
-const redirectServer = createServer((req, res) => {
-  const host = req.headers.host?.replace(/:\d+$/, "") || "localhost";
-  res.writeHead(307, { Location: `https://${host}:${HTTPS_PORT}${req.url}` });
-  res.end();
-});
-
-redirectServer.listen(HTTP_PORT, "0.0.0.0", () => {
-  console.log(`→ HTTP redirect: http://localhost:${HTTP_PORT} → https://localhost:${HTTPS_PORT}`);
-  if (lanIp) {
-    console.log(`→ LAN access:   https://${lanIp}:${HTTPS_PORT}`);
-  }
-});
-
-// ---------------------------------------------------------------------------
-// Next.js HTTPS dev server
+// Next.js HTTP dev server
 // ---------------------------------------------------------------------------
 const next = spawn(
   process.execPath,
@@ -126,30 +50,80 @@ const next = spawn(
     "--hostname",
     "0.0.0.0",
     "--port",
-    String(HTTPS_PORT),
-    "--experimental-https",
-    "--experimental-https-key",
-    KEY_PATH,
-    "--experimental-https-cert",
-    CERT_PATH,
+    String(PORT),
   ],
   {
     stdio: "inherit",
     cwd: process.cwd(),
     env: {
       ...process.env,
-      ...(lanIp ? { NEXT_ALLOWED_DEV_ORIGINS: lanIp } : {}),
+      NEXT_ALLOWED_DEV_ORIGINS: ["localhost", lanIp].filter(Boolean).join(","),
     },
   }
 );
 
-next.on("close", (code) => {
-  redirectServer.close();
-  process.exit(code ?? 0);
-});
+next.on("close", (code) => process.exit(code ?? 0));
 
 process.on("SIGINT", () => {
   next.kill("SIGINT");
-  redirectServer.close();
   process.exit(0);
 });
+
+// ---------------------------------------------------------------------------
+// HTTPS reverse proxy (optional, enabled via DEV_HTTPS=true)
+// ---------------------------------------------------------------------------
+if (DEV_HTTPS) {
+  const certDir = join(import.meta.dirname ?? process.cwd(), "..", "certificates");
+  const keyPath = join(certDir, "localhost-key.pem");
+  const certPath = join(certDir, "localhost.pem");
+
+  if (!existsSync(keyPath) || !existsSync(certPath)) {
+    console.error(
+      `\n[dev-https] Missing TLS certificates.\n` +
+      `Run: npx tsx scripts/generate-dev-certs.ts\n`
+    );
+    process.exit(1);
+  }
+
+  const options = {
+    key: readFileSync(keyPath),
+    cert: readFileSync(certPath),
+  };
+
+  const proxy = httpProxy.createProxyServer({ target: `http://localhost:${PORT}`, ws: true });
+
+  proxy.on("proxyReq", (proxyReq) => {
+    proxyReq.setHeader("Origin", `http://localhost:${PORT}`);
+  });
+
+  proxy.on("proxyReqWs", (proxyReq) => {
+    proxyReq.setHeader("Origin", `http://localhost:${PORT}`);
+  });
+
+  proxy.on("error", (err, req, res) => {
+    console.error("[dev-https] Proxy error:", err.message);
+    if (res && "writeHead" in res && !res.headersSent) {
+      res.writeHead(502, { "Content-Type": "text/plain" });
+    }
+    if (res && "end" in res) {
+      res.end("Bad Gateway");
+    }
+  });
+
+  const server = createHttpsServer(options, (req, res) => {
+    proxy.web(req, res);
+  });
+
+  server.on("upgrade", (req, socket, head) => {
+    proxy.ws(req, socket, head);
+  });
+
+  server.listen(HTTPS_PORT, "0.0.0.0", () => {
+    console.log(`\n[dev-https] HTTPS proxy listening on port ${HTTPS_PORT}`);
+    console.log(`[dev-https] Desktop:  http://localhost:${PORT}`);
+    if (lanIp) {
+      console.log(`[dev-https] Mobile:   https://${lanIp}:${HTTPS_PORT}`);
+    }
+    console.log(`[dev-https] Trust the self-signed cert on mobile, then log in.\n`);
+  });
+}

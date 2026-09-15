@@ -20,6 +20,7 @@
 | DB restore | `npm run db:restore` |
 | DB check drift | `npm run db:check-drift` |
 | DB backfill bill-to | `npm run db:backfill-bill-to` |
+| DB backfill team count | `npm run db:backfill-team-count` |
 | DB retention purge (dry-run first) | `npm run db:purge-retired` |
 | DB sweep reminders | `npm run db:sweep` |
 | Security audit (full) | `npm run security:full` |
@@ -43,6 +44,7 @@
 - **Error tracking:** optional Sentry-compatible (GlitchTip/Sentry) via `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN`; `src/server/error-reporting.ts`
 - **Testing:** Vitest (node env), tests in `tests/**/*.test.{ts,tsx}` — unit + the tenant-isolation integration suite
 - **Path alias:** `@/*` → `./src/*`
+- **Dev server:** `npm run dev` starts an HTTP dev server on :3000 bound to `0.0.0.0` (accessible from PC via `http://localhost:3000` and mobile via `http://<LAN_IP>:3000`). Auto-detects LAN IP for mobile testing. Set `DEV_HTTPS=true` in env for dual-protocol mode: HTTP on :3000 (desktop) + HTTPS reverse proxy on :3001 (mobile). Requires self-signed certs: run `npx tsx scripts/generate-dev-certs.ts` first, then trust the cert on mobile by visiting `https://<LAN_IP>:3001`
 - **Dev login (seed):** `owner@example.com` / `Passw0rd!2026`
 - **AI:** any OpenAI-compatible API; **without keys the routes don't error** — they fall back to deterministic offline generation (`src/server/ai/offline.ts`, `runOfflineAction`, model name `OFFLINE_MODEL`); privacy mode forces the same path. Supports multi-provider fallback chain via `AI_PROVIDERS` JSON env var (see `.env.example`). Every action is Zod-validated and audited in `AiGeneration` (`src/server/ai/service.ts`)
 - **Trade spec sheets:** trade-specific measurement fields live as JSON via `src/lib/spec.ts` — informational job notes only; **they never affect totals**, so never wire them into `src/lib/calc/`
@@ -69,8 +71,9 @@ Use `MoneyInput` (`valuePence`/`onChange(pence)`) and `PercentInput` (`valueBp`/
 Never wire a controlled `value`/`onChange` string straight to a money field (creates a 0.00 feedback loop)
 
 **Auth & proxy (`src/proxy.ts`, Edge runtime):**
-Protected prefixes: `/dashboard`, `/quotations`, `/invoices`, `/clients`, `/calendar`, `/settings`, `/onboarding`, `/expenses`, `/mileage`, `/jobs`, `/cis`, `/vat`, `/bank-imports`, `/receipts`, `/self-assessment`. `/auth` routes redirect to `/dashboard` when signed in — **except** `/auth/reset-password`, `/auth/signin`, `/auth/signup`. API routes (`/api/*`) are never redirected, only get `x-request-id` + CSP headers
+Protected prefixes: `/dashboard`, `/quotations`, `/invoices`, `/clients`, `/calendar`, `/settings`, `/onboarding`, `/expenses`, `/mileage`, `/jobs`, `/cis`, `/vat`, `/bank-imports`, `/receipts`, `/self-assessment`, `/suppliers`, `/purchase-orders`, `/certificates`, `/import`, `/time-tracking`, `/supplier-bills`. `/auth` routes redirect to `/dashboard` when signed in — **except** `/auth/reset-password`, `/auth/signin`, `/auth/signup`. API routes (`/api/*`) are never redirected, only get `x-request-id` + CSP headers
 Proxy reads `qm` session cookie via `better-auth/cookies`
+**Client Self-Service Portal** (`/portal/*`) uses its own session system (`qm.portal-session`), NOT Better Auth — it must NOT be in `protectedPrefixes` (would redirect to `/auth/signin`) or `authPrefixes` (would redirect signed-in users). Portal routes are publicly accessible; session validation happens in the layout
 
 **CSP & nonce:**
 CSP is built per-request in `src/lib/csp.ts` and emitted by the proxy via the `x-nonce` request header — do **not** add a static CSP to `next.config.ts` (it needs the per-request nonce)
@@ -94,6 +97,7 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
 `src/server/` — server-only modules (db, auth, quotes, invoices, calendar, AI, API helpers)
 `src/lib/` — shared utilities (calc, money, validators, env, csp, client-api)
 `src/components/` — React components (ui, quote, layout, clients, calendar, invoices) API utilities in `src/server/api-utils.ts`: `jsonOk`, `jsonError`, `handleApiError`; client side uses the `src/lib/client-api.ts` envelope (`ClientApiError`, `fieldErrors`)
+**ESLint server/client boundary** (`eslint.config.mjs`): `no-restricted-imports` errors on runtime `@/server/*` imports from `src/components/` — use `import type` for types only, or move shared logic to `src/lib/`
 
 **Environment (`src/lib/env.ts`, `.env.example`):**
 - **Required:** `BETTER_AUTH_SECRET` (generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`; `assertEnvOk()` throws at import in `src/server/auth.ts` if missing)
@@ -102,11 +106,20 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
   - `APP_URL` (canonical public URL)
   - `STORAGE_DIR` (attachment uploads, defaults to `./data/attachments`)
   - `OPENAI_API_KEY` / `OPENAI_BASE_URL` / `AI_MODEL` (any OpenAI-compatible API — Groq works; app works fully without keys)
+  - `AI_PROVIDERS` (JSON array for multi-provider fallback chain — see `.env.example`)
   - `EMAIL_PROVIDER` (`smtp` default | `resend`) + `EMAIL_HOST/PORT/USER/PASS/FROM` or `RESEND_API_KEY` + `EMAIL_FROM` (needed for password reset — see `docs/email.md`)
   - `WEBHOOK_SECRET` (email-status webhook)
+  - `CRON_SECRET` (for `/api/cron/sweep` — daily overdue invoice sweep)
+  - `SESSION_IDLE_TIMEOUT` (seconds, default 43200 = 12h)
+  - `REQUIRE_2FA` (`"true"` to enforce 2FA setup — 7-day grace period)
   - `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN` (error tracking)
   - `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (bot challenge)
   - `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` + `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED` (Google sign-in; server pair gates provider, public flag gates button)
+  - `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` (Stripe Connect — platform-level keys for payments)
+  - `XERO_CLIENT_ID` / `XERO_CLIENT_SECRET` / `XERO_REDIRECT_URI` (Xero import)
+  - `QUICKBOOKS_CLIENT_ID` / `QUICKBOOKS_CLIENT_SECRET` / `QUICKBOOKS_REDIRECT_URI` / `QUICKBOOKS_ENVIRONMENT` (QuickBooks import)
+  - `FREEAGENT_CLIENT_ID` / `FREEAGENT_CLIENT_SECRET` / `FREEAGENT_REDIRECT_URI` (FreeAgent import)
+  - `SMS_PROVIDER` (`twilio` default | `http`) + `TWILIO_ACCOUNT_SID/AUTH_TOKEN/FROM_NUMBER` or `SMS_HTTP_URL/SMS_HTTP_TOKEN` (SMS notifications)
 
 ---
 
@@ -142,14 +155,14 @@ await db.account.create({ data: { userId, providerId: "credential", accountId: u
 
 ## Testing Notes
 
-- `vitest.config.mts`: node env, `@` alias, `vitest.setup.ts` imports `@testing-library/jest-dom/vitest`; `restoreMocks: true`
+- `vitest.config.mts`: node env, `@` alias, `vitest.setup.ts` imports `@testing-library/jest-dom/vitest`; `restoreMocks: true`; **`globals: true`** — `describe`/`it`/`expect` etc. are available without import
 - Test timeout: 30s, hook timeout: 60s
 - Calculation tests in `tests/unit/calc.test.ts` use hand-computed reference values
 - Run single test file: `npx vitest run tests/unit/calc.test.ts`
 - **Tenant isolation:** `tests/integration/isolation.test.ts` proves one tenant can never read/write another's rows. It runs against a throwaway SQLite DB in the OS temp dir — it overrides `DATABASE_URL` (and sets `WEBHOOK_SECRET`) at the top of the file **before** any app module import, so the suite's imports must stay dynamic. `prisma db push` in `beforeAll`, DB deleted in `afterAll`; never point it at the dev DB. Any new DAO that takes an ID from a request must follow the `findFirst({ id, businessId }) → 404` convention — the suite is the regression guard
 - Current suite: 590 tests across 56 files (all pass, verified Sep 2026) — `npm run test` runs both; the isolation suite spins up its own throwaway SQLite DB and is the slow part
-- **E2E (Playwright, cross-browser):** `npm run test:e2e` = seed `prisma/e2e.db` + run 192 tests across 9 spec files and 6 browser projects (chromium/firefox/webkit/pixel-7/galaxy-s8/iphone-15) on port 3100. E2E dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it coexists with the :3000 dev server. See `docs/playbook/cross-browser.md`. **Critical test rules:** every navigation must use `gotoStable()` and every fill `fillStable()` from `tests/e2e/helpers.ts` (hydration races on slow engines otherwise); never raw `page.goto`/`fill`. New tests must follow the per-test `x-forwarded-for` isolation and the 44px tap-target check on mobile projects. Never point the suite at the dev DB. **Implement E2E testing after each phase** — fix each error before moving on.
-- **Backups:** `npm run db:backup` snapshots `prisma/dev.db` → `backups/` (keeps 3 most recent per `scripts/backup-db.ps1`); CI runs `npm run lint · typecheck · test · audit` before E2E
+- **E2E (Playwright, cross-browser):** `npm run test:e2e` = seed `prisma/e2e.db` + run tests across 10 spec files and 6 browser projects (chromium/firefox/webkit/pixel-7/galaxy-s8/iphone-15) on port 3100. E2E dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it coexists with the :3000 dev server. See `docs/playbook/cross-browser.md`. **Critical test rules:** every navigation must use `gotoStable()` and every fill `fillStable()` from `tests/e2e/helpers.ts` (hydration races on slow engines otherwise); never raw `page.goto`/`fill`. New tests must follow the per-test `x-forwarded-for` isolation and the 44px tap-target check on mobile projects. Never point the suite at the dev DB. **Implement E2E testing after each phase** — fix each error before moving on.
+- **Backups:** `npm run db:backup` snapshots `prisma/dev.db` → `backups/` (keeps 14 most recent per `scripts/backup-db.ps1`); CI runs `npm run lint · typecheck · test · audit` before E2E
 
 ---
 
@@ -207,14 +220,10 @@ await db.account.create({ data: { userId, providerId: "credential", accountId: u
 5. **Env vars:** Update `.env.example` and `src/lib/env.ts`
 6. **Mobile:** verify at 375/390/768px (no horizontal overflow, 44px targets, safe areas intact)
 7. **Route protection / CSP:** edit `src/proxy.ts` + `src/lib/csp.ts` — don't add static headers to `next.config.ts`
-8. **Utility scripts:** `scripts/` — `seed-mock-data.ts`, `backfill-bill-to.ts`, `purge-retired-invoices.ts`, `sweep-reminders.ts`, `check-migration-drift.ts`, `test-bacs-workflow.ts`, `verify-hmrc-workflow.ts`
+8. **Utility scripts:** `scripts/` — `seed-mock-data.ts`, `backfill-bill-to.ts`, `backfill-team-member-count.ts`, `purge-retired-invoices.ts`, `sweep-reminders.ts`, `check-migration-drift.ts`, `check-db.ts`, `generate-dev-certs.ts`, `test-bacs-workflow.ts`, `verify-hmrc-workflow.ts`
    - BACS share-to-payment test: `npx tsx scripts/test-bacs-workflow.ts` (requires running dev server)
 
 ---
-
-## Next.js 16 Breaking Changes
-
-This version has breaking changes — APIs, conventions, and file structure may differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
