@@ -9,64 +9,18 @@
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { renderPaymentRef } from "@/lib/calc/numbering";
-import { lineSubtotalPence } from "@/server/invoices-helpers";
 import { resolveBusiness } from "@/server/businesses";
 import { retainUntilFor as retentionDate } from "@/lib/retention";
 import {
   computePaymentStatus,
   sumPayments,
+  persistInvoice,
+  assertInvoiceAiReviewed,
   INVOICE_INCLUDE,
   serializeInvoice,
 } from "@/server/invoices-helpers";
 import type { InvoiceLineItemInput } from "@/server/invoices-helpers";
 import type { Prisma } from "@prisma/client";
-
-// Helper to persist line items + recompute totals (same as in invoices.ts)
-async function persistInvoice(
-  tx: Prisma.TransactionClient,
-  invoiceId: string,
-  lineItems: InvoiceLineItemInput[],
-  vatRateBp: number,
-  isCisReverseCharge: boolean,
-) {
-  const { computeInvoiceTotals } = await import("@/lib/calc/invoice");
-  const data = lineItems.map((li, i) => {
-    const subtotal = lineSubtotalPence(li);
-    return {
-      invoiceId,
-      description: li.description,
-      quantity: li.quantity,
-      unit: li.unit,
-      unitCostPence: li.unitCostPence !== null && li.unitCostPence !== undefined ? BigInt(li.unitCostPence) : null,
-      labourHours: li.labourHours,
-      labourRatePencePerHour: li.labourRatePencePerHour !== null && li.labourRatePencePerHour !== undefined ? BigInt(li.labourRatePencePerHour) : null,
-      vatRateBp: li.vatRateBp,
-      sortOrder: i,
-      isManual: li.isManual ?? true,
-      isAiSuggested: li.isAiSuggested ?? false,
-      isConfirmed: li.isConfirmed ?? true,
-      subtotalPence: BigInt(subtotal),
-      totalPence: BigInt(subtotal),
-    };
-  });
-  if (data.length > 0) {
-    await tx.invoiceLineItem.createMany({ data });
-  }
-  const totals = computeInvoiceTotals(lineItems, { vatRateBp, isCisReverseCharge });
-  await tx.invoice.update({
-    where: { id: invoiceId },
-    data: {
-      netSubtotalPence: BigInt(totals.netSubtotalPence),
-      vatAmountPence: BigInt(totals.vatAmountPence),
-      grandTotalPence: BigInt(totals.grandTotalPence),
-      cisVatWouldHaveBeenPence: totals.cisVatWouldHaveBeenPence === null ? null : BigInt(totals.cisVatWouldHaveBeenPence),
-      isComputed: true,
-    },
-  });
-  const row = await tx.invoice.findFirst({ where: { id: invoiceId }, include: INVOICE_INCLUDE });
-  if (!row) throw new ApiError("Invoice not found", 404);
-  return row;
-}
 
 async function nextCreditNoteNumber(tx: Prisma.TransactionClient, businessId: string, format: string, now: Date) {
   const { renderQuoteNumber } = await import("@/lib/calc/numbering");
@@ -177,13 +131,7 @@ export async function issueCreditNote(businessId: string, creditNoteId: string, 
     if (cn.type !== "CREDIT_NOTE") throw new ApiError("This is not a credit note.", 409);
     if (cn.status !== "DRAFT") throw new ApiError("Only draft credit notes can be issued.", 409);
 
-    const pending = await tx.invoiceLineItem.count({ where: { invoiceId: creditNoteId, isAiSuggested: true, isConfirmed: false } });
-    if (pending > 0) {
-      throw new ApiError(
-        `This credit note has ${pending} AI-suggested line item${pending === 1 ? "" : "s"} that ${pending === 1 ? "has" : "have"} not been reviewed. Confirm or remove them before issuing.`,
-        409,
-      );
-    }
+    await assertInvoiceAiReviewed(tx, creditNoteId, "credit note");
 
     const now = new Date();
     const updated = await tx.invoice.update({

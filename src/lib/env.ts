@@ -17,7 +17,11 @@ const fallbackAppUrl = "http://localhost:3000";
 export function parseAppUrl(raw: string): string {
   try {
     const u = new URL(raw);
-    return u.protocol === "http:" || u.protocol === "https:" ? raw : fallbackAppUrl;
+    if (u.protocol !== "http:" && u.protocol !== "https:") return fallbackAppUrl;
+    if (process.env.NODE_ENV === "production" && u.protocol === "http:") {
+      console.warn("[security] APP_URL uses http:// in production — session cookies will be sent over plaintext. Set APP_URL to an https:// URL.");
+    }
+    return raw;
   } catch {
     return fallbackAppUrl;
   }

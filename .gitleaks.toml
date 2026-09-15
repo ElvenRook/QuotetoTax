@@ -17,7 +17,6 @@ title = "Quotation Master Gitleaks Config"
     '''pnpm-lock.yaml''',
     '''yarn.lock''',
     '''.opencode/''',
-    '''tests/''',
     '''.env\.example''',
     '''prisma/seed\.ts''',
   ]

@@ -4,6 +4,14 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { attachFileToCertificate } from "@/server/certificates";
 import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { sniffMimeType } from "@/lib/sniff";
+
+const MAX_UPLOAD_SIZE = 10 * 1024 * 1024; // 10 MB
+const ALLOWED_MIME_TYPES = new Set([
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+]);
 
 // POST /api/certificates/:id/upload — attach a file to an existing certificate
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -19,12 +27,29 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return jsonError("No file provided", 400);
     }
 
+    // Check Content-Length before buffering into memory
+    const contentLength = Number(req.headers.get("content-length") ?? 0);
+    if (contentLength > MAX_UPLOAD_SIZE) {
+      return jsonError(`File too large. Maximum size is ${MAX_UPLOAD_SIZE / 1024 / 1024} MB`, 400);
+    }
+
     const buffer = Buffer.from(await file.arrayBuffer());
+
+    // Double-check size after reading (content-length may be absent or spoofed)
+    if (buffer.length > MAX_UPLOAD_SIZE) {
+      return jsonError(`File too large. Maximum size is ${MAX_UPLOAD_SIZE / 1024 / 1024} MB`, 400);
+    }
+
+    // Validate MIME type via magic bytes, not client-supplied file.type
+    const sniffedMime = sniffMimeType(buffer);
+    if (!sniffedMime || !ALLOWED_MIME_TYPES.has(sniffedMime)) {
+      return jsonError("Only PDF, PNG, and JPEG files are allowed", 400);
+    }
 
     const cert = await attachFileToCertificate(businessId, id, {
       buffer,
       originalFileName: file.name,
-      mimeType: file.type,
+      mimeType: sniffedMime,
     });
 
     await writeAudit({

@@ -54,6 +54,6 @@ export async function verifyTurnstile(token: string | null | undefined, ip: stri
     const data = (await res.json()) as { success?: boolean };
     return data.success === true;
   } catch {
-    return true; // provider unreachable — degrade open rather than lock out
+    return false; // provider unreachable — fail closed to prevent bypass
   }
 }

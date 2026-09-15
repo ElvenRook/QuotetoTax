@@ -1,6 +1,6 @@
 # Backs up the local SQLite dev database (prisma/dev.db) to backups/.
 # Usage: npm run db:backup
-# Keeps the 3 most recent backups. For PostgreSQL production deployments,
+# Keeps the 14 most recent backups. For PostgreSQL production deployments,
 # use pg_dump instead (see README -> Backups).
 
 $ErrorActionPreference = "Stop"
@@ -27,7 +27,7 @@ foreach ($suffix in @("", "-wal", "-shm")) {
 $size = [math]::Round((Get-Item (Join-Path $dest "dev.db")).Length / 1MB, 2)
 Write-Host "Backup created: $dest ($size MB)"
 
-$keep = 3
+$keep = 14
 $all = Get-ChildItem -LiteralPath $backupRoot -Directory | Where-Object { $_.Name -like "backup-*" } | Sort-Object Name -Descending
 $pruned = $all | Select-Object -Skip $keep
 foreach ($old in $pruned) {

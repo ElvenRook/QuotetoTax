@@ -121,6 +121,31 @@ export async function createWebhookSubscription(
   if (!url?.trim()) throw new ApiError("Webhook URL is required", 400);
   if (events.length === 0) throw new ApiError("At least one event type is required", 400);
 
+  // SSRF protection — validate URL scheme and block private/internal addresses
+  let parsed: URL;
+  try {
+    parsed = new URL(url.trim());
+  } catch {
+    throw new ApiError("Invalid webhook URL format", 400);
+  }
+  if (parsed.protocol !== "https:") {
+    throw new ApiError("Only HTTPS webhook URLs are allowed", 400);
+  }
+  const hostname = parsed.hostname.toLowerCase();
+  if (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "::1" ||
+    hostname.startsWith("10.") ||
+    hostname.startsWith("172.") ||
+    hostname.startsWith("192.168.") ||
+    hostname === "169.254.169.254" ||
+    hostname.endsWith(".internal") ||
+    hostname.endsWith(".local")
+  ) {
+    throw new ApiError("Webhook URL cannot target private or internal addresses", 400);
+  }
+
   // Validate event types
   const invalid = events.filter(e => !(e in WEBHOOK_EVENTS));
   if (invalid.length > 0) {

@@ -151,8 +151,8 @@ export async function deleteApiKey(businessId: string, id: string): Promise<void
 }
 
 /** Check if a business has a specific scope on any active API key. */
-export async function hasScope(businessId: string, _scope: string): Promise<boolean> {
-  const count = await db.apiKey.count({
+export async function hasScope(businessId: string, scope: string): Promise<boolean> {
+  const keys = await db.apiKey.findMany({
     where: {
       businessId,
       revokedAt: null,
@@ -161,6 +161,10 @@ export async function hasScope(businessId: string, _scope: string): Promise<bool
         { expiresAt: { gt: new Date() } },
       ],
     },
+    select: { scopes: true },
   });
-  return count > 0;
+  return keys.some((k) => {
+    const parsed = parseScopes(k.scopes);
+    return parsed.includes(scope) || parsed.includes("*");
+  });
 }

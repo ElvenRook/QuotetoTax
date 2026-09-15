@@ -36,9 +36,11 @@ function rateLimit(bucketKey: string, opts: { limit: number; windowMs: number })
 
 export function rateLimitHeaders(bucketKey: string, opts: { limit: number; windowMs: number }): NextResponse | null {
   if (rateLimit(bucketKey, opts)) return null;
+  const entry = buckets.get(bucketKey);
+  const retryAfter = entry ? Math.max(1, Math.ceil((entry.resetAt - Date.now()) / 1000)) : 60;
   return NextResponse.json(
     { ok: false, error: "Too many requests. Please try again shortly." },
-    { status: 429 },
+    { status: 429, headers: { "Retry-After": String(retryAfter) } },
   );
 }
 

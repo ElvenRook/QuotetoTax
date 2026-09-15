@@ -13,7 +13,7 @@ export async function authenticateApiKey(req: NextRequest): Promise<{
 }> {
   const authHeader = req.headers.get("authorization");
   if (!authHeader?.startsWith("Bearer ")) {
-    throw new ApiKeyAuthError("Missing or invalid Authorization header. Use: Bearer qm_live_xxxx");
+    throw new ApiKeyAuthError("Missing or invalid Authorization header");
   }
 
   const key = authHeader.substring(7).trim();

@@ -169,3 +169,45 @@ export async function markAllRead(userId: string): Promise<void> {
     // best-effort
   }
 }
+
+// ----------------------------------------------------------------------------
+// Convenience: notify an assigned user (lookup business → create notification)
+// ----------------------------------------------------------------------------
+
+export interface NotifyAssignedInput {
+  businessId: string;
+  userId: string;
+  actorId: string | null;
+  type: NotificationType;
+  title: string;
+  body?: string | null;
+  resourceType?: string | null;
+  resourceId?: string | null;
+}
+
+/**
+ * Best-effort notification to an assigned user. Looks up the business to get
+ * the organizationId, then fires createNotification. Never throws.
+ */
+export async function notifyAssignedUser(input: NotifyAssignedInput): Promise<void> {
+  try {
+    const biz = await db.business.findUnique({
+      where: { id: input.businessId },
+      select: { organizationId: true },
+    });
+    if (!biz?.organizationId) return;
+    await createNotification({
+      userId: input.userId,
+      organizationId: biz.organizationId,
+      businessId: input.businessId,
+      actorId: input.actorId,
+      type: input.type,
+      title: input.title,
+      body: input.body ?? null,
+      resourceType: input.resourceType ?? null,
+      resourceId: input.resourceId ?? null,
+    });
+  } catch {
+    // best-effort — notification failures must never break the caller
+  }
+}

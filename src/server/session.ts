@@ -57,6 +57,7 @@ export async function getSession(): Promise<SessionResult | null> {
 export async function requireUser(): Promise<SessionResult> {
   const result = await getSession();
   if (!result?.user) redirect("/auth/signin");
+  await require2faPage(result!);
   return result!;
 }
 
@@ -78,6 +79,7 @@ export async function requireBusiness(): Promise<{
 export async function requireApiUser(): Promise<SessionResult> {
   const result = await getSession();
   if (!result?.user) throw new ApiError("Not signed in", 401);
+  await require2fa(result!);
   return result!;
 }
 

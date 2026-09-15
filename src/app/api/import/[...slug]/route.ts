@@ -261,6 +261,7 @@ export async function GET(
   { params }: { params: Promise<{ slug: string[] }> },
 ) {
   try {
+    const orgCtx = await requireOrg();
     const { slug } = await params;
     const typeParam = slug[0];
     const depth = req.nextUrl.searchParams.get("depth") ?? undefined;
@@ -270,6 +271,8 @@ export async function GET(
     }
 
     const type = typeParam as ImportType;
+    authorizeOrg(orgCtx, getPermissionForType(type));
+
     const template = getTemplate(type, depth);
 
     if (!template) {

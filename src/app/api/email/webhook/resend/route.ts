@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { handleEmailWebhook, secretsEqual } from "@/server/email";
 import { env } from "@/lib/env";
-import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
+import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 
@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
     // of the auth check (the limiter runs before any DB work).
     const limited = rateLimitHeaders(`email-webhook-resend:${getClientIp(req)}`, { limit: 60, windowMs: 60_000 });
     if (limited) return limited;
-    if (!authorized(req)) return jsonOk({ handled: 0, error: "unauthorized" });
+    if (!authorized(req)) return jsonError("Unauthorized", 401);
 
     const body = await req.json().catch(() => null);
     const parsed = resendBodySchema.safeParse(body);

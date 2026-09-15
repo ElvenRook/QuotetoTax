@@ -106,7 +106,7 @@ const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB — mirrors the app's body cap
 // match. `%2e` is a dotted segment and `%2f` a slash in disguise (traversal
 // attempts in a single layer).
 const SCANNER_PATTERN =
-  /(^|\/)(\.\.)(\/|$)|%2e%2e|%2f|\.php(\?|$)|wp-|\.env$|etc\/passwd|\.git\/|\.aws\/|\.ssh\/|shell\.php/i;
+  /(^|\/)(\.\.)(\/|$)|%2e%2e|%2f|\.php(\?|$)|wp-(admin|content|includes|login)|\.env$|etc\/passwd|\.git\/|\.aws\/|\.ssh\/|shell\.php/i;
 
 function rejectIfMalformed(request: NextRequest, requestId: string): NextResponse | null {
   const { pathname } = request.nextUrl;

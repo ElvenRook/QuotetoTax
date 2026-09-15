@@ -3,7 +3,7 @@ import "server-only";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { resolveBusiness } from "@/server/businesses";
-import { createNotification, NOTIFICATION_TYPES } from "@/server/notifications";
+import { NOTIFICATION_TYPES, notifyAssignedUser } from "@/server/notifications";
 import { renderQuoteNumber } from "@/lib/calc/numbering";
 import { computeBreakdown } from "@/lib/calc/quote";
 import type { CalcConfig, CalcLineItemInput } from "@/lib/calc/types";
@@ -37,8 +37,6 @@ export { RETAIN_REJECTED_QUOTES_YEARS, rejectedQuotePastRetention, purgeRetiredQ
  *  - `question` — see recompute, which is the only writer of *Pence columns
  */
 
-// toNum — imported from @/lib/utils
-
 /**
  * Look up just the quote number of a source quotation (for re-quote indicator).
  * Returns null if the source doesn't exist or isn't accessible.
@@ -50,8 +48,6 @@ export async function getSourceQuoteNumber(businessId: string, sourceId: string)
   });
   return row?.quoteNumber ?? null;
 }
-
-// resolveBusiness — imported from @/server/businesses
 
 // ----------------------------------------------------------------------------
 // Creation / retrieval
@@ -279,20 +275,16 @@ export async function updateQuote(
 
   // Emit notification for assignment change (best-effort, after transaction commits)
   if (patch.assignedToId !== undefined && patch.assignedToId) {
-    const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true, name: true } });
-    if (biz?.organizationId) {
-      createNotification({
-        userId: patch.assignedToId,
-        organizationId: biz.organizationId,
-        businessId,
-        actorId: ownerId,
-        type: NOTIFICATION_TYPES.QUOTATION_ASSIGNED,
-        title: `Quotation assigned to you`,
-        body: `You have been assigned to a quotation by ${biz.name}.`,
-        resourceType: "quotation",
-        resourceId: quoteId,
-      });
-    }
+    notifyAssignedUser({
+      businessId,
+      userId: patch.assignedToId,
+      actorId: ownerId,
+      type: NOTIFICATION_TYPES.QUOTATION_ASSIGNED,
+      title: "Quotation assigned to you",
+      body: `You have been assigned to a quotation.`,
+      resourceType: "quotation",
+      resourceId: quoteId,
+    });
   }
 
   return result;
@@ -550,6 +542,33 @@ export async function requoteQuote(ownerId: string, quoteId: string) {
 // Status
 // ----------------------------------------------------------------------------
 
+/** Assert that a quotation has no unreviewed AI content. */
+async function assertQuoteAiReviewed(
+  tx: Prisma.TransactionClient,
+  quoteId: string,
+) {
+  const quote = await tx.quotation.findFirst({
+    where: { id: quoteId },
+    select: { aiWarningsJson: true },
+  });
+  if (!quote) throw new ApiError("Quotation not found", 404);
+  if (quote.aiWarningsJson) {
+    throw new ApiError(
+      "This quotation contains AI-drafted content that has not been reviewed. Review it before sending.",
+      409,
+    );
+  }
+  const pending = await tx.quotationLineItem.count({
+    where: { quotationId: quoteId, isAiSuggested: true, isConfirmed: false },
+  });
+  if (pending > 0) {
+    throw new ApiError(
+      `This quotation has ${pending} AI-suggested line item${pending === 1 ? "" : "s"} that ${pending === 1 ? "has" : "have"} not been reviewed. Confirm or remove them before sending.`,
+      409,
+    );
+  }
+}
+
 export async function setQuoteStatus(businessId: string, quoteId: string, status: QuoteStatus, ownerId: string) {
   const txResult = await db.$transaction(async (tx) => {
     const quote = await tx.quotation.findFirst({ where: { id: quoteId, businessId } });
@@ -577,21 +596,7 @@ export async function setQuoteStatus(businessId: string, quoteId: string, status
 
     // AI review gate: never send a quotation with unconfirmed AI-suggested items.
     if (status === "SENT") {
-      const pending = await tx.quotationLineItem.count({
-        where: { quotationId: quoteId, isAiSuggested: true, isConfirmed: false },
-      });
-      if (pending > 0) {
-        throw new ApiError(
-          `This quotation has ${pending} AI-suggested line item${pending === 1 ? "" : "s"} that ${pending === 1 ? "has" : "have"} not been reviewed. Confirm or remove them before sending.`,
-          409,
-        );
-      }
-      if (quote.aiWarningsJson) {
-        throw new ApiError(
-          "This quotation contains AI-drafted content that has not been reviewed. Review it before sending.",
-          409,
-        );
-      }
+      await assertQuoteAiReviewed(tx, quoteId);
     }
 
     const now = new Date();
@@ -639,20 +644,16 @@ export async function setQuoteStatus(businessId: string, quoteId: string, status
 
   // Fire-and-forget: notify the assigned user of the status change (after transaction commits)
   if (txResult.assignedToId && txResult.assignedToId !== ownerId) {
-    const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true, name: true } });
-    if (biz?.organizationId) {
-      createNotification({
-        userId: txResult.assignedToId,
-        organizationId: biz.organizationId,
-        businessId,
-        actorId: ownerId,
-        type: NOTIFICATION_TYPES.QUOTATION_STATUS_CHANGED,
-        title: `Quotation ${txResult.quoteNumber} status changed`,
-        body: `Status changed from ${txResult.prevStatus} to ${status}.`,
-        resourceType: "quotation",
-        resourceId: quoteId,
-      });
-    }
+    notifyAssignedUser({
+      businessId,
+      userId: txResult.assignedToId,
+      actorId: ownerId,
+      type: NOTIFICATION_TYPES.QUOTATION_STATUS_CHANGED,
+      title: `Quotation ${txResult.quoteNumber} status changed`,
+      body: `Status changed from ${txResult.prevStatus} to ${status}.`,
+      resourceType: "quotation",
+      resourceId: quoteId,
+    });
   }
 
   return txResult.result;

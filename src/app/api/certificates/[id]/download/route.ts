@@ -23,13 +23,16 @@ export async function GET(
     }
 
     const fileBuffer = await readAttachmentFile(cert.pdfPath);
-    const filename = cert.originalFileName || `certificate-${cert.certificateNumber}.pdf`;
+    const rawFilename = cert.originalFileName || `certificate-${cert.certificateNumber}.pdf`;
+    // Sanitize filename: strip control characters and quotes to prevent header injection
+    const safeFilename = rawFilename.replace(/[\r\n\x00-\x1f]/g, "_").replace(/"/g, "_");
 
     return new Response(new Uint8Array(fileBuffer), {
       headers: {
         "Content-Type": cert.mimeType || "application/octet-stream",
-        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Content-Disposition": `attachment; filename="${safeFilename}"; filename*=UTF-8''${encodeURIComponent(rawFilename)}`,
         "Cache-Control": "private, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (e) {

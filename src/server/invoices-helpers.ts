@@ -7,13 +7,14 @@
  */
 
 import { mulBp } from "@/lib/money";
-import { lineSubtotalPence } from "@/lib/calc/invoice";
+import { lineSubtotalPence, computeInvoiceTotals } from "@/lib/calc/invoice";
 export { lineSubtotalPence };
 import { toNum } from "@/lib/utils";
 import { toISODate } from "@/lib/format";
 import { retainUntilFor as retentionDate } from "@/lib/retention";
 import type { InvoiceStatus } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
+import { ApiError } from "@/server/errors";
 
 // ----------------------------------------------------------------------------
 // Payment status computation
@@ -439,4 +440,91 @@ function serializePayment(p: Prisma.InvoicePaymentGetPayload<Record<string, neve
     bouncedAt: p.bouncedAt?.toISOString() ?? null,
     bounceReason: p.bounceReason,
   };
+}
+
+// ----------------------------------------------------------------------------
+// Persist (write line items + recompute totals) — shared by invoices & credit notes
+// ----------------------------------------------------------------------------
+
+/** Map invoice line-item inputs to Prisma create payloads with BigInt coercion. */
+export function buildInvoiceLineData(lineItems: InvoiceLineItemInput[], invoiceId: string): Prisma.InvoiceLineItemCreateManyInput[] {
+  return lineItems.map((li, i) => {
+    const subtotal = lineSubtotalPence(li);
+    return {
+      invoiceId,
+      description: li.description,
+      quantity: li.quantity,
+      unit: li.unit,
+      unitCostPence: li.unitCostPence !== null && li.unitCostPence !== undefined ? BigInt(li.unitCostPence) : null,
+      labourHours: li.labourHours,
+      labourRatePencePerHour: li.labourRatePencePerHour !== null && li.labourRatePencePerHour !== undefined ? BigInt(li.labourRatePencePerHour) : null,
+      vatRateBp: li.vatRateBp,
+      sortOrder: i,
+      isManual: li.isManual ?? true,
+      isAiSuggested: li.isAiSuggested ?? false,
+      isConfirmed: li.isConfirmed ?? true,
+      subtotalPence: BigInt(subtotal),
+      totalPence: BigInt(subtotal),
+    };
+  });
+}
+
+/** Persist line items + recompute invoice totals. Used by both invoices and credit notes. */
+export async function persistInvoice(
+  tx: Prisma.TransactionClient,
+  invoiceId: string,
+  lineItems: InvoiceLineItemInput[],
+  vatRateBp: number,
+  isCisReverseCharge: boolean,
+) {
+  const data = buildInvoiceLineData(lineItems, invoiceId);
+  if (data.length > 0) {
+    await tx.invoiceLineItem.createMany({ data });
+  }
+  const totals = computeInvoiceTotals(lineItems, { vatRateBp, isCisReverseCharge });
+  await tx.invoice.update({
+    where: { id: invoiceId },
+    data: {
+      netSubtotalPence: BigInt(totals.netSubtotalPence),
+      vatAmountPence: BigInt(totals.vatAmountPence),
+      grandTotalPence: BigInt(totals.grandTotalPence),
+      cisVatWouldHaveBeenPence: totals.cisVatWouldHaveBeenPence === null ? null : BigInt(totals.cisVatWouldHaveBeenPence),
+      isComputed: true,
+    },
+  });
+  const row = await tx.invoice.findFirst({ where: { id: invoiceId }, include: INVOICE_INCLUDE });
+  if (!row) throw new ApiError("Invoice not found", 404);
+  return row;
+}
+
+// ----------------------------------------------------------------------------
+// AI review gate — throws if unconfirmed AI content blocks send/issue/share
+// ----------------------------------------------------------------------------
+
+/** Assert that an invoice (or credit note) has no unreviewed AI content. */
+export async function assertInvoiceAiReviewed(
+  tx: Prisma.TransactionClient,
+  invoiceId: string,
+  label: string = "invoice",
+) {
+  const inv = await tx.invoice.findFirst({
+    where: { id: invoiceId },
+    select: { aiWarningsJson: true },
+  });
+  if (!inv) throw new ApiError("Invoice not found", 404);
+  if (inv.aiWarningsJson) {
+    throw new ApiError(
+      `This ${label} contains AI-drafted content that has not been reviewed. Review it before sending.`,
+      409,
+    );
+  }
+  const pending = await tx.invoiceLineItem.count({
+    where: { invoiceId, isAiSuggested: true, isConfirmed: false },
+  });
+  if (pending > 0) {
+    throw new ApiError(
+      `This ${label} has ${pending} AI-suggested line item${pending === 1 ? "" : "s"} that ${pending === 1 ? "has" : "have"} not been reviewed. Confirm or remove them before sending.`,
+      409,
+    );
+  }
 }

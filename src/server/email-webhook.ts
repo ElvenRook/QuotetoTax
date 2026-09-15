@@ -51,6 +51,10 @@ export async function handleEmailWebhook(input: { secret: string; messageId: str
 export function secretsEqual(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
   const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) return false;
+  if (bufA.length !== bufB.length) {
+    // Compare against a dummy buffer of the same length to keep timing constant
+    timingSafeEqual(bufA, Buffer.alloc(bufA.length));
+    return false;
+  }
   return timingSafeEqual(bufA, bufB);
 }

@@ -3,6 +3,7 @@ import "server-only";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { log } from "@/lib/log";
+import { mulBp } from "@/lib/money";
 
 // ---------------------------------------------------------------------------
 // Purchase Orders — CRUD + status transitions + activity log
@@ -455,7 +456,7 @@ export async function updatePurchaseOrder(
 
     const settings = await db.businessSettings.findUnique({ where: { businessId } });
     const vatBp = settings?.vatRateBp ?? 2000;
-    const vatAmount = (subtotalPence * BigInt(vatBp)) / 10000n;
+    const vatAmount = BigInt(mulBp(Number(subtotalPence), vatBp));
     const totalPence = subtotalPence + vatAmount;
 
     data.subtotalPence = subtotalPence;

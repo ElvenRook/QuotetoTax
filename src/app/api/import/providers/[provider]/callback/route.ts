@@ -52,7 +52,7 @@ export async function GET(
     log("error", "oauth.callback_exception", { error: String(e) });
     const appUrl = process.env.APP_URL || "http://localhost:3000";
     return Response.redirect(
-      `${appUrl}/import?error=${encodeURIComponent(`Connection failed: ${String(e)}`)}`,
+      `${appUrl}/import?error=${encodeURIComponent("Connection failed. Please try again.")}`,
     );
   }
 }
