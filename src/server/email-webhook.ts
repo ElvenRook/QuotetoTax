@@ -15,7 +15,7 @@ import { env } from "@/lib/env";
  * Returns a redacted projection ({ id, status }) — never the recipient/subject/
  * body of another tenant's email.
  */
-export async function handleEmailWebhook(input: { secret: string; messageId: string; status: string; error?: string | null; provider?: string }): Promise<{ id: string; status: string }> {
+export async function handleEmailWebhook(input: { secret: string; messageId: string; status: string; error?: string | null; provider?: string }): Promise<{ id: string; status: string; updated: boolean }> {
   if (!env.webhookSecret) throw new ApiError("Unauthorized", 401);
   if (!secretsEqual(input.secret, env.webhookSecret)) throw new ApiError("Unauthorized", 401);
 
@@ -34,9 +34,9 @@ export async function handleEmailWebhook(input: { secret: string; messageId: str
 
   const current = record.status;
   const terminal = current === "BOUNCED" || current === "FAILED";
-  if (terminal) return { id: record.id, status: record.status }; // terminal states are final — never regress
-  if (status === "OPENED" && current === "OPENED") return { id: record.id, status: record.status }; // already opened
-  if (status === "DELIVERED" && (current === "OPENED" || current === "DELIVERED")) return { id: record.id, status: record.status };
+  if (terminal) return { id: record.id, status: record.status, updated: false }; // terminal states are final — never regress
+  if (status === "OPENED" && current === "OPENED") return { id: record.id, status: record.status, updated: false }; // already opened
+  if (status === "DELIVERED" && (current === "OPENED" || current === "DELIVERED")) return { id: record.id, status: record.status, updated: false };
 
   const data: { status: "DELIVERED" | "OPENED" | "BOUNCED" | "FAILED"; deliveredAt?: Date; openedAt?: Date; error?: string } = { status: status as "DELIVERED" | "OPENED" | "BOUNCED" | "FAILED" };
   if (status === "DELIVERED") data.deliveredAt = new Date();
@@ -44,7 +44,7 @@ export async function handleEmailWebhook(input: { secret: string; messageId: str
   if ((status === "BOUNCED" || status === "FAILED") && input.error) data.error = input.error.slice(0, 500);
 
   const updated = await db.emailRecord.update({ where: { id: record.id }, data });
-  return { id: updated.id, status: updated.status };
+  return { id: updated.id, status: updated.status, updated: true };
 }
 
 /** Constant-time comparison for shared secrets. */

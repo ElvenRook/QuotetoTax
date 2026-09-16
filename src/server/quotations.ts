@@ -20,6 +20,7 @@ import {
   serializeQuote,
 } from "@/server/quotations-types";
 import { RETAIN_REJECTED_QUOTES_YEARS } from "@/server/quotations-gdpr";
+import { dispatchWebhookEvent } from "@/server/webhooks";
 
 // Re-export for external consumers
 export type { QuoteDto, QuotePatch, QuoteLineItemInput, QuoteListOptions, LineItemDto } from "@/server/quotations-types";
@@ -56,7 +57,7 @@ export async function getSourceQuoteNumber(businessId: string, sourceId: string)
 export async function createQuoteDraft(ownerId: string, opts: { clientId?: string | null; title?: string } = {}) {
   const { businessId, settings } = await resolveBusiness(ownerId);
 
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     // Serialise the sequence inside the write transaction (single-writer SQLite).
     const business = await tx.business.findUnique({ where: { id: businessId } });
     if (!business) throw new ApiError("No business profile found", 404);
@@ -95,6 +96,9 @@ export async function createQuoteDraft(ownerId: string, opts: { clientId?: strin
     await tx.business.update({ where: { id: businessId }, data: { quoteSeq: seq } });
     return serializeQuote(quote);
   });
+
+  dispatchWebhookEvent(businessId, "quotation.created", result.id).catch(() => {});
+  return result;
 }
 
 export async function getQuoteForOwner(ownerId: string, businessId: string, quoteId: string) {
@@ -422,7 +426,7 @@ async function copyQuoteToDraft(
   opts: { keepContent?: boolean; transformTitle?: (t: string) => string; requireNonArchived?: boolean } = {},
 ) {
   const { businessId, settings } = await resolveBusiness(ownerId);
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     const source = await tx.quotation.findFirst({ where: { id: quoteId, businessId }, include: { lineItems: true } });
     if (!source) throw new ApiError("Quotation not found", 404);
     if (opts.requireNonArchived && source.status === "ARCHIVED") {
@@ -511,6 +515,9 @@ async function copyQuoteToDraft(
     const withTotals = await applyTotals(tx, copy.id, full);
     return serializeQuote(withTotals);
   });
+
+  dispatchWebhookEvent(businessId, "quotation.created", result.id).catch(() => {});
+  return result;
 }
 
 // ----------------------------------------------------------------------------
@@ -654,6 +661,12 @@ export async function setQuoteStatus(businessId: string, quoteId: string, status
       resourceType: "quotation",
       resourceId: quoteId,
     });
+  }
+
+  // Fire-and-forget: dispatch webhook event for status changes
+  const webhookEvent = `quotation.${status.toLowerCase()}` as "quotation.sent" | "quotation.accepted" | "quotation.rejected";
+  if (webhookEvent === "quotation.sent" || webhookEvent === "quotation.accepted" || webhookEvent === "quotation.rejected") {
+    dispatchWebhookEvent(businessId, webhookEvent, quoteId).catch(() => {});
   }
 
   return txResult.result;

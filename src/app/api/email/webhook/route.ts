@@ -31,11 +31,13 @@ export async function POST(req: NextRequest) {
       status: parsed.data.status,
       error: parsed.data.error ?? undefined,
     });
-    await writeAudit({
-      action: `email.webhook.${record.status.toLowerCase()}`,
-      metadata: { emailRecordId: record.id },
-      ip: getClientIp(req),
-    });
+    if (record.updated) {
+      await writeAudit({
+        action: `email.webhook.${record.status.toLowerCase()}`,
+        metadata: { emailRecordId: record.id },
+        ip: getClientIp(req),
+      });
+    }
 
     return jsonOk({ emailRecord: record });
   } catch (e) {

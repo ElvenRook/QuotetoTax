@@ -19,6 +19,7 @@ import {
   INVOICE_INCLUDE,
   serializeInvoice,
 } from "@/server/invoices-helpers";
+import { dispatchWebhookEvent } from "@/server/webhooks";
 import type { InvoiceLineItemInput } from "@/server/invoices-helpers";
 import type { Prisma } from "@prisma/client";
 
@@ -179,7 +180,7 @@ export async function allocateCreditNote(
   targetInvoiceId: string,
   ownerId: string,
 ) {
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     // Validate the credit note
     const cn = await tx.invoice.findFirst({
       where: { id: creditNoteId, businessId },
@@ -267,6 +268,13 @@ export async function allocateCreditNote(
 
     return serializeInvoice(updatedTarget);
   });
+
+  // Fire-and-forget: dispatch webhook event if target invoice is now fully paid
+  if (result.status === "PAID") {
+    dispatchWebhookEvent(businessId, "invoice.paid", targetInvoiceId).catch(() => {});
+  }
+
+  return result;
 }
 
 // ----------------------------------------------------------------------------

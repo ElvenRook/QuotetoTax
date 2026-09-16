@@ -13,6 +13,7 @@ import { log } from "@/lib/log";
 import { resolveBusiness } from "@/server/businesses";
 import { scheduleRemindersForInvoice, schedulePreDueReminder } from "@/server/reminders";
 import type { Prisma, InvoiceStatus } from "@prisma/client";
+import { dispatchWebhookEvent } from "@/server/webhooks";
 
 // Re-export pure helpers (types, serialization, bill-to, interest, etc.)
 export {
@@ -135,7 +136,7 @@ export async function createInvoiceFromQuotation(
   opts: { isCisReverseCharge?: boolean; cisDeductionRate?: number; clientIsBusiness?: boolean; paymentDueDays?: number; title?: string } = {},
 ) {
   const { businessId, organizationId, vatNumber, settings } = await resolveBusiness(ownerId);
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     const quote = await tx.quotation.findFirst({
       where: { id: quotationId, businessId },
       include: { lineItems: { orderBy: { sortOrder: "asc" } }, client: true },
@@ -224,6 +225,9 @@ export async function createInvoiceFromQuotation(
     const row = await persistInvoice(tx, invoice.id, lineItems, quote.vatRateBp, opts.isCisReverseCharge ?? false);
     return serializeInvoice(row);
   });
+
+  dispatchWebhookEvent(businessId, "invoice.created", result.id).catch(() => {});
+  return result;
 }
 
 /** Create a manual invoice from scratch. */
@@ -241,7 +245,7 @@ export async function createManualInvoice(
   } = {},
 ) {
   const { businessId, organizationId, vatNumber, settings } = await resolveBusiness(ownerId);
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     const clientId: string | null = input.clientId ?? null;
     const client = clientId
       ? await tx.client.findFirst({ where: { id: clientId, businessId, deletedAt: null } })
@@ -282,6 +286,9 @@ export async function createManualInvoice(
     const row = await persistInvoice(tx, invoice.id, input.lineItems ?? [], vatRateBp, input.isCisReverseCharge ?? false);
     return serializeInvoice(row);
   });
+
+  dispatchWebhookEvent(businessId, "invoice.created", result.id).catch(() => {});
+  return result;
 }
 
 // ----------------------------------------------------------------------------
@@ -357,6 +364,8 @@ export async function sweepOverdue(businessId: string): Promise<{ overdueCount: 
           resourceId: inv.id,
         });
       }
+      // Fire-and-forget: dispatch webhook event
+      dispatchWebhookEvent(businessId, "invoice.overdue", inv.id).catch(() => {});
     }
   }
 
@@ -658,6 +667,9 @@ export async function setInvoiceStatus(businessId: string, invoiceId: string, st
           resourceId: invoiceId,
         });
       }
+
+      // Fire-and-forget: dispatch webhook event
+      dispatchWebhookEvent(businessId, "invoice.sent", invoiceId).catch(() => {});
 
       return serializeInvoice(updated);
     }

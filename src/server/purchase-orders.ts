@@ -4,6 +4,7 @@ import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { log } from "@/lib/log";
 import { mulBp } from "@/lib/money";
+import { dispatchWebhookEvent } from "@/server/webhooks";
 
 // ---------------------------------------------------------------------------
 // Purchase Orders — CRUD + status transitions + activity log
@@ -557,6 +558,12 @@ export async function transitionPoStatus(
   }
 
   log("info", "purchase_order.status_changed", { poId: id, from: existing.status, to: nextStatus });
+
+  // Fire-and-forget: dispatch webhook event for RECEIVED status
+  if (nextStatus === "RECEIVED") {
+    dispatchWebhookEvent(existing.businessId, "purchase_order.received", id).catch(() => {});
+  }
+
   return serializePo(row);
 }
 

@@ -71,11 +71,13 @@ export async function POST(req: NextRequest) {
           error: event.data.bounce?.reason ?? undefined,
         });
         handled += 1;
-        await writeAudit({
-          action: `email.webhook.resend.${record.status.toLowerCase()}`,
-          metadata: { emailRecordId: record.id },
-          ip: getClientIp(req),
-        });
+        if (record.updated) {
+          await writeAudit({
+            action: `email.webhook.resend.${record.status.toLowerCase()}`,
+            metadata: { emailRecordId: record.id },
+            ip: getClientIp(req),
+          });
+        }
       } catch {
         // Unknown message id or duplicate — no-op, keep processing the batch.
       }

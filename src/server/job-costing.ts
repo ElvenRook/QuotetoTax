@@ -2,6 +2,7 @@ import "server-only";
 
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
+import { dispatchWebhookEvent } from "@/server/webhooks";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -365,6 +366,9 @@ export async function updateJobStatus(
     include: JOB_INCLUDE,
   });
 
+  // Fire-and-forget: dispatch webhook event
+  dispatchWebhookEvent(businessId, "job.status_changed", jobId).catch(() => {});
+
   return serializeJob(updated);
 }
 
@@ -486,7 +490,7 @@ export async function convertJobToInvoice(
   });
   if (!settings) throw new ApiError("Business settings not found", 404);
 
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     // Generate invoice number
     const now = new Date();
     const seq = await tx.business.upsert({
@@ -635,6 +639,12 @@ export async function convertJobToInvoice(
       invoiceNumber: invoice.invoiceNumber,
     };
   });
+
+  // Fire-and-forget: dispatch webhook events
+  dispatchWebhookEvent(businessId, "job.status_changed", jobId).catch(() => {});
+  dispatchWebhookEvent(businessId, "invoice.created", result.invoiceId).catch(() => {});
+
+  return result;
 }
 
 // ---------------------------------------------------------------------------

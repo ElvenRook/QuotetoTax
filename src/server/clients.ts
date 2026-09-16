@@ -4,6 +4,7 @@ import { db } from "@/server/db";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "@/server/errors";
 import { dedupeInFile } from "@/lib/csv-clients";
+import { dispatchWebhookEvent } from "@/server/webhooks";
 
 /**
  * Client DAO — every query is tenant-scoped by businessId, which is derived
@@ -97,7 +98,7 @@ export async function getClientForOwner(businessId: string, clientId: string) {
 
 export async function createClient(businessId: string, orgId: string, data: ClientInput) {
   const { customValues, ...rest } = data;
-  return db.client.create({
+  const client = await db.client.create({
     data: {
       businessId,
       organizationId: orgId,
@@ -106,6 +107,8 @@ export async function createClient(businessId: string, orgId: string, data: Clie
       ...(customValues && Object.keys(customValues).length > 0 ? { customValues } : {}),
     },
   });
+  dispatchWebhookEvent(businessId, "client.created", client.id).catch(() => {});
+  return client;
 }
 
 export async function updateClient(businessId: string, clientId: string, data: Partial<ClientInput>) {
@@ -120,19 +123,23 @@ export async function updateClient(businessId: string, clientId: string, data: P
     payload.customValues =
       data.customValues && Object.keys(data.customValues).length > 0 ? data.customValues : Prisma.JsonNull;
   }
-  return db.client.update({
+  const updated = await db.client.update({
     where: { id: clientId },
     data: payload,
   });
+  dispatchWebhookEvent(businessId, "client.updated", clientId).catch(() => {});
+  return updated;
 }
 
 export async function softDeleteClient(businessId: string, clientId: string) {
   const existing = await db.client.findFirst({ where: { id: clientId, businessId, deletedAt: null } });
   if (!existing) throw new ApiError("Client not found", 404);
-  return db.client.update({
+  const result = await db.client.update({
     where: { id: clientId },
     data: { deletedAt: new Date() },
   });
+  dispatchWebhookEvent(businessId, "client.deleted", clientId).catch(() => {});
+  return result;
 }
 
 // ---------------------------------------------------------------------------

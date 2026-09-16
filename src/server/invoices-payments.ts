@@ -20,6 +20,7 @@ import {
   INVOICE_INCLUDE,
   serializeInvoice,
 } from "@/server/invoices-helpers";
+import { dispatchWebhookEvent } from "@/server/webhooks";
 
 // ----------------------------------------------------------------------------
 // Record payment
@@ -119,6 +120,8 @@ export async function recordInvoicePayment(
   // Cancel payment reminders outside the transaction to avoid timeout
   if (result.fullyPaid) {
     await cancelRemindersForInvoice(invoiceId);
+    // Fire-and-forget: dispatch webhook event
+    dispatchWebhookEvent(businessId, "invoice.paid", invoiceId).catch(() => {});
   }
 
   // Fire-and-forget payment receipt email to client

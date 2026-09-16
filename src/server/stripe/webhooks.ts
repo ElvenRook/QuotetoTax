@@ -1,4 +1,5 @@
 import Stripe from "stripe";
+import { Prisma } from "@prisma/client";
 import { db } from "@/server/db";
 import { env } from "@/lib/env";
 import { recordStripePayment } from "@/server/stripe/payments";
@@ -145,14 +146,22 @@ async function handleCheckoutCompleted(
   }
 
   if (session.payment_intent && typeof session.payment_intent === "string") {
-    const result = await recordStripePayment({
-      businessId,
-      invoiceId,
-      amountPence: session.amount_total ?? 0,
-      stripeSessionId: session.id,
-      stripePaymentIntentId: session.payment_intent,
-      paymentRef: `stripe-${session.id}`,
-    });
+    let result;
+    try {
+      result = await recordStripePayment({
+        businessId,
+        invoiceId,
+        amountPence: session.amount_total ?? 0,
+        stripeSessionId: session.id,
+        stripePaymentIntentId: session.payment_intent,
+        paymentRef: `stripe-${session.id}`,
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+        return { handled: true, message: "Payment already recorded (duplicate)" };
+      }
+      throw e;
+    }
 
     return {
       handled: true,
@@ -183,14 +192,22 @@ async function handleAsyncPaymentSucceeded(
       return { handled: true, message: "Async payment already recorded" };
     }
 
-    const result = await recordStripePayment({
-      businessId,
-      invoiceId,
-      amountPence: session.amount_total ?? 0,
-      stripeSessionId: session.id,
-      stripePaymentIntentId: session.payment_intent,
-      paymentRef: `stripe-async-${session.id}`,
-    });
+    let result;
+    try {
+      result = await recordStripePayment({
+        businessId,
+        invoiceId,
+        amountPence: session.amount_total ?? 0,
+        stripeSessionId: session.id,
+        stripePaymentIntentId: session.payment_intent,
+        paymentRef: `stripe-async-${session.id}`,
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+        return { handled: true, message: "Async payment already recorded (duplicate)" };
+      }
+      throw e;
+    }
 
     return {
       handled: true,
@@ -236,13 +253,21 @@ async function handlePaymentIntentSucceeded(
     return { handled: true, message: "Payment intent already recorded" };
   }
 
-  const result = await recordStripePayment({
-    businessId,
-    invoiceId,
-    amountPence: paymentIntent.amount_received,
-    stripePaymentIntentId: paymentIntent.id,
-    paymentRef: `stripe-pi-${paymentIntent.id}`,
-  });
+  let result;
+  try {
+    result = await recordStripePayment({
+      businessId,
+      invoiceId,
+      amountPence: paymentIntent.amount_received,
+      stripePaymentIntentId: paymentIntent.id,
+      paymentRef: `stripe-pi-${paymentIntent.id}`,
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      return { handled: true, message: "Payment intent already recorded (duplicate)" };
+    }
+    throw e;
+  }
 
   return {
     handled: true,
@@ -304,6 +329,12 @@ async function handleChargeRefunded(
 
   if (!existing) {
     return { handled: false, message: `No payment found for PI ${paymentIntentId}` };
+  }
+
+  // Idempotency guard: skip if a refund note already exists for this payment
+  const refundMarker = "Refunded:";
+  if (existing.notes && existing.notes.includes(refundMarker)) {
+    return { handled: true, message: `Refund already recorded for payment ${existing.id}` };
   }
 
   // Mark payment as refunded (update notes, don't delete)

@@ -8,6 +8,7 @@ import { sendQuoteAcceptedNotification, sendQuoteDeclinedNotification, sendSigne
 import { renderSignedQuotePdf } from "@/server/pdf";
 import { saveAttachmentFile } from "@/server/storage";
 import { getShareLink } from "./shares-core";
+import { dispatchWebhookEvent } from "@/server/webhooks";
 
 // ---------------------------------------------------------------------------
 // Quote acceptance workflow
@@ -106,6 +107,9 @@ export async function acceptQuote(token: string, input: AcceptQuoteInput) {
 
   // Notify business owner (best-effort, non-blocking)
   void sendQuoteAcceptedNotification(quote.businessId, quote.quoteNumber, name).catch((e) => log("warn", "fire_and_forget.quote_accepted_notification_failed", { error: e instanceof Error ? e.message : String(e) }));
+
+  // Fire-and-forget: dispatch webhook event
+  dispatchWebhookEvent(quote.businessId, "quotation.accepted", quote.id).catch(() => {});
 
   log("info", "shares.quote_accepted", {
     quoteNumber: quote.quoteNumber,
@@ -260,6 +264,9 @@ export async function signQuote(token: string, input: SignQuoteInput) {
     signedPdfBuffer,
   ).catch((e) => log("warn", "fire_and_forget.signed_quote_email_failed", { error: e instanceof Error ? e.message : String(e) }));
 
+  // Fire-and-forget: dispatch webhook event
+  dispatchWebhookEvent(quote.businessId, "quotation.accepted", quote.id).catch(() => {});
+
   log("info", "shares.quote_signed", {
     quoteNumber: quote.quoteNumber,
     acceptedByName: name,
@@ -370,6 +377,9 @@ export async function declineQuote(token: string, input: DeclineQuoteInput) {
 
   // Notify business owner (best-effort, non-blocking)
   void sendQuoteDeclinedNotification(quote.businessId, quote.quoteNumber, reason).catch((e) => log("warn", "fire_and_forget.quote_declined_notification_failed", { error: e instanceof Error ? e.message : String(e) }));
+
+  // Fire-and-forget: dispatch webhook event
+  dispatchWebhookEvent(quote.businessId, "quotation.rejected", quote.id).catch(() => {});
 
   log("info", "shares.quote_declined", {
     quoteNumber: quote.quoteNumber,

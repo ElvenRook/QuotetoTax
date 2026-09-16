@@ -7,6 +7,7 @@ import { billToSnapshot, type BillToClientSource, nextInvoiceNumber } from "@/se
 import { toISODate } from "@/lib/format";
 import { retainUntilFor } from "@/lib/retention";
 import type { Prisma, RecurringFrequency, RecurringInvoiceStatus, LineItemCategory } from "@prisma/client";
+import { dispatchWebhookEvent } from "@/server/webhooks";
 
 // ----------------------------------------------------------------------------
 // Types
@@ -534,7 +535,7 @@ export async function generateInvoiceFromRecurring(
   recurringId: string,
 ): Promise<{ invoiceId: string; invoiceNumber: string }> {
     const { businessId, organizationId, settings } = await resolveBusiness(ownerId);
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     const recurring = await tx.recurringInvoice.findFirst({
       where: { id: recurringId, businessId },
       include: { lineItems: { orderBy: { sortOrder: "asc" } } },
@@ -646,6 +647,11 @@ export async function generateInvoiceFromRecurring(
 
     return { invoiceId: invoice.id, invoiceNumber };
   });
+
+  // Fire-and-forget: dispatch webhook event
+  dispatchWebhookEvent(businessId, "invoice.created", result.invoiceId).catch(() => {});
+
+  return result;
 }
 
 // nextInvoiceNumber — imported from @/server/invoices

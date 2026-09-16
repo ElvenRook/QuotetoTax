@@ -1117,6 +1117,7 @@ model InvoicePayment {
   stripeSessionId       String? // checkout session ID (cs_xxx)
   stripePaymentIntentId String? // payment intent ID (pi_xxx)
 
+  @@unique([stripePaymentIntentId])
   @@index([businessId])
   @@index([invoiceId, receivedAt])
   @@index([recordedById])
@@ -1191,6 +1192,7 @@ model EmailRecord {
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 
+  @@unique([providerMessageId, provider])
   @@index([businessId, createdAt])
   @@index([quotationId])
   @@index([invoiceId])
