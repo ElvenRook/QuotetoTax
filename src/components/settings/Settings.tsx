@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ShieldEllipsis, Sparkles, CalendarDays, Bell, Users, Clock, CreditCard, Monitor, Plug } from "lucide-react";
+import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ShieldEllipsis, Sparkles, CalendarDays, Bell, Users, Clock, CreditCard, Monitor, Plug, ChevronDown } from "lucide-react";
 import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { PrivacySection } from "@/components/settings/PrivacySection";
@@ -16,10 +16,24 @@ import { BankSection } from "@/components/settings/BankSection";
 import { StripeSection } from "@/components/settings/StripeSection";
 import { IntegrationsSection } from "@/components/settings/IntegrationsSection";
 import { NotificationPreferencesSection } from "@/components/settings/NotificationPreferencesSection";
+import { useRealtimeSync } from "@/components/ui/useRealtimeSync";
 import { cn } from "@/lib/cn";
 import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
 
 type Section = "profile" | "defaults" | "terms" | "bank" | "payments" | "privacy" | "tax" | "reminders" | "integrations" | "notifications";
+
+const SECTION_OPTIONS: Array<{ key: Section; label: string; icon: typeof Building2 }> = [
+  { key: "profile", label: "Business profile", icon: Building2 },
+  { key: "defaults", label: "Quotation & invoice defaults", icon: SlidersHorizontal },
+  { key: "terms", label: "Terms & email", icon: FileText },
+  { key: "bank", label: "Bank details", icon: Landmark },
+  { key: "payments", label: "Online payments", icon: CreditCard },
+  { key: "reminders", label: "Payment reminders", icon: Bell },
+  { key: "notifications", label: "Notification settings", icon: Bell },
+  { key: "tax", label: "Tax quarters", icon: CalendarDays },
+  { key: "privacy", label: "Data & privacy", icon: ShieldEllipsis },
+  { key: "integrations", label: "Integrations", icon: Plug },
+];
 
 interface BusinessData {
   business: {
@@ -85,7 +99,14 @@ interface BusinessData {
 
 export function Settings() {
   const router = useRouter();
-  const [section, setSection] = useState<Section>("profile");
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [section, setSection] = useState<Section>(() => {
+    if (typeof window !== "undefined") {
+      const saved = sessionStorage.getItem("settings:section");
+      if (saved && SECTION_OPTIONS.some((s) => s.key === saved)) return saved as Section;
+    }
+    return "profile";
+  });
   const [data, setData] = useState<BusinessData | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -168,6 +189,13 @@ export function Settings() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    sessionStorage.setItem("settings:section", section);
+    cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [section]);
+
+  useRealtimeSync(useCallback(() => { void load(); }, [load]), ["business"]);
+
   if (!data) {
     return (
       <div>
@@ -200,6 +228,10 @@ export function Settings() {
 
   const setP = (k: string, v: string) => setProfile((p) => ({ ...p, [k]: v }));
   const setS = (k: string, v: string | number | boolean | null) => setSettings((s) => ({ ...s, [k]: v }));
+
+  function changeSection(s: Section) {
+    setSection(s);
+  }
 
   // 0 is a legitimate value (e.g. 0% VAT for a non-VAT-registered business, or a
   // BoE base rate of 0%) — only fall back to the default when the input is empty/invalid.
@@ -299,74 +331,99 @@ export function Settings() {
         These appear on your quotations and emails. Changes apply to new quotations.
       </p>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[220px_1fr]">
-        <nav className="flex flex-wrap gap-2 lg:flex-col" aria-label="Settings sections">
-          {([
-            ["profile", "Business profile", Building2],
-            ["defaults", "Quotation & invoice defaults", SlidersHorizontal],
-            ["terms", "Terms & email", FileText],
-            ["bank", "Bank details", Landmark],
-            ["payments", "Online payments", CreditCard],
-            ["reminders", "Payment reminders", Bell],
-            ["notifications", "Notification settings", Bell],
-            ["tax", "Tax quarters", CalendarDays],
-            ["privacy", "Data & privacy", ShieldEllipsis],
-            ["integrations", "Integrations", Plug],
-          ] as Array<[Section, string, typeof Building2]>).map(([key, label, Icon]) => (
+      <div className="mt-4 grid gap-4 lg:mt-6 lg:grid-cols-[220px_1fr] lg:gap-6">
+        {/* Mobile: dropdown select + sub-page links */}
+        <div className="lg:hidden">
+          <label htmlFor="settings-section" className="sr-only">Settings section</label>
+          <div className="relative">
+            <select
+              id="settings-section"
+              value={section}
+              onChange={(e) => changeSection(e.target.value as Section)}
+              className="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2.5 pr-10 text-sm font-medium text-slate-900 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            >
+              {SECTION_OPTIONS.map((s) => (
+                <option key={s.key} value={s.key}>{s.label}</option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" aria-hidden />
+          </div>
+
+          <div className="mt-4 space-y-1 border-t border-slate-100 pt-4 dark:border-zinc-800">
+            <p className="px-1 text-xs font-medium uppercase tracking-wider text-slate-400 dark:text-zinc-500">Account & access</p>
+            {([
+              ["/settings/security", "Account security", ShieldCheck],
+              ["/settings/sessions", "Sessions", Monitor],
+              ["/settings/team", "Team", Users],
+              ["/settings/audit", "Activity log", Clock],
+            ] as Array<[string, string, typeof Building2]>).map(([href, label, Icon]) => (
+              <Link
+                key={href}
+                href={href}
+                className="flex h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+              >
+                <Icon className="size-4" aria-hidden />
+                {label}
+              </Link>
+            ))}
+            <Link
+              href="/onboarding"
+              className="flex h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+            >
+              <Sparkles className="size-4" aria-hidden />
+              First-run setup
+            </Link>
+          </div>
+        </div>
+
+        {/* Desktop: sidebar nav */}
+        <nav className="hidden flex-col gap-1 lg:flex" aria-label="Settings sections">
+          {SECTION_OPTIONS.map(({ key, label, icon: Icon }) => (
             <button
               key={key}
               type="button"
-              onClick={() => setSection(key)}
+              onClick={() => changeSection(key)}
               aria-current={section === key ? "page" : undefined}
               className={cn(
                 "flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
                 section === key
-                  ? "bg-primary-50 text-primary-800"
-                  : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100",
+                  ? "bg-primary-50 text-primary-800 dark:bg-primary-900/40 dark:text-primary-300"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
               )}
             >
               <Icon className="size-4" aria-hidden />
               {label}
             </button>
           ))}
-          <Link
-            href="/settings/security"
-            className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 dark:text-zinc-400 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
-          >
-            <ShieldCheck className="size-4" aria-hidden />
-            Account security
-          </Link>
-          <Link
-            href="/settings/sessions"
-            className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 dark:text-zinc-400 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
-          >
-            <Monitor className="size-4" aria-hidden />
-            Sessions
-          </Link>
-          <Link
-            href="/settings/team"
-            className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 dark:text-zinc-400 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
-          >
-            <Users className="size-4" aria-hidden />
-            Team
-          </Link>
-          <Link
-            href="/settings/audit"
-            className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 dark:text-zinc-400 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
-          >
-            <Clock className="size-4" aria-hidden />
-            Activity log
-          </Link>
-          <Link
-            href="/onboarding"
-            className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 dark:text-zinc-400 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
-          >
-            <Sparkles className="size-4" aria-hidden />
-            First-run setup
-          </Link>
+          <div className="mt-3 border-t border-slate-100 pt-3 dark:border-zinc-800">
+            <p className="px-3 pb-1 text-xs font-medium uppercase tracking-wider text-slate-400 dark:text-zinc-500">Account & access</p>
+            {([
+              ["/settings/security", "Account security", ShieldCheck],
+              ["/settings/sessions", "Sessions", Monitor],
+              ["/settings/team", "Team", Users],
+              ["/settings/audit", "Activity log", Clock],
+            ] as Array<[string, string, typeof Building2]>).map(([href, label, Icon]) => (
+              <Link
+                key={href}
+                href={href}
+                className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              >
+                <Icon className="size-4" aria-hidden />
+                {label}
+              </Link>
+            ))}
+            <Link
+              href="/onboarding"
+              className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+            >
+              <Sparkles className="size-4" aria-hidden />
+              First-run setup
+            </Link>
+          </div>
         </nav>
 
-        <Card className="p-5 sm:p-6">
+        <div ref={cardRef}>
+        <Card className="p-4 sm:p-5 lg:p-6">
           {section === "integrations" ? (
             <IntegrationsSection />
           ) : (
@@ -427,6 +484,7 @@ export function Settings() {
           </form>
           )}
         </Card>
+        </div>
       </div>
     </div>
   );

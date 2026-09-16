@@ -17,6 +17,7 @@ import type { InvoiceDto } from "@/server/invoices";
 import type { InvoiceStatus } from "@prisma/client";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
+import { useRealtimeSync } from "@/components/ui/useRealtimeSync";
 
 const STATUSES: InvoiceStatus[] = ["DRAFT", "SENT", "PARTIAL", "PAID", "OVERDUE", "VOID", "ISSUED"];
 const TYPES = ["", "INVOICE", "CREDIT_NOTE"] as const;
@@ -72,6 +73,7 @@ export function InvoiceList() {
     [q, status, type, sort, page, mineOnly, currentUserId],
   );
   useRefreshOnFocus(refetch);
+  useRealtimeSync(refetch, ["invoices"]);
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 

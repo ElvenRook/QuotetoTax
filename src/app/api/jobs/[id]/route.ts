@@ -4,6 +4,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { getJobForOwner, updateJobStatus } from "@/server/job-costing";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { broadcast } from "@/server/broadcast";
 import { z } from "zod";
 
 const updateStatusSchema = z.object({
@@ -49,7 +50,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       metadata: { jobId: job.id, status: parsed.data.status },
       ip: getClientIp(req),
     });
-
+    broadcast(businessId, { type: "data-changed", domain: "jobs", id: job.id });
     return jsonOk({ job });
   } catch (e) {
     return handleApiError(e);

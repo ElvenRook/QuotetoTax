@@ -4,6 +4,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { listTimeEntries, startTimeEntry, getRunningTimer } from "@/server/time-tracking";
 import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { timeEntryCreateSchema } from "@/lib/validators";
+import { broadcast } from "@/server/broadcast";
 
 // GET /api/time-entries?userId=...&from=...&to=...&calendarEventId=...&jobId=...
 export async function GET(req: NextRequest) {
@@ -50,6 +51,7 @@ export async function POST(req: NextRequest) {
     }
 
     const entry = await startTimeEntry(orgCtx.businessId, orgCtx.session.user.id, parsed.data);
+    broadcast(orgCtx.businessId, { type: "data-changed", domain: "time-entries", id: entry.id });
     return jsonOk(entry, 201);
   } catch (e) {
     return handleApiError(e);

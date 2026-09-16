@@ -4,6 +4,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { deleteTimeEntry, getTimeEntry, updateTimeEntry } from "@/server/time-tracking";
 import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { timeEntryPatchSchema } from "@/lib/validators";
+import { broadcast } from "@/server/broadcast";
 
 // GET /api/time-entries/[id]
 export async function GET(
@@ -39,6 +40,7 @@ export async function PATCH(
     }
 
     const entry = await updateTimeEntry(orgCtx.businessId, id, orgCtx.session.user.id, parsed.data);
+    broadcast(orgCtx.businessId, { type: "data-changed", domain: "time-entries", id: entry.id });
     return jsonOk(entry);
   } catch (e) {
     return handleApiError(e);
@@ -56,6 +58,7 @@ export async function DELETE(
 
     const { id } = await params;
     await deleteTimeEntry(orgCtx.businessId, id, orgCtx.session.user.id);
+    broadcast(orgCtx.businessId, { type: "data-changed", domain: "time-entries", id });
     return jsonOk({ deleted: true });
   } catch (e) {
     return handleApiError(e);

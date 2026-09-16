@@ -11,6 +11,7 @@ import { businessCreateSchema, businessUpdateSchema, businessSettingsUpdateSchem
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
+import { broadcast } from "@/server/broadcast";
 
 // GET /api/business — current business + settings
 export async function GET(_req: NextRequest) {
@@ -51,6 +52,7 @@ export async function POST(req: NextRequest) {
     });
 
     const withSettings = await getBusinessWithSettings(session.user.id, businessId);
+    broadcast(businessId, { type: "data-changed", domain: "business" });
     return jsonOk(serializeBusiness(withSettings!), 201);
   } catch (e) {
     return handleApiError(e);
@@ -91,6 +93,7 @@ export async function PATCH(req: NextRequest) {
     });
 
     const withSettings = await getBusinessWithSettings(session.user.id, businessId);
+    broadcast(businessId, { type: "data-changed", domain: "business" });
     return jsonOk(serializeBusiness(withSettings!));
   } catch (e) {
     return handleApiError(e);

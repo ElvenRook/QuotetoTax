@@ -28,6 +28,7 @@ import { UserMetricsCard } from "@/components/dashboard/UserMetricsCard";
 import { ComplianceSummaryCard } from "@/components/dashboard/ComplianceSummaryCard";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
+import { useRealtimeSync } from "@/components/ui/useRealtimeSync";
 
 interface DashboardStats {
   counts: {
@@ -63,6 +64,7 @@ export function Dashboard() {
     [],
   );
   useRefreshOnFocus(refetch);
+  useRealtimeSync(refetch);
 
   const { data: recurring } = useAsyncData<{ dueNow: UpcomingRecurringItem[]; upcomingReminders: UpcomingRecurringItem[] }>(
     (signal) => clientApi<{ dueNow: UpcomingRecurringItem[]; upcomingReminders: UpcomingRecurringItem[] }>("/api/recurring-invoices/sweep", { signal }),

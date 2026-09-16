@@ -6,6 +6,7 @@ import { invoicePatchSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
+import { broadcast } from "@/server/broadcast";
 
 // GET /api/invoices/[id]
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -62,6 +63,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       metadata: { invoiceNumber: invoice.invoiceNumber, revision: invoice.revision },
       ip: getClientIp(req),
     });
+    broadcast(businessId, { type: "data-changed", domain: "invoices", id: invoice.id });
     return jsonOk({ invoice });
   } catch (e) {
     return handleApiError(e);

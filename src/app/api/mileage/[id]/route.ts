@@ -4,6 +4,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { updateMileageLog, deleteMileageLog } from "@/server/mileage";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { broadcast } from "@/server/broadcast";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { z } from "zod";
 
@@ -53,7 +54,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       metadata: { logId: log.id },
       ip: getClientIp(req),
     });
-
+    broadcast(businessId, { type: "data-changed", domain: "mileage", id: log.id });
     return jsonOk({ log });
   } catch (e) {
     return handleApiError(e);
@@ -81,7 +82,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       metadata: { logId: id },
       ip: getClientIp(req),
     });
-
+    broadcast(businessId, { type: "data-changed", domain: "mileage", id });
     return jsonOk({ deleted: true });
   } catch (e) {
     return handleApiError(e);

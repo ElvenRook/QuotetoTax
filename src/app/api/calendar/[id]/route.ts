@@ -6,6 +6,7 @@ import { calendarEventUpdateSchema } from "@/lib/validators";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { broadcast } from "@/server/broadcast";
 
 // PATCH /api/calendar/[id]
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -29,6 +30,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       metadata: { eventId: id },
       ip: getClientIp(req),
     });
+    broadcast(businessId, { type: "data-changed", domain: "calendar", id });
     return jsonOk({ event });
   } catch (e) {
     return handleApiError(e);
@@ -51,6 +53,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
       businessId,
       metadata: { eventId: id },
     });
+    broadcast(businessId, { type: "data-changed", domain: "calendar", id });
     return jsonOk({ deleted: true });
   } catch (e) {
     return handleApiError(e);

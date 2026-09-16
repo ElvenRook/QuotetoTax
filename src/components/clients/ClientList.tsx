@@ -13,6 +13,7 @@ import { ImportClientsModal } from "@/components/clients/ImportClientsModal";
 import { CustomFieldsModal } from "@/components/clients/CustomFieldsModal";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
+import { useRealtimeSync } from "@/components/ui/useRealtimeSync";
 
 interface ClientRow {
   id: string;
@@ -49,6 +50,7 @@ export function ClientList() {
     [debouncedQ, page],
   );
   useRefreshOnFocus(refetch);
+  useRealtimeSync(refetch, ["clients"]);
 
   const items = data?.items ?? null;
   const total = data?.total ?? 0;

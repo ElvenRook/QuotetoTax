@@ -12,6 +12,7 @@ import { RevenueVsCostBar } from "@/components/jobs/RevenueVsCostBar";
 import { CostDistributionStack } from "@/components/jobs/CostDistributionStack";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
+import { useRealtimeSync } from "@/components/ui/useRealtimeSync";
 
 interface JobCosting {
   id: string;
@@ -49,6 +50,7 @@ export function JobsPage() {
     [filterStatus],
   );
   useRefreshOnFocus(refetch, { pollMs: 30_000 });
+  useRealtimeSync(refetch, ["jobs"]);
 
   const jobs = data?.jobs ?? null;
   const costSummary = data?.costSummary ?? null;

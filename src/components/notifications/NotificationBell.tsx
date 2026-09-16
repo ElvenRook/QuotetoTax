@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { clientApi } from "@/lib/client-api";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
+import { useRealtimeSync } from "@/components/ui/useRealtimeSync";
 
 interface NotificationItem {
   id: string;
@@ -46,6 +47,7 @@ export function NotificationBell() {
     [],
   );
   useRefreshOnFocus(refetch, { pollMs: 30_000 });
+  useRealtimeSync(refetch);
 
   const unread = data?.unreadCount ?? 0;
 

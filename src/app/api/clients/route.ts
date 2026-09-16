@@ -8,6 +8,7 @@ import { intParam } from "@/lib/query";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
+import { broadcast } from "@/server/broadcast";
 
 const createSchema = clientSchema.extend({
   customValues: z.record(z.string().max(100), z.string().max(4000)).optional(),
@@ -67,6 +68,7 @@ export async function POST(req: NextRequest) {
       metadata: { clientId: client.id },
       ip: getClientIp(req),
     });
+    broadcast(businessId, { type: "data-changed", domain: "clients", id: client.id });
     return jsonOk({ client }, 201);
   } catch (e) {
     return handleApiError(e);

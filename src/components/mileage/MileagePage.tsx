@@ -12,6 +12,7 @@ import { formatPenceAsGBP } from "@/lib/money";
 import { MileageFormModal } from "@/components/mileage/MileageFormModal";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
+import { useRealtimeSync } from "@/components/ui/useRealtimeSync";
 
 interface MileageLog {
   id: string;
@@ -76,6 +77,7 @@ export function MileagePage() {
     [selectedYear],
   );
   useRefreshOnFocus(refetch);
+  useRealtimeSync(refetch, ["mileage"]);
 
   const logs = data?.logs ?? null;
   const summary = data?.summary ?? null;

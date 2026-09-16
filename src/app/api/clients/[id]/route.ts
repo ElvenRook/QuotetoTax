@@ -6,6 +6,7 @@ import { getClientForOwner, updateClient, softDeleteClient, listCustomFields } f
 import { clientUpdateSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { broadcast } from "@/server/broadcast";
 
 const updateSchema = clientUpdateSchema.extend({
   customValues: z.record(z.string().max(100), z.string().max(4000)).optional(),
@@ -59,6 +60,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       metadata: { clientId: client.id },
       ip: getClientIp(req),
     });
+    broadcast(businessId, { type: "data-changed", domain: "clients", id: client.id });
     return jsonOk({ client });
   } catch (e) {
     return handleApiError(e);
@@ -80,6 +82,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
       businessId,
       metadata: { clientId: id },
     });
+    broadcast(businessId, { type: "data-changed", domain: "clients", id });
     return jsonOk({ deleted: true });
   } catch (e) {
     return handleApiError(e);

@@ -18,6 +18,7 @@ import type { QuoteDto } from "@/server/quotations";
 import type { QuoteStatus } from "@prisma/client";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
+import { useRealtimeSync } from "@/components/ui/useRealtimeSync";
 
 const STATUSES: QuoteStatus[] = ["DRAFT", "SENT", "ACCEPTED", "REJECTED", "EXPIRED", "ARCHIVED"];
 const PAGE_SIZE = 10;
@@ -78,6 +79,7 @@ export function QuotationList() {
     [q, status, sort, page, mineOnly, currentUserId],
   );
   useRefreshOnFocus(refetch);
+  useRealtimeSync(refetch, ["quotations"]);
 
   function syncUrl() {
     const params = new URLSearchParams();

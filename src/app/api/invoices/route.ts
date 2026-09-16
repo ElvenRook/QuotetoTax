@@ -7,6 +7,7 @@ import { intParam } from "@/lib/query";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
+import { broadcast } from "@/server/broadcast";
 import type { InvoiceStatus } from "@prisma/client";
 
 const VALID_STATUSES: InvoiceStatus[] = ["DRAFT", "SENT", "PARTIAL", "PAID", "OVERDUE", "VOID", "ISSUED"];
@@ -62,6 +63,7 @@ export async function POST(req: NextRequest) {
       },
       ip: getClientIp(req),
     });
+    broadcast(businessId, { type: "data-changed", domain: "invoices", id: invoice.id });
     return jsonOk({ invoice }, 201);
   } catch (e) {
     return handleApiError(e);

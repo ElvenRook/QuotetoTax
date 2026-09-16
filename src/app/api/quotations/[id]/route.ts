@@ -6,6 +6,7 @@ import { getQuoteForOwner, updateQuote, type QuoteLineItemInput, type QuotePatch
 import { quotationPatchSchema, lineItemsSchema } from "@/lib/validators";
 import { handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { broadcast } from "@/server/broadcast";
 import { parseISODate } from "@/lib/format";
 import { rateLimitHeaders } from "@/server/rate-limit";
 
@@ -64,7 +65,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       businessId: result.businessId,
       metadata: { quotationId: result.id, hasLineItems: Boolean(lineItems) },
     });
-
+    broadcast(businessId, { type: "data-changed", domain: "quotations", id: result.id });
     return jsonOk({ quote: result });
   } catch (e) {
     return handleApiError(e);
@@ -82,6 +83,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     const { setQuoteStatus } = await import("@/server/quotations");
     const quote = await setQuoteStatus(businessId, id, "ARCHIVED", session.user.id);
     await writeAudit({ action: "quotation.archive", userId: session.user.id, businessId: quote.businessId, metadata: { quotationId: quote.id, quoteNumber: quote.quoteNumber } });
+    broadcast(businessId, { type: "data-changed", domain: "quotations", id: quote.id });
     return jsonOk({ quote });
   } catch (e) {
     return handleApiError(e);

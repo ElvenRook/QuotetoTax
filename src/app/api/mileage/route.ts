@@ -4,6 +4,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { listMileageLogs, createMileageLog } from "@/server/mileage";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { broadcast } from "@/server/broadcast";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { z } from "zod";
 
@@ -103,7 +104,7 @@ export async function POST(req: NextRequest) {
       metadata: { logId: log.id, distanceMiles: log.distanceMiles },
       ip: getClientIp(req),
     });
-
+    broadcast(businessId, { type: "data-changed", domain: "mileage", id: log.id });
     return jsonOk({ log }, 201);
   } catch (e) {
     return handleApiError(e);

@@ -6,6 +6,7 @@ import { calendarEventSchema } from "@/lib/validators";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { broadcast } from "@/server/broadcast";
 
 // GET /api/calendar?from=yyyy-mm-dd&to=yyyy-mm-dd
 export async function GET(req: NextRequest) {
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest) {
       metadata: { eventId: event.id },
       ip: getClientIp(req),
     });
+    broadcast(businessId, { type: "data-changed", domain: "calendar", id: event.id });
     return jsonOk({ event }, 201);
   } catch (e) {
     return handleApiError(e);

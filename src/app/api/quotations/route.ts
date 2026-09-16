@@ -7,6 +7,7 @@ import { intParam } from "@/lib/query";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
+import { broadcast } from "@/server/broadcast";
 import type { QuoteStatus } from "@prisma/client";
 
 const VALID_STATUSES: QuoteStatus[] = ["DRAFT", "SENT", "ACCEPTED", "REJECTED", "EXPIRED", "ARCHIVED"];
@@ -33,6 +34,7 @@ export async function POST(req: NextRequest) {
       metadata: { quotationId: quote.id, quoteNumber: quote.quoteNumber },
       ip: getClientIp(req),
     });
+    broadcast(quote.businessId, { type: "data-changed", domain: "quotations", id: quote.id });
     return jsonOk({ quote }, 201);
   } catch (e) {
     return handleApiError(e);

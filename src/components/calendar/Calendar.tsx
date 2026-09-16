@@ -20,6 +20,7 @@ import { clientApi, errorMessage } from "@/lib/client-api";
 import { authClient } from "@/lib/auth-client";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
+import { useRealtimeSync } from "@/components/ui/useRealtimeSync";
 import {
   getMonthGrid,
   WEEKDAY_LABELS,
@@ -125,6 +126,7 @@ export function Calendar() {
   );
 
   useRefreshOnFocus(refetch, { pollMs: 30_000 });
+  useRealtimeSync(refetch, ["calendar", "quotations"]);
 
   const itemsByDay = useMemo(() => {
     const map = new Map<string, CalendarItem[]>();
