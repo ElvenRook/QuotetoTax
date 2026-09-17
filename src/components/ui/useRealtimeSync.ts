@@ -44,6 +44,12 @@ export function useRealtimeSync(
     async function connect() {
       if (unmounted) return;
 
+      // Cancel any pending reconnect — we're connecting now
+      if (reconnectTimeout.current) {
+        clearTimeout(reconnectTimeout.current);
+        reconnectTimeout.current = undefined;
+      }
+
       const controller = new AbortController();
       abortRef.current = controller;
 
@@ -135,7 +141,20 @@ export function useRealtimeSync(
 
     connect();
 
+    // Force immediate reconnect when the user returns to the tab.
+    // Mobile Chrome kills SSE connections when the tab is backgrounded;
+    // this ensures we reconnect instantly instead of waiting for backoff.
+    function onFocus() {
+      if (unmounted) return;
+      // eslint-disable-next-line no-console
+      console.log("[sse-client] tab focused, forcing reconnect");
+      abortRef.current?.abort();
+      connect();
+    }
+    window.addEventListener("focus", onFocus);
+
     return () => {
+      window.removeEventListener("focus", onFocus);
       unmounted = true;
       abortRef.current?.abort();
       if (reconnectTimeout.current) clearTimeout(reconnectTimeout.current);

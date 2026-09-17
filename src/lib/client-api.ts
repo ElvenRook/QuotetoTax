@@ -52,7 +52,7 @@ export function logClientError(error: unknown, context: { url: string; method?: 
 export async function clientApi<T>(url: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url, init);
+    res = await fetch(url, { cache: "no-store", ...init });
   } catch (e) {
     // Don't log or wrap abort errors — useAsyncData handles them silently.
     if (e instanceof DOMException && e.name === "AbortError") throw e;
