@@ -127,7 +127,7 @@ const isHttps = env.appUrl.startsWith("https://");
 
 export const auth = betterAuth({
   appName: "Quotation Master",
-  database: prismaAdapter(db, { provider: "sqlite" }),
+  database: prismaAdapter(db, { provider: "postgresql" }),
   secret: env.authSecret,
   baseURL: env.appUrl,
   trustedOrigins: [
