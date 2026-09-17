@@ -26,10 +26,11 @@ export async function writeAudit(input: AuditInput): Promise<void> {
       const biz = await db.business.findUnique({ where: { id: input.businessId }, select: { organizationId: true } });
       orgId = biz?.organizationId ?? null;
     }
+    if (!orgId) return; // Skip audit if no valid organization ID — don't break business flow
     await db.auditEvent.create({
       data: {
         action: input.action,
-        organizationId: orgId ?? "",
+        organizationId: orgId,
         businessId: input.businessId ?? null,
         userId: input.userId ?? null,
         quotationId: input.quotationId ?? null,
