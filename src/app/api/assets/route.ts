@@ -9,7 +9,7 @@ import { z } from "zod";
 
 const createAssetSchema = z.object({
   name: z.string().min(1).max(200),
-  description: z.string().max(2000).optional(),
+  description: z.string().max(2000).optional().nullable(),
   purchaseDate: z.string().optional().nullable(),
   purchaseCostPence: z.number().int().positive(),
   depreciationMethod: z.enum(["STRAIGHT_LINE", "REDUCING_BALANCE"]).optional(),
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
     const data = parsed.data;
     const asset = await createAsset(session.user.id, businessId, {
       name: data.name,
-      description: data.description,
+      description: data.description ?? undefined,
       purchaseDate: data.purchaseDate ? new Date(data.purchaseDate) : undefined,
       purchaseCostPence: data.purchaseCostPence,
       depreciationMethod: data.depreciationMethod,
