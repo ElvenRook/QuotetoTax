@@ -59,12 +59,13 @@
     "sonner": "^2.0.8",
     "stripe": "^22.6.2",
     "tailwind-merge": "^3.6.0",
+    "tailwindcss": "^4",
+    "@tailwindcss/postcss": "^4",
     "zod": "^4.5.4"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@playwright/test": "^1.62.1",
-    "@tailwindcss/postcss": "^4",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.2",
@@ -82,7 +83,6 @@
     "http-proxy": "^1.18.1",
     "jsdom": "^30.0.1",
     "prisma": "^6.19.3",
-    "tailwindcss": "^4",
     "tsx": "^4.23.12",
     "typescript": "^5",
     "vitest": "^4.1.10"
