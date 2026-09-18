@@ -2,5 +2,6 @@
 buildCommand = "npx prisma generate && next build"
 
 [deploy]
+startCommand = "echo \"PORT=$PORT\" && node -e \"console.log('Node version:', process.version)\" && ls -la .next && node node_modules/next/dist/bin/next start -p ${PORT:-3000}"
 healthcheckPath = "/api/health"
 healthcheckTimeout = 120
