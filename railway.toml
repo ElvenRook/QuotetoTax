@@ -1,5 +1,4 @@
 [build]
-builder = "nixpacks"
 buildCommand = "npx prisma generate && next build"
 
 [deploy]
