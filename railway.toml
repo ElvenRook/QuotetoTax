@@ -2,6 +2,6 @@
 buildCommand = "npx prisma generate && next build"
 
 [deploy]
-startCommand = "npx next start -p $PORT"
+startCommand = "next start -p $PORT"
 healthcheckPath = "/api/health"
 healthcheckTimeout = 120
