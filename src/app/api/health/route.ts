@@ -1,18 +1,13 @@
 import { NextResponse } from "next/server";
-import { db } from "@/server/db";
 
-// GET /api/health — unauthenticated liveness/readiness probe for uptime
-// monitors and load balancers. Deliberately tiny: a failing DB ping returns
-// 503 so monitors can page, but no tenant data or configuration is exposed.
+// GET /api/health — unauthenticated liveness probe for Railway / load
+// balancers. Returns 200 when the process is alive.  DB connectivity is
+// intentionally NOT checked here — a cold Neon connection or a brief
+// network blip would cause 503 and kill the deploy.  Use /api/v1/health
+// for a deeper readiness check that pings the database.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const headers = { "Cache-Control": "no-store" };
-  try {
-    await db.$queryRaw`SELECT 1`;
-    return NextResponse.json({ status: "ok", db: "up" }, { headers });
-  } catch {
-    return NextResponse.json({ status: "error", db: "down" }, { status: 503, headers });
-  }
+  return NextResponse.json({ status: "ok" }, { headers: { "Cache-Control": "no-store" } });
 }

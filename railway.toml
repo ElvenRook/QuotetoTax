@@ -1,3 +1,7 @@
+[build]
+builder = "nixpacks"
+buildCommand = "npx prisma generate && next build"
+
 [deploy]
 startCommand = "npm run start"
 healthcheckPath = "/api/health"
