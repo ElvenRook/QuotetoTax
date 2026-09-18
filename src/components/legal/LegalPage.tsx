@@ -19,7 +19,7 @@ export function LegalPage({
     <main className="min-h-dvh bg-slate-50 px-4 py-10 sm:py-14">
       <div className="mx-auto w-full max-w-3xl">
         <Link href="/" className="text-sm font-medium text-primary-700 hover:text-primary-800">
-          ← Quotation Master
+          ← QuotetoTax
         </Link>
 
         <header className="mt-4">

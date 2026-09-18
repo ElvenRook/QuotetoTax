@@ -126,7 +126,7 @@ export const roles = {
 const isHttps = env.appUrl.startsWith("https://");
 
 export const auth = betterAuth({
-  appName: "Quotation Master",
+  appName: "QuotetoTax",
   database: prismaAdapter(db, { provider: "postgresql" }),
   secret: env.authSecret,
   baseURL: env.appUrl,
@@ -163,7 +163,7 @@ export const auth = betterAuth({
     max: 100,
   },
   advanced: {
-    cookiePrefix: "qm",
+    cookiePrefix: "qtt",
     cookieSameSite: "lax",
     useSecureCookies: isHttps,
   },
@@ -180,7 +180,7 @@ export const auth = betterAuth({
       : {},
   plugins: [
     twoFactor({
-      issuer: "Quotation Master",
+      issuer: "QuotetoTax",
     }),
     organization({
       ac,

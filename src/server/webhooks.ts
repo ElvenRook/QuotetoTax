@@ -314,9 +314,9 @@ async function deliverWebhook(
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-QM-Signature": `v1,${signature}`,
-          "X-QM-Delivery": deliveryId,
-          "User-Agent": "QuotationMaster-Webhook/1.0",
+          "X-QTT-Signature": `v1,${signature}`,
+          "X-QTT-Delivery": deliveryId,
+          "User-Agent": "QuotetoTax-Webhook/1.0",
         },
         body: payload,
         signal: controller.signal,

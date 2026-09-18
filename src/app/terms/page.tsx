@@ -9,7 +9,7 @@ export default function TermsPage() {
     <LegalPage title="Terms of Service" updated="August 2026">
       <LegalSection title="1. Introduction">
         <p>
-          These terms govern your use of Quotation Master, the quotation, invoice and reminder service
+          These terms govern your use of QuotetoTax, the quotation, invoice and reminder service
           operated by <strong>{"{Trading name}"}</strong> of <strong>{"{Registered address}"}</strong> (referred
           to as &quot;we&quot;, &quot;us&quot;, &quot;our&quot;).
         </p>
@@ -18,7 +18,7 @@ export default function TermsPage() {
 
       <LegalSection title="2. The service">
         <p>
-          Quotation Master lets you create quotations and invoices, schedule calendar events and reminders,
+          QuotetoTax lets you create quotations and invoices, schedule calendar events and reminders,
           and send documents to clients by email, WhatsApp or a time-limited share link. Share links are valid
           for 30 days and can be revoked at any time.
         </p>

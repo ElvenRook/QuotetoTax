@@ -1,5 +1,5 @@
 /**
- * Money maths for Quotation Master.
+ * Money maths for QuotetoTax.
  *
  * UK convention, decimal-safe, fully deterministic:
  *  - all amounts are INTEGER pence (e.g. £12.50 === 1250)

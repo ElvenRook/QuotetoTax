@@ -20,7 +20,7 @@ import type { PrismaClient } from "@prisma/client";
 // 1. Environment — must be set before ANY app import
 // ---------------------------------------------------------------------------
 
-const DB_PATH = path.join(os.tmpdir(), `qm-rbac-api-${process.pid}.db`);
+const DB_PATH = path.join(os.tmpdir(), `qtt-rbac-api-${process.pid}.db`);
 
 process.env.DATABASE_URL = `file:${DB_PATH.replace(/\\/g, "/")}`;
 process.env.WEBHOOK_SECRET = "rbac-api-test-webhook-secret";

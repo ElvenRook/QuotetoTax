@@ -553,7 +553,7 @@ export default function OnboardingPage() {
             </svg>
           </div>
           <div>
-            <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Welcome to Quotation Master</h1>
+            <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Welcome to QuotetoTax</h1>
             <p className="text-sm text-slate-500 dark:text-zinc-500">Quotations, invoices and reminders in one place.</p>
           </div>
         </div>

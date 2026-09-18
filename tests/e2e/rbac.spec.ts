@@ -49,7 +49,7 @@ test.describe("RBAC & multi-tenancy", () => {
           .context()
           .setExtraHTTPHeaders({ "x-forwarded-for": `10.20.0.${Math.floor(Math.random() * 250) + 1}` });
         await page.addInitScript(() => {
-          localStorage.setItem("qm.cookie-banner-dismissed", "1");
+          localStorage.setItem("qtt.cookie-banner-dismissed", "1");
         });
 
         await gotoStable(page, route);

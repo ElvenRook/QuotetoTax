@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@prisma/client";
 import type { IsolationFixtures } from "./helpers/seed";
 
-const DB_PATH = path.join(os.tmpdir(), `qm-isolation-${process.pid}.db`);
+const DB_PATH = path.join(os.tmpdir(), `qtt-isolation-${process.pid}.db`);
 
 process.env.DATABASE_URL = `file:${DB_PATH.replace(/\\/g, "/")}`;
 process.env.WEBHOOK_SECRET = "isolation-test-webhook-secret";

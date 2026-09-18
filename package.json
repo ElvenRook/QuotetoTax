@@ -1,5 +1,5 @@
 {
-  "name": "quotation-master",
+  "name": "quotetotax",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -19,8 +19,10 @@
     "db:backfill-bill-to": "tsx scripts/backfill-bill-to.ts",
     "db:backfill-team-count": "tsx scripts/backfill-team-member-count.ts",
     "db:purge-retired": "tsx scripts/purge-retired-invoices.ts",
-    "db:backup": "pwsh -File scripts/backup-db.ps1",
-    "db:restore": "pwsh -File scripts/restore-db.ps1",
+    "db:backup": "pwsh -File scripts/backup-neon.ps1",
+    "db:backup:local": "pwsh -File scripts/backup-db.ps1",
+    "db:restore": "pwsh -File scripts/restore-neon.ps1",
+    "db:restore:local": "pwsh -File scripts/restore-db.ps1",
     "db:check-drift": "tsx scripts/check-migration-drift.ts",
     "db:sweep": "tsx scripts/sweep-reminders.ts",
     "security:audit": "npm audit",

@@ -26,7 +26,7 @@ describe("OnboardingPage wizard", () => {
     const user = userEvent.setup();
     render(<OnboardingPage />);
 
-    expect(screen.getByRole("heading", { name: "Welcome to Quotation Master" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Welcome to QuotetoTax" })).toBeTruthy();
     expect(screen.queryByLabelText("Business name")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: /Get started/ }));
@@ -108,6 +108,6 @@ describe("OnboardingPage wizard", () => {
     render(<OnboardingPage />);
     await user.click(screen.getByRole("button", { name: /Get started/ }));
     await user.click(screen.getByRole("button", { name: /Back/ }));
-    expect(screen.getByRole("heading", { name: "Welcome to Quotation Master" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Welcome to QuotetoTax" })).toBeTruthy();
   });
 });

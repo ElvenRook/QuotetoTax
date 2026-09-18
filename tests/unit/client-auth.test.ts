@@ -319,7 +319,7 @@ describe("destroyAllClientSessions", () => {
 
 describe("extractPortalToken", () => {
   it("extracts the portal session token from a cookie header", () => {
-    const cookie = `qm.session-token=abc123; ${PORTAL_SESSION_COOKIE}=my-session-token; other=val`;
+    const cookie = `qtt.session-token=abc123; ${PORTAL_SESSION_COOKIE}=my-session-token; other=val`;
     expect(extractPortalToken(cookie)).toBe("my-session-token");
   });
 
@@ -328,7 +328,7 @@ describe("extractPortalToken", () => {
   });
 
   it("returns null when the cookie is not present", () => {
-    expect(extractPortalToken("qm.session-token=abc123")).toBeNull();
+    expect(extractPortalToken("qtt.session-token=abc123")).toBeNull();
   });
 
   it("handles URL-encoded values", () => {

@@ -1,8 +1,8 @@
-# Quotation Master — Gap Analysis Roadmap
+# QuotetoTax — Gap Analysis Roadmap
 
 ## Background
 
-Competitor analysis of UK trade accounting software (FreeAgent, QuickBooks UK, Xero UK, Bokuno, TradesInvo) identified feature gaps in Quotation Master. This roadmap prioritises features that UK trade businesses actually need.
+Competitor analysis of UK trade accounting software (FreeAgent, QuickBooks UK, Xero UK, Bokuno, TradesInvo) identified feature gaps in QuotetoTax. This roadmap prioritises features that UK trade businesses actually need.
 
 ## Key Decisions
 

@@ -27,7 +27,7 @@ const SESSION_TTL_DAYS = 30;
 const SESSION_TTL_MS = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
 
 /** Cookie name for the portal session. */
-export const PORTAL_SESSION_COOKIE = "qm.portal-session";
+export const PORTAL_SESSION_COOKIE = "qtt.portal-session";
 
 // ---------------------------------------------------------------------------
 // Token generation
@@ -194,7 +194,7 @@ export async function destroyAllClientSessions(clientId: string): Promise<void> 
 
 /**
  * Extract the portal session token from a Cookie header.
- * Looks for the `qm.portal-session` cookie.
+   * Looks for the `qtt.portal-session` cookie.
  */
 export function extractPortalToken(cookieHeader: string | null): string | null {
   if (!cookieHeader) return null;

@@ -199,7 +199,7 @@ export interface XeroImportResult {
 /**
  * Import all data from Xero for a business.
  * Fetches contacts, invoices, bills, credit notes, quotes, and payments.
- * Maps Xero entities to Quotation Master entities.
+ * Maps Xero entities to QuotetoTax entities.
  */
 export async function importFromXero(
   businessId: string,

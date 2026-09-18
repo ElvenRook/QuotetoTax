@@ -5,7 +5,7 @@
       "source": "neondatabase/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/neon/SKILL.md",
-      "computedHash": "3d9a6c9b108927e594eee7bd67730cbbda60259d0910e63d626a64766f3984db"
+      "computedHash": "f9c107df07a5b94821292898b1e21c37895fc6fbcf32713ceba44a0de5bedce0"
     },
     "neon-ai-gateway": {
       "source": "neondatabase/agent-skills",

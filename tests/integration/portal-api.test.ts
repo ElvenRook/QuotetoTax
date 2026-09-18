@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@prisma/client";
 
-const DB_PATH = path.join(os.tmpdir(), `qm-portal-api-${process.pid}.db`);
+const DB_PATH = path.join(os.tmpdir(), `qtt-portal-api-${process.pid}.db`);
 
 process.env.DATABASE_URL = `file:${DB_PATH.replace(/\\/g, "/")}`;
 process.env.WEBHOOK_SECRET = "portal-api-test-webhook-secret";
@@ -350,7 +350,7 @@ describe("portal auth flow", () => {
   });
 
   it("extracts the portal token from a cookie header string", () => {
-    expect(clientAuth.extractPortalToken("qm.portal-session=abc123; other=val")).toBe("abc123");
+    expect(clientAuth.extractPortalToken("qtt.portal-session=abc123; other=val")).toBe("abc123");
     expect(clientAuth.extractPortalToken(null)).toBeNull();
     expect(clientAuth.extractPortalToken("other=val")).toBeNull();
   });

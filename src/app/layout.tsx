@@ -17,8 +17,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Quotation Master — UK quotations in under a minute",
-    template: "%s | Quotation Master",
+    default: "QuotetoTax — UK quotations in under a minute",
+    template: "%s | QuotetoTax",
   },
   description:
     "Create accurate, professional UK quotations for local service businesses in under a minute.",

@@ -471,7 +471,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
         </div>
 
         <p className="mt-6 text-center text-xs text-gray-400">
-          Sent by {share.business.name} via Quotation Master · {currency}
+          Sent by {share.business.name} via QuotetoTax · {currency}
         </p>
       </div>
     </main>

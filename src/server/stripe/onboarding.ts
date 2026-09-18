@@ -60,7 +60,7 @@ export async function createConnectedAccount(
     },
     metadata: {
       businessId,
-      platform: "quotation-master",
+      platform: "quotetotax",
     },
   });
 

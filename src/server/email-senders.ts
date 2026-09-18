@@ -127,7 +127,7 @@ export async function sendTestEmail(to: string): Promise<void> {
         () =>
           send.send({
             to,
-            subject: "Test email from Quotation Master",
+            subject: "Test email from QuotetoTax",
             text: "If you can read this, your email provider is configured correctly.",
           }),
         { attempts: 2, baseDelayMs: 300, maxDelayMs: 1000, isRetryable: emailRetryable },
@@ -150,11 +150,11 @@ export async function sendPasswordResetEmail(user: { email: string; name?: strin
     throw new ApiError("Password reset emails are not configured on this instance.", 503);
   }
   const resetUrl = `${env.appUrl}/auth/reset-password?token=${encodeURIComponent(token)}`;
-  const subject = "Reset your Quotation Master password";
+  const subject = "Reset your QuotetoTax password";
   const message = [
     `Hi ${user.name || "there"},`,
     "",
-    "We received a request to reset the password for your Quotation Master account.",
+    "We received a request to reset the password for your QuotetoTax account.",
     "",
     "Click the link below to choose a new password. It expires in 1 hour.",
     "",
@@ -363,7 +363,7 @@ export async function sendQuoteAcceptedNotification(
 
   const to = business.email;
   const subject = `Quotation ${quoteNumber} has been accepted by ${acceptedByName}`;
-  const message = `Hi ${business.name},\n\nYour quotation ${quoteNumber} has been accepted by ${acceptedByName}.\n\nYou can now proceed with the work or convert this quotation to an invoice.\n\nKind regards,\nQuotation Master`;
+  const message = `Hi ${business.name},\n\nYour quotation ${quoteNumber} has been accepted by ${acceptedByName}.\n\nYou can now proceed with the work or convert this quotation to an invoice.\n\nKind regards,\nQuotetoTax`;
 
   await sendAndRecord({
     businessId,
@@ -390,7 +390,7 @@ export async function sendQuoteDeclinedNotification(
   const to = business.email;
   const reasonLine = reason ? `\n\nReason provided: ${reason}` : "";
   const subject = `Quotation ${quoteNumber} has been declined`;
-  const message = `Hi ${business.name},\n\nYour quotation ${quoteNumber} has been declined.${reasonLine}\n\nKind regards,\nQuotation Master`;
+  const message = `Hi ${business.name},\n\nYour quotation ${quoteNumber} has been declined.${reasonLine}\n\nKind regards,\nQuotetoTax`;
 
   await sendAndRecord({
     businessId,
@@ -421,7 +421,7 @@ export async function sendSignedQuoteEmail(
 
   const to = business.email;
   const subject = `Quotation ${quoteNumber} has been signed and accepted by ${signedByName}`;
-  const message = `Hi ${business.name},\n\nYour quotation ${quoteNumber} has been digitally signed and accepted by ${signedByName}.\n\nThe signed PDF is attached to this email for your records.\n\nYou can now proceed with the work or convert this quotation to an invoice.\n\nKind regards,\nQuotation Master`;
+  const message = `Hi ${business.name},\n\nYour quotation ${quoteNumber} has been digitally signed and accepted by ${signedByName}.\n\nThe signed PDF is attached to this email for your records.\n\nYou can now proceed with the work or convert this quotation to an invoice.\n\nKind regards,\nQuotetoTax`;
 
   await sendAndRecord({
     businessId,
@@ -682,11 +682,11 @@ export async function sendTeamInvitationEmail(
   const expiresStr = expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   const roleLabel = role === "owner" ? "Owner" : role === "admin" ? "Admin" : "Member";
 
-  const subject = `You've been invited to join ${orgName} on Quotation Master`;
+  const subject = `You've been invited to join ${orgName} on QuotetoTax`;
   const message = [
     `Hi,`,
     ``,
-    `You've been invited to join ${orgName} on Quotation Master as a ${roleLabel}.`,
+    `You've been invited to join ${orgName} on QuotetoTax as a ${roleLabel}.`,
     ``,
     `Click the link below to accept (expires ${expiresStr}):`,
     acceptUrl,
@@ -743,11 +743,11 @@ export async function sendLoginNotificationEmail(
     timeZoneName: "short",
   });
 
-  const subject = "New sign-in to Quotation Master";
+  const subject = "New sign-in to QuotetoTax";
   const message = [
     `Hi ${name || "there"},`,
     "",
-    "We noticed a new sign-in to your Quotation Master account:",
+    "We noticed a new sign-in to your QuotetoTax account:",
     "",
     `Device: ${device}`,
     `IP address: ${ip || "Unknown"}`,

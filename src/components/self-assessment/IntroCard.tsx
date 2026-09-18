@@ -44,7 +44,7 @@ export function IntroCard() {
                 <strong>Key deadlines:</strong> 31 October (paper filing) or 31 January (online filing) following the end of the tax year. Late filing incurs a £100 penalty, increasing over time.
               </p>
               <p>
-                <strong>How this tool works:</strong> Your trading income (invoices + expenses) is auto-computed from your Quotation Master data. The sections below are for additional information that goes on your SA100 return — employment, savings, dividends, pensions, etc. Fill in only what applies to you.
+                <strong>How this tool works:</strong> Your trading income (invoices + expenses) is auto-computed from your QuotetoTax data. The sections below are for additional information that goes on your SA100 return — employment, savings, dividends, pensions, etc. Fill in only what applies to you.
               </p>
               <p>
                 <strong>Sections that don&apos;t apply to you? Skip them.</strong> Most sole traders only need the trading income (auto-filled) and maybe savings or property income.

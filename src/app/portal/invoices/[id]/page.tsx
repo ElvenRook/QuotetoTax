@@ -34,7 +34,7 @@ export default async function PortalInvoiceDetailPage({ params }: { params: Prom
   const { id } = await params;
   const cookieStore = await cookies();
   const rawToken = cookieStore.get(PORTAL_SESSION_COOKIE)?.value;
-  const token = extractPortalToken(`qm.portal-session=${rawToken ?? ""}`);
+  const token = extractPortalToken(`qtt.portal-session=${rawToken ?? ""}`);
   const ctx = token ? await validatePortalSession(token) : null;
   if (!ctx) return null;
 

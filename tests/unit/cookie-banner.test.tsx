@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CookieBanner } from "@/components/layout/CookieBanner";
 
-const KEY = "qm.cookie-banner-dismissed";
+const KEY = "qtt.cookie-banner-dismissed";
 
 describe("CookieBanner", () => {
   beforeEach(() => {

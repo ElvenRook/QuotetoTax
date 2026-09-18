@@ -68,7 +68,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
 
           <div className="relative flex items-center gap-3">
             <LogoMark />
-            <span className="text-lg font-semibold tracking-tight text-white">Quotation Master</span>
+            <span className="text-lg font-semibold tracking-tight text-white">QuotetoTax</span>
           </div>
 
           <div className="relative max-w-md">
@@ -97,7 +97,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           <div className="w-full max-w-md animate-fade-in motion-reduce:animate-none">
             <div className="mb-6 flex items-center justify-center gap-2.5 lg:hidden">
               <LogoMark />
-              <span className="text-lg font-semibold tracking-tight text-slate-900 dark:text-zinc-100">Quotation Master</span>
+              <span className="text-lg font-semibold tracking-tight text-slate-900 dark:text-zinc-100">QuotetoTax</span>
             </div>
             {children}
             <p className="mt-8 text-center text-xs text-slate-400 dark:text-zinc-500">

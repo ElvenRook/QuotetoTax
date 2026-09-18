@@ -98,7 +98,7 @@ export async function sendTestSms(to: string): Promise<void> {
   await sendSmsAndRecord({
     businessId: "test",
     to,
-    body: "Test SMS from Quotation Master. If you received this, your SMS provider is configured correctly.",
+    body: "Test SMS from QuotetoTax. If you received this, your SMS provider is configured correctly.",
     throwOnFailure: true,
     logLabel: "test-sms",
   });

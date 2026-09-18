@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Cookie } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 
-const STORAGE_KEY = "qm.cookie-banner-dismissed";
+const STORAGE_KEY = "qtt.cookie-banner-dismissed";
 
 export function CookieBanner() {
   const [visible, setVisible] = useState(false);

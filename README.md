@@ -1,12 +1,12 @@
-# Quotation Master
+# QuotetoTax
 
 **The open-source quoting and invoicing platform built for UK trades and service businesses.**
 
-Stop wrestling with spreadsheets, chasing late payments, and guessing at job costs. Quotation Master gives you a single place to create professional quotes, convert them to invoices, track payments, and manage clients — all from your phone or laptop.
+Stop wrestling with spreadsheets, chasing late payments, and guessing at job costs. QuotetoTax gives you a single place to create professional quotes, convert them to invoices, track payments, and manage clients — all from your phone or laptop.
 
 ---
 
-## Why Quotation Master?
+## Why QuotetoTax?
 
 - **Built for the UK** — VAT, CIS, statutory late-payment interest, and GB phone formatting baked in. No bolt-ons, no plugins, no workarounds.
 - **Quote to cash in minutes** — a guided 5-step wizard takes you from job details to a branded PDF quote. Accept it, and it converts straight into a fully itemised invoice.

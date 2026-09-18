@@ -58,9 +58,12 @@ function smtpTransport(): EmailTransport | null {
     port: env.emailPort,
     secure: env.emailPort === 465,
     auth: { user: env.emailUser, pass: env.emailPass },
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
+    connectionTimeout: 30_000,
+    greetingTimeout: 15_000,
     socketTimeout: 30_000,
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 100,
   });
   return {
     name: "smtp",

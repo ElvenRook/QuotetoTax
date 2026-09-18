@@ -1,6 +1,6 @@
 # Security Architecture
 
-Quotation Master follows a layered defense-in-depth model. This document maps the
+QuotetoTax follows a layered defense-in-depth model. This document maps the
 architecture diagram below to the concrete implementation in this repository and
 records status for each layer. **Status legend:** ✅ implemented · ⚠️ partial ·
 ⏳ deferred (locked in at deployment) · ❌ not implemented.

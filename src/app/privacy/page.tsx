@@ -9,7 +9,7 @@ export default function PrivacyPage() {
     <LegalPage title="Privacy Policy" updated="August 2026">
       <LegalSection title="1. Who we are">
         <p>
-          Quotation Master is operated by <strong>{"{Trading name}"}</strong> of <strong>{"{Registered address}"}</strong>.
+          QuotetoTax is operated by <strong>{"{Trading name}"}</strong> of <strong>{"{Registered address}"}</strong>.
           We are the data controller for the personal data you store in the service.
         </p>
         <LegalDraft>controller identity and contact details</LegalDraft>

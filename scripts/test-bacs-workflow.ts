@@ -78,14 +78,14 @@ async function login() {
 
   // Find the session token cookie
   for (const c of setCookies) {
-    if (c.startsWith("qm.session_token=")) {
+    if (c.startsWith("qtt.session_token=")) {
       cookie = c.split(";")[0];
       break;
     }
   }
   if (!cookie && rawSetCookie) {
-    const match = rawSetCookie.match(/qm\.session_token=([^;]+)/);
-    if (match) cookie = `qm.session_token=${match[1]}`;
+    const match = rawSetCookie.match(/qtt\.session_token=([^;]+)/);
+    if (match) cookie = `qtt.session_token=${match[1]}`;
   }
 
   assert(!!cookie, `Session cookie obtained`);

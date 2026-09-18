@@ -9,7 +9,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@prisma/client";
 
-const DB_PATH = path.join(os.tmpdir(), `qm-mtd-${process.pid}.db`);
+const DB_PATH = path.join(os.tmpdir(), `qtt-mtd-${process.pid}.db`);
 
 process.env.DATABASE_URL = `file:${DB_PATH.replace(/\\/g, "/")}`;
 process.env.WEBHOOK_SECRET = "mtd-test-webhook-secret";

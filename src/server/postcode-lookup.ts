@@ -114,7 +114,7 @@ async function lookupPostcodes(
 // ---------------------------------------------------------------------------
 
 const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
-const NOMINATIM_USER_AGENT = "QuotationMaster-Mileage/1.0 (mileage-calculation)";
+const NOMINATIM_USER_AGENT = "QuotetoTax-Mileage/1.0 (mileage-calculation)";
 
 /** Simple 1-per-second rate limiter for Nominatim. */
 let lastNominatimCall = 0;

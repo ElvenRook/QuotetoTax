@@ -1,7 +1,7 @@
-# Gitleaks configuration for Quotation Master
+# Gitleaks configuration for QuotetoTax
 # Whitelist known test fixtures and example values
 
-title = "Quotation Master Gitleaks Config"
+title = "QuotetoTax Gitleaks Config"
 
 [allowlist]
   description = "Global allowlist - exclude build artifacts, dependencies, and test fixtures"

@@ -39,7 +39,7 @@ export default function PortalLoginPage() {
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-600 text-lg font-bold text-white mb-4">
-            QM
+            QTT
           </div>
           <h1 className="text-2xl font-semibold text-gray-900">Client Portal</h1>
           <p className="mt-2 text-sm text-gray-600">
@@ -117,7 +117,7 @@ export default function PortalLoginPage() {
         </div>
 
         <p className="mt-6 text-center text-xs text-gray-400">
-          Powered by Quotation Master
+          Powered by QuotetoTax
         </p>
       </div>
     </div>

@@ -22,7 +22,7 @@ export const viewport: Viewport = {
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const cookieStore = await cookies();
   const rawToken = cookieStore.get(PORTAL_SESSION_COOKIE)?.value;
-  const token = extractPortalToken(`qm.portal-session=${rawToken ?? ""}`);
+  const token = extractPortalToken(`qtt.portal-session=${rawToken ?? ""}`);
 
   const ctx = token ? await validatePortalSession(token) : null;
 

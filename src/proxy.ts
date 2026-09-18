@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { buildCsp } from "./lib/csp";
 
-const protectedPrefixes = ["/dashboard", "/quotations", "/invoices", "/clients", "/calendar", "/settings", "/onboarding", "/expenses", "/mileage", "/jobs", "/cis", "/vat", "/bank-imports", "/receipts", "/self-assessment", "/suppliers", "/purchase-orders", "/certificates", "/import", "/time-tracking", "/supplier-bills"];
+const protectedPrefixes = ["/dashboard", "/quotations", "/invoices", "/clients", "/calendar", "/settings", "/onboarding", "/expenses", "/mileage", "/jobs", "/cis", "/vat", "/bank-imports", "/receipts", "/self-assessment", "/suppliers", "/purchase-orders", "/certificates", "/import", "/time-tracking", "/supplier-bills", "/recurring-invoices", "/credit-notes", "/assets", "/help"];
 const authPrefixes = ["/auth"];
-// Client Self-Service Portal — uses its own session system (qm.portal-session),
+  // Client Self-Service Portal — uses its own session system (qtt.portal-session),
 // NOT Better Auth. Must NOT be in protectedPrefixes (would redirect to /auth/signin)
 // and NOT in authPrefixes (would redirect signed-in users to /dashboard).
 // Portal routes are publicly accessible; session validation happens in the layout.
@@ -58,7 +58,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.next({ request: { headers: nextHeaders }, headers: responseHeaders });
   }
 
-  const sessionCookie = getSessionCookie(request, { cookiePrefix: "qm" });
+  const sessionCookie = getSessionCookie(request, { cookiePrefix: "qtt" });
   const isAuthed = Boolean(sessionCookie);
 
   // Signed-in users may use reset-password (it performs a password change
@@ -91,10 +91,14 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Skip Next's static assets, the favicon and paths that look like file
-  // downloads (end in a short extension). Everything else — pages and API
-  // routes — runs through the proxy for auth checks, CSP and correlation ids.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.[a-z0-9]{1,8}$).*)"],
+  // Skip Next's static assets and known static-file extensions.  The old
+  // catch-all `.{1-8}` pattern was too broad — it would let any URL ending
+  // in a short extension (e.g. `/dashboard/report.pdf`) bypass auth entirely.
+  // API routes always pass through the proxy regardless of this matcher (see
+  // the early return above), so the only risk is page routes with fake
+  // extension suffixes.  The explicit list below matches only genuine asset
+  // types served by Next/CDN.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|\\.js$|\\.css$|\\.png$|\\.jpg$|\\.jpeg$|\\.gif$|\\.svg$|\\.ico$|\\.woff$|\\.woff2$|\\.ttf$|\\.eot$|\\.otf$|\\.map$|\\.txt$|\\.xml$).*)"],
 };
 
 const MAX_PATH_LENGTH = 2048;

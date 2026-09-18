@@ -1,4 +1,4 @@
-// Quotation Master — relational data model
+// QuotetoTax — relational data model
 // Money convention: ALL monetary values stored as integer pence (BigInt).
 // Percentages stored as basis points (Int) — 1% = 100bp.
 // Never store money as floats anywhere.

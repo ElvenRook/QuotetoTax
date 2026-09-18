@@ -102,7 +102,7 @@ export function AppShell({
             <Mark />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-900 dark:text-zinc-100">Quotation Master</p>
+            <p className="truncate text-sm font-semibold text-slate-900 dark:text-zinc-100">QuotetoTax</p>
             <p className="truncate text-xs text-slate-400 dark:text-zinc-500">UK quotations, fast</p>
           </div>
         </div>
@@ -183,7 +183,7 @@ export function AppShell({
           <div className="flex size-8 items-center justify-center rounded-lg bg-primary-700 text-white">
             <Mark />
           </div>
-          <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Quotation Master</span>
+          <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">QuotetoTax</span>
         </Link>
         <div className="flex items-center gap-1">
           <OrgSwitcherMobile />

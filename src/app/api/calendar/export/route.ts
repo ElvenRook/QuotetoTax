@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
     const lines: string[] = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//Quotation Master//Calendar//EN",
+      "PRODID:-//QuotetoTax//Calendar//EN",
       "CALSCALE:GREGORIAN",
       "METHOD:PUBLISH",
     ];
@@ -54,7 +54,7 @@ export async function GET(req: NextRequest) {
       const now = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 
       lines.push("BEGIN:VEVENT");
-      lines.push(`UID:${uid}@quotation-master`);
+      lines.push(`UID:${uid}@quotetotax`);
       lines.push(`DTSTAMP:${now}`);
       lines.push(`DTSTART;VALUE=DATE:${dtStart}`);
       lines.push(`DTEND;VALUE=DATE:${dtEnd}`);
@@ -66,7 +66,7 @@ export async function GET(req: NextRequest) {
     lines.push("END:VCALENDAR");
 
     const icsContent = lines.join("\r\n");
-    const filename = `quotation-master-calendar-${fromDate}-to-${toDate}.ics`;
+    const filename = `quotetotax-calendar-${fromDate}-to-${toDate}.ics`;
 
     return new NextResponse(icsContent, {
       status: 200,

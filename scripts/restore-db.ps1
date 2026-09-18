@@ -62,7 +62,7 @@ if (Test-Path -LiteralPath $db) {
 
 # Stop any running dev server processes (they lock the database)
 $nodeProcs = Get-Process -Name "node" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -match "next dev|quotation-master" }
+    Where-Object { $_.CommandLine -match "next dev|quotetotax" }
 if ($nodeProcs) {
     Write-Host "Stopping dev server processes..."
     $nodeProcs | Stop-Process -Force -ErrorAction SilentlyContinue

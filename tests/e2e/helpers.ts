@@ -81,7 +81,7 @@ export async function signIn(page: Page) {
   // Dismiss the cookie banner for the whole session — it is a fixed bottom
   // overlay that would intercept pointer events on small screens.
   await page.addInitScript(() => {
-    localStorage.setItem("qm.cookie-banner-dismissed", "1");
+    localStorage.setItem("qtt.cookie-banner-dismissed", "1");
   });
   await gotoStable(page, "/auth/signin");
   await fillStable(page.locator("#email"), OWNER_EMAIL);
