@@ -1,4 +1,4 @@
 [deploy]
-startCommand = "/bin/sh -c 'npx prisma migrate deploy && next start -p $PORT'"
+startCommand = "next start -p $PORT"
 healthcheckPath = "/api/health"
 healthcheckTimeout = 120
