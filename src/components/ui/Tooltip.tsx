@@ -1,8 +1,13 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Info } from "lucide-react";
 import { cn } from "@/lib/cn";
+
+const TIP_CLASSES = cn(
+  "pointer-events-none absolute left-1/2 z-30 w-56 -translate-x-1/2 rounded-lg bg-slate-900 px-3 py-2 text-xs leading-relaxed text-white shadow-lg opacity-0 transition-opacity",
+  "group-hover/tip:opacity-100 group-focus-within/tip:opacity-100",
+);
 
 /**
  * Accessible inline tooltip. The trigger is a 44px button (WCAG 2.5.5) that
@@ -34,8 +39,44 @@ export function Tooltip({
         id={tipId}
         role="tooltip"
         className={cn(
-          "pointer-events-none absolute left-1/2 z-30 w-56 -translate-x-1/2 rounded-lg bg-slate-900 px-3 py-2 text-xs leading-relaxed text-white shadow-lg opacity-0 transition-opacity",
-          "group-hover/tip:opacity-100 group-focus-within/tip:opacity-100",
+          TIP_CLASSES,
+          side === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5",
+        )}
+      >
+        {label}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Styled tooltip wrapper for any element (typically a button). Uses the same
+ * dark popover CSS as `Tooltip` but wraps arbitrary children instead of
+ * rendering an info icon. Hover or keyboard-focus the children to reveal.
+ */
+export function ButtonTooltip({
+  label,
+  side = "top",
+  className,
+  children,
+}: {
+  label: string;
+  side?: "top" | "bottom";
+  className?: string;
+  children: ReactNode;
+}) {
+  const tipId = useId();
+  return (
+    <span
+      className={cn("group/tip relative inline-flex", className)}
+      aria-describedby={tipId}
+    >
+      {children}
+      <span
+        id={tipId}
+        role="tooltip"
+        className={cn(
+          TIP_CLASSES,
           side === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5",
         )}
       >

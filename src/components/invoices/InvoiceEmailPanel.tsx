@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Send, MailCheck, Sparkles, RefreshCw, MessageCircle, Link2, Check, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { ButtonTooltip } from "@/components/ui/Tooltip";
 import { Field } from "@/components/ui/Field";
 import { Input, Textarea } from "@/components/ui/inputs";
 import { clientApi, errorMessage } from "@/lib/client-api";
@@ -243,26 +244,30 @@ export function InvoiceEmailPanel({
           </Button>
           {!isChaser ? (
             <>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => void shareWhatsApp()}
-                loading={sharing && !copied}
-                loadingLabel="Preparing…"
-                icon={<MessageCircle className="size-4" aria-hidden />}
-              >
-                WhatsApp
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => void shareSms()}
-                loading={sendingSms}
-                loadingLabel="Sending…"
-                icon={<MessageSquare className="size-4" aria-hidden />}
-              >
-                SMS
-              </Button>
+              <ButtonTooltip label="WhatsApp opens a chat with the share link. No setup needed — works with any phone number.">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => void shareWhatsApp()}
+                  loading={sharing && !copied}
+                  loadingLabel="Preparing…"
+                  icon={<MessageCircle className="size-4" aria-hidden />}
+                >
+                  WhatsApp
+                </Button>
+              </ButtonTooltip>
+              <ButtonTooltip label="SMS requires a Twilio account in Settings > Integrations. Most users send from their phone for free.">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => void shareSms()}
+                  loading={sendingSms}
+                  loadingLabel="Sending…"
+                  icon={<MessageSquare className="size-4" aria-hidden />}
+                >
+                  SMS
+                </Button>
+              </ButtonTooltip>
               <Button
                 type="button"
                 variant="ghost"

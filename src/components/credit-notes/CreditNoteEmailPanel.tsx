@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Send, MailCheck, MessageCircle, Link2, Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { ButtonTooltip } from "@/components/ui/Tooltip";
 import { Field } from "@/components/ui/Field";
 import { Input, Textarea } from "@/components/ui/inputs";
 import { clientApi, errorMessage } from "@/lib/client-api";
@@ -138,16 +139,18 @@ export function CreditNoteEmailPanel({ creditNote }: { creditNote: InvoiceDto })
           >
             Send email
           </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => void shareWhatsApp()}
-            loading={sharing && !copied}
-            loadingLabel="Preparing…"
-            icon={<MessageCircle className="size-4" aria-hidden />}
-          >
-            WhatsApp
-          </Button>
+          <ButtonTooltip label="WhatsApp opens a chat with the share link. No setup needed — works with any phone number.">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => void shareWhatsApp()}
+              loading={sharing && !copied}
+              loadingLabel="Preparing…"
+              icon={<MessageCircle className="size-4" aria-hidden />}
+            >
+              WhatsApp
+            </Button>
+          </ButtonTooltip>
           <Button
             type="button"
             variant="ghost"
