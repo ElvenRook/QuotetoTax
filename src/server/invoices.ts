@@ -146,6 +146,15 @@ export async function createInvoiceFromQuotation(
       throw new ApiError("Only accepted quotations can be invoiced.", 409);
     }
 
+    // Block if a job already exists for this quotation — costs must be invoiced from the job
+    const existingJob = await tx.jobCosting.findFirst({
+      where: { quotationId: quote.id },
+      select: { id: true },
+    });
+    if (existingJob) {
+      throw new ApiError("This quotation already has a job. Please invoice from the job to include all costs.", 409);
+    }
+
     const confirmed = quote.lineItems.filter((li) => li.isConfirmed);
     const lineItems: InvoiceLineItemInput[] = confirmed.map((li) => {
       const net = Number(li.totalPence ?? 0);

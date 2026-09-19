@@ -33,6 +33,7 @@ interface Job {
   status: string;
   quotationNumber: string;
   clientName: string | null;
+  invoiceId: string | null;
   totalCostsPence: number;
   invoiceTotalPence: number | null;
   profitPence: number | null;
@@ -238,7 +239,13 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
         <Card className="px-4 py-3">
           <p className="text-xs font-medium text-slate-500">Invoice total</p>
           <p className="mt-1 text-lg font-semibold text-slate-900">
-            {job.invoiceTotalPence !== null ? formatPenceAsGBP(job.invoiceTotalPence) : "—"}
+            {job.invoiceId ? (
+              <Link href={`/invoices/${job.invoiceId}`} className="hover:underline">
+                {job.invoiceTotalPence !== null ? formatPenceAsGBP(job.invoiceTotalPence) : "—"}
+              </Link>
+            ) : (
+              job.invoiceTotalPence !== null ? formatPenceAsGBP(job.invoiceTotalPence) : "—"
+            )}
           </p>
         </Card>
         <Card className="px-4 py-3">

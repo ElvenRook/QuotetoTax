@@ -112,12 +112,14 @@ export async function getDashboardStats(ownerId: string, businessId: string) {
       include: QUOTE_INCLUDE,
     }),
     // Jobs complete (accepted + completion date passed) but never invoiced.
+    // Exclude quotations that already have a job — those should be invoiced from the job.
     db.quotation.findMany({
       where: {
         businessId,
         status: "ACCEPTED",
         completionDate: { lt: new Date() },
         invoices: { none: {} },
+        jobCosting: { is: null },
       },
       orderBy: { completionDate: "asc" },
       take: 20,
@@ -156,10 +158,11 @@ export async function getDashboardStats(ownerId: string, businessId: string) {
   };
 }
 
-/** Accepted quotations available to be turned into an invoice. */
+/** Accepted quotations available to be turned into an invoice.
+ *  Excludes quotations that already have a job — those should be invoiced from the job. */
 export async function listAcceptedQuotations(businessId: string) {
   const rows = await db.quotation.findMany({
-    where: { businessId, status: "ACCEPTED" },
+    where: { businessId, status: "ACCEPTED", jobCosting: { is: null } },
     orderBy: { updatedAt: "desc" },
     take: 100,
     include: { client: true },
