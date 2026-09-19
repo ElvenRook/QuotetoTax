@@ -162,15 +162,24 @@ export async function sendPasswordResetEmail(user: { email: string; name?: strin
     "",
     "If you didn't ask for this, you can safely ignore this email — your password won't change.",
   ].join("\n");
-  await emailBreaker.call(
-    () => retry(() => send.send({ to: user.email, subject, text: message }), {
-      attempts: 3,
-      baseDelayMs: 300,
-      maxDelayMs: 2000,
-      isRetryable: emailRetryable,
-    }),
-    emailRetryable,
-  );
+  try {
+    await emailBreaker.call(
+      () => retry(() => send.send({ to: user.email, subject, text: message }), {
+        attempts: 3,
+        baseDelayMs: 300,
+        maxDelayMs: 2000,
+        isRetryable: emailRetryable,
+      }),
+      emailRetryable,
+    );
+  } catch (e) {
+    log("error", "email.reset_password_send_failed", {
+      to: user.email,
+      provider: send.name,
+      error: e instanceof Error ? e.message : String(e),
+    });
+    throw e;
+  }
 }
 
 /**

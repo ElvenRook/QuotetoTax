@@ -7,6 +7,7 @@ import { createAccessControl } from "better-auth/plugins/access";
 import { db } from "@/server/db";
 import { env, assertEnvOk } from "@/lib/env";
 import { sendPasswordResetEmail } from "@/server/email";
+import { log } from "@/lib/log";
 import { networkInterfaces } from "node:os";
 
 assertEnvOk();
@@ -147,7 +148,18 @@ export const auth = betterAuth({
     requireEmailVerification: false,
     autoSignIn: true,
     sendResetPassword: async ({ user, token }) => {
-      await sendPasswordResetEmail(user, token);
+      try {
+        await sendPasswordResetEmail(user, token);
+      } catch (e) {
+        // Better Auth's runInBackgroundOrAwait swallows this error and still
+        // returns 200 to the client — log it ourselves so Railway logs show
+        // the real failure reason (SMTP auth, DNS, connection timeout, etc.)
+        log("error", "email.reset_password_failed", {
+          userId: user.id,
+          error: e instanceof Error ? e.message : String(e),
+        });
+        throw e;
+      }
     },
     revokeSessionsOnPasswordReset: true,
   },
