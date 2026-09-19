@@ -53,10 +53,12 @@ export function getTransport(): EmailTransport | null {
  *  Zoho, generic). Requires EMAIL_USER / EMAIL_PASS. */
 function smtpTransport(): EmailTransport | null {
   if (!env.emailUser || !env.emailPass) return null;
+  const useSecure = env.emailPort === 465;
   const nodemailerTransport: Transporter = nodemailer.createTransport({
     host: env.emailHost,
     port: env.emailPort,
-    secure: env.emailPort === 465,
+    secure: useSecure,
+    requireTLS: !useSecure, // enforce STARTTLS on port 587
     auth: { user: env.emailUser, pass: env.emailPass },
     connectionTimeout: 30_000,
     greetingTimeout: 15_000,
@@ -64,19 +66,34 @@ function smtpTransport(): EmailTransport | null {
     pool: true,
     maxConnections: 3,
     maxMessages: 100,
+    tls: {
+      // Do not fail on invalid certs (common in dev / self-hosted relays)
+      rejectUnauthorized: false,
+    },
   });
   return {
     name: "smtp",
     async send(message) {
-      const sent = await nodemailerTransport.sendMail({
-        from: env.emailFrom || env.emailUser,
-        to: message.to,
-        subject: message.subject,
-        text: message.text,
-        html: textToHtml(message.text),
-        attachments: message.attachments,
-      });
-      return { providerMessageId: sent.messageId ?? null };
+      try {
+        const sent = await nodemailerTransport.sendMail({
+          from: env.emailFrom || env.emailUser,
+          to: message.to,
+          subject: message.subject,
+          text: message.text,
+          html: textToHtml(message.text),
+          attachments: message.attachments,
+        });
+        return { providerMessageId: sent.messageId ?? null };
+      } catch (e) {
+        // ERR_INVALID_STATE means the pooled connection was destroyed by the
+        // server.  Verify the connection so the pool creates a fresh one on
+        // the next attempt instead of reusing the dead socket.
+        const code = (e as { code?: string }).code;
+        if (code === "ERR_INVALID_STATE") {
+          try { await nodemailerTransport.verify(); } catch { /* best-effort */ }
+        }
+        throw e;
+      }
     },
   };
 }

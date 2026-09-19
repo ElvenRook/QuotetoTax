@@ -121,19 +121,30 @@ async function sendAndRecord(opts: SendAndRecordOpts): Promise<{ record: { id: s
 export async function sendTestEmail(to: string): Promise<void> {
   const send = getTransport();
   if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
-  await emailBreaker.call(
-    () =>
-      retry(
-        () =>
-          send.send({
-            to,
-            subject: "Test email from QuotetoTax",
-            text: "If you can read this, your email provider is configured correctly.",
-          }),
-        { attempts: 2, baseDelayMs: 300, maxDelayMs: 1000, isRetryable: emailRetryable },
-      ),
-    emailRetryable,
-  );
+  try {
+    await emailBreaker.call(
+      () =>
+        retry(
+          () =>
+            send.send({
+              to,
+              subject: "Test email from QuotetoTax",
+              text: "If you can read this, your email provider is configured correctly.",
+            }),
+          { attempts: 2, baseDelayMs: 300, maxDelayMs: 1000, isRetryable: emailRetryable },
+        ),
+      emailRetryable,
+    );
+    log("info", "email.test_sent", { to, provider: send.name });
+  } catch (e) {
+    log("error", "email.test_send_failed", {
+      to,
+      provider: send.name,
+      error: e instanceof Error ? e.message : String(e),
+      code: (e as { code?: string })?.code,
+    });
+    throw e;
+  }
 }
 
 /**
