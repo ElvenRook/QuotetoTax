@@ -583,7 +583,6 @@ export async function convertJobToInvoice(
   // Apply profit margin
   const profitMarginBp = opts.profitMarginBp ?? 0;
   const profitPence = Math.round((totalCostsPence * profitMarginBp) / 10_000);
-  const netPence = totalCostsPence + profitPence;
 
   // Get business settings
   const settings = await db.businessSettings.findFirst({
@@ -612,6 +611,8 @@ export async function convertJobToInvoice(
       quantity: number;
       unit: string;
       unitCostPence: number;
+      labourHours: number | null;
+      labourRatePencePerHour: number | null;
       vatRateBp: number;
       isManual: boolean;
       isAiSuggested: boolean;
@@ -625,6 +626,8 @@ export async function convertJobToInvoice(
         quantity: 1,
         unit: "",
         unitCostPence: Number(entry.amountPence),
+        labourHours: null,
+        labourRatePencePerHour: null,
         vatRateBp: settings.vatRateBp,
         isManual: true,
         isAiSuggested: false,
@@ -640,6 +643,8 @@ export async function convertJobToInvoice(
         quantity: 1,
         unit: "",
         unitCostPence: profitPence,
+        labourHours: null,
+        labourRatePencePerHour: null,
         vatRateBp: settings.vatRateBp,
         isManual: true,
         isAiSuggested: false,
@@ -648,9 +653,11 @@ export async function convertJobToInvoice(
       });
     }
 
-    // Calculate VAT
-    const vatAmountPence = Math.round((netPence * settings.vatRateBp) / 10_000);
-    const grandTotalPence = netPence + vatAmountPence;
+    // Use computeInvoiceTotals for consistent per-line VAT rounding
+    const totals = computeInvoiceTotals(invoiceLineItems, { vatRateBp: settings.vatRateBp, isCisReverseCharge: false });
+    const vatAmountPence = totals.vatAmountPence;
+    const grandTotalPence = totals.grandTotalPence;
+    const netPence = totals.netSubtotalPence;
 
     const paymentDueDays = Math.max(opts.paymentDueDays ?? settings.defaultInvoicePaymentDays, 1);
     const dueAt = new Date(now);
