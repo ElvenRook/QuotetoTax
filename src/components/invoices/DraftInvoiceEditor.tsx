@@ -95,6 +95,7 @@ export function DraftEditor({
       vatRateBp: li.vatRateBp,
       isAiSuggested: li.isAiSuggested,
       isConfirmed: li.isConfirmed,
+      jobCostEntryId: li.jobCostEntryId,
     })),
   );
 
@@ -158,6 +159,7 @@ export function DraftEditor({
             isManual: !l.isAiSuggested,
             isAiSuggested: l.isAiSuggested ?? false,
             isConfirmed: l.isConfirmed ?? true,
+            jobCostEntryId: l.jobCostEntryId ?? null,
           })),
         }),
       });

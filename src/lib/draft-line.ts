@@ -17,6 +17,7 @@ export interface InvoiceDraftLine extends BaseDraftLine {
   id?: string;
   isAiSuggested?: boolean;
   isConfirmed?: boolean;
+  jobCostEntryId?: string | null;
 }
 
 /** Draft line for recurring invoices (quotation-style with category/markup/attributes). */

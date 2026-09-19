@@ -109,7 +109,10 @@ function AcceptanceForm({
   businessEmail: string | null;
   businessAddress: string | null;
 }) {
-  const [mode, setMode] = useState<"idle" | "accept" | "decline">("idle");
+  const [mode, setMode] = useState<"idle" | "accept" | "decline">(() => {
+    if (typeof window !== "undefined" && window.location.hash === "#sign") return "accept";
+    return "idle";
+  });
   const [name, setName] = useState("");
   const [reason, setReason] = useState("");
   const [loading, setLoading] = useState(false);

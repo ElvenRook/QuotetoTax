@@ -15,7 +15,10 @@ assertEnvOk();
 // In development, also trust the LAN IP for mobile testing.
 function getDevLanOrigins(): string[] {
   if (process.env.NODE_ENV !== "development") return [];
-  const origins: string[] = [];
+  const origins: string[] = [
+    "http://localhost:3000",
+    "http://localhost:3001",
+  ];
   for (const iface of Object.values(networkInterfaces())) {
     for (const info of iface ?? []) {
       if (info.family === "IPv4" && !info.internal) {

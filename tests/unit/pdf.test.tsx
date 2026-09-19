@@ -294,6 +294,7 @@ client: {
           isAiSuggested: false,
           isConfirmed: true,
           subtotalPence: 20000,
+          jobCostEntryId: null,
         },
         {
           id: "li-2",
@@ -309,6 +310,7 @@ client: {
           isAiSuggested: false,
           isConfirmed: true,
           subtotalPence: 180000,
+          jobCostEntryId: null,
         },
       ],
       payments: [],
@@ -420,6 +422,7 @@ describe("CreditNotePdf", () => {
           isAiSuggested: false,
           isConfirmed: true,
           subtotalPence: -180000,
+          jobCostEntryId: null,
         },
       ],
       payments: [],

@@ -617,7 +617,7 @@ model BusinessSettings {
   // Business hours displayed on quotations (e.g. "Mon–Fri 9am–5pm")
   businessHours               String?
   defaultEmailSubject         String       @default("Your quotation {QUOTE_NUMBER}")
-  defaultEmailMessage         String       @default("Dear {CLIENT_NAME},\n\nPlease find attached our quotation {QUOTE_NUMBER} for your consideration.\n\nTo accept this quotation, reply to this email with \"I accept quotation {QUOTE_NUMBER}\".\n\nPlease note you have the right to cancel this contract within 14 days of acceptance. For full details, see the cancellation notice in the attached quotation.\n\nIf you have any questions, please do not hesitate to contact us.\n\nKind regards,\n{BUSINESS_NAME}\n\nSite photos are attached separately where available.")
+  defaultEmailMessage         String       @default("Dear {CLIENT_NAME},\n\nPlease find attached our quotation {QUOTE_NUMBER} for your consideration.\n\nTo accept this quotation, sign online: {SIGN_URL}\n\nAlternatively, reply to this email with \"I accept quotation {QUOTE_NUMBER}\".\n\nPlease note you have the right to cancel this contract within 14 days of acceptance. For full details, see the cancellation notice in the attached quotation.\n\nIf you have any questions, please do not hesitate to contact us.\n\nKind regards,\n{BUSINESS_NAME}\n\nSite photos are attached separately where available.")
 
   // Recurring invoices
   recurringInvoiceRemindDays Int @default(3)
@@ -1067,6 +1067,7 @@ model InvoiceLineItem {
   id                     String   @id @default(cuid())
   invoiceId              String
   invoice                Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  jobCostEntryId         String?  @unique
   description            String
   quantity               Float    @default(1)
   unit                   String   @default("")

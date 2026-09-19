@@ -18,6 +18,7 @@ import {
   emailRetryable,
 } from "@/server/email-transport";
 import { fillTemplate } from "@/lib/email-templates";
+import { createShareLink } from "./shares-core";
 
 // ----------------------------------------------------------------------------
 // Shared helper — eliminates 9x duplicated create → send → update pattern
@@ -236,10 +237,21 @@ export async function sendQuoteEmail(
     CLIENT_NAME: quote.client?.companyName || quote.client?.name || "there",
     BUSINESS_NAME: business.name,
   };
-  const subject = fillTemplate(opts.subject?.trim() || business.settings?.defaultEmailSubject || "Your quotation {QUOTE_NUMBER}", vars);
+
+  // Create a share link so the client can sign & accept online
+  let signUrl = "";
+  try {
+    const share = await createShareLink(businessId, { quotationId: quote.id });
+    signUrl = `${share.url}#sign`;
+  } catch (e) {
+    log("warn", "email.quote_share_link_failed", { quotationId: quote.id, error: e instanceof Error ? e.message : String(e) });
+  }
+  const varsWithSign = { ...vars, SIGN_URL: signUrl };
+
+  const subject = fillTemplate(opts.subject?.trim() || business.settings?.defaultEmailSubject || "Your quotation {QUOTE_NUMBER}", varsWithSign);
   const message = fillTemplate(
     opts.message?.trim() || business.settings?.defaultEmailMessage || "Dear {CLIENT_NAME},\n\nPlease find attached our quotation {QUOTE_NUMBER} for your consideration.\n\nTo accept this quotation, reply to this email with \"I accept quotation {QUOTE_NUMBER}\".\n\nPlease note you have the right to cancel this contract within 14 days of acceptance. For full details, see the cancellation notice in the attached quotation.\n\nIf you have any questions, please do not hesitate to contact us.\n\nKind regards,\n{BUSINESS_NAME}\n\nSite photos are attached separately where available.",
-    vars,
+    varsWithSign,
   );
 
   const pdf = await renderQuotePdf(ownerId, businessId, quotationId);

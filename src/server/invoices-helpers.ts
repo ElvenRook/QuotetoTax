@@ -193,6 +193,7 @@ export interface InvoiceLineItemInput {
   isManual?: boolean;
   isAiSuggested?: boolean;
   isConfirmed?: boolean;
+  jobCostEntryId?: string | null;
 }
 
 // ----------------------------------------------------------------------------
@@ -213,6 +214,7 @@ export interface InvoiceLineItemDto {
   isAiSuggested: boolean;
   isConfirmed: boolean;
   subtotalPence: number;
+  jobCostEntryId: string | null;
 }
 
 export interface InvoicePaymentDto {
@@ -421,6 +423,7 @@ function serializeLineItem(li: Prisma.InvoiceLineItemGetPayload<Record<string, n
     isAiSuggested: li.isAiSuggested,
     isConfirmed: li.isConfirmed,
     subtotalPence: toNum(li.subtotalPence) ?? 0,
+    jobCostEntryId: li.jobCostEntryId ?? null,
   };
 }
 
@@ -452,6 +455,7 @@ export function buildInvoiceLineData(lineItems: InvoiceLineItemInput[], invoiceI
     const subtotal = lineSubtotalPence(li);
     return {
       invoiceId,
+      jobCostEntryId: li.jobCostEntryId || null,
       description: li.description,
       quantity: li.quantity,
       unit: li.unit,

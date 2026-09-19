@@ -580,6 +580,7 @@ export async function updateInvoice(
         isManual: li.isManual,
         isAiSuggested: li.isAiSuggested,
         isConfirmed: li.isConfirmed,
+        jobCostEntryId: li.jobCostEntryId,
       }));
       await tx.invoiceLineItem.deleteMany({ where: { invoiceId } });
       final = await persistInvoice(tx, invoiceId, mapped, updated.vatRateBp, updated.isCisReverseCharge);

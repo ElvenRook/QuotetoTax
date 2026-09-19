@@ -3,6 +3,7 @@ import "server-only";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { dispatchWebhookEvent } from "@/server/webhooks";
+import { computeInvoiceTotals } from "@/lib/calc/invoice";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -232,6 +233,63 @@ export async function addCostEntry(
     },
   });
 
+  // If the job already has an invoice, add a matching line item and recompute totals
+  if (job.invoiceId) {
+    const invoice = await db.invoice.findFirst({
+      where: { id: job.invoiceId },
+      include: { lineItems: { orderBy: { sortOrder: "asc" } } },
+    });
+    if (invoice) {
+      const maxSort = invoice.lineItems.reduce((m, li) => Math.max(m, li.sortOrder), -1);
+      const amountPence = Number(entry.amountPence);
+      await db.invoiceLineItem.create({
+        data: {
+          invoiceId: invoice.id,
+          jobCostEntryId: entry.id,
+          description: entry.description,
+          quantity: 1,
+          unit: "",
+          unitCostPence: BigInt(amountPence),
+          vatRateBp: invoice.vatRateBp,
+          sortOrder: maxSort + 1,
+          isManual: true,
+          isAiSuggested: false,
+          isConfirmed: true,
+          subtotalPence: BigInt(amountPence),
+          totalPence: BigInt(amountPence),
+        },
+      });
+      // Recompute invoice totals from all line items
+      const allItems = await db.invoiceLineItem.findMany({
+        where: { invoiceId: invoice.id },
+        orderBy: { sortOrder: "asc" },
+      });
+      const mapped = allItems.map((li) => ({
+        description: li.description,
+        quantity: li.quantity,
+        unit: li.unit,
+        unitCostPence: li.unitCostPence !== null ? Number(li.unitCostPence) : null,
+        labourHours: li.labourHours,
+        labourRatePencePerHour: li.labourRatePencePerHour !== null ? Number(li.labourRatePencePerHour) : null,
+        vatRateBp: li.vatRateBp,
+        isManual: li.isManual,
+        isAiSuggested: li.isAiSuggested,
+        isConfirmed: li.isConfirmed,
+      }));
+      const totals = computeInvoiceTotals(mapped, { vatRateBp: invoice.vatRateBp, isCisReverseCharge: invoice.isCisReverseCharge });
+      await db.invoice.update({
+        where: { id: invoice.id },
+        data: {
+          netSubtotalPence: BigInt(totals.netSubtotalPence),
+          vatAmountPence: BigInt(totals.vatAmountPence),
+          grandTotalPence: BigInt(totals.grandTotalPence),
+          cisVatWouldHaveBeenPence: totals.cisVatWouldHaveBeenPence === null ? null : BigInt(totals.cisVatWouldHaveBeenPence),
+          isComputed: true,
+        },
+      });
+    }
+  }
+
   return serializeCostEntry(entry);
 }
 
@@ -239,11 +297,54 @@ export async function removeCostEntry(businessId: string, entryId: string) {
   // Verify the entry belongs to a job owned by this business
   const entry = await db.jobCostEntry.findFirst({
     where: { id: entryId, job: { businessId } },
-    include: { job: { select: { businessId: true } } },
+    include: { job: { select: { businessId: true, invoiceId: true } } },
   });
   if (!entry) throw new ApiError("Cost entry not found", 404);
 
   await db.jobCostEntry.delete({ where: { id: entryId } });
+
+  // If the job has a linked invoice, remove the matching line item and recompute totals
+  if (entry.job.invoiceId) {
+    const lineItem = await db.invoiceLineItem.findFirst({
+      where: { jobCostEntryId: entryId },
+    });
+    if (lineItem) {
+      await db.invoiceLineItem.delete({ where: { id: lineItem.id } });
+      // Recompute invoice totals from remaining line items
+      const invoice = await db.invoice.findFirst({
+        where: { id: entry.job.invoiceId },
+      });
+      if (invoice) {
+        const allItems = await db.invoiceLineItem.findMany({
+          where: { invoiceId: invoice.id },
+          orderBy: { sortOrder: "asc" },
+        });
+        const mapped = allItems.map((li) => ({
+          description: li.description,
+          quantity: li.quantity,
+          unit: li.unit,
+          unitCostPence: li.unitCostPence !== null ? Number(li.unitCostPence) : null,
+          labourHours: li.labourHours,
+          labourRatePencePerHour: li.labourRatePencePerHour !== null ? Number(li.labourRatePencePerHour) : null,
+          vatRateBp: li.vatRateBp,
+          isManual: li.isManual,
+          isAiSuggested: li.isAiSuggested,
+          isConfirmed: li.isConfirmed,
+        }));
+        const totals = computeInvoiceTotals(mapped, { vatRateBp: invoice.vatRateBp, isCisReverseCharge: invoice.isCisReverseCharge });
+        await db.invoice.update({
+          where: { id: invoice.id },
+          data: {
+            netSubtotalPence: BigInt(totals.netSubtotalPence),
+            vatAmountPence: BigInt(totals.vatAmountPence),
+            grandTotalPence: BigInt(totals.grandTotalPence),
+            cisVatWouldHaveBeenPence: totals.cisVatWouldHaveBeenPence === null ? null : BigInt(totals.cisVatWouldHaveBeenPence),
+            isComputed: true,
+          },
+        });
+      }
+    }
+  }
 }
 
 export async function getJobForOwner(
@@ -505,13 +606,7 @@ export async function convertJobToInvoice(
       .replace("{SEQ}", String(seqNum))
       .replace("{YYYY}", String(year));
 
-    // Create invoice line items from cost entries grouped by type
-    const costsByType = new Map<string, number>();
-    for (const entry of job.costEntries) {
-      const current = costsByType.get(entry.type) ?? 0;
-      costsByType.set(entry.type, current + Number(entry.amountPence));
-    }
-
+    // Create invoice line items — one per cost entry so each is individually trackable
     const invoiceLineItems: Array<{
       description: string;
       quantity: number;
@@ -521,18 +616,20 @@ export async function convertJobToInvoice(
       isManual: boolean;
       isAiSuggested: boolean;
       isConfirmed: boolean;
+      jobCostEntryId: string;
     }> = [];
 
-    for (const [type, amount] of costsByType) {
+    for (const entry of job.costEntries) {
       invoiceLineItems.push({
-        description: `${type} costs`,
+        description: entry.description,
         quantity: 1,
         unit: "",
-        unitCostPence: amount,
+        unitCostPence: Number(entry.amountPence),
         vatRateBp: settings.vatRateBp,
         isManual: true,
         isAiSuggested: false,
         isConfirmed: true,
+        jobCostEntryId: entry.id,
       });
     }
 
@@ -547,6 +644,7 @@ export async function convertJobToInvoice(
         isManual: true,
         isAiSuggested: false,
         isConfirmed: true,
+        jobCostEntryId: "",
       });
     }
 
@@ -608,6 +706,7 @@ export async function convertJobToInvoice(
       await tx.invoiceLineItem.create({
         data: {
           invoiceId: invoice.id,
+          jobCostEntryId: li.jobCostEntryId || null,
           description: li.description,
           quantity: li.quantity,
           unit: li.unit,

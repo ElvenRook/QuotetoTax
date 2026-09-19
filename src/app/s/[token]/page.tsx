@@ -402,20 +402,22 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
           })()}
 
           {isQuote && (
-            <ShareAcceptancePanel
-              token={token}
-              documentType={share.documentType}
-              status={share.status}
-              customerAcceptedAt={share.customerAcceptedAt}
-              customerDeclinedAt={share.customerDeclinedAt}
-              customerDeclineReason={share.customerDeclineReason}
-              acceptedByName={share.acceptedByName}
-              termsAndConditions={share.termsAndConditions}
-              showCancellationNotice={share.showCancellationNotice}
-              businessName={share.business.name}
-              businessEmail={share.businessEmail}
-              businessAddress={share.businessAddress}
-            />
+            <div id="sign">
+              <ShareAcceptancePanel
+                token={token}
+                documentType={share.documentType}
+                status={share.status}
+                customerAcceptedAt={share.customerAcceptedAt}
+                customerDeclinedAt={share.customerDeclinedAt}
+                customerDeclineReason={share.customerDeclineReason}
+                acceptedByName={share.acceptedByName}
+                termsAndConditions={share.termsAndConditions}
+                showCancellationNotice={share.showCancellationNotice}
+                businessName={share.business.name}
+                businessEmail={share.businessEmail}
+                businessAddress={share.businessAddress}
+              />
+            </div>
           )}
 
           {!isQuote && (share.bankAccountName || share.bankSortCode || share.bankAccountNumber) && (
