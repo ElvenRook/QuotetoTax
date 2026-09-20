@@ -5,7 +5,7 @@ import { formatDate } from "@/lib/format";
 import { CATEGORY_LABELS } from "@/lib/calc/types";
 import { distributePence } from "@/lib/calc/clientPricing";
 import { markdownToPdfText } from "@/lib/pdf-markdown";
-import { createInvoiceStyles } from "./createInvoiceStyles";
+import { createQuotationStyles } from "./createQuotationStyles";
 import { defaultColors } from "./design-tokens";
 import "./fonts";
 
@@ -94,11 +94,11 @@ const extra = {
 };
 
 // Default styles for subcomponents outside QuotationPdf scope
-const defaultSubStyles = createInvoiceStyles({ brandColor: "#1e293b" });
+const defaultSubStyles = createQuotationStyles({ brandColor: "#1e293b" });
 
 export function QuotationPdf({ quote, business, client, paymentTerms, termsAndConditions, bankAccountName, bankSortCode, bankAccountNumber, bankName, issuedAt, signatureImageUri, signatureName, signatureDate, signatureIp, showCancellationNotice, earlyStartConsent, earlyStartConsentDate, earlyStartConsentIp, businessEmail, variationClause: _variationClause, dayRatePence: _dayRatePence, calloutRatePence: _calloutRatePence, priceFixPeriodDays: _priceFixPeriodDays, priceFluctuationThresholdBp: _priceFluctuationThresholdBp, depositPercentBp, requireDeposit, grandTotalPence, paymentScheduleJson }: PdfProps) {
   const vat = formatBpAsPercent(quote.vatRateBp);
-  const s = createInvoiceStyles({ brandColor: business.brandColor || "#1e293b" });
+  const s = createQuotationStyles({ brandColor: business.brandColor || "#1e293b" });
 
   const netPricePence = (quote.netSubtotalPence ?? 0) + (quote.estimatedProfitPence ?? 0);
   const discountPence = quote.discountPence ?? 0;
