@@ -1144,6 +1144,8 @@ async function main() {
     { lineItemCategoryId: "SUBCONTRACTOR", hmrcCategoryCode: "legal" },
     { lineItemCategoryId: "TRAVEL", hmrcCategoryCode: "travel" },
     { lineItemCategoryId: "OTHER", hmrcCategoryCode: "other" },
+    { lineItemCategoryId: "MILEAGE", hmrcCategoryCode: "mileage" },
+    { lineItemCategoryId: "CAPITAL_ALLOWANCES", hmrcCategoryCode: "capitalallowances" },
   ];
 
   for (const m of CATEGORY_MAPPINGS) {

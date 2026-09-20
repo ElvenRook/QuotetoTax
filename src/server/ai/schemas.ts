@@ -22,6 +22,8 @@ export const aiLineItemCategory = z.enum([
   "TRAVEL",
   "DISPOSAL",
   "OTHER",
+  "MILEAGE",
+  "CAPITAL_ALLOWANCES",
 ]);
 
 /** A suggested line item. Amounts are optional; totals are NEVER trusted. */

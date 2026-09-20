@@ -64,6 +64,8 @@ export const CATEGORY_LABELS: Record<LineItemCategory, string> = {
   TRAVEL: "Travel / call-out",
   DISPOSAL: "Waste / disposal",
   OTHER: "Other costs",
+  MILEAGE: "Mileage / vehicle costs",
+  CAPITAL_ALLOWANCES: "Capital allowances",
 };
 
 export const CATEGORY_OPTIONS = Object.keys(CATEGORY_LABELS) as LineItemCategory[];
@@ -108,7 +110,7 @@ export const SA103S_BOXES: HmrcBox[] = [
   { box: "16", label: "Accountancy, legal and other professional fees", codes: ["legal", "subscriptions"] },
   { box: "17", label: "Interest and bank and credit card financial charges", codes: ["interest", "bankcharges"] },
   { box: "18", label: "Phone, fax, stationery and other office costs", codes: ["office", "telephone", "software"] },
-  { box: "19", label: "Other allowable business expenses", codes: ["other", "clothing", "advertising", "cis", "baddebts", "depreciation", "entertainment"] },
+  { box: "19", label: "Other allowable business expenses", codes: ["other", "clothing", "advertising", "cis", "baddebts", "depreciation", "entertainment", "capitalallowances"] },
 ];
 
 // SA103F (full) — turnover £90,000+ — 14 detailed expense boxes
@@ -125,6 +127,6 @@ export const SA103F_BOXES: HmrcBox[] = [
   { box: "26", label: "Bank, credit card and other financial charges", codes: ["bankcharges"] },
   { box: "27", label: "Irrecoverable debts written off", codes: ["baddebts"] },
   { box: "28", label: "Accountancy, legal and other professional fees", codes: ["legal", "subscriptions"] },
-  { box: "29", label: "Depreciation and loss or profit on sale of assets", codes: ["depreciation"] },
+  { box: "29", label: "Depreciation and loss or profit on sale of assets", codes: ["depreciation", "capitalallowances"] },
   { box: "30", label: "Other business expenses", codes: ["other", "clothing"] },
 ];

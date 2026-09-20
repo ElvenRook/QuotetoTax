@@ -44,6 +44,7 @@ const HMRC_CATEGORIES = [
   { name: "Other business expenses", code: "other" },
   { name: "Mileage (simplified expenses / AMAP)", code: "mileage" },
   { name: "Client entertainment", code: "entertainment", isDisallowable: true },
+  { name: "Capital allowances (AIA / writing-down)", code: "capitalallowances" },
 ] as const;
 
 async function seedHmrcCategories() {

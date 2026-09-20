@@ -51,6 +51,8 @@ enum LineItemCategory {
   TRAVEL
   DISPOSAL
   OTHER
+  MILEAGE
+  CAPITAL_ALLOWANCES
 }
 
 enum DiscountType {
