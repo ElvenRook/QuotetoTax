@@ -41,7 +41,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     // Count existing attachments
     const existingCount = await db.attachment.count({
-      where: { quotationId: id, kind: "QUOTATION_PHOTO" },
+      where: { quotationId: id, businessId, kind: "QUOTATION_PHOTO" },
     });
 
     const form = await req.formData();
@@ -117,7 +117,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     if (!quote) throw new ApiError("Quotation not found", 404);
 
     const attachments = await db.attachment.findMany({
-      where: { quotationId: id, kind: "QUOTATION_PHOTO" },
+      where: { quotationId: id, businessId, kind: "QUOTATION_PHOTO" },
       orderBy: { sortOrder: "asc" },
       select: { id: true, filename: true, contentType: true, sizeBytes: true, createdAt: true },
     });
@@ -151,7 +151,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       await deleteAttachmentFile(attachment.storagePath);
     }
 
-    await db.attachment.delete({ where: { id: attachmentId } });
+    await db.attachment.delete({ where: { id: attachmentId, businessId } });
 
     await writeAudit({
       action: "quotation.attachment_delete",

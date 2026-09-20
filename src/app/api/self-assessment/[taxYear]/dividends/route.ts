@@ -100,7 +100,7 @@ export async function PUT(
     }
 
     const row = await db.dividendIncome.update({
-      where: { id: body.id },
+      where: { id: body.id, businessId },
       data: {
         ...(body.companyName !== undefined && { companyName: body.companyName }),
         ...(body.shareClass !== undefined && { shareClass: body.shareClass }),
@@ -147,7 +147,7 @@ export async function DELETE(
       return jsonError("Dividend record not found", 404);
     }
 
-    await db.dividendIncome.delete({ where: { id: body.id } });
+    await db.dividendIncome.delete({ where: { id: body.id, businessId } });
 
     return jsonOk({ deleted: true });
   } catch (e) {

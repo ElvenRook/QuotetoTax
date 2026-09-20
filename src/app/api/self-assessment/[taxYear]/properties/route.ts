@@ -137,7 +137,7 @@ export async function PUT(
     }
 
     const row = await db.propertyIncome.update({
-      where: { id: body.id },
+      where: { id: body.id, businessId },
       data: {
         ...(body.propertyAddress !== undefined && { propertyAddress: body.propertyAddress }),
         ...(body.propertyType !== undefined && VALID_PROPERTY_TYPES.includes(body.propertyType) && { propertyType: body.propertyType }),
@@ -186,7 +186,7 @@ export async function DELETE(
       return jsonError("Property income record not found", 404);
     }
 
-    await db.propertyIncome.delete({ where: { id: body.id } });
+    await db.propertyIncome.delete({ where: { id: body.id, businessId } });
 
     return jsonOk({ deleted: true });
   } catch (e) {

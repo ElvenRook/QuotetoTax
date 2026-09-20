@@ -26,13 +26,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const [invoices, total] = await Promise.all([
       db.invoice.findMany({
-        where: { generatedFromRecurringId: id },
+        where: { generatedFromRecurringId: id, businessId },
         orderBy: { createdAt: "desc" },
         skip: (page - 1) * limit,
         take: limit,
         include: INVOICE_INCLUDE,
       }),
-      db.invoice.count({ where: { generatedFromRecurringId: id } }),
+      db.invoice.count({ where: { generatedFromRecurringId: id, businessId } }),
     ]);
 
     return jsonOk({ invoices: invoices.map(serializeInvoice), total, page, limit });

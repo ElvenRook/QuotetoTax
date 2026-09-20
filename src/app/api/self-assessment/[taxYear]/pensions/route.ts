@@ -105,7 +105,7 @@ export async function PUT(
     }
 
     const row = await db.pensionContribution.update({
-      where: { id: body.id },
+      where: { id: body.id, businessId },
       data: {
         ...(body.providerName !== undefined && { providerName: body.providerName }),
         ...(body.schemeType !== undefined && { schemeType: body.schemeType }),
@@ -149,7 +149,7 @@ export async function DELETE(
       return jsonError("Pension contribution not found", 404);
     }
 
-    await db.pensionContribution.delete({ where: { id: body.id } });
+    await db.pensionContribution.delete({ where: { id: body.id, businessId } });
 
     return jsonOk({ deleted: true });
   } catch (e) {

@@ -117,7 +117,7 @@ export async function PUT(
     }
 
     const row = await db.capitalGain.update({
-      where: { id: body.id },
+      where: { id: body.id, businessId },
       data: {
         ...(body.assetDescription !== undefined && { assetDescription: body.assetDescription }),
         ...(body.category !== undefined && { category: body.category }),
@@ -158,7 +158,7 @@ export async function DELETE(
       return jsonError("Capital gain not found", 404);
     }
 
-    await db.capitalGain.delete({ where: { id: body.id } });
+    await db.capitalGain.delete({ where: { id: body.id, businessId } });
 
     return jsonOk({ deleted: true });
   } catch (e) {

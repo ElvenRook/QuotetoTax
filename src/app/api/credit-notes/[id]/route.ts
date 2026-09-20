@@ -108,7 +108,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     }
 
     // Cascade deletes line items via Prisma relation
-    await db.invoice.delete({ where: { id } });
+    await db.invoice.delete({ where: { id, businessId } });
 
     await writeAudit({
       action: "credit-note.delete",

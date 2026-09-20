@@ -102,10 +102,10 @@ export async function PUT(
       return jsonError("id is required", 400);
     }
 
-    const existing = await db.savingsIncome.findUnique({
-      where: { id: body.id },
+    const existing = await db.savingsIncome.findFirst({
+      where: { id: body.id, businessId },
     });
-    if (!existing || existing.businessId !== businessId) {
+    if (!existing) {
       return jsonError("Record not found", 404);
     }
 
@@ -126,7 +126,7 @@ export async function PUT(
       data.taxDeductedPence = toPence(body.taxDeductedPence, "taxDeductedPence");
 
     const record = await db.savingsIncome.update({
-      where: { id: body.id },
+      where: { id: body.id, businessId },
       data,
     });
 
@@ -152,14 +152,14 @@ export async function DELETE(
       return jsonError("id is required", 400);
     }
 
-    const existing = await db.savingsIncome.findUnique({
-      where: { id: body.id },
+    const existing = await db.savingsIncome.findFirst({
+      where: { id: body.id, businessId },
     });
-    if (!existing || existing.businessId !== businessId) {
+    if (!existing) {
       return jsonError("Record not found", 404);
     }
 
-    await db.savingsIncome.delete({ where: { id: body.id } });
+    await db.savingsIncome.delete({ where: { id: body.id, businessId } });
 
     return jsonOk({ deleted: true });
   } catch (e) {

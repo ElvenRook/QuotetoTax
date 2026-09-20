@@ -23,7 +23,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     // Check if share link already exists for this certificate
     const existingLink = await db.shareLink.findFirst({
-      where: { certificateId: id },
+      where: { certificateId: id, businessId },
     });
 
     if (existingLink) {

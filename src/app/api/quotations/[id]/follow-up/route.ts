@@ -25,6 +25,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const existingFollowUp = await db.emailRecord.findFirst({
       where: {
         quotationId: id,
+        businessId,
         createdAt: { gte: today },
         body: { contains: "following up" },
       },

@@ -119,7 +119,7 @@ export async function PUT(
     }
 
     const row = await db.capitalAllowanceClaim.update({
-      where: { id: body.id },
+      where: { id: body.id, businessId },
       data: {
         ...(body.assetName !== undefined && { assetName: body.assetName }),
         ...(body.allowanceType !== undefined &&
@@ -159,7 +159,7 @@ export async function DELETE(
       return jsonError("Capital allowance claim not found", 404);
     }
 
-    await db.capitalAllowanceClaim.delete({ where: { id: body.id } });
+    await db.capitalAllowanceClaim.delete({ where: { id: body.id, businessId } });
 
     return jsonOk({ deleted: true });
   } catch (e) {

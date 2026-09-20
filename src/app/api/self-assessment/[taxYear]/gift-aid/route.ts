@@ -91,7 +91,7 @@ export async function PUT(
     }
 
     const row = await db.giftAidDonation.update({
-      where: { id: body.id },
+      where: { id: body.id, businessId },
       data: {
         ...(body.charityName !== undefined && { charityName: body.charityName }),
         ...(body.amountPence !== undefined && { amountPence: toPence(body.amountPence, "amountPence") }),
@@ -133,7 +133,7 @@ export async function DELETE(
       return jsonError("Gift Aid donation not found", 404);
     }
 
-    await db.giftAidDonation.delete({ where: { id: body.id } });
+    await db.giftAidDonation.delete({ where: { id: body.id, businessId } });
 
     return jsonOk({ deleted: true });
   } catch (e) {
