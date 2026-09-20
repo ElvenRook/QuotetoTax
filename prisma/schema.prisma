@@ -558,6 +558,9 @@ model BusinessSettings {
 
   currency String @default("GBP")
 
+  // Branding: hex color for PDF accent (e.g. "#003078")
+  brandColor String?
+
   // VAT / tax (basis points — 20% VAT = 2000)
   vatRateBp Int     @default(2000)
   vatNumber String?

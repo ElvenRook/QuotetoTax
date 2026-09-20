@@ -35,7 +35,7 @@ export async function GET() {
   const businessId = business.id;
   const enc = new TextEncoder();
 
-  // eslint-disable-next-line no-console
+   
   console.log(`[sse] new connection for business ${businessId} (user ${session.user.id})`);
 
   const stream = new ReadableStream({

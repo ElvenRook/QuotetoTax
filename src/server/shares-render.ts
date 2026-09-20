@@ -34,6 +34,7 @@ export interface ShareViewDto {
     businessHours: string | null;
     registrationNo: string | null;
     vatNumber: string | null;
+    brandColor: string | null;
   };
   client: {
     name: string;
@@ -175,6 +176,7 @@ export async function getShare(token: string): Promise<ShareViewDto> {
                 priceFixPeriodDays: true,
                 priceFluctuationThresholdBp: true,
                 businessHours: true,
+                brandColor: true,
               },
             },
           },
@@ -238,6 +240,7 @@ export async function getShare(token: string): Promise<ShareViewDto> {
         businessHours: settings?.businessHours ?? null,
         registrationNo: quote.business.registrationNo ?? null,
         vatNumber: quote.business.vatNumber ?? null,
+        brandColor: settings?.brandColor ?? null,
       },
       client: quote.client
         ? {
@@ -341,8 +344,9 @@ export async function getShare(token: string): Promise<ShareViewDto> {
                 bankSortCode: true,
                 bankAccountNumber: true,
                 bankName: true,
-                defaultTermsAndConditions: true,
+              defaultTermsAndConditions: true,
                 businessHours: true,
+                brandColor: true,
               },
             },
           },
@@ -392,6 +396,7 @@ export async function getShare(token: string): Promise<ShareViewDto> {
         businessHours: settings?.businessHours ?? null,
         registrationNo: cn.business.registrationNo ?? null,
         vatNumber: cn.business.vatNumber ?? null,
+        brandColor: settings?.brandColor ?? null,
       },
       client: cn.client
         ? {
@@ -501,6 +506,7 @@ export async function getShare(token: string): Promise<ShareViewDto> {
                 bankName: true,
                 defaultTermsAndConditions: true,
                 businessHours: true,
+                brandColor: true,
               },
             },
         },
@@ -553,6 +559,7 @@ export async function getShare(token: string): Promise<ShareViewDto> {
       businessHours: settings?.businessHours ?? null,
       registrationNo: invoice.business.registrationNo ?? null,
       vatNumber: invoice.business.vatNumber ?? null,
+      brandColor: settings?.brandColor ?? null,
     },
     client: invoice.client
       ? {
@@ -731,6 +738,7 @@ async function getCertificateShareView(link: { certificateId: string | null; bus
       businessHours: null,
       registrationNo: cert.business.registrationNo ?? null,
       vatNumber: null,
+      brandColor: null,
     },
     client: null,
     lineItems: [],

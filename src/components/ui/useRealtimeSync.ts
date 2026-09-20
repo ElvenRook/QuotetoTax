@@ -54,7 +54,7 @@ export function useRealtimeSync(
       abortRef.current = controller;
 
       try {
-        // eslint-disable-next-line no-console
+         
         console.log("[sse-client] connecting to /api/events via fetch...");
         const res = await fetch("/api/events", {
           signal: controller.signal,
@@ -62,7 +62,7 @@ export function useRealtimeSync(
         });
 
         if (!res.ok) {
-          // eslint-disable-next-line no-console
+           
           console.log("[sse-client] non-OK status:", res.status);
           throw new Error(`SSE ${res.status}`);
         }
@@ -71,7 +71,7 @@ export function useRealtimeSync(
           throw new Error("SSE response has no body");
         }
 
-        // eslint-disable-next-line no-console
+         
         console.log("[sse-client] connected via fetch");
         backoff.current = 1000;
 
@@ -99,12 +99,12 @@ export function useRealtimeSync(
 
             try {
               const event: RealtimeEvent = JSON.parse(dataLine.slice(6));
-              // eslint-disable-next-line no-console
+               
               console.log("[sse-client] received:", event.type, event.domain ?? "");
               if (event.type === "connected") continue;
               if (event.type === "data-changed") {
                 if (domainSet.length === 0 || (event.domain && domainSet.includes(event.domain))) {
-                  // eslint-disable-next-line no-console
+                   
                   console.log("[sse-client] refetching for domain:", event.domain);
                   refetch();
                 }
@@ -116,22 +116,22 @@ export function useRealtimeSync(
         }
 
         // Stream ended normally — reconnect
-        // eslint-disable-next-line no-console
+         
         console.log("[sse-client] stream ended, reconnecting...");
       } catch (err: unknown) {
         if (unmounted || (err instanceof DOMException && err.name === "AbortError")) {
-          // eslint-disable-next-line no-console
+           
           console.log("[sse-client] connection aborted (cleanup)");
           return;
         }
-        // eslint-disable-next-line no-console
+         
         console.log("[sse-client] error:", err instanceof Error ? err.message : err);
       }
 
       if (unmounted) return;
 
       // Exponential backoff: 1s, 2s, 4s, max 30s
-      // eslint-disable-next-line no-console
+       
       console.log("[sse-client] reconnecting in", backoff.current, "ms");
       reconnectTimeout.current = setTimeout(() => {
         backoff.current = Math.min(backoff.current * 2, 30_000);
@@ -146,7 +146,7 @@ export function useRealtimeSync(
     // this ensures we reconnect instantly instead of waiting for backoff.
     function onFocus() {
       if (unmounted) return;
-      // eslint-disable-next-line no-console
+       
       console.log("[sse-client] tab focused, forcing reconnect");
       abortRef.current?.abort();
       connect();
@@ -159,6 +159,6 @@ export function useRealtimeSync(
       abortRef.current?.abort();
       if (reconnectTimeout.current) clearTimeout(reconnectTimeout.current);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [refetch, domainsKey]);
 }

@@ -191,7 +191,14 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
 
   const selectClient = useCallback(
     (c: PickableClient) =>
-      patch({ clientId: c.id, client: { id: c.id, name: c.name, companyName: c.companyName, email: c.email, phone: c.phone ?? null } }),
+      patch({
+        clientId: c.id,
+        client: { id: c.id, name: c.name, companyName: c.companyName, email: c.email, phone: c.phone ?? null },
+        siteAddressLine1: c.addressLine1 ?? null,
+        siteAddressLine2: c.addressLine2 ?? null,
+        siteCity: c.city ?? null,
+        sitePostcode: c.postcode ?? null,
+      }),
     [patch],
   );
 

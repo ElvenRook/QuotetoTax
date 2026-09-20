@@ -16,11 +16,12 @@ import { BankSection } from "@/components/settings/BankSection";
 import { StripeSection } from "@/components/settings/StripeSection";
 import { IntegrationsSection } from "@/components/settings/IntegrationsSection";
 import { NotificationPreferencesSection } from "@/components/settings/NotificationPreferencesSection";
+import { BrandingSection } from "@/components/settings/BrandingSection";
 import { useRealtimeSync } from "@/components/ui/useRealtimeSync";
 import { cn } from "@/lib/cn";
 import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
 
-type Section = "profile" | "defaults" | "terms" | "bank" | "payments" | "privacy" | "tax" | "reminders" | "integrations" | "notifications";
+type Section = "profile" | "defaults" | "terms" | "bank" | "payments" | "privacy" | "tax" | "reminders" | "integrations" | "notifications" | "branding";
 
 const SECTION_OPTIONS: Array<{ key: Section; label: string; icon: typeof Building2 }> = [
   { key: "profile", label: "Business profile", icon: Building2 },
@@ -32,6 +33,7 @@ const SECTION_OPTIONS: Array<{ key: Section; label: string; icon: typeof Buildin
   { key: "notifications", label: "Notification settings", icon: Bell },
   { key: "tax", label: "Tax quarters", icon: CalendarDays },
   { key: "privacy", label: "Data & privacy", icon: ShieldEllipsis },
+  { key: "branding", label: "Branding", icon: Sparkles },
   { key: "integrations", label: "Integrations", icon: Plug },
 ];
 
@@ -450,6 +452,8 @@ export function Settings() {
                 onChangeAccountingMethod={(v) => setS("accountingMethod", v)}
               />
             ) : null}
+
+            {section === "branding" ? <BrandingSection settings={settings} setS={setS} /> : null}
 
             {error ? (
               <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

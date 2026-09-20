@@ -60,6 +60,7 @@ export async function renderQuotePdf(ownerId: string, businessId: string, quotat
           bankAccountNumber: true,
           bankName: true,
           businessHours: true,
+          brandColor: true,
         },
       },
     },
@@ -84,6 +85,7 @@ export async function renderQuotePdf(ownerId: string, businessId: string, quotat
     registrationNo: business.registrationNo,
     vatNumber: business.vatNumber,
     logoDataUri: logo,
+    brandColor: business.settings?.brandColor ?? null,
   };
 
   const clientInfo: PdfClientInfo | null = quote.clientId
@@ -184,6 +186,7 @@ export async function renderSignedQuotePdf(
           priceFluctuationThresholdBp: true,
           defaultDepositPercentBp: true,
           requireDeposit: true,
+          brandColor: true,
         },
       },
     },
@@ -208,6 +211,7 @@ export async function renderSignedQuotePdf(
     registrationNo: business.registrationNo,
     vatNumber: business.vatNumber,
     logoDataUri: logo,
+    brandColor: business.settings?.brandColor ?? null,
   };
 
   const clientInfo: PdfClientInfo | null = quote.clientId
@@ -305,6 +309,7 @@ export async function renderInvoicePdf(ownerId: string, businessId: string, invo
           bankAccountNumber: true,
           bankName: true,
           defaultTermsAndConditions: true,
+          brandColor: true,
         },
       },
     },
@@ -327,6 +332,7 @@ export async function renderInvoicePdf(ownerId: string, businessId: string, invo
     registrationNo: business.registrationNo,
     vatNumber: invoice.isVatRegistered ? (invoice.vatNumber ?? business.vatNumber) : null,
     logoDataUri: logo,
+    brandColor: business.settings?.brandColor ?? null,
   };
 
   // Bill-to from the immutable snapshot (client address, site-address fallback
@@ -397,6 +403,7 @@ export async function renderCreditNotePdf(ownerId: string, businessId: string, c
           bankSortCode: true,
           bankAccountNumber: true,
           bankName: true,
+          brandColor: true,
         },
       },
     },
@@ -419,6 +426,7 @@ export async function renderCreditNotePdf(ownerId: string, businessId: string, c
     registrationNo: business.registrationNo,
     vatNumber: creditNote.isVatRegistered ? (creditNote.vatNumber ?? business.vatNumber) : null,
     logoDataUri: logo,
+    brandColor: business.settings?.brandColor ?? null,
   };
 
   const liveClient = creditNote.client;
@@ -488,6 +496,7 @@ export async function renderPurchaseOrderPdf(ownerId: string, businessId: string
       vatNumber: true,
       logoData: true,
       logoMimeType: true,
+      settings: { select: { brandColor: true } },
     },
   });
   if (!business) throw new ApiError("No business profile found", 404);
@@ -539,6 +548,7 @@ export async function renderPurchaseOrderPdf(ownerId: string, businessId: string
     registrationNo: business.registrationNo,
     vatNumber: business.vatNumber,
     logoDataUri: logo,
+    brandColor: business.settings?.brandColor ?? null,
   };
 
   const lineItems: PoLineItem[] = po.lineItems.map((li: { description: string; quantity: number; unit: string; unitCostPence: number }) => ({

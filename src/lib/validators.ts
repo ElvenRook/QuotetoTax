@@ -152,6 +152,7 @@ export const businessSettingsUpdateSchema = z.object({
   ecaRegistrationNumber: nullableText(32),
   competentPersonSchemeId: nullableText(32),
   defaultCertReminderDays: z.number().int().min(1).max(365).optional(),
+  brandColor: nullableText(7),
 });
 
 export const businessUpdateSchema = z.object({

@@ -20,9 +20,9 @@ type RealtimeEvent = {
   id?: string;
 };
 
-// eslint-disable-next-line no-var
+ 
 declare global {
-  // eslint-disable-next-line no-var
+   
   var __sseConnections: Map<string, Set<ReadableStreamDefaultController>> | undefined;
 }
 
@@ -47,7 +47,7 @@ export function addClient(
     connections.set(businessId, new Set());
   }
   connections.get(businessId)!.add(controller);
-  // eslint-disable-next-line no-console
+   
   console.log(`[sse] client added for business ${businessId} — total connections: ${connections.get(businessId)!.size}`);
 
   return () => {
@@ -56,7 +56,7 @@ export function addClient(
       set.delete(controller);
       if (set.size === 0) connections.delete(businessId);
     }
-    // eslint-disable-next-line no-console
+     
     console.log(`[sse] client removed for business ${businessId}`);
   };
 }
@@ -64,7 +64,7 @@ export function addClient(
 /** Send a real-time event to all connected clients for a business. */
 export function broadcast(businessId: string, event: RealtimeEvent): void {
   const set = connections.get(businessId);
-  // eslint-disable-next-line no-console
+   
   console.log(`[sse] broadcast to business ${businessId}: ${JSON.stringify(event)} — ${set ? set.size : 0} connections`);
   if (!set || set.size === 0) return;
 
@@ -76,7 +76,7 @@ export function broadcast(businessId: string, event: RealtimeEvent): void {
       controller.enqueue(encoded);
     } catch (e) {
       // Controller was closed (client disconnected) — will be cleaned up
-      // eslint-disable-next-line no-console
+       
       console.log(`[sse] enqueue failed, removing dead connection:`, e);
       set.delete(controller);
     }

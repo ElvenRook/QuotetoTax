@@ -159,6 +159,7 @@ function splitPatch(body: Record<string, unknown>) {
     "mileageRateConfig",
     "bankPaymentReference",
     "taxFormPreference",
+    "brandColor",
   ];
   const profile: Record<string, unknown> = {};
   const settings: Record<string, unknown> = {};

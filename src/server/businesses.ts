@@ -164,6 +164,7 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch, b
     "competentPersonSchemeId",
     "defaultCertReminderDays",
     "taxFormPreference",
+    "brandColor",
   ]);
   const cleaned = sanitizeNumbers(allowed, [
     "vatRateBp",
