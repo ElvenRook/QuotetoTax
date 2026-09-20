@@ -30,7 +30,7 @@ export async function GET(
     });
     const accountingMethod = parsed.success ? parsed.data.method : "cash";
 
-    const result = await buildSelfAssessment(orgCtx.session.user.id, taxYear, accountingMethod);
+    const result = await buildSelfAssessment(orgCtx.businessId, taxYear, accountingMethod);
     const csv = exportSelfAssessmentCsv(result);
     const filename = `SA103-${result.taxYearLabel.replace("/", "-")}.csv`;
 

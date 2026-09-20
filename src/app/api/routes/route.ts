@@ -1,12 +1,13 @@
 import { NextRequest } from "next/server";
 import { jsonOk, jsonError, handleApiError } from "@/server/api-utils";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
 import { getJobStops, getTodaysStops, buildRouteUrl, getMonthJobDates } from "@/server/routes";
 
 /** GET /api/routes?date=yyyy-mm-dd — get route for a date, or today's route */
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireApiUser();
+    const orgCtx = await requireOrg();
+    const { businessId } = orgCtx;
     const url = new URL(req.url);
     const dateParam = url.searchParams.get("date");
     const monthParam = url.searchParams.get("month"); // yyyy-mm format for calendar dots
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest) {
       if (!year || !month || month < 1 || month > 12) {
         return jsonError("Invalid month format. Use yyyy-mm.", 400);
       }
-      const dates = await getMonthJobDates(session.user.id, year, month);
+      const dates = await getMonthJobDates(businessId, year, month);
       return jsonOk({ dates });
     }
 
@@ -26,9 +27,9 @@ export async function GET(req: NextRequest) {
       if (!dateRegex.test(dateParam)) {
         return jsonError("Invalid date format. Use yyyy-mm-dd.", 400);
       }
-      stops = await getJobStops(session.user.id, dateParam);
+      stops = await getJobStops(businessId, dateParam);
     } else {
-      stops = await getTodaysStops(session.user.id);
+      stops = await getTodaysStops(businessId);
     }
 
     if (stops.length === 0) {

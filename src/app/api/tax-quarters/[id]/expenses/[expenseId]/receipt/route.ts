@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
 import { uploadReceipt } from "@/server/tax-quarters";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -13,7 +13,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string; expenseId: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const orgCtx = await requireOrg();
     const { expenseId } = await params;
 
     const contentType = req.headers.get("content-type") ?? "";
@@ -39,12 +39,12 @@ export async function POST(
 
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    await uploadReceipt(session.user.id, expenseId, file.name, file.type, buffer);
+    await uploadReceipt(orgCtx.businessId, expenseId, file.name, file.type, buffer);
 
     await writeAudit({
       action: "expense.receipt-upload",
-      businessId: null,
-      userId: session.user.id,
+      businessId: orgCtx.businessId,
+      userId: orgCtx.session.user.id,
       ip: getClientIp(req),
       metadata: { expenseId },
     });

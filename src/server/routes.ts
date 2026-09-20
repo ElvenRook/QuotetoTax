@@ -83,9 +83,9 @@ export async function getJobStops(
 }
 
 /** Get today's job stops. */
-export async function getTodaysStops(ownerId: string): Promise<RouteStop[]> {
+export async function getTodaysStops(businessId: string): Promise<RouteStop[]> {
   const today = toISODate(new Date());
-  return getJobStops(ownerId, today);
+  return getJobStops(businessId, today);
 }
 
 /**

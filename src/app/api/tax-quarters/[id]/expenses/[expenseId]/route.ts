@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
 import { updateExpense, deleteExpense } from "@/server/tax-quarters";
 import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -11,7 +11,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string; expenseId: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const orgCtx = await requireOrg();
     const { expenseId } = await params;
     const body = await readJson(req);
 
@@ -26,7 +26,7 @@ export async function PUT(
     if (typeof body.description === "string") data.description = body.description;
     if (typeof body.amountPence === "number") data.amountPence = BigInt(body.amountPence);
 
-    const expense = await updateExpense(session.user.id, expenseId, data);
+    const expense = await updateExpense(orgCtx.businessId, expenseId, data);
     return jsonOk(expense);
   } catch (e) {
     return handleApiError(e);
@@ -39,14 +39,14 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; expenseId: string }> },
 ) {
   try {
-    const session = await requireApiUser();
+    const orgCtx = await requireOrg();
     const { expenseId } = await params;
-    await deleteExpense(session.user.id, expenseId);
+    await deleteExpense(orgCtx.businessId, expenseId);
 
     await writeAudit({
       action: "expense.delete",
-      businessId: null,
-      userId: session.user.id,
+      businessId: orgCtx.businessId,
+      userId: orgCtx.session.user.id,
       ip: getClientIp(_req),
       metadata: { expenseId },
     });

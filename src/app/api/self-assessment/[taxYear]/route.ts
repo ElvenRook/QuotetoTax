@@ -63,7 +63,7 @@ export async function GET(
     const accountingMethod = searchParams.get("method") === "accruals" ? "accruals" : "cash";
     const adjustments = parseAdjustments(searchParams);
 
-    const result = await buildSelfAssessment(orgCtx.session.user.id, taxYear, accountingMethod, adjustments);
+    const result = await buildSelfAssessment(orgCtx.businessId, taxYear, accountingMethod, adjustments);
     return jsonOk(result);
   } catch (e) {
     return handleApiError(e);

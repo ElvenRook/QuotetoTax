@@ -555,7 +555,7 @@ export async function buildTaxPack(options: TaxPackOptions): Promise<{ stream: P
   const filename = `TaxPack-${taxYearLabel.replace("/", "-")}.zip`;
 
   // Build the SA103 summary (includes income, expenses, mileage, CIS)
-  const sa = await buildSelfAssessment(ownerId, taxYear, accountingMethod, adjustments);
+  const sa = await buildSelfAssessment(businessId, taxYear, accountingMethod, adjustments);
 
   // Fetch personal details from BusinessSettings
   const settings = await db.businessSettings.findUnique({
