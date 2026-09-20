@@ -307,6 +307,7 @@ export function Settings() {
       stripeAccountId: settings.stripeAccountId || null,
       stripeEnabled: Boolean(settings.stripeEnabled),
       bankPaymentReference: settings.bankPaymentReference || null,
+      brandColor: settings.brandColor || null,
     };
 
     try {
