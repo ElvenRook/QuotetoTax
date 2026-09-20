@@ -2,7 +2,7 @@ import "server-only";
 
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { organization, twoFactor } from "better-auth/plugins";
+import { organization, twoFactor, emailOTP } from "better-auth/plugins";
 import { createAccessControl } from "better-auth/plugins/access";
 import { db } from "@/server/db";
 import { env, assertEnvOk } from "@/lib/env";
@@ -146,9 +146,7 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 12,
     maxPasswordLength: 128,
-    // Email verification requires a mail provider; business owners verify
-    // identity via login. Password reset works once EMAIL_* is configured.
-    requireEmailVerification: false,
+    requireEmailVerification: true,
     autoSignIn: true,
     sendResetPassword: async ({ user, token }) => {
       try {
@@ -165,6 +163,13 @@ export const auth = betterAuth({
       }
     },
     revokeSessionsOnPasswordReset: true,
+  },
+  emailVerification: {
+    sendVerificationEmail: async ({ user, url, token }) => {
+      const { sendVerificationEmail } = await import("@/server/email-senders");
+      await sendVerificationEmail(user, url, token);
+    },
+    expiresIn: 3600, // 1 hour
   },
   session: {
     expiresIn: 60 * 60 * 24 * 7, // 7 days absolute max
@@ -196,6 +201,20 @@ export const auth = betterAuth({
   plugins: [
     twoFactor({
       issuer: "QuotetoTax",
+    }),
+    emailOTP({
+      sendVerificationOTP: async ({ email, otp, type }) => {
+        const { sendVerificationOtp } = await import("@/server/email-senders");
+        await sendVerificationOtp(email, otp, type);
+      },
+      otpLength: 6,
+      expiresIn: 300, // 5 minutes
+      storeOTP: "hashed",
+      allowedAttempts: 5,
+      changeEmail: {
+        enabled: true,
+        verifyCurrentEmail: true,
+      },
     }),
     organization({
       ac,

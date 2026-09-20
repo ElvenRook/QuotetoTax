@@ -44,6 +44,13 @@ function SignInForm() {
         fetchOptions: { body: { cfTurnstileToken: cfToken ?? undefined } },
       });
       if (res.error) {
+        // Email not verified — redirect to verification flow
+        const code = (res.error as { code?: string }).code;
+        const msg = res.error.message ?? "";
+        if (code === "EMAIL_NOT_VERIFIED" || msg.toLowerCase().includes("email not verified")) {
+          router.push(`/auth/verify-email?email=${encodeURIComponent(email)}`);
+          return;
+        }
         setError(prettySignInError(res.error));
         setCfToken(null);
         setWidgetKey((k) => k + 1);

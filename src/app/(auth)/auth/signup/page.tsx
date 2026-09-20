@@ -59,7 +59,7 @@ export default function SignUpPage() {
         setWidgetKey((k) => k + 1);
         return;
       }
-      router.push("/onboarding");
+      router.push(`/auth/verify-email?email=${encodeURIComponent(email)}`);
       router.refresh();
     });
   }
