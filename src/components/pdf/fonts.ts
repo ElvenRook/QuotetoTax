@@ -7,6 +7,7 @@ Font.register({
   family: "Barlow",
   fonts: [
     { src: path.resolve(process.cwd(), "public/fonts/Barlow-Regular.ttf"), fontWeight: 400 },
+    { src: path.resolve(process.cwd(), "public/fonts/Barlow-Regular.ttf"), fontWeight: 400, fontStyle: "italic" },
     { src: path.resolve(process.cwd(), "public/fonts/Barlow-Bold.ttf"), fontWeight: 700 },
   ],
 });
