@@ -65,7 +65,7 @@ export function proxy(request: NextRequest) {
   // against the live session) and sign-in/sign-up (a stale cookie can make
   // isAuthed true while the session is actually gone — the page-level
   // getSession() validates against the DB and handles the real redirect).
-  const authAllowedWhenAuthed = ["/auth/reset-password", "/auth/signin", "/auth/signup"];
+  const authAllowedWhenAuthed = ["/auth/reset-password", "/auth/signin", "/auth/signup", "/auth/verify-email"];
   if (
     isAuthed &&
     authPrefixes.some((p) => pathname === p || pathname.startsWith(p + "/")) &&
