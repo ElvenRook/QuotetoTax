@@ -4,6 +4,7 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { organization, twoFactor, emailOTP } from "better-auth/plugins";
 import { createAccessControl } from "better-auth/plugins/access";
+import { nextCookies } from "better-auth/next-js";
 import { db } from "@/server/db";
 import { env, assertEnvOk } from "@/lib/env";
 import { sendPasswordResetEmail } from "@/server/email";
@@ -167,11 +168,9 @@ export const auth = betterAuth({
   emailVerification: {
     sendVerificationEmail: async ({ user, url, token }) => {
       const { sendVerificationEmail } = await import("@/server/email-senders");
-      const callbackURL = "/dashboard";
-      const separator = url.includes("?") ? "&" : "?";
-      const urlWithRedirect = `${url}${separator}callbackURL=${encodeURIComponent(callbackURL)}`;
-      await sendVerificationEmail(user, urlWithRedirect, token);
+      await sendVerificationEmail(user, url, token);
     },
+    callbackURL: "/dashboard",
     expiresIn: 3600, // 1 hour
     autoSignInAfterVerification: true,
   },
@@ -266,6 +265,7 @@ export const auth = betterAuth({
         },
       },
     }),
+    nextCookies(),
   ],
 });
 

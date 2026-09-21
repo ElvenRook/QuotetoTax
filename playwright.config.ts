@@ -30,7 +30,8 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
     env: {
-      DATABASE_URL: "file:./e2e.db",
+      DATABASE_URL:
+        "postgresql://neondb_owner:npg_l3xiby5JAuLH@ep-rapid-waterfall-zapfciel-pooler.c-2.eu-west-2.aws.neon.tech/neondb?channel_binding=require&sslmode=require",
       BETTER_AUTH_SECRET: "e2e-only-secret-not-for-production-use-0123456789",
       APP_URL: BASE_URL,
       // Blank the Turnstile keys so the e2e server neither renders the widget

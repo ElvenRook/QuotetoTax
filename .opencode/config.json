@@ -1,5 +1,12 @@
 {
   "skills": ".opencode/skills",
   "agents": ".opencode/agents",
-  "instructions": "AGENTS.md"
+  "instructions": "AGENTS.md",
+  "mcp": {
+    "resend": {
+      "type": "remote",
+      "url": "https://mcp.resend.com/mcp",
+      "enabled": true
+    }
+  }
 }

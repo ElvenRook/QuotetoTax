@@ -46,12 +46,12 @@ export default function SignUpPage() {
       setError("Please complete the security check below.");
       return;
     }
-    startTransition(async () => {
+      startTransition(async () => {
       const res = await signUp.email({
         name: name.trim(),
         email,
         password,
-        fetchOptions: { body: { cfTurnstileToken: cfToken ?? undefined } },
+        fetchOptions: { body: { cfTurnstileToken: cfToken ?? undefined, callbackURL: "/dashboard" } },
       });
       if (res.error) {
         setError(prettySignUpError(res.error));

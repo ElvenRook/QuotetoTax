@@ -34,6 +34,26 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: process.env.NEXT_ALLOWED_DEV_ORIGINS
     ? process.env.NEXT_ALLOWED_DEV_ORIGINS.split(",")
     : [],
+  async rewrites() {
+    return [
+      {
+        source: "/verify-email/:path*",
+        destination: "/api/auth/verify-email/:path*",
+      },
+      {
+        source: "/verify-email",
+        destination: "/api/auth/verify-email",
+      },
+      {
+        source: "/send-verification-email/:path*",
+        destination: "/api/auth/send-verification-email/:path*",
+      },
+      {
+        source: "/send-verification-email",
+        destination: "/api/auth/send-verification-email",
+      },
+    ];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
