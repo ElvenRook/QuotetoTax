@@ -167,9 +167,13 @@ export const auth = betterAuth({
   emailVerification: {
     sendVerificationEmail: async ({ user, url, token }) => {
       const { sendVerificationEmail } = await import("@/server/email-senders");
-      await sendVerificationEmail(user, url, token);
+      const callbackURL = "/dashboard";
+      const separator = url.includes("?") ? "&" : "?";
+      const urlWithRedirect = `${url}${separator}callbackURL=${encodeURIComponent(callbackURL)}`;
+      await sendVerificationEmail(user, urlWithRedirect, token);
     },
     expiresIn: 3600, // 1 hour
+    autoSignInAfterVerification: true,
   },
   session: {
     expiresIn: 60 * 60 * 24 * 7, // 7 days absolute max
