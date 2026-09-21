@@ -3,6 +3,25 @@
 // ----------------------------------------------------------------------------
 
 /**
+ * Escape HTML special characters to prevent XSS via email content.
+ */
+export function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Strip HTML tags from a string to prevent tag injection into subject lines.
+ */
+export function stripHtml(s: string): string {
+  return s.replace(/<[^>]*>/g, "").replace(/&[a-zA-Z]+;/g, "");
+}
+
+/**
  * Fill {TOKEN} placeholders in a template string.
  * Unknown tokens are left untouched.
  */

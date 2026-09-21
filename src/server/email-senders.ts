@@ -17,7 +17,7 @@ import {
   emailFailureMessage,
   emailRetryable,
 } from "@/server/email-transport";
-import { fillTemplate } from "@/lib/email-templates";
+import { fillTemplate, stripHtml, escapeHtml } from "@/lib/email-templates";
 import { createShareLink } from "./shares-core";
 
 // ----------------------------------------------------------------------------
@@ -161,19 +161,19 @@ export async function sendPasswordResetEmail(user: { email: string; name?: strin
     log("warn", "email.reset_password_skipped", { reason: "email not configured" });
     throw new ApiError("Password reset emails are not configured on this instance.", 503);
   }
-  const resetUrl = `${env.appUrl}/auth/reset-password?token=${encodeURIComponent(token)}`;
-  const subject = "Reset your QuotetoTax password";
-  const message = [
-    `Hi ${user.name || "there"},`,
-    "",
-    "We received a request to reset the password for your QuotetoTax account.",
-    "",
-    "Click the link below to choose a new password. It expires in 1 hour.",
-    "",
-    resetUrl,
-    "",
-    "If you didn't ask for this, you can safely ignore this email — your password won't change.",
-  ].join("\n");
+const resetUrl = `${env.appUrl}/auth/reset-password?token=${encodeURIComponent(token)}`;
+   const subject = "Reset your QuotetoTax password";
+   const message = [
+     `Hi ${escapeHtml(user.name || "there")},`,
+     "",
+     "We received a request to reset the password for your QuotetoTax account.",
+     "",
+     "Click the link below to choose a new password. It expires in 1 hour.",
+     "",
+     escapeHtml(resetUrl),
+     "",
+     "If you didn't ask for this, you can safely ignore this email — your password won't change.",
+   ].join("\n");
   try {
     await emailBreaker.call(
       () => retry(() => send.send({ to: user.email, subject, text: message }), {
@@ -204,18 +204,18 @@ export async function sendVerificationEmail(user: { email: string; name?: string
     log("warn", "email.verification_skipped", { reason: "email not configured" });
     throw new ApiError("Email verification is not configured on this instance.", 503);
   }
-  const subject = "Verify your QuotetoTax email address";
-  const message = [
-    `Hi ${user.name || "there"},`,
-    "",
-    "Thanks for signing up for QuotetoTax. Please verify your email address by clicking the link below:",
-    "",
-    url,
-    "",
-    "This link expires in 1 hour.",
-    "",
-    "If you didn't create an account, you can safely ignore this email.",
-  ].join("\n");
+const subject = "Verify your QuotetoTax email address";
+   const message = [
+     `Hi ${escapeHtml(user.name || "there")},`,
+     "",
+     "Thanks for signing up for QuotetoTax. Please verify your email address by clicking the link below:",
+     "",
+     escapeHtml(url),
+     "",
+     "This link expires in 1 hour.",
+     "",
+     "If you didn't create an account, you can safely ignore this email.",
+   ].join("\n");
   try {
     await emailBreaker.call(
       () => retry(() => send.send({ to: user.email, subject, text: message }), {
@@ -265,15 +265,15 @@ export async function sendVerificationOtp(email: string, otp: string, type: "sig
     },
   };
   const { subject, intro } = labels[type] ?? labels["sign-in"];
-  const message = [
-    intro,
-    "",
-    `Your code: ${otp}`,
-    "",
-    "This code expires in 5 minutes.",
-    "",
-    "If you didn't request this, you can safely ignore this email.",
-  ].join("\n");
+const message = [
+     intro,
+     "",
+     `Your code: ${escapeHtml(otp)}`,
+     "",
+     "This code expires in 5 minutes.",
+     "",
+     "If you didn't request this, you can safely ignore this email.",
+   ].join("\n");
   try {
     await emailBreaker.call(
       () => retry(() => send.send({ to: email, subject, text: message }), {
@@ -349,7 +349,7 @@ export async function sendQuoteEmail(
   }
   const varsWithSign = { ...vars, SIGN_URL: signUrl };
 
-  const subject = fillTemplate(opts.subject?.trim() || business.settings?.defaultEmailSubject || "Your quotation {QUOTE_NUMBER}", varsWithSign);
+  const subject = stripHtml(fillTemplate(opts.subject?.trim() || business.settings?.defaultEmailSubject || "Your quotation {QUOTE_NUMBER}", varsWithSign));
   const message = fillTemplate(
     opts.message?.trim() || business.settings?.defaultEmailMessage || "Dear {CLIENT_NAME},\n\nPlease find attached our quotation {QUOTE_NUMBER} for your consideration.\n\nTo accept this quotation, reply to this email with \"I accept quotation {QUOTE_NUMBER}\".\n\nPlease note you have the right to cancel this contract within 14 days of acceptance. For full details, see the cancellation notice in the attached quotation.\n\nIf you have any questions, please do not hesitate to contact us.\n\nKind regards,\n{BUSINESS_NAME}\n\nSite photos are attached separately where available.",
     varsWithSign,
@@ -458,7 +458,7 @@ export async function sendInvoiceEmail(
   };
   const isCreditNote = invoice.type === "CREDIT_NOTE";
   const docLabel = isCreditNote ? "credit note" : "invoice";
-  const subject = fillTemplate(opts.subject?.trim() || `${docLabel.charAt(0).toUpperCase() + docLabel.slice(1)} ${invoice.invoiceNumber}`, vars);
+  const subject = stripHtml(fillTemplate(opts.subject?.trim() || `${docLabel.charAt(0).toUpperCase() + docLabel.slice(1)} ${invoice.invoiceNumber}`, vars));
   const message = fillTemplate(
     opts.message?.trim() || `Dear {CLIENT_NAME},\n\nPlease find attached our ${docLabel} {INVOICE_NUMBER} for {AMOUNT}${dueDateFormatted ? `, due on {DUE_DATE}` : ""}.${bankDetails}\n\nKind regards,\n{BUSINESS_NAME}`,
     vars,
@@ -495,8 +495,8 @@ export async function sendQuoteAcceptedNotification(
   if (!business?.email) return;
 
   const to = business.email;
-  const subject = `Quotation ${quoteNumber} has been accepted by ${acceptedByName}`;
-  const message = `Hi ${business.name},\n\nYour quotation ${quoteNumber} has been accepted by ${acceptedByName}.\n\nYou can now proceed with the work or convert this quotation to an invoice.\n\nKind regards,\nQuotetoTax`;
+const subject = stripHtml(`Quotation ${quoteNumber} has been accepted by ${acceptedByName}`);
+   const message = `Hi ${escapeHtml(business.name)},\n\nYour quotation ${escapeHtml(quoteNumber)} has been accepted by ${escapeHtml(acceptedByName)}.\n\nYou can now proceed with the work or convert this quotation to an invoice.\n\nKind regards,\nQuotetoTax`;
 
   await sendAndRecord({
     businessId,
@@ -521,9 +521,9 @@ export async function sendQuoteDeclinedNotification(
   if (!business?.email) return;
 
   const to = business.email;
-  const reasonLine = reason ? `\n\nReason provided: ${reason}` : "";
-  const subject = `Quotation ${quoteNumber} has been declined`;
-  const message = `Hi ${business.name},\n\nYour quotation ${quoteNumber} has been declined.${reasonLine}\n\nKind regards,\nQuotetoTax`;
+const reasonLine = reason ? `\n\nReason provided: ${escapeHtml(reason)}` : "";
+   const subject = stripHtml(`Quotation ${quoteNumber} has been declined`);
+   const message = `Hi ${escapeHtml(business.name)},\n\nYour quotation ${escapeHtml(quoteNumber)} has been declined.${reasonLine}\n\nKind regards,\nQuotetoTax`;
 
   await sendAndRecord({
     businessId,
@@ -553,8 +553,8 @@ export async function sendSignedQuoteEmail(
   if (!business?.email) return;
 
   const to = business.email;
-  const subject = `Quotation ${quoteNumber} has been signed and accepted by ${signedByName}`;
-  const message = `Hi ${business.name},\n\nYour quotation ${quoteNumber} has been digitally signed and accepted by ${signedByName}.\n\nThe signed PDF is attached to this email for your records.\n\nYou can now proceed with the work or convert this quotation to an invoice.\n\nKind regards,\nQuotetoTax`;
+const subject = stripHtml(`Quotation ${quoteNumber} has been signed and accepted by ${signedByName}`);
+   const message = `Hi ${escapeHtml(business.name)},\n\nYour quotation ${escapeHtml(quoteNumber)} has been digitally signed and accepted by ${escapeHtml(signedByName)}.\n\nThe signed PDF is attached to this email for your records.\n\nYou can now proceed with the work or convert this quotation to an invoice.\n\nKind regards,\nQuotetoTax`;
 
   await sendAndRecord({
     businessId,
@@ -589,17 +589,17 @@ export async function sendPaymentReceipt(
   const amount = formatPenceAsGBP(payment.amountPence);
   const methodLine = payment.method ? ` via ${payment.method}` : "";
   const refLine = payment.reference ? ` (ref: ${payment.reference})` : "";
-  const subject = `Payment received — ${invoice.invoiceNumber}`;
-  const message = [
-    `Dear ${invoice.client.companyName || invoice.client.name},`,
-    "",
-    `Thank you. We have received your payment of ${amount} for invoice ${invoice.invoiceNumber}${methodLine}${refLine}.`,
-    "",
-    `Payment reference: ${payment.paymentRef}`,
-    "",
-    "Kind regards,",
-    business.name,
-  ].join("\n");
+const subject = stripHtml(`Payment received — ${invoice.invoiceNumber}`);
+   const message = [
+     `Dear ${escapeHtml(invoice.client.companyName || invoice.client.name)},`,
+     "",
+     `Thank you. We have received your payment of ${amount} for invoice ${escapeHtml(invoice.invoiceNumber)}${methodLine}${refLine}.`,
+     "",
+     `Payment reference: ${escapeHtml(payment.paymentRef)}`,
+     "",
+     "Kind regards,",
+     escapeHtml(business.name),
+   ].join("\n");
 
   await sendAndRecord({
     businessId,
@@ -631,21 +631,21 @@ export async function sendQuoteAcceptedConfirmation(
 
   const to = clientEmail;
   const amount = grandTotalPence !== null ? formatPenceAsGBP(grandTotalPence) : "";
-  const subject = `Quotation ${quoteNumber} accepted`;
-  const message = [
-    `Dear ${clientName},`,
-    "",
-    `Thank you for accepting quotation ${quoteNumber}${amount ? ` for ${amount}` : ""}.`,
-    "",
-    "Next steps:",
-    "- We will be in touch shortly to arrange a start date.",
-    "- If you have any questions in the meantime, please reply to this email.",
-    "",
-    "We look forward to working with you.",
-    "",
-    "Kind regards,",
-    business.name,
-  ].join("\n");
+const subject = stripHtml(`Quotation ${quoteNumber} accepted`);
+   const message = [
+     `Dear ${escapeHtml(clientName)},`,
+     "",
+     `Thank you for accepting quotation ${escapeHtml(quoteNumber)}${amount ? ` for ${amount}` : ""}.`,
+     "",
+     "Next steps:",
+     "- We will be in touch shortly to arrange a start date.",
+     "- If you have any questions in the meantime, please reply to this email.",
+     "",
+     "We look forward to working with you.",
+     "",
+     "Kind regards,",
+     escapeHtml(business.name),
+   ].join("\n");
 
   await sendAndRecord({
     businessId,
@@ -678,17 +678,17 @@ export async function sendPreDueReminder(
   const to = invoice.client.email;
   const amount = formatPenceAsGBP(Number(invoice.grandTotalPence));
   const dueDate = invoice.dueAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-  const subject = `Reminder: ${invoice.invoiceNumber} due on ${dueDate}`;
-  const message = [
-    `Dear ${invoice.client.companyName || invoice.client.name},`,
-    "",
-    `This is a friendly reminder that invoice ${invoice.invoiceNumber} for ${amount} is due on ${dueDate}.`,
-    "",
-    "Please arrange payment at your earliest convenience.",
-    "",
-    "Kind regards,",
-    business.name,
-  ].join("\n");
+const subject = stripHtml(`Reminder: ${invoice.invoiceNumber} due on ${dueDate}`);
+   const message = [
+     `Dear ${escapeHtml(invoice.client.companyName || invoice.client.name)},`,
+     "",
+     `This is a friendly reminder that invoice ${escapeHtml(invoice.invoiceNumber)} for ${amount} is due on ${escapeHtml(dueDate)}.`,
+     "",
+     "Please arrange payment at your earliest convenience.",
+     "",
+     "Kind regards,",
+     escapeHtml(business.name),
+   ].join("\n");
 
   await sendAndRecord({
     businessId,
@@ -735,11 +735,11 @@ export async function sendQuoteFollowUp(
     BUSINESS_NAME: business.name,
     SENT_DATE: sentDate,
   };
-  const subject = `Following up on quotation ${quote.quoteNumber}`;
-  const message = fillTemplate(
-    opts.message?.trim() || `Dear {CLIENT_NAME},\n\nI hope you are well.\n\nI am following up on quotation {QUOTE_NUMBER} which was sent to you${sentDate ? ` on {SENT_DATE}` : ""}. Please let us know if you have any questions or would like to proceed.\n\nKind regards,\n{BUSINESS_NAME}`,
-    vars,
-  );
+const subject = stripHtml(`Following up on quotation ${quote.quoteNumber}`);
+   const message = fillTemplate(
+     opts.message?.trim() || `Dear {CLIENT_NAME},\n\nI hope you are well.\n\nI am following up on quotation {QUOTE_NUMBER} which was sent to you${sentDate ? ` on {SENT_DATE}` : ""}. Please let us know if you have any questions or would like to proceed.\n\nKind regards,\n{BUSINESS_NAME}`,
+     vars,
+   );
 
   return sendAndRecord({
     businessId,
@@ -769,17 +769,17 @@ export async function sendClientPortalMagicLink(
   const send = getTransport();
   if (!send) return false;
 
-  const subject = `Sign in to ${businessName} portal`;
-  const message = [
-    `Hi ${clientName},`,
-    "",
-    `Click the link below to sign in to the ${businessName} client portal.`,
-    "This link expires in 15 minutes and can only be used once.",
-    "",
-    magicLinkUrl,
-    "",
-    "If you didn't request this, you can safely ignore this email.",
-  ].join("\n");
+const subject = stripHtml(`Sign in to ${businessName} portal`);
+   const message = [
+     `Hi ${escapeHtml(clientName)},`,
+     "",
+     `Click the link below to sign in to the ${escapeHtml(businessName)} client portal.`,
+     "This link expires in 15 minutes and can only be used once.",
+     "",
+     escapeHtml(magicLinkUrl),
+     "",
+     "If you didn't request this, you can safely ignore this email.",
+   ].join("\n");
 
   try {
     await emailBreaker.call(
@@ -815,17 +815,17 @@ export async function sendTeamInvitationEmail(
   const expiresStr = expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   const roleLabel = role === "owner" ? "Owner" : role === "admin" ? "Admin" : "Member";
 
-  const subject = `You've been invited to join ${orgName} on QuotetoTax`;
-  const message = [
-    `Hi,`,
-    ``,
-    `You've been invited to join ${orgName} on QuotetoTax as a ${roleLabel}.`,
-    ``,
-    `Click the link below to accept (expires ${expiresStr}):`,
-    acceptUrl,
-    ``,
-    `If you weren't expecting this, you can safely ignore this email.`,
-  ].join("\n");
+const subject = stripHtml(`You've been invited to join ${orgName} on QuotetoTax`);
+   const message = [
+     `Hi,`,
+     ``,
+     `You've been invited to join ${escapeHtml(orgName)} on QuotetoTax as a ${roleLabel}.`,
+     ``,
+     `Click the link below to accept (expires ${escapeHtml(expiresStr)}):`,
+     escapeHtml(acceptUrl),
+     ``,
+     `If you weren't expecting this, you can safely ignore this email.`,
+   ].join("\n");
 
   try {
     await emailBreaker.call(
@@ -876,21 +876,21 @@ export async function sendLoginNotificationEmail(
     timeZoneName: "short",
   });
 
-  const subject = "New sign-in to QuotetoTax";
-  const message = [
-    `Hi ${name || "there"},`,
-    "",
-    "We noticed a new sign-in to your QuotetoTax account:",
-    "",
-    `Device: ${device}`,
-    `IP address: ${ip || "Unknown"}`,
-    `Time: ${time}`,
-    "",
-    "If this was you, you can ignore this email.",
-    "",
-    "If you don't recognise this activity, change your password immediately",
-    "and contact support.",
-  ].join("\n");
+const subject = "New sign-in to QuotetoTax";
+   const message = [
+     `Hi ${escapeHtml(name || "there")},`,
+     "",
+     "We noticed a new sign-in to your QuotetoTax account:",
+     "",
+     `Device: ${escapeHtml(device)}`,
+     `IP address: ${escapeHtml(ip || "Unknown")}`,
+     `Time: ${escapeHtml(time)}`,
+     "",
+     "If this was you, you can ignore this email.",
+     "",
+     "If you don't recognise this activity, change your password immediately",
+     "and contact support.",
+   ].join("\n");
 
   try {
     await emailBreaker.call(

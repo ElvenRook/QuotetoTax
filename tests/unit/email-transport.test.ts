@@ -20,8 +20,9 @@ vi.mock("@/server/invoices", () => ({ getInvoiceForOwner: vi.fn() }));
 vi.mock("@/server/business-id", () => ({ requireBusinessId: vi.fn() }));
 vi.mock("@/server/pdf", () => ({ renderQuotePdf: vi.fn(), renderInvoicePdf: vi.fn() }));
 
-import { buildTransport, emailRetryable, emailFailureMessage } from "@/server/email";
+import { buildTransport, emailRetryable, emailFailureMessage, textToHtml } from "@/server/email";
 import { CircuitOpenError } from "@/lib/circuit-breaker";
+import { escapeHtml, stripHtml, fillTemplate } from "@/lib/email-templates";
 
 beforeEach(() => {
   envMock.env.emailProvider = "smtp";
@@ -128,5 +129,113 @@ describe("emailFailureMessage — user-facing failure text", () => {
 
   it("gives a generic message otherwise", () => {
     expect(emailFailureMessage(new Error("connection refused"))).toContain("credentials");
+  });
+});
+
+// ----------------------------------------------------------------------------
+// Template injection tests — verify all user-supplied content is sanitized
+// ----------------------------------------------------------------------------
+
+describe("escapeHtml — XSS prevention", () => {
+  it("escapes HTML tags", () => {
+    expect(escapeHtml("<script>alert(1)</script>")).toBe("&lt;script&gt;alert(1)&lt;/script&gt;");
+  });
+
+  it("escapes double quotes", () => {
+    expect(escapeHtml('" onmouseover="alert(1)')).toBe("&quot; onmouseover=&quot;alert(1)");
+  });
+
+  it("escapes single quotes", () => {
+    expect(escapeHtml("'; alert(1); '")).toBe("&#39;; alert(1); &#39;");
+  });
+
+  it("escapes ampersands", () => {
+    expect(escapeHtml("&lt;")).toBe("&amp;lt;");
+  });
+
+  it("handles empty string", () => {
+    expect(escapeHtml("")).toBe("");
+  });
+
+  it("handles plain text unchanged", () => {
+    expect(escapeHtml("Hello World")).toBe("Hello World");
+  });
+
+  it("prevents script injection in client name", () => {
+    const name = "<img src=x onerror=alert(1)>";
+    expect(escapeHtml(name)).not.toContain("<img");
+    expect(escapeHtml(name)).toContain("&lt;img");
+  });
+});
+
+describe("stripHtml — subject line sanitization", () => {
+  it("strips script tags", () => {
+    expect(stripHtml("<script>alert(1)</script>")).toBe("alert(1)");
+  });
+
+  it("strips all HTML tags", () => {
+    expect(stripHtml("Hello <b>World</b>")).toBe("Hello World");
+  });
+
+  it("strips HTML tags including attribute injections", () => {
+    const input = 'test" onclick="alert(1)<script>bad</script>';
+    expect(stripHtml(input)).toBe('test" onclick="alert(1)bad');
+  });
+
+  it("handles plain text unchanged", () => {
+    expect(stripHtml("Plain subject")).toBe("Plain subject");
+  });
+
+  it("handles empty string", () => {
+    expect(stripHtml("")).toBe("");
+  });
+});
+
+describe("fillTemplate — injection resistance", () => {
+  it("does not evaluate HTML in template variables", () => {
+    const result = fillTemplate("Dear {CLIENT_NAME},", { CLIENT_NAME: "<script>alert(1)</script>" });
+    expect(result).toBe("Dear <script>alert(1)</script>,");
+  });
+
+  it("leaves unknown tokens untouched", () => {
+    const result = fillTemplate("Hello {UNKNOWN}", {});
+    expect(result).toBe("Hello {UNKNOWN}");
+  });
+
+  it("replaces known tokens with user values", () => {
+    const result = fillTemplate("Dear {CLIENT_NAME}", { CLIENT_NAME: "Alice" });
+    expect(result).toBe("Dear Alice");
+  });
+
+  it("does not execute template expressions", () => {
+    const result = fillTemplate("{NAME}", { NAME: "${process.env.SECRET}" });
+    expect(result).toBe("${process.env.SECRET}");
+  });
+});
+
+describe("textToHtml — URL auto-linking safety", () => {
+  it("does not put attacker-controlled content inside href attributes", () => {
+    const text = 'Visit https://example.com" onclick="alert(1)';
+    const html = textToHtml(text);
+    expect(html).not.toContain('href="https://example.com" onclick');
+  });
+
+  it("does not auto-link javascript: URLs", () => {
+    const text = "Check javascript:alert(1)";
+    const html = textToHtml(text);
+    expect(html).not.toContain('href="javascript:');
+    expect(html).toContain("javascript:alert(1)");
+  });
+
+  it("escapes HTML in text before auto-linking", () => {
+    const text = "<script>alert(1)</script>";
+    const html = textToHtml(text);
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;script&gt;");
+  });
+
+  it("converts newlines to <br>", () => {
+    const html = textToHtml("Line 1\nLine 2");
+    expect(html).toContain("<br>");
   });
 });

@@ -2,6 +2,7 @@ import "server-only";
 
 import nodemailer, { type Transporter } from "nodemailer";
 import { env, isEmailConfigured } from "@/lib/env";
+import { escapeHtml } from "@/lib/email-templates";
 import { CircuitBreaker, CircuitOpenError } from "@/lib/circuit-breaker";
 
 // ----------------------------------------------------------------------------
@@ -141,13 +142,21 @@ function resendTransport(): EmailTransport | null {
 
 const URL_RE = /https?:\/\/[^\s<>)\]]+/g;
 
-/** Escape HTML special chars, convert newlines, and auto-link URLs. */
-function textToHtml(text: string): string {
+const SAFE_URL_RE = /^https?:\/\/[^\s<>"']+/;
+
+/** Escape HTML special chars (including quotes), convert newlines, and auto-link only safe http(s) URLs. */
+export function textToHtml(text: string): string {
   const escaped = text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-  const linked = escaped.replace(URL_RE, (url) => `<a href="${url}">${url}</a>`);
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+  const linked = escaped.replace(URL_RE, (url) => {
+    const safeUrl = url.replace(/&quot;/g, "%22").replace(/&#39;/g, "%27");
+    if (!SAFE_URL_RE.test(safeUrl)) return url;
+    return `<a href="${escapeHtml(safeUrl)}">${escapeHtml(safeUrl)}</a>`;
+  });
   return linked.replace(/\n/g, "<br>");
 }
 
