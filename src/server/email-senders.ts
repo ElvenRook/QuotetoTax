@@ -210,7 +210,7 @@ const subject = "Verify your QuotetoTax email address";
      "",
      "Thanks for signing up for QuotetoTax. Please verify your email address by clicking the link below:",
      "",
-     escapeHtml(url),
+     url,
      "",
      "This link expires in 1 hour.",
      "",

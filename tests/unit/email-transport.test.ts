@@ -249,4 +249,24 @@ describe("textToHtml — URL auto-linking safety", () => {
     const html = textToHtml("Line 1\nLine 2");
     expect(html).toContain("<br>");
   });
+
+  it("single-escapes query separators in auto-linked URLs", () => {
+    const html = textToHtml(
+      "https://quotetotax.test/api/auth/verify-email?token=t1&callbackURL=%2Fdashboard",
+    );
+    expect(html).toContain(
+      'href="https://quotetotax.test/api/auth/verify-email?token=t1&amp;callbackURL=%2Fdashboard"',
+    );
+    expect(html).toContain(
+      ">https://quotetotax.test/api/auth/verify-email?token=t1&amp;callbackURL=%2Fdashboard<",
+    );
+    expect(html).not.toContain("&amp;amp;");
+  });
+
+  it("escapes plain ampersands once outside URLs and inside hrefs", () => {
+    const html = textToHtml("Tom & Jerry visited https://quotetotax.test/pricing?plan=pro&ref=email");
+    expect(html).toContain("Tom &amp; Jerry");
+    expect(html).toContain('href="https://quotetotax.test/pricing?plan=pro&amp;ref=email"');
+    expect(html).not.toContain("&amp;amp;");
+  });
 });

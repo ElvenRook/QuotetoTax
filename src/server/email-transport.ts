@@ -168,7 +168,8 @@ export function textToHtml(text: string): string {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
   const linked = escaped.replace(URL_RE, (url) => {
-    const safeUrl = url.replace(/&quot;/g, "%22").replace(/&#39;/g, "%27");
+    const decoded = url.replace(/&amp;/g, "&");
+    const safeUrl = decoded.replace(/&quot;/g, "%22").replace(/&#39;/g, "%27");
     if (!SAFE_URL_RE.test(safeUrl)) return url;
     return `<a href="${escapeHtml(safeUrl)}">${escapeHtml(safeUrl)}</a>`;
   });

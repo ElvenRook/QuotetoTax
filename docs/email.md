@@ -83,3 +83,21 @@ The send panels can also share a quotation/invoice as a **link** (30-day
 expiry, unguessable token) — via WhatsApp click-to-chat or copy-to-clipboard.
 This needs no email configuration at all; it only requires the app's public
 URL (`APP_URL`) to be reachable by the client.
+
+## Known issues
+
+**Verification links may open in Microsoft Edge (Windows).** Clicking the
+email-verification link from a mail client can hand the URL to Edge via the
+Windows default-browser/protocol handler, even if Chrome is your day-to-day
+browser. Two things to know:
+
+- Verification still **succeeds server-side** regardless of which browser
+  opens the link — a JSON response like `{"status":true,"user":null}` means
+  the email is already verified. Just open the app URL and sign in normally.
+- If you see that JSON instead of a redirect to the dashboard, it was caused
+  by double HTML-escaping of the `callbackURL` query parameter in email HTML
+  (fixed in `textToHtml` — hrefs are now entity-escaped exactly once).
+
+Workaround for the browser hijack: Windows → Settings → Default apps →
+Web browser → pick your preferred browser, or copy the link address into the
+browser you want.

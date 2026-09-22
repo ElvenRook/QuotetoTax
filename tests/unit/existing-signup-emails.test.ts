@@ -83,7 +83,8 @@ describe("handleExistingSignUpEmails", () => {
     expect(msg.subject).toMatch(/verify your QuotetoTax email/i);
     expect(msg.text).toContain("test-token");
     expect(msg.text).toContain("https://quotetotax.test/api/auth/verify-email");
-    expect(msg.text).toContain("callbackURL=%2Fdashboard");
+    expect(msg.text).toContain("&callbackURL=%2Fdashboard");
+    expect(msg.text).not.toContain("&amp;callbackURL");
   });
 
   it("sends the account-exists notice for a verified existing account", async () => {
