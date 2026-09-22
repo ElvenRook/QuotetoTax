@@ -21,6 +21,8 @@ export { buildTransport, emailFailureMessage, emailRetryable, emailStatus, fillT
 export {
   sendTestEmail,
   sendPasswordResetEmail,
+  sendAccountExistsEmail,
+  handleExistingSignUpEmails,
   sendQuoteEmail,
   sendInvoiceEmail,
   sendQuoteAcceptedNotification,

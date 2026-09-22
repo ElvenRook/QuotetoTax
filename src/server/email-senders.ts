@@ -237,6 +237,80 @@ const subject = "Verify your QuotetoTax email address";
 }
 
 /**
+ * Quiet "you already have an account" notice (Better Auth `onExistingUserSignUp`).
+ * Only the mailbox owner sees this — the HTTP sign-up response stays generic
+ * so account existence is never revealed to the client.
+ * No-ops when email is not configured (same as login notifications).
+ */
+export async function sendAccountExistsEmail(user: { email: string; name?: string | null }): Promise<void> {
+  const send = getTransport();
+  if (!send) {
+    log("warn", "email.account_exists_skipped", { reason: "email not configured" });
+    return;
+  }
+  const signinUrl = `${env.appUrl}/auth/signin`;
+  const resetUrl = `${env.appUrl}/auth/forgot-password`;
+  const subject = "You already have a QuotetoTax account";
+  const message = [
+    `Hi ${escapeHtml(user.name || "there")},`,
+    "",
+    "Someone — hopefully you — tried to create a QuotetoTax account with this",
+    "email address, but an account already exists.",
+    "",
+    "Sign in:",
+    escapeHtml(signinUrl),
+    "",
+    "Forgot your password?",
+    escapeHtml(resetUrl),
+    "",
+    "If you didn't try to sign up, you can safely ignore this email.",
+  ].join("\n");
+  try {
+    await emailBreaker.call(
+      () =>
+        retry(() => send.send({ to: user.email, subject, text: message }), {
+          attempts: 3,
+          baseDelayMs: 300,
+          maxDelayMs: 2000,
+          isRetryable: emailRetryable,
+        }),
+      emailRetryable,
+    );
+    log("info", "email.account_exists_sent", { provider: send.name });
+  } catch (e) {
+    // Never surface to the client — Better Auth already returned a generic 200.
+    log("error", "email.account_exists_send_failed", {
+      provider: send.name,
+      error: e instanceof Error ? e.message : String(e),
+    });
+    throw e;
+  }
+}
+
+/**
+ * Side-effect email for an existing account hitting sign-up (Better Auth
+ * `onExistingUserSignUp`). Unverified → resend verification; verified →
+ * quiet account-exists notice. The HTTP response is unchanged either way.
+ */
+export async function handleExistingSignUpEmails(user: {
+  id: string;
+  email: string;
+  name?: string | null;
+  emailVerified: boolean;
+}): Promise<void> {
+  if (!user.emailVerified) {
+    const { createEmailVerificationToken } = await import("better-auth/api");
+    const token = await createEmailVerificationToken(env.authSecret, user.email, undefined, 3600);
+    const callbackURL = encodeURIComponent("/dashboard");
+    const url = `${env.appUrl}/api/auth/verify-email?token=${token}&callbackURL=${callbackURL}`;
+    await sendVerificationEmail({ email: user.email, name: user.name ?? undefined }, url, token);
+    log("info", "email.verification_sent_on_existing_signup", { userId: user.id });
+    return;
+  }
+  await sendAccountExistsEmail(user);
+}
+
+/**
  * Send a quotation by email.
  * Returns the created EmailRecord (status PENDING → SENT on success).
  * Requires SMTP credentials or a Resend API key — else ApiError 503.

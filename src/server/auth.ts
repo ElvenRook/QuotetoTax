@@ -164,6 +164,24 @@ export const auth = betterAuth({
       }
     },
     revokeSessionsOnPasswordReset: true,
+    // Existing email on sign-up: Better Auth returns the same generic 200 as a
+    // new account (anti-enumeration) and runs this hook. Match the UI's
+    // "check your inbox" claim with a real email — verification resend for
+    // unverified users, quiet account-exists notice for verified ones —
+    // without ever changing the HTTP response.
+    onExistingUserSignUp: async ({ user }) => {
+      try {
+        const { handleExistingSignUpEmails } = await import("@/server/email-senders");
+        await handleExistingSignUpEmails(user);
+      } catch (e) {
+        // runInBackgroundOrAwait swallows this — log so Railway shows the cause.
+        log("error", "email.existing_signup_failed", {
+          userId: user.id,
+          error: e instanceof Error ? e.message : String(e),
+        });
+        throw e;
+      }
+    },
   },
   emailVerification: {
     sendVerificationEmail: async ({ user, url, token }) => {

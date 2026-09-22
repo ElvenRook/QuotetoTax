@@ -50,8 +50,8 @@ export default function VerifyEmailForm({ emailConfigured }: { emailConfigured: 
       title="Check your inbox"
       subtitle={
         email
-          ? `We've sent a verification link to ${email}.`
-          : "We've sent you a verification link."
+          ? `If ${email} needs verification or account help, we've emailed you next steps.`
+          : "If this address needs verification or account help, we've emailed you next steps."
       }
     >
       {!emailConfigured ? (
@@ -68,8 +68,8 @@ export default function VerifyEmailForm({ emailConfigured }: { emailConfigured: 
       ) : null}
 
       <p className="text-sm text-slate-600">
-        Click the link in the email to verify your address and sign in.
-        The link expires in 1 hour.
+        Check your inbox and spam folder. New addresses get a verification link
+        (expires in 1 hour); existing accounts get sign-in help.
       </p>
 
       <div className="mt-6 flex flex-col gap-3">

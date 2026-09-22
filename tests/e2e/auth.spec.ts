@@ -102,7 +102,7 @@ test.describe("full account creation flow", () => {
     // We also verify that the verify-email page renders correctly with the email param.
     await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
     await expect(page.getByText(email)).toBeVisible();
-    await expect(page.getByText("Click the link in the email")).toBeVisible();
+    await expect(page.getByText("Check your inbox and spam folder")).toBeVisible();
 
     // Step 3: Verify the verify-email API endpoint properly handles the callbackURL.
     // The verification link URL is: /verify-email?token=...&callbackURL=...
@@ -119,7 +119,7 @@ test.describe("verify-email page", () => {
     await gotoStable(page, `/auth/verify-email?email=${encodeURIComponent(email)}`);
     await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
     await expect(page.getByText(email)).toBeVisible();
-    await expect(page.getByText("Click the link in the email")).toBeVisible();
+    await expect(page.getByText("Check your inbox and spam folder")).toBeVisible();
   });
 
   test("verify-email page shows resend button", async ({ page }) => {
