@@ -86,6 +86,9 @@ URL (`APP_URL`) to be reachable by the client.
 
 ## Known issues
 
+**Follow-up work:** auth error-visibility fixes, exists-branch live proof, and
+test-account cleanup are planned in **`docs/plan-2026-09-23.md`** (run 2026-09-23).
+
 **Verification links may open in Microsoft Edge (Windows).** Clicking the
 email-verification link from a mail client can hand the URL to Edge via the
 Windows default-browser/protocol handler, even if Chrome is your day-to-day
