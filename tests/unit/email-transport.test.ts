@@ -67,6 +67,17 @@ describe("buildTransport — provider selection", () => {
     envMock.env.emailFrom = "";
     expect(buildTransport("resend")).toBeNull();
   });
+
+  it("builds the e2e stub transport when EMAIL_PROVIDER=e2e (no credentials needed)", async () => {
+    envMock.env.emailProvider = "e2e";
+    envMock.env.emailUser = "";
+    envMock.env.emailPass = "";
+    const t = buildTransport("e2e");
+    expect(t).not.toBeNull();
+    expect(t?.name).toBe("e2e-stub");
+    const result = await t!.send({ to: "to@example.com", subject: "s", text: "b" });
+    expect(result.providerMessageId).toMatch(/^e2e-/);
+  });
 });
 
 describe("emailRetryable — transient vs permanent", () => {

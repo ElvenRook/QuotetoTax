@@ -8,20 +8,15 @@
  *   4. listQuotations returns data scoped to the active org's business
  */
 
-import { execSync } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
+import { createPgTestDb } from "../helpers/test-db";
 
 // ---------------------------------------------------------------------------
 // 1. Environment — must be set before ANY app import
 // ---------------------------------------------------------------------------
 
-const DB_PATH = path.join(os.tmpdir(), `qtt-onboarding-test-${process.pid}.db`);
-
-process.env.DATABASE_URL = `file:${DB_PATH.replace(/\\/g, "/")}`;
+const testDb = createPgTestDb("onboarding_setup");
 process.env.WEBHOOK_SECRET = "onboarding-test-webhook-secret";
 
 // ---------------------------------------------------------------------------
@@ -81,11 +76,7 @@ function makeReq(method: string, url: string, body?: unknown): Request {
 // ---------------------------------------------------------------------------
 
 beforeAll(async () => {
-  execSync("npx prisma db push --skip-generate --accept-data-loss", {
-    cwd: process.cwd(),
-    env: process.env,
-    stdio: "pipe",
-  });
+  testDb.setup();
 
   [db, onboardingRoute, quotationsRoute, clientsRoute] = await Promise.all([
     import("@/server/db").then((m) => m.db),
@@ -96,13 +87,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.$disconnect();
-  try {
-    fs.unlinkSync(DB_PATH);
-    fs.unlinkSync(DB_PATH + "-journal");
-  } catch {
-    // ignore
-  }
+  await db?.$disconnect();
+  testDb.teardown();
 });
 
 // ---------------------------------------------------------------------------

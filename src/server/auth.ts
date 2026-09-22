@@ -2,7 +2,7 @@ import "server-only";
 
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { organization, twoFactor, emailOTP } from "better-auth/plugins";
+import { organization, twoFactor } from "better-auth/plugins";
 import { createAccessControl } from "better-auth/plugins/access";
 import { nextCookies } from "better-auth/next-js";
 import { db } from "@/server/db";
@@ -205,20 +205,11 @@ export const auth = betterAuth({
     twoFactor({
       issuer: "QuotetoTax",
     }),
-    emailOTP({
-      sendVerificationOTP: async ({ email, otp, type }) => {
-        const { sendVerificationOtp } = await import("@/server/email-senders");
-        await sendVerificationOtp(email, otp, type);
-      },
-      otpLength: 6,
-      expiresIn: 300, // 5 minutes
-      storeOTP: "hashed",
-      allowedAttempts: 5,
-      changeEmail: {
-        enabled: true,
-        verifyCurrentEmail: true,
-      },
-    }),
+    // emailOTP removed: no UI uses it, and its /sign-in/email-otp endpoint
+    // could mint sessions for unverified users (OTP possession auto-promotes
+    // emailVerified, and new users are created pre-verified). Change-email
+    // via OTP was never wired up either. Re-add only with a disableSignUp
+    // gate and a real UI that needs it.
     organization({
       ac,
       roles,

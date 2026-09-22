@@ -58,6 +58,13 @@ export function proxy(request: NextRequest) {
     return NextResponse.next({ request: { headers: nextHeaders }, headers: responseHeaders });
   }
 
+  // Cookie presence check — a FAST PATH ONLY, never real authentication.
+  // The proxy runs in Edge and cannot validate the session against the DB, so
+  // stale or forged cookies pass through to the renderer. Actual enforcement
+  // (session validity, email verification, 2FA) happens in the page/API
+  // guards: requireUser / requireApiUser (session.ts) and requireOrgPage /
+  // requireOrg (org.ts), which call getSession() against the DB. Do not treat
+  // surviving this check as proof the request is authenticated.
   const sessionCookie = getSessionCookie(request, { cookiePrefix: "qtt" });
   const isAuthed = Boolean(sessionCookie);
 

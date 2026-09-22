@@ -237,65 +237,6 @@ const subject = "Verify your QuotetoTax email address";
 }
 
 /**
- * Send a one-time verification OTP code (Better Auth `emailOTP` callback).
- * Used for first login and email changes.
- */
-export async function sendVerificationOtp(email: string, otp: string, type: "sign-in" | "email-verification" | "forget-password" | "change-email"): Promise<void> {
-  const send = getTransport();
-  if (!send) {
-    log("warn", "email.otp_skipped", { reason: "email not configured" });
-    throw new ApiError("Email OTP is not configured on this instance.", 503);
-  }
-  const labels: Record<string, { subject: string; intro: string }> = {
-    "sign-in": {
-      subject: "Your QuotetoTax sign-in code",
-      intro: "Use the code below to sign in to your QuotetoTax account.",
-    },
-    "email-verification": {
-      subject: "Your QuotetoTax verification code",
-      intro: "Use the code below to verify your email address.",
-    },
-    "change-email": {
-      subject: "Your QuotetoTax email change code",
-      intro: "Use the code below to confirm your new email address.",
-    },
-    "forget-password": {
-      subject: "Your QuotetoTax password reset code",
-      intro: "Use the code below to reset your QuotetoTax password.",
-    },
-  };
-  const { subject, intro } = labels[type] ?? labels["sign-in"];
-const message = [
-     intro,
-     "",
-     `Your code: ${escapeHtml(otp)}`,
-     "",
-     "This code expires in 5 minutes.",
-     "",
-     "If you didn't request this, you can safely ignore this email.",
-   ].join("\n");
-  try {
-    await emailBreaker.call(
-      () => retry(() => send.send({ to: email, subject, text: message }), {
-        attempts: 3,
-        baseDelayMs: 300,
-        maxDelayMs: 2000,
-        isRetryable: emailRetryable,
-      }),
-      emailRetryable,
-    );
-  } catch (e) {
-    log("error", "email.otp_send_failed", {
-      to: email,
-      type,
-      provider: send.name,
-      error: e instanceof Error ? e.message : String(e),
-    });
-    throw e;
-  }
-}
-
-/**
  * Send a quotation by email.
  * Returns the created EmailRecord (status PENDING → SENT on success).
  * Requires SMTP credentials or a Resend API key — else ApiError 503.

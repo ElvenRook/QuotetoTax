@@ -1,5 +1,10 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { signIn, gotoStable, fillStable, OWNER_EMAIL, stamp } from "./helpers";
+
+/** Form-level alert; excludes Next.js `__next-route-announcer__` (div, also role=alert). */
+function formAlert(page: Page) {
+  return page.locator('p[role="alert"]');
+}
 
 test("sign-in shows an error for invalid credentials", async ({ page }) => {
   await page.context().setExtraHTTPHeaders({ "x-forwarded-for": `10.10.0.${Math.floor(Math.random() * 250) + 1}` });
@@ -7,7 +12,7 @@ test("sign-in shows an error for invalid credentials", async ({ page }) => {
   await fillStable(page.locator("#email"), OWNER_EMAIL);
   await fillStable(page.locator("#password"), "WrongPass!2026");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(formAlert(page)).toBeVisible();
   await expect(page).toHaveURL(/\/auth\/signin/);
 });
 
@@ -39,7 +44,7 @@ test.describe("signup flow", () => {
     await fillStable(page.locator("#password"), "SecureP@ssw0rd123");
     await fillStable(page.locator("#confirm"), "SecureP@ssw0rd123");
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page.getByRole("alert")).toContainText("name");
+    await expect(formAlert(page)).toContainText("name");
   });
 
   test("signup validates password minimum length", async ({ page }) => {
@@ -50,7 +55,7 @@ test.describe("signup flow", () => {
     await fillStable(page.locator("#password"), "Short1!");
     await fillStable(page.locator("#confirm"), "Short1!");
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page.getByRole("alert")).toContainText("12 characters");
+    await expect(formAlert(page)).toContainText("12 characters");
   });
 
   test("signup validates passwords must match", async ({ page }) => {
@@ -61,7 +66,7 @@ test.describe("signup flow", () => {
     await fillStable(page.locator("#password"), "SecureP@ssw0rd123");
     await fillStable(page.locator("#confirm"), "DifferentP@ssw0rd456");
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page.getByRole("alert")).toContainText("match");
+    await expect(formAlert(page)).toContainText("match");
   });
 
   test("signup succeeds and redirects to verify-email page", async ({ page }) => {

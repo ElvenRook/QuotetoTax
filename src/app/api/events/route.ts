@@ -22,6 +22,11 @@ export async function GET() {
   if (!session?.user) {
     return new Response("Unauthorized", { status: 401 });
   }
+  // Lightweight guard (this route skips requireOrg) — unverified users must
+  // not open the realtime stream either. `=== false` only: missing values pass.
+  if (session.user.emailVerified === false) {
+    return new Response("Email not verified", { status: 403 });
+  }
 
   // Find the user's business — single query instead of requireOrg's 5+
   const business = await db.business.findFirst({

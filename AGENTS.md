@@ -37,10 +37,10 @@
 - **Framework:** Next.js 16 (App Router, Turbopack), React 19, TypeScript strict
 - **Node.js:** 20+ required (CI uses 24)
 - **Route protection + CSP live in `src/proxy.ts`** — Next 16 renamed middleware → proxy; there is **no** `src/middleware.ts`
-- **Auth:** Better Auth + Prisma adapter, cookie prefix `qm`, 30-day sessions, 2FA plugin, rate limit 100 req/min; min password 12 chars; password reset silently can't send unless `EMAIL_*` is configured
-- **Database:** Prisma + SQLite (dev), PostgreSQL ready via `DATABASE_URL`
+- **Auth:** Better Auth + Prisma adapter, cookie prefix `qtt`, 30-day sessions, 2FA plugin, rate limit 100 req/min; min password 12 chars; password reset silently can't send unless `EMAIL_*` is configured
+- **Database:** Prisma + PostgreSQL via `DATABASE_URL` (Neon/Railway-ready). Schema provider is `postgresql` — `file:` (SQLite) URLs are rejected with P1012
 - **Styling:** Tailwind CSS v4, `@tailwindcss/postcss`
-- **PDF:** `@react-pdf/renderer`; **Email:** nodemailer (SMTP, any provider) or Resend HTTP API via `EMAIL_PROVIDER` — see `docs/email.md`
+- **PDF:** `@react-pdf/renderer`; **Email:** nodemailer (SMTP, any provider) or Resend HTTP API via `EMAIL_PROVIDER` (`e2e` = test-only stub, never sends) — see `docs/email.md`
 - **Error tracking:** optional Sentry-compatible (GlitchTip/Sentry) via `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN`; `src/server/error-reporting.ts`
 - **Testing:** Vitest (node env), tests in `tests/**/*.test.{ts,tsx}` — unit + the tenant-isolation integration suite
 - **Path alias:** `@/*` → `./src/*`
@@ -72,8 +72,8 @@ Never wire a controlled `value`/`onChange` string straight to a money field (cre
 
 **Auth & proxy (`src/proxy.ts`, Edge runtime):**
 Protected prefixes: `/dashboard`, `/quotations`, `/invoices`, `/clients`, `/calendar`, `/settings`, `/onboarding`, `/expenses`, `/mileage`, `/jobs`, `/cis`, `/vat`, `/bank-imports`, `/receipts`, `/self-assessment`, `/suppliers`, `/purchase-orders`, `/certificates`, `/import`, `/time-tracking`, `/supplier-bills`. `/auth` routes redirect to `/dashboard` when signed in — **except** `/auth/reset-password`, `/auth/signin`, `/auth/signup`. API routes (`/api/*`) are never redirected, only get `x-request-id` + CSP headers
-Proxy reads `qm` session cookie via `better-auth/cookies`
-**Client Self-Service Portal** (`/portal/*`) uses its own session system (`qm.portal-session`), NOT Better Auth — it must NOT be in `protectedPrefixes` (would redirect to `/auth/signin`) or `authPrefixes` (would redirect signed-in users). Portal routes are publicly accessible; session validation happens in the layout
+Proxy reads `qtt` session cookie via `better-auth/cookies`
+**Client Self-Service Portal** (`/portal/*`) uses its own session system (`qtt.portal-session`), NOT Better Auth — it must NOT be in `protectedPrefixes` (would redirect to `/auth/signin`) or `authPrefixes` (would redirect signed-in users). Portal routes are publicly accessible; session validation happens in the layout
 
 **CSP & nonce:**
 CSP is built per-request in `src/lib/csp.ts` and emitted by the proxy via the `x-nonce` request header — do **not** add a static CSP to `next.config.ts` (it needs the per-request nonce)
@@ -102,12 +102,12 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
 **Environment (`src/lib/env.ts`, `.env.example`):**
 - **Required:** `BETTER_AUTH_SECRET` (generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`; `assertEnvOk()` throws at import in `src/server/auth.ts` if missing)
 - **Optional:**
-  - `DATABASE_URL` (SQLite default, PostgreSQL ready)
+  - `DATABASE_URL` (required `postgres://` URL — see `.env.example`; `file:` SQLite URLs fail with P1012)
   - `APP_URL` (canonical public URL)
   - `STORAGE_DIR` (attachment uploads, defaults to `./data/attachments`)
   - `OPENAI_API_KEY` / `OPENAI_BASE_URL` / `AI_MODEL` (any OpenAI-compatible API — Groq works; app works fully without keys)
   - `AI_PROVIDERS` (JSON array for multi-provider fallback chain — see `.env.example`)
-  - `EMAIL_PROVIDER` (`smtp` default | `resend`) + `EMAIL_HOST/PORT/USER/PASS/FROM` or `RESEND_API_KEY` + `EMAIL_FROM` (needed for password reset — see `docs/email.md`)
+  - `EMAIL_PROVIDER` (`smtp` default | `resend` | `e2e` test-only stub) + `EMAIL_HOST/PORT/USER/PASS/FROM` or `RESEND_API_KEY` + `EMAIL_FROM` (needed for password reset — see `docs/email.md`)
   - `WEBHOOK_SECRET` (email-status webhook)
   - `CRON_SECRET` (for `/api/cron/sweep` — daily overdue invoice sweep)
   - `SESSION_IDLE_TIMEOUT` (seconds, default 43200 = 12h)
@@ -159,9 +159,9 @@ await db.account.create({ data: { userId, providerId: "credential", accountId: u
 - Test timeout: 30s, hook timeout: 60s
 - Calculation tests in `tests/unit/calc.test.ts` use hand-computed reference values
 - Run single test file: `npx vitest run tests/unit/calc.test.ts`
-- **Tenant isolation:** `tests/integration/isolation.test.ts` proves one tenant can never read/write another's rows. It runs against a throwaway SQLite DB in the OS temp dir — it overrides `DATABASE_URL` (and sets `WEBHOOK_SECRET`) at the top of the file **before** any app module import, so the suite's imports must stay dynamic. `prisma db push` in `beforeAll`, DB deleted in `afterAll`; never point it at the dev DB. Any new DAO that takes an ID from a request must follow the `findFirst({ id, businessId }) → 404` convention — the suite is the regression guard
-- Current suite: 590 tests across 56 files (all pass, verified Sep 2026) — `npm run test` runs both; the isolation suite spins up its own throwaway SQLite DB and is the slow part
-- **E2E (Playwright, cross-browser):** `npm run test:e2e` = seed `prisma/e2e.db` + run tests across 10 spec files and 6 browser projects (chromium/firefox/webkit/pixel-7/galaxy-s8/iphone-15) on port 3100. E2E dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it coexists with the :3000 dev server. See `docs/playbook/cross-browser.md`. **Critical test rules:** every navigation must use `gotoStable()` and every fill `fillStable()` from `tests/e2e/helpers.ts` (hydration races on slow engines otherwise); never raw `page.goto`/`fill`. New tests must follow the per-test `x-forwarded-for` isolation and the 44px tap-target check on mobile projects. Never point the suite at the dev DB. **Implement E2E testing after each phase** — fix each error before moving on.
+- **Tenant isolation:** `tests/integration/isolation.test.ts` proves one tenant can never read/write another's rows. All 9 DB-backed suites call `createPgTestDb()` from `tests/helpers/test-db.ts` at the top of the file **before** any app import — it points `DATABASE_URL` at a unique `?schema=qtt_t_*` on the **direct** (non-`-pooler`) Postgres endpoint and falls back `BETTER_AUTH_SECRET` if unset — so suite imports must stay dynamic. Schema is pushed in `beforeAll` (`testDb.setup()`) and dropped in `afterAll` (`testDb.teardown()`); never point a suite at the shared `public` schema. Any new DAO that takes an ID from a request must follow the `findFirst({ id, businessId }) → 404` convention — the suite is the regression guard. **Why direct:** Neon's pooler leaks session `search_path` across clients, which sends parallel `prisma db push` DDL into the wrong schema
+- Current suite: 1354 tests across 95 files (all pass, verified Sep 2026) — `npm run test` requires a `DATABASE_URL` (postgres); the 9 DB-backed suites each push their own throwaway schema and are the slow part
+- **E2E (Playwright, cross-browser):** `npm run test:e2e` = `scripts/e2e-setup.ps1` (prisma db push + seed against `DATABASE_URL`, force-refreshing the owner password hash under the e2e `BETTER_AUTH_SECRET`) + run tests across 10 spec files and 6 browser projects (chromium/firefox/webkit/pixel-7/galaxy-s8/iphone-15) on port 3100. Requires `DATABASE_URL` (postgres; the `-pooler` host is stripped automatically). The webServer sets `EMAIL_PROVIDER=e2e` — an in-process stub so signup/resend flows see email as configured while nothing is ever sent. E2E dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it coexists with the :3000 dev server. See `docs/playbook/cross-browser.md`. **Critical test rules:** every navigation must use `gotoStable()` and every fill `fillStable()` from `tests/e2e/helpers.ts` (hydration races on slow engines otherwise); never raw `page.goto`/`fill`. New tests must follow the per-test `x-forwarded-for` isolation and the 44px tap-target check on mobile projects. **Implement E2E testing after each phase** — fix each error before moving on.
 - **Backups:** `npm run db:backup` snapshots `prisma/dev.db` → `backups/` (keeps 14 most recent per `scripts/backup-db.ps1`); CI runs `npm run lint · typecheck · test · audit` before E2E
 
 ---
@@ -196,7 +196,7 @@ await db.account.create({ data: { userId, providerId: "credential", accountId: u
 | `src/server/quotations.ts` / `invoices.ts` | Core business logic + money BigInt↔number boundary |
 | `src/server/shares.ts` | 30-day share links (`SHARE_LINK_TTL_DAYS`) for WhatsApp/copy — token = capability, AI-review gate, `getShare` DTO for the public `/s/[token]` page |
 | `src/lib/phone.ts` | `toE164` — UK phone → WhatsApp international form |
-| `src/server/email.ts` | Transport abstraction: `EMAIL_PROVIDER` = `smtp` (nodemailer) or `resend` (fetch); breaker/retry/webhook shared |
+| `src/server/email.ts` | Transport abstraction: `EMAIL_PROVIDER` = `smtp` (nodemailer), `resend` (fetch), or `e2e` (test stub); breaker/retry/webhook shared |
 | `src/server/error-reporting.ts` | Sentry/GlitchTip init + `captureServerError` |
 | `src/lib/calc/quote.ts` | Quotation calculation engine (integer math) |
 | `src/lib/calc/types.ts` | Calculation types (Config, LineItemInput) |

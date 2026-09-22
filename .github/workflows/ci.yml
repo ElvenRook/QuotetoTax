@@ -38,6 +38,9 @@ jobs:
         run: npm run typecheck
 
       - name: Test
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
         run: npm run test
 
       - name: Dependency audit
@@ -67,16 +70,21 @@ jobs:
       - name: Build
         env:
           BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
-          DATABASE_URL: file:./e2e.db
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           APP_URL: http://localhost:3100
         run: npm run build
 
       - name: Prepare e2e database
+        env:
+          BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: pwsh -File scripts/e2e-setup.ps1
 
       - name: Run e2e tests
         env:
           CI: "true"
+          BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: npx playwright test
 
       - name: Upload Playwright report

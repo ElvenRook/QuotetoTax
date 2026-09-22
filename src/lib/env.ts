@@ -46,7 +46,7 @@ export const env = {
   aiProviders: text("AI_PROVIDERS"), // JSON array for multi-provider fallback
 
   // Email — SMTP (any provider) or Resend HTTP API, optional
-  emailProvider: text("EMAIL_PROVIDER") || "smtp", // "smtp" | "resend"
+  emailProvider: text("EMAIL_PROVIDER") || "smtp", // "smtp" | "resend" | "e2e" (e2e = test stub, never sends)
   emailHost: text("EMAIL_HOST") || "smtp.gmail.com",
   emailPort: parsePort(process.env.EMAIL_PORT || "587", 587),
   emailUser: text("EMAIL_USER"),
@@ -152,6 +152,10 @@ export function isAiConfigured(): boolean {
 }
 
 export function isEmailConfigured(): boolean {
+  if (env.emailProvider === "e2e") {
+    // Test-only stub transport — always "configured", never opens a socket.
+    return true;
+  }
   if (env.emailProvider === "resend") {
     // Resend needs a verified-domain sender — EMAIL_FROM is mandatory there.
     return Boolean(env.resendApiKey) && Boolean(env.emailFrom);

@@ -1,13 +1,8 @@
-import { execSync } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@prisma/client";
+import { createPgTestDb } from "../helpers/test-db";
 
-const DB_PATH = path.join(os.tmpdir(), `qtt-portal-api-${process.pid}.db`);
-
-process.env.DATABASE_URL = `file:${DB_PATH.replace(/\\/g, "/")}`;
+const testDb = createPgTestDb("portal_api");
 process.env.WEBHOOK_SECRET = "portal-api-test-webhook-secret";
 
 let db: PrismaClient;
@@ -243,11 +238,7 @@ async function seedPortalFixtures(): Promise<Fixtures> {
 // ---------------------------------------------------------------------------
 
 beforeAll(async () => {
-  execSync("npx prisma db push --skip-generate --accept-data-loss", {
-    cwd: process.cwd(),
-    env: process.env,
-    stdio: "pipe",
-  });
+  testDb.setup();
 
   [db, clientAuth, portalQueries] = await Promise.all([
     import("@/server/db").then((m) => m.db),
@@ -260,9 +251,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await db?.$disconnect();
-  for (const suffix of ["", "-journal", "-wal", "-shm"]) {
-    fs.rmSync(`${DB_PATH}${suffix}`, { force: true });
-  }
+  testDb.teardown();
 });
 
 // ---------------------------------------------------------------------------

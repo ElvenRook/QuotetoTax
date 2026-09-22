@@ -1,12 +1,14 @@
 # Email sending — provider setup
 
 Quotation Master sends email (password resets, quotation/invoice PDFs) through
-one of two transports, chosen per instance with `EMAIL_PROVIDER`:
+one of three transports, chosen per instance with `EMAIL_PROVIDER`:
 
 - **`smtp`** (default) — any SMTP account: Gmail, Outlook.com, Microsoft 365,
   iCloud, Yahoo, Zoho, Proton, or your web host's mail server.
 - **`resend`** — the Resend HTTP API. Use this when SMTP auth is blocked
   (common with Microsoft 365) or you don't have an SMTP account at all.
+- **`e2e`** — test-only stub (Playwright): reports as configured and "sends"
+  without any network I/O. Never set this in production.
 
 ## Option A — SMTP
 

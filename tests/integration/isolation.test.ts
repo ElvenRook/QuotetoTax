@@ -2,22 +2,17 @@
 //
 // Every domain table carries a businessId derived from the authenticated
 // owner; this suite proves the boundary holds: one tenant can NEVER read or
-// write another tenant's data. It runs against a throwaway SQLite database in
-// the OS temp dir (DATABASE_URL + WEBHOOK_SECRET are overridden BEFORE any
-// app module is imported — the module graph is only loaded via dynamic
+// write another tenant's data. It runs against its own throwaway Postgres
+// schema on DATABASE_URL (DATABASE_URL + WEBHOOK_SECRET are overridden BEFORE
+// any app module is imported — the module graph is only loaded via dynamic
 // imports below).
 
-import { execSync } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@prisma/client";
 import type { IsolationFixtures } from "./helpers/seed";
+import { createPgTestDb } from "../helpers/test-db";
 
-const DB_PATH = path.join(os.tmpdir(), `qtt-isolation-${process.pid}.db`);
-
-process.env.DATABASE_URL = `file:${DB_PATH.replace(/\\/g, "/")}`;
+const testDb = createPgTestDb("isolation");
 process.env.WEBHOOK_SECRET = "isolation-test-webhook-secret";
 
 type AppDb = PrismaClient;
@@ -39,11 +34,7 @@ async function rejectsWith(p: Promise<unknown>, status: number): Promise<void> {
 }
 
 beforeAll(async () => {
-  execSync("npx prisma db push --skip-generate --accept-data-loss", {
-    cwd: process.cwd(),
-    env: process.env,
-    stdio: "pipe",
-  });
+  testDb.setup();
 
   [
     db,
@@ -72,9 +63,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await db?.$disconnect();
-  for (const suffix of ["", "-journal", "-wal", "-shm"]) {
-    fs.rmSync(`${DB_PATH}${suffix}`, { force: true });
-  }
+  testDb.teardown();
 });
 
 describe("tenant isolation: reads", () => {

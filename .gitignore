@@ -15,6 +15,11 @@
 /test-results/
 /playwright-report/
 
+# test scripts (ad-hoc, not for CI)
+/test-*.mjs
+/test-*.ps1
+/test-*.ts
+
 # e2e database (disposable, rebuilt by scripts/e2e-setup.ps1)
 /prisma/e2e.db*
 

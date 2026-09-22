@@ -1,17 +1,12 @@
-import { execSync } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
+import { createPgTestDb } from "../helpers/test-db";
 
 // ---------------------------------------------------------------------------
 // 1. Environment — must be set before ANY app import
 // ---------------------------------------------------------------------------
 
-const DB_PATH = path.join(os.tmpdir(), `qtt-team-scope-test-${process.pid}.db`);
-
-process.env.DATABASE_URL = `file:${DB_PATH.replace(/\\/g, "/")}`;
+const testDb = createPgTestDb("team_scope");
 process.env.WEBHOOK_SECRET = "team-scope-test-webhook-secret";
 
 // ---------------------------------------------------------------------------
@@ -45,11 +40,7 @@ let userAId: string;
 let userBId: string;
 
 beforeAll(async () => {
-  execSync("npx prisma db push --skip-generate --accept-data-loss", {
-    cwd: process.cwd(),
-    env: process.env,
-    stdio: "pipe",
-  });
+  testDb.setup();
 
   [db, { listClients }, { assignClientToTeam }, { listQuotations }, { listInvoices }, { listCalendarItems }] = await Promise.all([
     import("@/server/db").then((m) => m.db),
@@ -211,9 +202,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await db?.$disconnect();
-  for (const suffix of ["", "-journal", "-wal", "-shm"]) {
-    fs.rmSync(`${DB_PATH}${suffix}`, { force: true });
-  }
+  testDb.teardown();
 });
 
 describe("Team-scoped data filtering", () => {

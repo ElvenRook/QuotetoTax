@@ -6,6 +6,7 @@ import { auth, type Session } from "@/server/auth";
 import { db } from "@/server/db";
 import { env } from "@/lib/env";
 import { ApiError } from "@/server/errors";
+import { assertEmailVerifiedApi, EMAIL_NOT_VERIFIED_MSG } from "@/server/session";
 import { toAppRole, type AppRole } from "@/server/rbac";
 import type { Business } from "@prisma/client";
 
@@ -64,6 +65,10 @@ export async function requireOrg(): Promise<OrgContext> {
   const h = await headers();
   const session = await auth.api.getSession({ headers: h });
   if (!session?.user) throw new ApiError("Not signed in", 401);
+
+  // Email verification enforcement — this guard does its own getSession, so
+  // it must check independently of session.ts's requireUser/requireApiUser.
+  assertEmailVerifiedApi(session.user);
 
   // 2FA enforcement — block access if 2FA is required but not enabled
   const twoFA = await check2fa(session.user.id);
@@ -164,6 +169,9 @@ export async function requireOrgPage(): Promise<OrgContext> {
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) redirect("/auth/signin");
     if (e instanceof ApiError && e.status === 400) redirect("/onboarding");
+    if (e instanceof ApiError && e.status === 403 && e.message === EMAIL_NOT_VERIFIED_MSG) {
+      redirect("/auth/verify-email");
+    }
     throw e;
   }
 }

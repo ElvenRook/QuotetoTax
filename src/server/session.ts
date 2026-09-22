@@ -53,10 +53,38 @@ export async function getSession(): Promise<SessionResult | null> {
   return { ...session, uaChanged };
 }
 
+/**
+ * Email verification enforcement
+ * ---------------------------------------------------------------------------
+ * requireEmailVerification only blocks Better Auth sign-*in* — signup with
+ * autoSignIn still mints a session for an unverified user (and stale/forged
+ * cookies reach the layout unchecked). These guards close that gap.
+ *
+ * Only an explicit `emailVerified === false` blocks: a missing/undefined
+ * value (mocked sessions in tests, legacy rows) passes, so guards stay
+ * backward-compatible.
+ */
+
+export const EMAIL_NOT_VERIFIED_MSG = "Email not verified";
+
+/** Page guard: redirect unverified users to the verification flow. */
+export function assertEmailVerifiedPage(user: { email?: string | null; emailVerified?: boolean }): void {
+  if (user.emailVerified === false) {
+    const q = user.email ? `?email=${encodeURIComponent(user.email)}` : "";
+    redirect(`/auth/verify-email${q}`);
+  }
+}
+
+/** Route-handler guard: throw 403 for unverified users. */
+export function assertEmailVerifiedApi(user: { emailVerified?: boolean }): void {
+  if (user.emailVerified === false) throw new ApiError(EMAIL_NOT_VERIFIED_MSG, 403);
+}
+
 /** Server component / route handler guard. Redirects to sign-in when unauthenticated. */
 export async function requireUser(): Promise<SessionResult> {
   const result = await getSession();
   if (!result?.user) redirect("/auth/signin");
+  assertEmailVerifiedPage(result!.user);
   await require2faPage(result!);
   return result!;
 }
@@ -79,6 +107,7 @@ export async function requireBusiness(): Promise<{
 export async function requireApiUser(): Promise<SessionResult> {
   const result = await getSession();
   if (!result?.user) throw new ApiError("Not signed in", 401);
+  assertEmailVerifiedApi(result!.user);
   await require2fa(result!);
   return result!;
 }

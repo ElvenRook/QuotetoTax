@@ -73,6 +73,20 @@ async function main() {
       where: { userId: existing.id, providerId: "credential" },
     });
     if (credAccount) {
+      // SEED_FORCE_PASSWORD=1 refreshes the hash under the current
+      // BETTER_AUTH_SECRET (e2e-setup does this so password verify matches
+      // the playwright webServer). Default path leaves custom prod passwords alone.
+      if (process.env.SEED_FORCE_PASSWORD === "1") {
+        const passwordHash = await hashPassword(SEED_PASSWORD);
+        await db.account.update({
+          where: { id: credAccount.id },
+          data: { password: passwordHash },
+        });
+        console.log(
+          `Seed: forced password hash refresh for ${SEED_EMAIL} (id ${existing.id}).`
+        );
+        return;
+      }
       console.log(`Seed skipped — ${SEED_EMAIL} already exists (id ${existing.id}).`);
       return;
     }

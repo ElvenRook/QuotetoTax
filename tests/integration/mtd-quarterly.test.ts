@@ -1,17 +1,12 @@
 // Integration tests for HMRC MTD bridging — quarterly aggregation, expenses,
-// category mapping, and CSV export.  Runs against a throwaway SQLite DB in the
-// OS temp dir (same pattern as isolation.test.ts).
+// category mapping, and CSV export.  Runs against its own throwaway Postgres
+// schema on DATABASE_URL (same pattern as isolation.test.ts).
 
-import { execSync } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@prisma/client";
+import { createPgTestDb } from "../helpers/test-db";
 
-const DB_PATH = path.join(os.tmpdir(), `qtt-mtd-${process.pid}.db`);
-
-process.env.DATABASE_URL = `file:${DB_PATH.replace(/\\/g, "/")}`;
+const testDb = createPgTestDb("mtd_quarterly");
 process.env.WEBHOOK_SECRET = "mtd-test-webhook-secret";
 
 type AppDb = PrismaClient;
@@ -39,11 +34,7 @@ async function rejectsWith(p: Promise<unknown>, status: number): Promise<void> {
 }
 
 beforeAll(async () => {
-  execSync("npx prisma db push --skip-generate --accept-data-loss", {
-    cwd: process.cwd(),
-    env: process.env,
-    stdio: "pipe",
-  });
+  testDb.setup();
 
   [db, taxQ, quarterly, csvExport] = await Promise.all([
     import("@/server/db").then((m) => m.db),
@@ -108,9 +99,7 @@ beforeAll(async () => {
     await db.quotation.deleteMany({ where: { businessId } });
     await db.client.deleteMany({ where: { businessId } });
     await db?.$disconnect();
-    for (const suffix of ["", "-journal", "-wal", "-shm"]) {
-      fs.rmSync(`${DB_PATH}${suffix}`, { force: true });
-    }
+    testDb.teardown();
   });
 
 // ---------------------------------------------------------------------------

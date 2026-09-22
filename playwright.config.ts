@@ -1,6 +1,35 @@
 import { defineConfig, devices } from "@playwright/test";
+import { config as loadDotenv } from "dotenv";
+import path from "node:path";
+
+// Load .env before resolving webServer env. dotenv does NOT override
+// already-set vars, so CI job env and any shell-set values still win.
+// Next.js also loads .env when it spawns the webServer, but Next gives
+// existing process env precedence over .env — so without this load the
+// e2e BETTER_AUTH_SECRET below would be baked in as the process default.
+loadDotenv({ path: path.resolve(__dirname, ".env") });
 
 const BASE_URL = "http://localhost:3100";
+
+const E2E_AUTH_SECRET =
+  "e2e-only-secret-not-for-production-use-0123456789";
+
+// Local: inherit .env secret so seed-hashed passwords verify.
+// CI: job may set e2e secret; fall back if neither is present.
+const authSecret =
+  process.env.BETTER_AUTH_SECRET || E2E_AUTH_SECRET;
+
+const rawDatabaseUrl = process.env.DATABASE_URL;
+if (!rawDatabaseUrl) {
+  throw new Error(
+    "DATABASE_URL is required for e2e (set it in .env or the CI job environment)."
+  );
+}
+// Bypass Neon's pooler: it leaks session search_path across clients, which
+// breaks Prisma's schema resolution (queries/DDL land in the wrong schema).
+const databaseUrl = rawDatabaseUrl.includes("-pooler.")
+  ? rawDatabaseUrl.replace("-pooler.", ".")
+  : rawDatabaseUrl;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -30,9 +59,8 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
     env: {
-      DATABASE_URL:
-        "postgresql://neondb_owner:npg_l3xiby5JAuLH@ep-rapid-waterfall-zapfciel-pooler.c-2.eu-west-2.aws.neon.tech/neondb?channel_binding=require&sslmode=require",
-      BETTER_AUTH_SECRET: "e2e-only-secret-not-for-production-use-0123456789",
+      DATABASE_URL: databaseUrl,
+      BETTER_AUTH_SECRET: authSecret,
       APP_URL: BASE_URL,
       // Blank the Turnstile keys so the e2e server neither renders the widget
       // (client gates submit on a token it can't get in headless browsers) nor
@@ -40,6 +68,14 @@ export default defineConfig({
       // locally where .env is loaded.
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: "",
       TURNSTILE_SECRET_KEY: "",
+      // EMAIL_PROVIDER=e2e selects an in-process stub transport: signup/resend
+      // flows see email as configured and send() succeeds with no network I/O,
+      // so no real mail can ever leave the machine. Blank real credentials too
+      // so a mis-set provider can't hit a live host.
+      EMAIL_PROVIDER: "e2e",
+      RESEND_API_KEY: "",
+      EMAIL_USER: "",
+      EMAIL_PASS: "",
       // Locally, the :3000 dev server holds `.next`, so the e2e dev server
       // builds into its own dist dir. In CI there is no :3000 conflict, and
       // the production build must use the default distDir that `next start`

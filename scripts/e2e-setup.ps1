@@ -1,12 +1,57 @@
 $ErrorActionPreference = "Stop"
 
-# Rebuild the disposable e2e database (prisma/e2e.db) from the seed.
-# NEVER run this against the dev database — it wipes whatever DATABASE_URL points at.
-$env:DATABASE_URL = "file:./e2e.db"
+# Schema provider is postgresql. Never point DATABASE_URL at file:./e2e.db
+# (Prisma rejects non-postgres URLs with P1012). Never --force-reset a shared DB.
+#
+# Local: load .env so seed hashing uses the same BETTER_AUTH_SECRET the
+# playwright webServer will load via Next.js.
+# CI: DATABASE_URL / BETTER_AUTH_SECRET come from the job environment.
 
-Remove-Item -Force -ErrorAction SilentlyContinue "prisma/e2e.db", "prisma/e2e.db-journal", "prisma/e2e.db-shm", "prisma/e2e.db-wal"
+function Import-DotEnv {
+  if (-not (Test-Path ".env")) { return }
+  Get-Content ".env" | ForEach-Object {
+    $line = $_.Trim()
+    if ($line -eq "" -or $line.StartsWith("#")) { return }
+    if ($line -match '^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') {
+      $key = $Matches[1]
+      $val = $Matches[2].Trim()
+      if ($val.Length -ge 2 -and $val.StartsWith('"') -and $val.EndsWith('"')) {
+        $val = $val.Substring(1, $val.Length - 2)
+      } elseif ($val.Length -ge 2 -and $val.StartsWith("'") -and $val.EndsWith("'")) {
+        $val = $val.Substring(1, $val.Length - 2)
+      }
+      # Prefer already-set process/CI env over .env (same rule as dotenv)
+      if (-not [Environment]::GetEnvironmentVariable($key)) {
+        Set-Item -Path "Env:$key" -Value $val
+      }
+    }
+  }
+}
 
-npx prisma db push --force-reset
+Import-DotEnv
+
+if (-not $env:DATABASE_URL) {
+  throw "DATABASE_URL is not set (add it to .env or the CI job environment)."
+}
+if (-not $env:BETTER_AUTH_SECRET) {
+  throw "BETTER_AUTH_SECRET is not set (add it to .env or the CI job environment)."
+}
+
+# Bypass Neon's pooler for DDL/seed: it leaks session search_path across
+# clients, so prisma's SET search_path can land DDL in the wrong schema.
+if ($env:DATABASE_URL.Contains("-pooler.")) {
+  $env:DATABASE_URL = $env:DATABASE_URL.Replace("-pooler.", ".")
+}
+
+# Refresh owner password hash so e2e always verifies under the BETTER_AUTH_SECRET
+# the server uses (hashPassword derives key material from the secret).
+$env:SEED_FORCE_PASSWORD = "1"
+
+# Push schema without --force-reset (shared DB may hold real data).
+npx prisma db push
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
 npx tsx prisma/seed.ts
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "e2e database ready: prisma/e2e.db"
+Write-Host "e2e database ready (DATABASE_URL host set; seed password force-refreshed)"

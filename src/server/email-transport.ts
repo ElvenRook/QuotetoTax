@@ -26,7 +26,7 @@ export interface SendEmailResult {
 }
 
 export interface EmailTransport {
-  /** Provider name stored on EmailRecord — "smtp" | "resend". */
+  /** Provider name stored on EmailRecord — "smtp" | "resend" | "e2e-stub". */
   readonly name: string;
   send(message: EmailMessage): Promise<SendEmailResult>;
 }
@@ -38,6 +38,7 @@ let cachedProvider = "";
  *  that provider is not configured. Cached per provider so a re-read picks up
  *  the current env without leaking stale credentials across config changes. */
 export function buildTransport(provider: string = env.emailProvider): EmailTransport | null {
+  if (provider === "e2e") return e2eStubTransport();
   if (provider === "resend") return resendTransport();
   return smtpTransport();
 }
@@ -95,6 +96,20 @@ function smtpTransport(): EmailTransport | null {
         }
         throw e;
       }
+    },
+  };
+}
+
+/** Test-only transport (EMAIL_PROVIDER=e2e): reports as configured and
+ *  "sends" without any network I/O — used by Playwright so signup/resend
+ *  flows see email as configured while nothing can leave the machine.
+ *  Never the default; production must never set EMAIL_PROVIDER=e2e. */
+function e2eStubTransport(): EmailTransport {
+  return {
+    name: "e2e-stub",
+    async send(message) {
+      console.log(`[email e2e-stub] to=${message.to} subject=${message.subject}`);
+      return { providerMessageId: `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` };
     },
   };
 }
@@ -222,7 +237,7 @@ export function emailStatus(): { configured: boolean; provider: string; host: st
   return {
     configured: true,
     provider: env.emailProvider,
-    host: env.emailProvider === "resend" ? "api.resend.com" : env.emailHost,
+    host: env.emailProvider === "resend" ? "api.resend.com" : env.emailProvider === "e2e" ? "e2e-stub" : env.emailHost,
     from: env.emailFrom || "",
   };
 }
