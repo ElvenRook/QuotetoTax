@@ -147,7 +147,7 @@ test.describe("verify-email page", () => {
     await page.context().setExtraHTTPHeaders({ "x-forwarded-for": `10.10.0.${Math.floor(Math.random() * 250) + 1}` });
     await gotoStable(page, "/auth/verify-email?email=test@example.com");
     await page.getByRole("button", { name: /resend verification/i }).click();
-    await expect(page.getByRole("button", { name: /resent/i })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("button", { name: /verification email requested/i })).toBeVisible({ timeout: 10_000 });
   });
 });
 

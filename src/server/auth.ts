@@ -191,6 +191,11 @@ export const auth = betterAuth({
     callbackURL: "/dashboard",
     expiresIn: 3600, // 1 hour
     autoSignInAfterVerification: true,
+    // Default is false — sign-in with an unverified email would throw
+    // EMAIL_NOT_VERIFIED without sending anything, then the UI redirects to
+    // /auth/verify-email whose copy promises an email. Send it here so the
+    // claim is true (password was already verified before this runs).
+    sendOnSignIn: true,
   },
   session: {
     expiresIn: 60 * 60 * 24 * 7, // 7 days absolute max

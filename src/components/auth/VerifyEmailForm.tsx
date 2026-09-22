@@ -50,8 +50,8 @@ export default function VerifyEmailForm({ emailConfigured }: { emailConfigured: 
       title="Check your inbox"
       subtitle={
         email
-          ? `If ${email} needs verification or account help, we've emailed you next steps.`
-          : "If this address needs verification or account help, we've emailed you next steps."
+          ? `We'll email ${email} next steps if it needs verification or account help.`
+          : "We'll email next steps if this address needs verification or account help."
       }
     >
       {!emailConfigured ? (
@@ -79,8 +79,14 @@ export default function VerifyEmailForm({ emailConfigured }: { emailConfigured: 
           loadingLabel="Resending…"
           fullWidth
         >
-          {sent ? "Verification link resent" : "Resend verification email"}
+          {sent ? "Verification email requested" : "Resend verification email"}
         </Button>
+        {sent ? (
+          <p role="status" className="text-sm text-slate-600">
+            If {email || "that address"} still needs a verification link, it&apos;s on
+            its way — allow a minute, then check your inbox and spam folder.
+          </p>
+        ) : null}
       </div>
 
       <p className="mt-6 text-center text-sm text-slate-500">
