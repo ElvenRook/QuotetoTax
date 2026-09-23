@@ -63,6 +63,7 @@ export async function POST(req: NextRequest) {
 
     await writeAudit({
       userId: org.session.user.id,
+      businessId: org.businessId,
       action: "webhook.created",
       metadata: { entity: "WebhookSubscription", entityId: hook.id, url: hook.url },
     });

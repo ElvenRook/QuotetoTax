@@ -27,6 +27,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     await writeAudit({
       userId: org.session.user.id,
+      businessId: org.businessId,
       action: "floor_plan.uploaded",
       metadata: { entity: "FloorPlan", entityId: floorPlan.id, quotationId: id, filename: floorPlan.originalFilename, size: floorPlan.sizeBytes },
     });
@@ -80,6 +81,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
 
     await writeAudit({
       userId: org.session.user.id,
+      businessId: org.businessId,
       action: "floor_plan.deleted",
       metadata: { entity: "FloorPlan", entityId: floorPlan.id, quotationId: id },
     });

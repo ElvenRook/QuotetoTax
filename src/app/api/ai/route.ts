@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
     // other guarded route) gets throttled/banned before the rate limit alone.
     const guard = guardCheck(guardKeyForIp(ip), { route: "/api/ai" });
     if (!guard.allow) {
-      await writeAudit({ action: "ai.guard_blocked", ip, metadata: { level: guard.level } });
+      await writeAudit({ action: "ai.guard_blocked", businessId, ip, metadata: { level: guard.level } });
       return NextResponse.json(
         { ok: false, error: guard.message },
         { status: guard.status, headers: guard.headers },
@@ -171,6 +171,7 @@ export async function POST(req: NextRequest) {
 
       await writeAudit({
         action: `ai.${action}`,
+        businessId,
         userId: session.user.id,
         quotationId: quotationId ?? null,
         invoiceId: invoiceId ?? null,
@@ -203,6 +204,7 @@ export async function POST(req: NextRequest) {
 
         await writeAudit({
           action: `ai.${action}`,
+          businessId,
           userId: session.user.id,
           quotationId: quotationId ?? null,
           invoiceId: invoiceId ?? null,

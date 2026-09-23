@@ -45,6 +45,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
       await writeAudit({
         userId: org.session.user.id,
+        businessId: org.businessId,
         action: "floor_plan.detected",
         metadata: { entity: "FloorPlan", entityId: floorPlan.id, quotationId: id, roomCount: result.rooms.length, model: result.model },
       });

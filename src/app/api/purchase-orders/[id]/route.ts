@@ -66,6 +66,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     await writeAudit({
       userId: org.session.user.id,
+      businessId: org.businessId,
       action: "purchase_order.updated",
       metadata: { entity: "PurchaseOrder", entityId: id },
     });
@@ -92,6 +93,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
 
     await writeAudit({
       userId: org.session.user.id,
+      businessId: org.businessId,
       action: "purchase_order.deleted",
       metadata: { entity: "PurchaseOrder", entityId: id },
     });

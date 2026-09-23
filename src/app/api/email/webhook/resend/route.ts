@@ -74,6 +74,8 @@ export async function POST(req: NextRequest) {
         if (record.updated) {
           await writeAudit({
             action: `email.webhook.resend.${record.status.toLowerCase()}`,
+            organizationId: record.organizationId,
+            businessId: record.businessId,
             metadata: { emailRecordId: record.id },
             ip: getClientIp(req),
           });

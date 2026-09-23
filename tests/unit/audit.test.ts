@@ -1,0 +1,145 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { NextRequest } from "next/server";
+
+const mocks = vi.hoisted(() => ({
+  create: vi.fn(),
+  findUnique: vi.fn(),
+  findMany: vi.fn(),
+  count: vi.fn(),
+  requireOrg: vi.fn(),
+  authorizeOrg: vi.fn(),
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/server/db", () => ({
+  db: {
+    auditEvent: { create: mocks.create, findMany: mocks.findMany, count: mocks.count },
+    business: { findUnique: mocks.findUnique },
+  },
+}));
+vi.mock("@/server/org", () => ({ requireOrg: mocks.requireOrg }));
+vi.mock("@/server/authorize-org", () => ({ authorizeOrg: mocks.authorizeOrg }));
+
+import { writeAudit } from "@/server/audit";
+import { GET } from "@/app/api/audit/route";
+
+describe("writeAudit", () => {
+  beforeEach(() => {
+    mocks.create.mockReset().mockResolvedValue(undefined);
+    mocks.findUnique.mockReset().mockResolvedValue(null);
+  });
+
+  it("persists org-less events (auth guard/failures) instead of dropping them", async () => {
+    await writeAudit({ action: "auth.signin_failed", ip: "1.2.3.4" });
+
+    expect(mocks.findUnique).not.toHaveBeenCalled();
+    expect(mocks.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: "auth.signin_failed",
+        organizationId: null,
+        businessId: null,
+        userId: null,
+        ip: "1.2.3.4",
+      }),
+    });
+  });
+
+  it("resolves the organization from businessId when present", async () => {
+    mocks.findUnique.mockResolvedValue({ organizationId: "org-9" });
+
+    await writeAudit({ action: "ai.guard_blocked", businessId: "biz-1", ip: "2.3.4.5" });
+
+    expect(mocks.findUnique).toHaveBeenCalledWith({
+      where: { id: "biz-1" },
+      select: { organizationId: true },
+    });
+    expect(mocks.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ organizationId: "org-9", businessId: "biz-1" }),
+    });
+  });
+
+  it("uses an explicit organizationId without a lookup", async () => {
+    await writeAudit({ action: "business.create", organizationId: "org-2", businessId: "biz-2" });
+
+    expect(mocks.findUnique).not.toHaveBeenCalled();
+    expect(mocks.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ organizationId: "org-2", businessId: "biz-2" }),
+    });
+  });
+
+  it("never breaks the business flow when the write fails", async () => {
+    mocks.create.mockRejectedValue(new Error("db down"));
+
+    await expect(writeAudit({ action: "quotation.create", organizationId: "org-3" })).resolves.toBeUndefined();
+  });
+});
+
+describe("GET /api/audit", () => {
+  beforeEach(() => {
+    mocks.create.mockReset().mockResolvedValue(undefined);
+    mocks.findUnique.mockReset().mockResolvedValue(null);
+    mocks.findMany.mockReset().mockResolvedValue([]);
+    mocks.count.mockReset().mockResolvedValue(0);
+    mocks.requireOrg.mockReset().mockResolvedValue({
+      session: { user: { id: "u1" } },
+      orgId: "org-1",
+      role: "OWNER",
+      memberId: "m1",
+      businessId: "biz-1",
+      business: {},
+      customPermissions: [],
+      activeTeamId: null,
+      uaChanged: false,
+    });
+    mocks.authorizeOrg.mockReset().mockReturnValue(undefined);
+  });
+
+  it("includes org-less rows and treats the action filter as a prefix", async () => {
+    const req = new Request("http://localhost/api/audit?action=auth") as unknown as NextRequest;
+
+    const res = await GET(req);
+
+    expect(mocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          OR: [{ businessId: "biz-1" }, { businessId: null }],
+          action: { startsWith: "auth" },
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+  });
+
+  it("omits the action clause when unfiltered but still includes null-tenant rows", async () => {
+    const req = new Request("http://localhost/api/audit") as unknown as NextRequest;
+
+    await GET(req);
+
+    expect(mocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { OR: [{ businessId: "biz-1" }, { businessId: null }] },
+      }),
+    );
+  });
+
+  it("returns human labels for newly-visible auth actions", async () => {
+    mocks.findMany.mockResolvedValue([
+      {
+        id: "a1",
+        action: "auth.signin_failed",
+        ip: "9.9.9.9",
+        createdAt: new Date("2026-09-23T10:00:00Z"),
+        user: null,
+        quotation: null,
+        invoice: null,
+      },
+    ]);
+    mocks.count.mockResolvedValue(1);
+
+    const res = await GET(new Request("http://localhost/api/audit?action=auth") as unknown as NextRequest);
+    const body = await res.json();
+
+    expect(body.data.items[0].actionLabel).toBe("Sign-in failed");
+    expect(body.data.items[0].userName).toBe("System");
+  });
+});

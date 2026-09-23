@@ -28,6 +28,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     await writeAudit({
       userId: org.session.user.id,
+      businessId: org.businessId,
       action: "floor_plan.calibrated",
       metadata: { entity: "FloorPlan", entityId: id, scalePxPerM, noteLength: note.length },
     });

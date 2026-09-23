@@ -16,6 +16,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
 
     await writeAudit({
       userId: org.session.user.id,
+      businessId: org.businessId,
       action: "api_key.revoked",
       metadata: { entity: "ApiKey", entityId: id },
     });

@@ -1685,8 +1685,8 @@ model AuditEvent {
   id                 String            @id @default(cuid())
   businessId         String?
   business           Business?         @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  organizationId     String
-  organization       Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId     String?
+  organization       Organization?     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   userId             String?
   user               User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
   quotationId        String?

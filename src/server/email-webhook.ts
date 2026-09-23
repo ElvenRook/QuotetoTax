@@ -12,10 +12,11 @@ import { env } from "@/lib/env";
  * record. Duplicate or backward webhooks no-op (idempotent) instead of erroring,
  * so provider retries don't loop.
  *
- * Returns a redacted projection ({ id, status }) — never the recipient/subject/
- * body of another tenant's email.
+ * Returns a redacted projection ({ id, status }) plus tenancy ids for the
+ * caller's audit write — never the recipient/subject/body of another tenant's
+ * email.
  */
-export async function handleEmailWebhook(input: { secret: string; messageId: string; status: string; error?: string | null; provider?: string }): Promise<{ id: string; status: string; updated: boolean }> {
+export async function handleEmailWebhook(input: { secret: string; messageId: string; status: string; error?: string | null; provider?: string }): Promise<{ id: string; status: string; updated: boolean; businessId: string; organizationId: string }> {
   if (!env.webhookSecret) throw new ApiError("Unauthorized", 401);
   if (!secretsEqual(input.secret, env.webhookSecret)) throw new ApiError("Unauthorized", 401);
 
@@ -34,9 +35,9 @@ export async function handleEmailWebhook(input: { secret: string; messageId: str
 
   const current = record.status;
   const terminal = current === "BOUNCED" || current === "FAILED";
-  if (terminal) return { id: record.id, status: record.status, updated: false }; // terminal states are final — never regress
-  if (status === "OPENED" && current === "OPENED") return { id: record.id, status: record.status, updated: false }; // already opened
-  if (status === "DELIVERED" && (current === "OPENED" || current === "DELIVERED")) return { id: record.id, status: record.status, updated: false };
+  if (terminal) return { id: record.id, status: record.status, updated: false, businessId: record.businessId, organizationId: record.organizationId }; // terminal states are final — never regress
+  if (status === "OPENED" && current === "OPENED") return { id: record.id, status: record.status, updated: false, businessId: record.businessId, organizationId: record.organizationId }; // already opened
+  if (status === "DELIVERED" && (current === "OPENED" || current === "DELIVERED")) return { id: record.id, status: record.status, updated: false, businessId: record.businessId, organizationId: record.organizationId };
 
   const data: { status: "DELIVERED" | "OPENED" | "BOUNCED" | "FAILED"; deliveredAt?: Date; openedAt?: Date; error?: string } = { status: status as "DELIVERED" | "OPENED" | "BOUNCED" | "FAILED" };
   if (status === "DELIVERED") data.deliveredAt = new Date();
@@ -44,7 +45,7 @@ export async function handleEmailWebhook(input: { secret: string; messageId: str
   if ((status === "BOUNCED" || status === "FAILED") && input.error) data.error = input.error.slice(0, 500);
 
   const updated = await db.emailRecord.update({ where: { id: record.id }, data });
-  return { id: updated.id, status: updated.status, updated: true };
+  return { id: updated.id, status: updated.status, updated: true, businessId: record.businessId, organizationId: record.organizationId };
 }
 
 /** Constant-time comparison for shared secrets. */

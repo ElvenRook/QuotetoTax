@@ -47,6 +47,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     await writeAudit({
       userId: org.session.user.id,
+      businessId: org.businessId,
       action: "webhook.updated",
       metadata: { entity: "WebhookSubscription", entityId: id },
     });
@@ -68,6 +69,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
 
     await writeAudit({
       userId: org.session.user.id,
+      businessId: org.businessId,
       action: "webhook.deleted",
       metadata: { entity: "WebhookSubscription", entityId: id },
     });

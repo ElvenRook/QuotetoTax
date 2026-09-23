@@ -67,6 +67,7 @@ export async function POST(req: NextRequest) {
 
     await writeAudit({
       userId: org.session.user.id,
+      businessId: org.businessId,
       action: "purchase_order.created",
       metadata: { entity: "PurchaseOrder", entityId: po.id, poNumber: po.poNumber },
     });

@@ -24,11 +24,38 @@ const ACTION_LABELS: Record<string, string> = {
   "settings.test-email": "Tested email",
   "auth.signin_success": "Signed in",
   "auth.signin_failed": "Sign-in failed",
+  "auth.signin_blocked": "Sign-in rate-limited",
+  "auth.reset_blocked": "Password reset rate-limited",
+  "auth.challenge_failed": "Bot challenge failed",
+  "auth.complexity_blocked": "Weak password rejected",
   "auth.guard_blocked": "Guard blocked",
   "onboarding.setup": "Completed onboarding",
   "shares.create": "Created share link",
   "ai.generate": "AI generation",
   "ai.review": "AI review",
+  "ai.guard_blocked": "AI guard blocked",
+  "business.create": "Created business",
+  "api_key.created": "Created API key",
+  "api_key.revoked": "Revoked API key",
+  "purchase_order.created": "Created purchase order",
+  "purchase_order.updated": "Updated purchase order",
+  "purchase_order.deleted": "Deleted purchase order",
+  "purchase_order.status_changed": "Changed purchase order status",
+  "purchase_order.invoice_linked": "Linked invoice to PO",
+  "purchase_order.invoice_unlinked": "Unlinked invoice from PO",
+  "supplier.created": "Created supplier",
+  "supplier.updated": "Updated supplier",
+  "supplier.deleted": "Deleted supplier",
+  "webhook.created": "Created webhook",
+  "webhook.updated": "Updated webhook",
+  "webhook.deleted": "Deleted webhook",
+  "floor_plan.uploaded": "Uploaded floor plan",
+  "floor_plan.deleted": "Deleted floor plan",
+  "floor_plan.calibrated": "Calibrated floor plan",
+  "floor_plan.detected": "Ran floor plan detection",
+  "floor_plan.trade_items_generated": "Generated floor plan items",
+  "floor_plan.rooms_updated": "Updated floor plan rooms",
+  "floor_plan.room_added": "Added floor plan room",
 };
 
 export async function GET(req: NextRequest) {
@@ -46,8 +73,10 @@ export async function GET(req: NextRequest) {
     const from = url.searchParams.get("from") ?? undefined;
     const to = url.searchParams.get("to") ?? undefined;
 
-    const where: Record<string, unknown> = { businessId };
-    if (action) where.action = action;
+    // Includes org-less events (auth.*, email webhooks) via businessId: null —
+    // correct for a single-operator deployment; re-scope if multi-tenant ever ships.
+    const where: Record<string, unknown> = { OR: [{ businessId }, { businessId: null }] };
+    if (action) where.action = { startsWith: action };
     if (userId) where.userId = userId;
     if (from || to) {
       where.createdAt = {

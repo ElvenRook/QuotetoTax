@@ -56,6 +56,7 @@ export async function POST(req: NextRequest) {
     if (password && (path.endsWith("/sign-up/email") || path.endsWith("/reset-password"))) {
       const complexityError = validatePasswordComplexity(password);
       if (complexityError) {
+        await writeAudit({ action: "auth.complexity_blocked", ip, metadata: { route: path } });
         return NextResponse.json({ ok: false, error: complexityError, message: complexityError }, { status: 400 });
       }
     }
@@ -73,7 +74,7 @@ export async function POST(req: NextRequest) {
       const key = `reset:${(email ?? "unknown").toLowerCase()}`;
       const rl = rateLimitHeaders(key, RESET_LIMIT);
       if (rl) {
-        await writeAudit({ action: "auth.reset_blocked", ip, metadata: { email: email ?? "unknown" } });
+        await writeAudit({ action: "auth.reset_blocked", ip, metadata: { route: path } });
         return rl;
       }
     }

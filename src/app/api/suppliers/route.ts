@@ -53,6 +53,7 @@ export async function POST(req: NextRequest) {
 
     await writeAudit({
       userId: org.session.user.id,
+      businessId: org.businessId,
       action: "supplier.created",
       metadata: { entity: "Supplier", entityId: supplier.id, name: supplier.name },
     });

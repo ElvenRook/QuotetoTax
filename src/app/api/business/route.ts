@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
   try {
     const orgCtx = await requireOrg();
 
-    const { session, businessId } = orgCtx;
+    const { session, businessId, orgId } = orgCtx;
     authorizeOrg(orgCtx, "business:create");
     const limited = rateLimitHeaders(`create-business:${getClientIp(req)}`, { limit: 10, windowMs: 60_000 });
     if (limited) return limited;
@@ -46,6 +46,7 @@ export async function POST(req: NextRequest) {
     const business = await createBusiness(session.user.id, parsed.data, businessId);
     await writeAudit({
       action: "business.create",
+      organizationId: orgId,
       businessId: business.id,
       userId: session.user.id,
       ip: getClientIp(req),
@@ -64,7 +65,7 @@ export async function PATCH(req: NextRequest) {
   try {
     const orgCtx = await requireOrg();
 
-    const { session, businessId } = orgCtx;
+    const { session, businessId, orgId } = orgCtx;
     authorizeOrg(orgCtx, "business:update");
     const body = await readJson(req);
     const { profile, settings } = splitPatch(body);
@@ -87,7 +88,8 @@ export async function PATCH(req: NextRequest) {
 
     await writeAudit({
       action: "business.update",
-      businessId: (await getBusinessWithSettings(session.user.id, businessId))?.id ?? null,
+      organizationId: orgId,
+      businessId,
       userId: session.user.id,
       ip: getClientIp(req),
     });

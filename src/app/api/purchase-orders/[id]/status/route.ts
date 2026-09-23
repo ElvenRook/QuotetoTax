@@ -39,6 +39,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     await writeAudit({
       userId: org.session.user.id,
+      businessId: org.businessId,
       action: "purchase_order.status_changed",
       metadata: { entity: "PurchaseOrder", entityId: id, newStatus: parsed.data.status },
     });

@@ -26,6 +26,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     await writeAudit({
       userId: org.session.user.id,
+      businessId: org.businessId,
       action: "floor_plan.rooms_updated",
       metadata: { entity: "FloorPlan", entityId: id, roomCount: rooms.length },
     });
@@ -75,6 +76,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     await writeAudit({
       userId: org.session.user.id,
+      businessId: org.businessId,
       action: "floor_plan.room_added",
       metadata: { entity: "FloorPlan", entityId: id, roomId: room.id, roomName: room.name, roomType: room.type },
     });
