@@ -125,20 +125,14 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
 
 ## Auth Gotcha: Changing `BETTER_AUTH_SECRET`
 
-**`hashPassword` derives key material from `BETTER_AUTH_SECRET`.** Changing the secret invalidates every stored password hash — login silently fails with "wrong username or password" even with correct credentials. To fix:
+**Password hashes are NOT keyed to `BETTER_AUTH_SECRET`.** `hashPassword` (better-auth → `@better-auth/utils`) is plain salted scrypt over the password only — rotating the secret never invalidates stored password hashes, and existing logins keep working (verified against the installed package, audit S-08).
 
-1. Delete the stale credential account(s) from the DB
-2. Re-run `npm run db:seed` (idempotent — creates user if missing, skips if present)
-3. If user already exists, manually delete their `account` row where `providerId = "credential"`, then re-seed or re-hash
+What rotating the secret DOES break — check both before rotating in production:
 
-Quick fix script pattern:
-```ts
-import { hashPassword } from "better-auth/crypto";
-// delete stale account, then:
-await db.account.create({ data: { userId, providerId: "credential", accountId: userId, issuer: "local:credential", password: await hashPassword(password) } });
-```
+1. **All sessions/cookies** — every user is signed out (Better Auth signs cookies with the secret). Plan for a forced re-login.
+2. **OAuth/integration ciphertext** — the AES-256-GCM keys for `OAuthConnection` tokens and `IntegrationConfig` client secrets are `SHA-256(BETTER_AUTH_SECRET)` (`src/server/oauth.ts:19-21`). Rotating without re-encrypting makes that data permanently unreadable: users must re-connect Xero/QuickBooks/FreeAgent and integration config must be re-entered. There is no key-versioning/rotation path yet (tracked as audit S-09).
 
-**Rule:** Never change `BETTER_AUTH_SECRET` in production without a migration plan for re-hashing all passwords.
+**Rule:** changing `BETTER_AUTH_SECRET` in production requires (a) accepting that all sessions end, and (b) a re-encryption plan for OAuth/integration ciphertext. Password re-hashing is **never** required.
 
 ---
 
@@ -161,7 +155,7 @@ await db.account.create({ data: { userId, providerId: "credential", accountId: u
 - Run single test file: `npx vitest run tests/unit/calc.test.ts`
 - **Tenant isolation:** `tests/integration/isolation.test.ts` proves one tenant can never read/write another's rows. All 9 DB-backed suites call `createPgTestDb()` from `tests/helpers/test-db.ts` at the top of the file **before** any app import — it points `DATABASE_URL` at a unique `?schema=qtt_t_*` on the **direct** (non-`-pooler`) Postgres endpoint and falls back `BETTER_AUTH_SECRET` if unset — so suite imports must stay dynamic. Schema is pushed in `beforeAll` (`testDb.setup()`) and dropped in `afterAll` (`testDb.teardown()`); never point a suite at the shared `public` schema. Any new DAO that takes an ID from a request must follow the `findFirst({ id, businessId }) → 404` convention — the suite is the regression guard. **Why direct:** Neon's pooler leaks session `search_path` across clients, which sends parallel `prisma db push` DDL into the wrong schema
 - Current suite: 1390 tests across 100 files (all pass, verified Sep 2026) — `npm run test` requires a `DATABASE_URL` (postgres); the 9 DB-backed suites each push their own throwaway schema and are the slow part
-- **E2E (Playwright, cross-browser):** `npm run test:e2e` = `scripts/e2e-setup.ps1` (prisma db push + seed against `DATABASE_URL`, force-refreshing the owner password hash under the e2e `BETTER_AUTH_SECRET`) + run tests across 10 spec files and 6 browser projects (chromium/firefox/webkit/pixel-7/galaxy-s8/iphone-15) on port 3100. Requires `DATABASE_URL` (postgres; the `-pooler` host is stripped automatically). The webServer sets `EMAIL_PROVIDER=e2e` — an in-process stub so signup/resend flows see email as configured while nothing is ever sent. E2E dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it coexists with the :3000 dev server. See `docs/playbook/cross-browser.md`. **Critical test rules:** every navigation must use `gotoStable()` and every fill `fillStable()` from `tests/e2e/helpers.ts` (hydration races on slow engines otherwise); never raw `page.goto`/`fill`. New tests must follow the per-test `x-forwarded-for` isolation and the 44px tap-target check on mobile projects. **Implement E2E testing after each phase** — fix each error before moving on.
+- **E2E (Playwright, cross-browser):** `npm run test:e2e` = `scripts/e2e-setup.ps1` (prisma db push + seed against `DATABASE_URL`, force-refreshing the owner password hash to the documented seed constant so Playwright can always sign in) + run tests across 10 spec files and 6 browser projects (chromium/firefox/webkit/pixel-7/galaxy-s8/iphone-15) on port 3100. Requires `DATABASE_URL` (postgres; the `-pooler` host is stripped automatically). The webServer sets `EMAIL_PROVIDER=e2e` — an in-process stub so signup/resend flows see email as configured while nothing is ever sent. E2E dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it coexists with the :3000 dev server. See `docs/playbook/cross-browser.md`. **Critical test rules:** every navigation must use `gotoStable()` and every fill `fillStable()` from `tests/e2e/helpers.ts` (hydration races on slow engines otherwise); never raw `page.goto`/`fill`. New tests must follow the per-test `x-forwarded-for` isolation and the 44px tap-target check on mobile projects. **Implement E2E testing after each phase** — fix each error before moving on.
 - **Backups:** `npm run db:backup` = Neon-safe snapshot of whatever `DATABASE_URL` points at (`scripts/backup-neon.ps1` when postgres); `npm run db:backup:local` = local `prisma/dev.db` snapshot → `backups/` (keeps 14 most recent per `scripts/backup-db.ps1`); CI runs `npm run lint · typecheck · test · audit` before E2E
 
 ---

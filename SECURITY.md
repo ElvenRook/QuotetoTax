@@ -86,7 +86,7 @@ problem.
 
 | Severity | Example | First response |
 |---|---|---|
-| SEV-1 — credential compromise / data exfiltration | Session tokens stolen, unexpected password change, client data exported | Rotate `BETTER_AUTH_SECRET` + Gmail app password; revoke sessions; inspect DB |
+| SEV-1 — credential compromise / data exfiltration | Session tokens stolen, unexpected password change, client data exported | Rotate the exposed secret (Resend/SMTP/API keys); rotate `BETTER_AUTH_SECRET` only if auth signing is suspect — it ends all sessions and breaks OAuth/integration ciphertext decryption (see AGENTS.md Auth Gotcha); revoke sessions; inspect DB |
 | SEV-2 — abuse or partial outage | Rate-limit storm, spam emails from the account, AI quota exhaustion | Contain (rate limits / suspend sign-in), then investigate `AuditEvent` |
 | SEV-3 — low-risk anomaly | Unusual 4xx/5xx spikes, repeated failed logins | Log it, monitor, review at the next maintenance window |
 
@@ -136,7 +136,7 @@ document a truthful reflection of the system.
 
 ### Recurring playbooks
 
-- **Suspect a breach:** rotate `BETTER_AUTH_SECRET` immediately (invalidates all sessions/tokens), then `npm run db:migrate` is unaffected; revoke via DB if needed.
+- **Suspect a breach:** rotate the exposed secret. Rotating `BETTER_AUTH_SECRET` ends all sessions and breaks OAuth/integration token decryption (`src/server/oauth.ts` — re-encrypt or have users re-connect); password hashes are plain scrypt and unaffected. `npm run db:migrate` is unaffected; revoke sessions via DB if needed.
 - **Password reset link abuse:** tokens expire in 1h and are single-use; resetting revokes all active sessions for that account.
 - **Email / SMTP compromise:** rotate the Gmail app password; check `EmailRecord` rows for suspicious sends.
 - **Rate-limit storms:** audit `AuditEvent` rows with action `auth.signin_failed` / `auth.signin_blocked` / `auth.guard_blocked` / `auth.challenge_failed` / `ai.guard_blocked` and `ai.generate`; `guardStats()` reports live entries/bans.

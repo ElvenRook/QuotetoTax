@@ -43,8 +43,10 @@ if ($env:DATABASE_URL.Contains("-pooler.")) {
   $env:DATABASE_URL = $env:DATABASE_URL.Replace("-pooler.", ".")
 }
 
-# Refresh owner password hash so e2e always verifies under the BETTER_AUTH_SECRET
-# the server uses (hashPassword derives key material from the secret).
+# Force-refresh the owner password hash to the documented seed constant so
+# Playwright can always sign in. NOTE: hashPassword is plain salted scrypt and
+# is NOT keyed to BETTER_AUTH_SECRET (audit S-08) — the refresh guarantees the
+# password matches the constant, nothing about the secret.
 $env:SEED_FORCE_PASSWORD = "1"
 
 # Push schema without --force-reset (shared DB may hold real data).

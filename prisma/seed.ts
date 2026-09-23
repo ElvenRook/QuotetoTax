@@ -66,16 +66,16 @@ async function main() {
 
   let user = existing;
   if (existing) {
-    // User exists — check if the credential account is intact.
-    // Changing BETTER_AUTH_SECRET invalidates stored password hashes, so if the
-    // account row is missing we re-create it to avoid a silent lockout.
+    // User exists — check if the credential account is intact. (Password
+    // hashes are plain salted scrypt, independent of BETTER_AUTH_SECRET —
+    // see audit S-08; re-create only if the account row is missing.)
     const credAccount = await db.account.findFirst({
       where: { userId: existing.id, providerId: "credential" },
     });
     if (credAccount) {
-      // SEED_FORCE_PASSWORD=1 refreshes the hash under the current
-      // BETTER_AUTH_SECRET (e2e-setup does this so password verify matches
-      // the playwright webServer). Default path leaves custom prod passwords alone.
+      // SEED_FORCE_PASSWORD=1 re-writes the hash to the documented seed
+      // constant (e2e-setup does this so Playwright sign-in always works).
+      // Default path leaves any customised password alone.
       if (process.env.SEED_FORCE_PASSWORD === "1") {
         const passwordHash = await hashPassword(SEED_PASSWORD);
         await db.account.update({
