@@ -50,6 +50,10 @@ dev-server*.log*
 dev.log
 dashboard-response.txt
 
+# scratch files that must never be tracked (audit S-11)
+cookie.txt
+test-ids.txt
+
 # env files (can opt-in for committing if needed)
 .env*
 !.env.example
