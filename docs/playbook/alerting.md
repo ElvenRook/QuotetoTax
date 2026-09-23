@@ -23,7 +23,7 @@ How this app tells you something is broken, and what to wire up so it pings you 
    - Endpoints verified live in production 2026-09-23: `/api/health` → `{"status":"ok"}`, `/api/v1/health` → `{"status":"ok","db":"up"}`.
    - HetrixTools: both monitors live and green, verified 2026-09-23 (Contact List = Default Contact → owner's signup email).
    - GlitchTip: DSN pair deployed to Railway 2026-09-23.
-   - Alert-email delivery, end-to-end (both channels): _pending — run the tests above and record dates here._
+   - Alert-email delivery, end-to-end, **both channels verified 2026-09-23**: GlitchTip test envelope → Issues entry + alert email ✓; HetrixTools contact-list "Send test notification" → email ✓.
 
 ## What is deliberately NOT alerted
 
