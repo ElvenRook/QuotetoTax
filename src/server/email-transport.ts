@@ -69,8 +69,10 @@ function smtpTransport(): EmailTransport | null {
     maxConnections: 3,
     maxMessages: 100,
     tls: {
-      // Do not fail on invalid certs (common in dev / self-hosted relays)
-      rejectUnauthorized: false,
+      // Certificate validation stays ON unless explicitly disabled (audit
+      // S-05). Set SMTP_INSECURE_TLS=true only for dev/self-hosted relays
+      // with invalid certs — never for production SMTP.
+      rejectUnauthorized: env.smtpInsecureTls,
     },
   });
   return {

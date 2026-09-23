@@ -52,6 +52,9 @@ export const env = {
   emailUser: text("EMAIL_USER"),
   emailPass: text("EMAIL_PASS"),
   emailFrom: text("EMAIL_FROM") || text("EMAIL_USER"),
+  // Opt-out of SMTP certificate validation (audit S-05) — only for dev/self-
+  // hosted relays with broken certs. Default = validate certificates.
+  smtpInsecureTls: text("SMTP_INSECURE_TLS") === "true",
   resendApiKey: text("RESEND_API_KEY"),
 
   webhookSecret: text("WEBHOOK_SECRET"),
