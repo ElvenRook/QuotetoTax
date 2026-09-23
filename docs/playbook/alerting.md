@@ -2,24 +2,24 @@
 
 How this app tells you something is broken, and what to wire up so it pings you instead of silently failing.
 
-## Current state (2026-08)
+## Current state (2026-09)
 
 | Channel | Status | What it covers |
 |---------|--------|----------------|
-| Sentry (optional) | Wired, requires `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN` | Server errors (`captureServerError`), client API errors (`client-error-monitor`), unhandled exceptions. Works with GlitchTip too. |
+| Sentry (optional) | Wired, requires `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN` in Railway | Server errors (`captureServerError`), client API errors (`client-error-monitor`), unhandled exceptions. Works with GlitchTip too. **Out-of-band alerting:** free-tier Sentry project with a "first seen issue → email" rule. |
 | Structured logs | Wired | JSON lines with `x-request-id` correlation — greppable but no paging. |
-| `/api/health` | Wired | Liveness/readiness probe — 200 `{"status":"ok","db":"up"}` or 503. Uptime monitors can hit it. |
-| Out-of-band alerting | **Missing** | No webhook/email/pager is configured anywhere today. |
+| `/api/health` | Wired | Liveness probe — 200 `{"status":"ok"}`. **Deploy healthcheck** (Railway) — intentionally no DB check so cold Neon connects can't kill a rollout. |
+| `/api/v1/health` | Wired | **Deep readiness** — runs `SELECT 1`; 200 `{"status":"ok","db":"up"}` / 503 `{"status":"degraded","db":"down"}`. Target of the external uptime monitor only — **never** point the deploy healthcheck here. |
+| Outside-in uptime (HetrixTools free) | Wired (2026-09) | Two 1-minute monitors: `/api/health` (process crashed) and `/api/v1/health` (DB down). Email alerts to the owner. Free-forever tier: 15 monitors, multi-location, no activity requirement. |
+| Error-burning email | Wired (2026-09) | Sentry free plan (5k events/mo): alert rule "first seen issue of each → email". Configured in the Sentry project UI, not in code. |
 
-## Recommended setup (10 minutes)
+**Design rule:** monitoring alerts originate from HetrixTools'/Sentry's servers — they still arrive if *our* email transport (Resend/SMTP) is the thing that's broken.
 
-1. **Sentry alerts** — in your Sentry/GlitchTip project: create an alert rule on "New issue" with a weekly digest, and a second rule for "Error rate > 10%" over 30 minutes. Deliver via email or the project's Slack webhook. This covers crashes and API 5xx spikes.
-2. **Uptime check** — any uptime service (UptimeRobot free tier, Better Uptime, Healthchecks.io):
-   - URL: `https://<your-domain>/api/health`
-   - Expected status: 200 (Healthchecks.io supports success-criteria; UptimeRobot just needs 2xx)
-   - Interval: 5 min. This covers the box being down and the DB being unreachable (503 → flagged).
-   - Optionally point a second check at `/auth/sign-in` with a keyword assert to catch the app serving 500s while still alive.
-3. **Guard escalation awareness** — the behavioural guard (`src/server/security-guard.ts`) exposes `guardStats()` for introspection. If you deploy a monitoring agent, poll it periodically to catch bot-attack ladders in progress; the DDoS playbook (`ddos.md`) covers the response.
+### Proving the alerts fire (do after any DSN/monitor change)
+
+1. Temporary HetrixTools monitor pointed at a known-404 URL → alert email must arrive → delete it.
+2. Sentry → Alerts → rule → "Send test notification" → email must arrive.
+3. Record the date of each successful re-test here: _pending initial setup (2026-09-23)._
 
 ## What is deliberately NOT alerted
 
