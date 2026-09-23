@@ -19,7 +19,9 @@ How this app tells you something is broken, and what to wire up so it pings you 
 
 1. Temporary HetrixTools monitor pointed at a known-404 URL → alert email must arrive → delete it.
 2. Sentry → Alerts → rule → "Send test notification" → email must arrive.
-3. Record the date of each successful re-test here: _pending initial setup (2026-09-23)._
+3. Record the date of each successful re-test here:
+   - Endpoints verified live in production 2026-09-23: `/api/health` → `{"status":"ok"}`, `/api/v1/health` → `{"status":"ok","db":"up"}`.
+   - Alert-email tests (HetrixTools 404 monitor + Sentry test notification): _pending account setup._
 
 ## What is deliberately NOT alerted
 
