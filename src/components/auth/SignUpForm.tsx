@@ -9,6 +9,7 @@ import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { Button } from "@/components/ui/Button";
 import { Input, PasswordInput } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
+import { validatePasswordComplexity } from "@/lib/password-policy";
 
 const turnstileEnabled = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
 
@@ -29,7 +30,7 @@ export default function SignUpForm({ emailConfigured }: { emailConfigured: boole
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return "Please enter a valid email address.";
     if (password.length < 12) return "Password must be at least 12 characters.";
     if (password !== confirm) return "Passwords do not match.";
-    return null;
+    return validatePasswordComplexity(password);
   }
 
   function submit(e: FormEvent) {
@@ -133,6 +134,9 @@ export default function SignUpForm({ emailConfigured }: { emailConfigured: boole
 function prettySignUpError(error: { message?: string; code?: string; status?: number } | null) {
   if (!error) return "Unable to create your account.";
   if (error.status === 429) return "Too many attempts. Please wait a minute and try again.";
+  // Anti-enumeration: never reveal whether an address is already registered,
+  // even if a future config surfaces Better Auth's USER_ALREADY_EXISTS 422.
+  if (error.code?.includes("USER_ALREADY_EXISTS")) return "Unable to create your account.";
   if (error.message) return error.message;
   return "Unable to create your account.";
 }

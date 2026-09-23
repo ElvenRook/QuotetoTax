@@ -123,4 +123,24 @@ describe("SignUpForm copy", () => {
     expect(signUpEmail).not.toHaveBeenCalled();
     expect(nav.push).not.toHaveBeenCalled();
   });
+
+  it("shows the exact complexity message client-side for a weak password", async () => {
+    const user = userEvent.setup();
+    render(<SignUpForm emailConfigured />);
+
+    await user.type(screen.getByLabelText("Your name"), "Jamie Example");
+    await user.type(screen.getByLabelText("Email"), "jamie@example.com");
+    // 16 chars (passes length) but only lowercase → 1 of 4 classes.
+    await user.type(screen.getByLabelText("Password"), "abcdefghijklmnop");
+    await user.type(screen.getByLabelText("Confirm password"), "abcdefghijklmnop");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Password must contain at least 3 of: uppercase letters, lowercase letters, numbers, and special characters.",
+    );
+    // Blocked before any network round-trip.
+    expect(signUpEmail).not.toHaveBeenCalled();
+    expect(nav.push).not.toHaveBeenCalled();
+  });
 });

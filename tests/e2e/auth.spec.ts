@@ -69,6 +69,25 @@ test.describe("signup flow", () => {
     await expect(formAlert(page)).toContainText("match");
   });
 
+  test("sign-up API surfaces the complexity message key for a weak password", async ({ page }) => {
+    // Assert at the API layer: the client mirror would intercept a form-level
+    // test. The pre-Better-Auth gate must return `message` (the key the
+    // Better Auth client error schema reads) alongside `error`.
+    await page.context().setExtraHTTPHeaders({ "x-forwarded-for": `10.10.0.${Math.floor(Math.random() * 250) + 1}` });
+    const res = await page.request.post("/api/auth/sign-up/email", {
+      data: {
+        name: "Weak Password",
+        email: `weak-${stamp()}@example.com`,
+        password: "abcdefghijklmnop", // 16 chars, only lowercase → 1 of 4 classes
+        callbackURL: "/dashboard",
+      },
+    });
+    expect(res.status()).toBe(400);
+    const body = await res.json();
+    expect(body.message).toMatch(/Password must contain at least 3 of/);
+    expect(body.error).toMatch(/Password must contain at least 3 of/);
+  });
+
   test("signup succeeds and redirects to verify-email page", async ({ page }) => {
     const email = `e2e-${stamp()}@test.example.com`;
     await page.context().setExtraHTTPHeaders({ "x-forwarded-for": `10.10.0.${Math.floor(Math.random() * 250) + 1}` });

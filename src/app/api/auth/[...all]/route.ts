@@ -7,6 +7,7 @@ import { writeAudit } from "@/server/audit";
 import { verifyTurnstile, turnstileConfigured } from "@/server/turnstile";
 import { guardCheck, guardNote, guardKeyForIp } from "@/server/security-guard";
 import { sendLoginNotificationEmail } from "@/server/email";
+import { validatePasswordComplexity } from "@/lib/password-policy";
 
 const { GET: authGet, POST: authPost } = toNextJsHandler(auth);
 
@@ -38,7 +39,7 @@ export async function POST(req: NextRequest) {
     if (!guard.allow) {
       await writeAudit({ action: "auth.guard_blocked", ip, metadata: { route: path, level: guard.level } });
       return NextResponse.json(
-        { ok: false, error: guard.message },
+        { ok: false, error: guard.message, message: guard.message },
         { status: guard.status, headers: guard.headers },
       );
     }
@@ -47,14 +48,15 @@ export async function POST(req: NextRequest) {
     const { email, cfTurnstileToken, password } = await readAuthBody(req);
     if (turnstileConfigured() && !(await verifyTurnstile(cfTurnstileToken, ip))) {
       await writeAudit({ action: "auth.challenge_failed", ip, metadata: { route: path } });
-      return NextResponse.json({ ok: false, error: "Security check failed. Please try again." }, { status: 400 });
+      const challengeMessage = "Security check failed. Please try again.";
+      return NextResponse.json({ ok: false, error: challengeMessage, message: challengeMessage }, { status: 400 });
     }
 
     // Password complexity: enforce on sign-up and password reset
     if (password && (path.endsWith("/sign-up/email") || path.endsWith("/reset-password"))) {
       const complexityError = validatePasswordComplexity(password);
       if (complexityError) {
-        return NextResponse.json({ ok: false, error: complexityError }, { status: 400 });
+        return NextResponse.json({ ok: false, error: complexityError, message: complexityError }, { status: 400 });
       }
     }
 
@@ -126,23 +128,6 @@ async function readAuthBody(req: NextRequest): Promise<{ email: string | null; c
   } catch {
     return { email: null, cfTurnstileToken: null, password: null };
   }
-}
-
-/**
- * Validate password complexity. Requires at least 3 of 4 character classes:
- * uppercase, lowercase, digits, special characters.
- * Enforced on sign-up and password reset.
- */
-function validatePasswordComplexity(password: string): string | null {
-  let classes = 0;
-  if (/[A-Z]/.test(password)) classes++;
-  if (/[a-z]/.test(password)) classes++;
-  if (/[0-9]/.test(password)) classes++;
-  if (/[^A-Za-z0-9]/.test(password)) classes++;
-  if (classes < 3) {
-    return "Password must contain at least 3 of: uppercase letters, lowercase letters, numbers, and special characters.";
-  }
-  return null;
 }
 
 /**
