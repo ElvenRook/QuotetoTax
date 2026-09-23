@@ -11,6 +11,8 @@
  */
 type SentrySdk = typeof import("@sentry/nextjs");
 
+import { scrubErrorEvent } from "@/lib/error-scrub";
+
 let sdkPromise: Promise<SentrySdk | null> | null = null;
 
 function clientDsn(): string | undefined {
@@ -28,6 +30,10 @@ function getSentry(): Promise<SentrySdk | null> {
           environment: process.env.NODE_ENV ?? "development",
           tracesSampleRate: 0,
           sampleRate: 1,
+          // Strip ?token=…-style query strings before events leave the browser
+          // (audit S-06).
+          beforeSend: scrubErrorEvent,
+          beforeSendTransaction: scrubErrorEvent,
         });
         return sdk;
       })

@@ -14,6 +14,7 @@ import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import { env } from "@/lib/env";
 import { log } from "@/lib/log";
+import { scrubErrorEvent } from "@/lib/error-scrub";
 
 let initAttempted = false;
 
@@ -28,6 +29,10 @@ export function ensureSentryInit(): void {
       environment: process.env.NODE_ENV ?? "development",
       tracesSampleRate: 0,
       sampleRate: 1,
+      // Strip ?token=…-style query strings before events leave the server
+      // (audit S-06).
+      beforeSend: scrubErrorEvent,
+      beforeSendTransaction: scrubErrorEvent,
     });
   } catch (e) {
     log("warn", "sentry.init_failed", { error: e instanceof Error ? e.message : String(e) });
