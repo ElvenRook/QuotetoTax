@@ -114,6 +114,22 @@ describe("security guard escalation ladder", () => {
     expect(result.headers["retry-after"]).toBe("300");
   });
 
+  it("logs a structured warn line when escalating to throttle or ban", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const key = guardKeyForIp("1.2.3.4");
+
+    for (let i = 0; i < 6; i++) guardNote(key, "auth-fail");
+    guardNote(key, "auth-fail"); // 42 ≥ 40 → throttle
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"guard.escalate"'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"level":"throttle"'));
+
+    for (let i = 0; i < 6; i++) guardNote(key, "auth-fail"); // 78, still throttled
+    guardNote(key, "auth-fail"); // 84 ≥ 80 → ban
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"level":"ban"'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"banMinutes":5'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"bans":1'));
+  });
+
   it("keys are stable and bounded for null or long IPs", () => {
     expect(guardKeyForIp(null)).toBe("ip:unknown");
     const long = "f".repeat(200);

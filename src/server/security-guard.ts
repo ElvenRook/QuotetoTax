@@ -1,5 +1,7 @@
 import "server-only";
 
+import { log } from "@/lib/log";
+
 /**
  * Behavioural security guard — adaptive escalation ladder.
  *
@@ -113,6 +115,10 @@ export function guardNote(key: string, signal: Signal): void {
   entry.hits = Math.max(0, entry.hits + SIGNAL_WEIGHT[signal]);
   entry.lastSeen = now;
 
+  const prevLevel = entry.level;
+  const prevBanUntil = entry.banUntil;
+  const hitsBefore = entry.hits;
+
   if (entry.hits >= BAN_HITS) {
     entry.strikes += 1;
     const duration = BAN_DURATIONS_MS[Math.min(entry.strikes - 1, BAN_DURATIONS_MS.length - 1)];
@@ -124,6 +130,22 @@ export function guardNote(key: string, signal: Signal): void {
   }
 
   store.set(key, entry);
+
+  const LEVEL_RANK: Record<Level, number> = { observe: 0, throttle: 1, ban: 2 };
+  const escalated =
+    LEVEL_RANK[entry.level] > LEVEL_RANK[prevLevel] ||
+    (entry.level === "ban" && entry.banUntil !== prevBanUntil);
+  if (escalated) {
+    log("warn", "guard.escalate", {
+      key,
+      prevLevel,
+      level: entry.level,
+      hits: hitsBefore,
+      strikes: entry.strikes,
+      bans: guardStats().bans,
+      ...(entry.level === "ban" ? { banMinutes: Math.round((entry.banUntil - now) / 60_000) } : {}),
+    });
+  }
 }
 
 export function guardStats(): { entries: number; bans: number } {

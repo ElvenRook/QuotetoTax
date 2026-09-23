@@ -19,8 +19,29 @@ export interface AuditInput {
   ip?: string | null;
 }
 
+// Actions that must be visible in Railway logs even when the DB write fails.
+const AUTH_LOG_WARN = new Set([
+  "auth.signin_failed",
+  "auth.signin_blocked",
+  "auth.reset_blocked",
+  "auth.challenge_failed",
+  "auth.complexity_blocked",
+  "auth.guard_blocked",
+  "ai.guard_blocked",
+]);
+
 export async function writeAudit(input: AuditInput): Promise<void> {
   try {
+    // Mirror security-relevant actions to structured logs (Railway/GlitchTip
+    // ingest console) — the audit row alone is invisible when the DB is down.
+    if (input.action.startsWith("auth.") || input.action === "ai.guard_blocked") {
+      log(AUTH_LOG_WARN.has(input.action) ? "warn" : "info", input.action, {
+        ip: input.ip ?? null,
+        userId: input.userId ?? null,
+        businessId: input.businessId ?? null,
+        metadata: input.metadata ?? null,
+      });
+    }
     let orgId = input.organizationId ?? null;
     if (!orgId && input.businessId) {
       const biz = await db.business.findUnique({ where: { id: input.businessId }, select: { organizationId: true } });

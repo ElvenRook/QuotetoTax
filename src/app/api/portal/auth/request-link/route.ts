@@ -5,6 +5,8 @@ import { createMagicLinkToken } from "@/server/client-auth";
 import { sendClientPortalMagicLink } from "@/server/email-senders";
 import { jsonOk, jsonError, readJson } from "@/server/api-utils";
 import { rateLimitHeaders, getClientIp } from "@/server/rate-limit";
+import { verifyTurnstile, turnstileConfigured } from "@/server/turnstile";
+import { writeAudit } from "@/server/audit";
 import { env } from "@/lib/env";
 
 const requestLinkSchema = z.object({
@@ -40,6 +42,13 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     const fieldErrors = parsed.error.flatten().fieldErrors;
     return jsonError(fieldErrors.email?.[0] ?? "Invalid email", 400);
+  }
+
+  // Bot challenge: a configured Turnstile must pass before any lookup/send.
+  const cfTurnstileToken = typeof body.cfTurnstileToken === "string" ? body.cfTurnstileToken : null;
+  if (turnstileConfigured() && !(await verifyTurnstile(cfTurnstileToken, ip))) {
+    await writeAudit({ action: "auth.challenge_failed", ip, metadata: { route: "/portal/auth/request-link" } });
+    return jsonError("Security check failed. Please try again.", 400);
   }
 
   const email = parsed.data.email.trim().toLowerCase();

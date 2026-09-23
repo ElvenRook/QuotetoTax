@@ -1,15 +1,25 @@
 "use client";
 
 import { useState } from "react";
+import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
+
+const turnstileEnabled = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
 
 export default function PortalLoginPage() {
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "sent" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
+  const [cfToken, setCfToken] = useState<string | null>(null);
+  const [widgetKey, setWidgetKey] = useState(0);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!email.trim()) return;
+    if (turnstileEnabled && !cfToken) {
+      setErrorMsg("Please complete the security check below.");
+      setStatus("error");
+      return;
+    }
 
     setStatus("loading");
     setErrorMsg("");
@@ -18,7 +28,7 @@ export default function PortalLoginPage() {
       const res = await fetch("/api/portal/auth/request-link", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
+        body: JSON.stringify({ email: email.trim(), cfTurnstileToken: cfToken ?? undefined }),
       });
 
       if (res.ok) {
@@ -27,6 +37,8 @@ export default function PortalLoginPage() {
         const data = await res.json();
         setErrorMsg(data.error || "Something went wrong. Please try again.");
         setStatus("error");
+        setCfToken(null);
+        setWidgetKey((k) => k + 1);
       }
     } catch {
       setErrorMsg("Network error. Please check your connection and try again.");
@@ -94,6 +106,10 @@ export default function PortalLoginPage() {
                   {errorMsg}
                 </div>
               )}
+
+              {turnstileEnabled ? (
+                <TurnstileWidget key={widgetKey} onTokenChange={setCfToken} className="min-h-[65px]" />
+              ) : null}
 
               <button
                 type="submit"

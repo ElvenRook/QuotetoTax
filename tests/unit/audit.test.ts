@@ -72,6 +72,23 @@ describe("writeAudit", () => {
 
     await expect(writeAudit({ action: "quotation.create", organizationId: "org-3" })).resolves.toBeUndefined();
   });
+
+  it("mirrors failed sign-ins to structured logs at warn level", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await writeAudit({ action: "auth.signin_failed", ip: "5.6.7.8" });
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"auth.signin_failed"'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"5.6.7.8"'));
+  });
+
+  it("mirrors successful sign-ins to structured logs at info level", async () => {
+    const info = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await writeAudit({ action: "auth.signin_success", ip: "5.6.7.8" });
+
+    expect(info).toHaveBeenCalledWith(expect.stringContaining('"auth.signin_success"'));
+  });
 });
 
 describe("GET /api/audit", () => {
