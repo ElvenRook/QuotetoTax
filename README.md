@@ -39,7 +39,7 @@ Stop wrestling with spreadsheets, chasing late payments, and guessing at job cos
 | Framework | Next.js 16 (App Router, Turbopack) |
 | UI | React 19, Tailwind CSS v4, lucide-react icons |
 | Auth | Better Auth with Prisma adapter — 30-day sessions, 2FA, Google OAuth, optional Turnstile |
-| Database | Prisma + SQLite (dev) / PostgreSQL (prod via `DATABASE_URL`) |
+| Database | Prisma + PostgreSQL (Neon — dev and prod via `DATABASE_URL`) |
 | PDF | `@react-pdf/renderer` — branded quotation & invoice PDFs |
 | Email | nodemailer (SMTP) or Resend HTTP API via `EMAIL_PROVIDER` |
 | Payments | Stripe Connect integration |

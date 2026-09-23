@@ -146,7 +146,7 @@
 
 ## Technical Debt & Improvements
 
-- [ ] Migrate from SQLite to PostgreSQL for production
+- [x] Migrate from SQLite to PostgreSQL for production (Neon — dev and prod)
 - [ ] Add Redis/KV for rate limiting and session caching
 - [x] Implement proper error tracking (Sentry/GlitchTip)
 - [ ] Add comprehensive API documentation (OpenAPI/Swagger)

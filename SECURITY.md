@@ -48,31 +48,33 @@ DB Storage  AI
 | Layer | Status | Where it lives |
 |---|---|---|
 | TLS / HTTPS | ✅ (prod) | Terminated by host; `Strict-Transport-Security` header in `next.config.ts` |
-| WAF / edge rate limiting | ⏳ | Deferred until a host is chosen. Cloudflare free plan recommended ($0). Bot challenge (Turnstile) + behavioural guard exist meanwhile (see below) |
-| Rate limit (app-level) | ✅ | In-memory, single-instance: AI 30/min, email 10/min, status 30/min, sign-in 5/15min per email+IP |
-| Bot protection | ✅ (optional) | Cloudflare Turnstile on sign-in / sign-up / forgot-password when `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` are set (`src/server/turnstile.ts`, `TurnstileWidget`); server-verified before Better Auth; CSP allows `challenges.cloudflare.com` |
-| Behavioural guard | ✅ | Escalation ladder per address (`src/server/security-guard.ts`): observe → throttle (429 + `Retry-After`) → temporary ban (5min → 30min → 2h → 24h). Signals weighted — repeated auth failures and AI-cost spikes count hardest; a successful sign-in earns a reward; strike history resets after 24h clean. Wired into auth + AI routes |
+| WAF / edge rate limiting | ⏳ | Host chosen (Railway + Neon) but no edge WAF yet — Cloudflare free plan recommended ($0), pending a DNS move (see gap 2). Bot challenge (Turnstile) + behavioural guard + app rate limits cover meanwhile |
+| Rate limit (app-level) | ✅ | In-memory, single-instance: AI 30/min, email 10/min, status 30/min, sign-in 5/15min per email+IP, portal magic-link 5/15min per IP |
+| Bot protection | ✅ (optional) | Cloudflare Turnstile on sign-in / sign-up / forgot-password / reset-password **and the portal magic-link request** when `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` are set (`src/server/turnstile.ts`, `TurnstileWidget`); server-verified before Better Auth / any lookup; CSP allows `challenges.cloudflare.com` |
+| Behavioural guard | ✅ | Escalation ladder per address (`src/server/security-guard.ts`): observe → throttle (429 + `Retry-After`) → temporary ban (5min → 30min → 2h → 24h). Signals weighted — repeated auth failures and AI-cost spikes count hardest; a successful sign-in earns a reward; strike history resets after 24h clean. Wired into auth + AI routes; every escalation emits a structured `guard.escalate` warn log (`hits`, `level`, `strikes`, `bans`) |
 | Authentication | ✅ | Better Auth, scrypt-hashed passwords, 30-day sessions, `SameSite=lax`, secure cookies over HTTPS, generic errors (no user enumeration), TOTP 2FA plugin, per-account sign-in lockout; Google OAuth optional (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, button gated by `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED`) |
 | Password reset | ✅ | `forgetPassword`/`resetPassword` pages under `/auth/*`, email via Gmail SMTP, 1h expiry, revokes sessions |
 | Authorisation | ⚠️ | Single-owner model — every mutation server-side guards `requireApiUser()`; no role matrix (single operator by design) |
-| Tenant isolation | ⚠️ | DAO-level: every query scoped by `businessId` derived from `ownerId`. **RLS ⏳** until Postgres host is chosen |
+| Tenant isolation | ⚠️ | DAO-level: every query scoped by `businessId` from `requireOrg()`. **RLS ⏳** on Neon — its own workstream (schema-wide, needs per-table policy review) |
 | Application API | ✅ | Zod validation on every mutation, whitelist `splitPatch` (no mass assignment), money as integer pence, 2 MB body cap |
-| Database | ⚠️ | SQLite dev; Postgres-ready. RLS policies deferred |
+| Database | ✅ | Postgres (Neon) in dev and prod. RLS policies deferred (see above) |
 | Storage | ⚠️ | Logo stored in DB (BLOB); PNG/JPEG/WebP only, ≤2 MB, magic-byte sniffed. No object storage |
 | AI | ✅ | OpenAI-compatible JSON only, no tool calling; strict output Zod schemas; AI items unconfirmed until owner reviews; `AiGeneration` audit rows; 30/min rate limit |
-| Audit | ✅ | `AuditEvent` table, all 17 mutation sites + failed/blocked sign-ins, append-only, no PII in metadata |
-| Monitoring | ✅ | `x-request-id` correlation + structured JSON logs (`src/lib/log.ts`); optional Sentry-compatible error reporting via `@sentry/nextjs` + GlitchTip (`SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN`), console fallback when unset |
+| Audit | ✅ | `AuditEvent` table (nullable `organizationId` since `20260923090000` — pre-auth `auth.*`, guard blocks and system events persist with null tenancy instead of being dropped); all mutation sites + failed/blocked sign-ins; append-only; no PII in metadata; the audit UI's Auth filter includes the null-tenant rows |
+| Monitoring | ✅ | `x-request-id` correlation + structured JSON logs (`src/lib/log.ts`); every `auth.*` / `*.guard_blocked` audit action is mirrored to a structured log line (`warn` for failures/blocks, `info` for successes) so attacks are visible in Railway even if the DB write fails; guard escalations log `guard.escalate`; Sentry-compatible error tracking via `@sentry/nextjs` + GlitchTip (`SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN`), console fallback when unset; uptime: HetrixTools web monitors (1-min interval, London/Amsterdam/Tokyo) alerting to email |
 | Incident response | ⚠️ | Runbook below (severity levels, triage, alerting, evidence, post-incident review) |
 | Supply chain | ✅ | Dependabot + gitleaks + `npm audit` via GitHub Actions |
 | Secrets | ✅ | Validated env access (`src/lib/env.ts`), no committed secrets, `.env` git-ignored, CI secret scan |
 
 ## Known gaps (accepted for now)
 
-1. **Email verification off** — signup keeps friction low; identity is verified at sign-in. Reconsider if the app adds team members.
-2. **No RLS / Postgres** — tenancy relies on disciplined DAO scoping. Add RLS when a Postgres host is chosen (Neon/Supabase free tiers support it).
-3. **WAF / edge limiting** — app-level Turnstile + behavioural guard + rate limiting exist today; a Cloudflare free plan at deploy time adds edge-scale protection. See `docs/playbook/ddos.md` for the full DDoS response plan (before / during / after, with and without Cloudflare).
-4. **CSP** — prod `script-src` is strict (`'self' 'nonce-…' 'strict-dynamic'`; no `'unsafe-inline'`/`'unsafe-eval'`), emitted per-request from the proxy (`src/proxy.ts` via `src/lib/csp.ts`). Dev keeps `'unsafe-eval'` for Turbopack HMR. `style-src` retains `'unsafe-inline'` (inline style-attribute risk only).
-5. **No 2FA lockout hardening beyond plugin defaults** — the plugin's account lockout (10 attempts/15 min) and our per-account sign-in limiter cover brute force; both are in-memory (single-instance).
+1. **No RLS on Neon** — tenancy relies on disciplined DAO scoping (`requireOrg()` → `businessId`). Enabling Neon RLS needs a schema-wide per-table policy review and is its own workstream; do it as a hardening pass, not as a drive-by.
+2. **No edge WAF yet** — host is chosen (Railway + Neon) but traffic hits the app directly. App-level Turnstile + behavioural guard + rate limiting exist today; adding the Cloudflare free plan requires a DNS move (and the Railway-side edge rules we'd want are paywalled on the current plan). See `docs/playbook/ddos.md` for the full DDoS response plan.
+3. **CSP** — prod `script-src` is strict (`'self' 'nonce-…' 'strict-dynamic'`; no `'unsafe-inline'`/`'unsafe-eval'`), emitted per-request from the proxy (`src/proxy.ts` via `src/lib/csp.ts`). Dev keeps `'unsafe-eval'` for Turbopack HMR. `style-src` retains `'unsafe-inline'` (inline style-attribute risk only) — audit finding F20, accepted.
+4. **No 2FA lockout hardening beyond plugin defaults** — the plugin's account lockout (10 attempts/15 min) and our per-account sign-in limiter cover brute force; both are in-memory (single-instance).
+5. **In-memory rate limit / guard state** — single Railway instance today, so this is correct; the seams are documented for a future Redis/KV port if the app scales out.
+6. **Dev server on `0.0.0.0` without TLS by default** — audit finding F19, accepted: LAN mobile testing is a deliberate dev feature; `DEV_HTTPS=true` enables the dual-protocol mode with self-signed certs. Production is HTTPS-only.
+7. **Deliberately not built (security observability)** — GlitchTip ban-event capture (free-tier event quota), and a daily audit-anomaly digest (no cron trigger configured). Alerting instead rides on: Railway logs (`auth.*` / `guard.escalate` lines), GlitchTip error emails, HetrixTools uptime emails, and the in-app audit UI.
 
 ## Incident response runbook
 
@@ -104,11 +106,20 @@ problem.
 
 ### Alerting
 
-No out-of-band alerting exists today. The alert path that already works is the
-same Gmail SMTP the app uses (`EmailRecord` rows log any app-sent alert).
-Cheapest options in order: (a) Sentry/GlitchTip email alerts on captured
-events; (b) a scheduled job that queries `AuditEvent` for anomalies; (c) an
-uptime/monitoring host at deploy time.
+Out-of-band alerting is live (verified 2026-09-23), on three channels:
+
+- **Uptime:** HetrixTools web monitors on the health endpoint — 1-minute
+  interval, three locations (London / Amsterdam / Tokyo), failures email the
+  Default Contact list (`docs/playbook/alerting.md`).
+- **Errors:** GlitchTip (Sentry-compatible) emails the team on captured error
+  bursts — 1 event in 1 minute → email; DSNs live in Railway env
+  (`SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN`).
+- **Abuse / anomalies:** structured `auth.*` and `guard.escalate` warn lines in
+  Railway logs, plus `AuditEvent` rows in the in-app audit UI (Auth filter).
+
+Still deliberately absent (see gap 7): GlitchTip ban-event capture and a daily
+audit digest. The app's own Gmail/Resend SMTP remains the delivery path for
+user-facing emails (`EmailRecord` rows log every send).
 
 ### Evidence preservation
 
@@ -179,11 +190,11 @@ then): follow the same pattern, plus these non-negotiable rules —
   vector is the meaningful risk).
 - AI output is schema-validated and held unconfirmed until the owner reviews it.
 
-### 4. Host hardening (apply when deployment is decided)
+### 4. Host hardening (host in place: Railway + Neon)
 
-- Run as a non-root user, minimal base image, no shell in the production image.
-- HTTPS only, OS and dependency patching schedule.
-- Put a free-tier WAF (e.g. Cloudflare) in front for edge rate limiting.
+- Production runs on Railway behind TLS; HTTPS-only with HSTS.
+- Put a free-tier WAF (e.g. Cloudflare) in front for edge rate limiting — the
+  remaining hardening step, gated on a DNS move (gap 2).
 
 ## Reporting a vulnerability
 

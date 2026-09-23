@@ -2,7 +2,7 @@
 
 **Date:** 15 September 2026  
 **Auditor:** Comprehensive Codebase Security Audit  
-**Codebase:** `quotation-master` v0.1.0 (Next.js 16.3.4 / React 19 / TypeScript / Prisma 6.19.3 / SQLite)  
+**Codebase:** `quotation-master` v0.1.0 (Next.js 16.3.4 / React 19 / TypeScript / Prisma 6.19.3 / PostgreSQL via Neon)  
 **Scope:** Full application — authentication, authorization, API routes, database, client-side, file handling, secrets management, tenant isolation, AI integration, webhooks, dependencies, and configuration.  
 **Method:** Static code analysis, manual code review, pattern-based grep searches, dependency audit, git history inspection, and architecture review.  
 **Test results:** 1320 tests pass across 92 files, lint clean (1 pre-existing warning), typecheck clean, build succeeds.
@@ -64,7 +64,7 @@ However, this audit identified **2 CRITICAL, 6 HIGH, 8 MEDIUM, and 9 LOW** sever
         ┌──────────┐ ┌────────┐ ┌────────┐
         │ DATABASE │ │ EMAIL  │ │ STORAGE│
         │ Prisma   │ │ SMTP   │ │ Disk   │
-        │ SQLite   │ │ Breaker│ │ Attach │
+        │ (Neon)   │ │ Breaker│ │ Attach │
         └──────────┘ └────────┘ └────────┘
               │
     ┌─────────┴─────────┐
@@ -101,16 +101,16 @@ However, this audit identified **2 CRITICAL, 6 HIGH, 8 MEDIUM, and 9 LOW** sever
 | F13 | **MEDIUM** | Integration client secrets stored unencrypted | A02 | `prisma/schema.prisma` | **FALSE POSITIVE** — encryption already implemented in `src/server/integrations.ts` |
 | F14 | **MEDIUM** | Certificate upload trusts client-supplied MIME type | A04 | `src/app/api/certificates/[id]/upload/route.ts` | **FIXED** |
 | F15 | **MEDIUM** | No `Retry-After` header on 429 rate-limit responses | A05 | `src/server/rate-limit.ts` | **FIXED** |
-| F16 | **MEDIUM** | Password complexity not enforced beyond length | A07 | `src/server/auth.ts` | OPEN |
-| F17 | **LOW** | Backup script retains 3 backups, not 14 as documented | A05 | `scripts/backup-db.ps1` | OPEN |
-| F18 | **LOW** | Gitleaks allowlist excludes `tests/` directory | A05 | `.gitleaks.toml` | OPEN |
-| F19 | **LOW** | Dev server bound to `0.0.0.0` without TLS by default | A05 | `.env` / `scripts/dev-https.ts` | OPEN |
+| F16 | **MEDIUM** | Password complexity not enforced beyond length | A07 | `src/server/auth.ts` | **FIXED** (`8aa12ce`) |
+| F17 | **LOW** | Backup script retains 3 backups, not 14 as documented | A05 | `scripts/backup-db.ps1` | **FIXED** (`7737ec3`) |
+| F18 | **LOW** | Gitleaks allowlist excludes `tests/` directory | A05 | `.gitleaks.toml` | **FIXED** (`7737ec3`) |
+| F19 | **LOW** | Dev server bound to `0.0.0.0` without TLS by default | A05 | `.env` / `scripts/dev-https.ts` | ACCEPTED — dev-only LAN testing by design; `DEV_HTTPS=true` adds TLS |
 | F20 | **LOW** | `style-src 'unsafe-inline'` in CSP | A05 | `src/lib/csp.ts` | ACCEPTED |
 | F21 | **LOW** | Certificate download missing `X-Content-Type-Options: nosniff` | A05 | `src/app/api/certificates/[id]/download/route.ts` | **FIXED** |
 | F22 | **LOW** | OAuth callback leaks exception details in URL | A05 | `src/app/api/import/providers/[provider]/callback/route.ts` | **FIXED** |
 | F23 | **LOW** | V1 API key format disclosed in error message | A05 | `src/app/api/v1/auth.ts` | **FIXED** |
-| F24 | **LOW** | Proxy scanner pattern `wp-` is overly broad | A05 | `src/proxy.ts` | OPEN |
-| F25 | **LOW** | `parseAppUrl` accepts HTTP in production without warning | A05 | `src/lib/env.ts` | OPEN |
+| F24 | **LOW** | Proxy scanner pattern `wp-` is overly broad | A05 | `src/proxy.ts` | **FIXED** (`7737ec3`) |
+| F25 | **LOW** | `parseAppUrl` accepts HTTP in production without warning | A05 | `src/lib/env.ts` | **FIXED** (`7737ec3`) |
 
 ---
 
@@ -867,14 +867,14 @@ Warn or reject when `NODE_ENV=production` and `APP_URL` uses `http:`.
 | Item | Status | Notes |
 |------|--------|-------|
 | `BETTER_AUTH_SECRET` | OK | In `.env`, properly gitignored, never committed to git history |
-| `COOKIE_PREFIX` | OK | `qm` (not default) |
+| `COOKIE_PREFIX` | OK | `qtt` (not default) |
 | `SESSION_MAX_AGE` | OK | 30 days, rolling |
 | `COOKIE_SAME_SITE` | LOW | `lax` — could be `strict` for banking app |
 | `CSP` | OK | Per-request nonce, strict directives |
-| `TURNSTILE` | RISK | Optional, fails open when unreachable (F02) |
-| `APP_URL` | OK | `http://localhost:3000` (dev) |
+| `TURNSTILE` | OK | Optional; fails **closed** on provider error (F02 fixed); covers sign-in / sign-up / forgot-password / reset-password + portal magic-link request |
+| `APP_URL` | OK | Prod `https://quotetotax.com`; warns on `http://` in production (F25 fixed) |
 | `STORAGE_DIR` | OK | Defaults to `./data/attachments` |
-| `DB_URL` | OK | SQLite (`file:./dev.db`) — dev only |
+| `DB_URL` | OK | Postgres (Neon) — dev and prod |
 
 ---
 
@@ -883,11 +883,11 @@ Warn or reject when `NODE_ENV=production` and `APP_URL` uses `http:`.
 | Aspect | Status | Detail |
 |--------|--------|--------|
 | Library | OK | `better-auth` v1.7.2 with Prisma adapter |
-| Password policy | LOW | Min 12 chars enforced, no complexity (F16) |
+| Password policy | OK | Min 12 chars + 3-of-4 class complexity (`src/lib/password-policy.ts`, F16 fixed `8aa12ce`) |
 | Session duration | OK | 30 days, rolling |
-| Session cookie | OK | HttpOnly, `qm_` prefix, SameSite lax |
-| Email verification | DISABLED | `requireEmailVerification: false` — by design for self-hosted |
-| 2FA | **DEAD CODE** | `twoFactorPlugin` configured, `require2fa()` implemented but never called (F01) |
+| Session cookie | HttpOnly, `qtt_` prefix, SameSite lax |
+| Email verification | OK | `requireEmailVerification: true` — enforced since `9dc2366` |
+| 2FA | OK | `twoFactorPlugin` + `require2fa()` wired into `requireApiUser()`/`requireUser()` (F01 fixed `7737ec3`) |
 | OAuth | OK | Google sign-in (optional) |
 | Rate limiting | OK | IP-based + per-user limits |
 | Security guard | OK | Escalation ladder: observe → throttle → ban |
@@ -1000,22 +1000,22 @@ Warn or reject when `NODE_ENV=production` and `APP_URL` uses `http:`.
 | 8 | Add auth to import template GET endpoint | F09 | 30 min | **DONE** |
 | 9 | Add RBAC to self-assessment routes | F10 | 2-3 hours | **DONE** |
 | 10 | Fix Resend webhook to return 401 on auth failure | F11 | 15 min | **DONE** |
-| 11 | Implement AES-256-GCM for OAuth tokens, SMS creds, integration secrets | F05/F12/F13 | 4-6 hours | OPEN |
+| 11 | Implement AES-256-GCM for OAuth tokens, SMS creds, integration secrets | F05/F12/F13 | 4-6 hours | **N/A — already implemented** (findings were false positives) |
 | 12 | Use `sniffMimeType()` for certificate upload validation | F14 | 30 min | **DONE** |
 | 13 | Add `Retry-After` header to 429 responses | F15 | 30 min | **DONE** |
-| 14 | Add password complexity requirements | F16 | 1 hour | OPEN |
+| 14 | Add password complexity requirements | F16 | 1 hour | **DONE** (`8aa12ce`) |
 
 ### Medium-Term (This Month)
 
 | # | Action | Finding | Effort | Status |
 |---|--------|---------|--------|--------|
-| 15 | Update backup script to retain 14 backups | F17 | 5 min | OPEN |
-| 16 | Remove `tests/` from gitleaks allowlist | F18 | 5 min | OPEN |
+| 15 | Update backup script to retain 14 backups | F17 | 5 min | **DONE** (`7737ec3`) |
+| 16 | Remove `tests/` from gitleaks allowlist | F18 | 5 min | **DONE** (`7737ec3`) |
 | 17 | Add `X-Content-Type-Options: nosniff` to cert download | F21 | 5 min | **DONE** |
 | 18 | Fix OAuth callback error disclosure | F22 | 15 min | **DONE** |
 | 19 | Remove API key format from error messages | F23 | 5 min | **DONE** |
-| 20 | Anchor proxy scanner patterns | F24 | 15 min | OPEN |
-| 21 | Warn on HTTP `APP_URL` in production | F25 | 15 min | OPEN |
+| 20 | Anchor proxy scanner patterns | F24 | 15 min | **DONE** (`7737ec3`) |
+| 21 | Warn on HTTP `APP_URL` in production | F25 | 15 min | **DONE** (`7737ec3`) |
 
 ### Long-Term (Future Releases)
 
@@ -1036,7 +1036,7 @@ The codebase demonstrates strong security fundamentals:
 |---------|---------------|------------|
 | **Input validation** | Zod schemas on all API routes (`readJson`) | Excellent |
 | **SQL injection prevention** | Prisma ORM (parameterized queries), no raw SQL | Excellent |
-| **XSS prevention** | React (auto-escaping) + `escapeHtml()` in email templates, no `dangerouslySetInnerHTML` | Excellent |
+| **XSS prevention** | React (auto-escaping); email HTML built once at the transport boundary (`textToHtml` escapes exactly once); no `dangerouslySetInnerHTML` | Excellent |
 | **CSRF protection** | Better Auth session cookies + SameSite | Good |
 | **CSP** | Per-request nonce, strict directives, `x-nonce` header | Excellent |
 | **Tenant isolation** | `businessId` scoping on all public DAOs + integration test | Excellent |
@@ -1070,7 +1070,7 @@ The codebase demonstrates strong security fundamentals:
 | Turnstile reset-password bypass | Fixed — added to TURNSTILE_PATHS | **None** |
 | Password complexity | Fixed — requires 3 of 4 character classes | **None** |
 | Single-instance rate limiting | Documented limitation | **Low** (acceptable for current scale) |
-| Email verification disabled | Documented, self-hosted design | **Low** |
+| Email verification | Fixed — `requireEmailVerification: true` enforced since `9dc2366` | **None** |
 | `unsafe-inline` in style-src | Accepted trade-off (React/Tailwind) | **Low** |
 | Dev HTTP on LAN | HTTPS available via `DEV_HTTPS=true` | **Low** (dev only) |
 
@@ -1079,7 +1079,7 @@ The codebase demonstrates strong security fundamentals:
 - This was a **static code review** — no dynamic testing (DAST/fuzzing) was performed
 - No penetration testing was conducted
 - Dependencies were checked via `npm audit` but not manually reviewed for backdoors
-- The SQLite database was not inspected for data-at-rest encryption
+- Data-at-rest encryption was not inspected (local SQLite at audit time; production now runs on Neon Postgres — encryption is provider-managed)
 - In-memory rate limiter behavior under load was not tested
 - OAuth token encryption was verified absent by grep, but a runtime check would provide additional confidence
 
@@ -1105,6 +1105,15 @@ The Quotation Master application is **well-architected from a security perspecti
 - **F22 (LOW):** OAuth callback no longer leaks exception details in redirect URL
 - **F23 (LOW):** API key format no longer disclosed in error messages
 
-**Remaining items:** None — all findings resolved.
+**Second-pass fixes (23 September 2026):**
+- **F16 (MEDIUM):** Shared password policy — 12+ chars AND 3 of 4 character classes (`8aa12ce`)
+- **F17 (LOW):** Backup retention corrected to 14 backups (`7737ec3`)
+- **F18 (LOW):** `tests/` removed from the gitleaks allowlist (`7737ec3`)
+- **F24 (LOW):** Proxy scanner `wp-` pattern anchored to known paths (`7737ec3`)
+- **F25 (LOW):** `parseAppUrl` warns on `http://` in production (`7737ec3`)
+- **F19 (LOW):** Accepted — dev LAN binding is by design; `DEV_HTTPS=true` available
+- **F05/F12/F13:** False positives — AES-256-GCM encryption already implemented
+
+**Remaining items:** None — all findings resolved (fixed or explicitly accepted).
 
 **Overall Security Rating: A+** (all findings resolved, full RBAC coverage, encryption at rest, 2FA enforced, defense-in-depth)
