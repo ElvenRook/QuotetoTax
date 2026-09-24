@@ -120,12 +120,20 @@ export async function computeInvoiceInterest(businessId: string, invoiceId: stri
 // ----------------------------------------------------------------------------
 
 export async function nextInvoiceNumber(tx: Prisma.TransactionClient, businessId: string, format: string, now: Date) {
-  const business = await tx.business.findUnique({ where: { id: businessId } });
-  if (!business) throw new ApiError("No business profile found", 404);
-  const seq = business.invoiceSeq + 1;
-  const invoiceNumber = renderQuoteNumber(format, seq, now);
-  await tx.business.update({ where: { id: businessId }, data: { invoiceSeq: seq } });
-  return invoiceNumber;
+  // Atomic increment — Postgres row lock serialises concurrent creators.
+  const { invoiceSeq } = await tx.business
+    .update({
+      where: { id: businessId },
+      data: { invoiceSeq: { increment: 1 } },
+      select: { invoiceSeq: true },
+    })
+    .catch((e: unknown) => {
+      if (e && typeof e === "object" && "code" in e && e.code === "P2025") {
+        throw new ApiError("No business profile found", 404);
+      }
+      throw e;
+    });
+  return renderQuoteNumber(format, invoiceSeq, now);
 }
 
 /** Create an invoice from an ACCEPTED quotation. */

@@ -58,10 +58,19 @@ export async function createQuoteDraft(ownerId: string, opts: { clientId?: strin
   const { businessId, settings } = await resolveBusiness(ownerId);
 
   const result = await db.$transaction(async (tx) => {
-    // Serialise the sequence inside the write transaction (single-writer SQLite).
-    const business = await tx.business.findUnique({ where: { id: businessId } });
-    if (!business) throw new ApiError("No business profile found", 404);
-    const seq = business.quoteSeq + 1;
+    // Atomic increment — Postgres row lock serialises concurrent creators.
+    const { quoteSeq: seq } = await tx.business
+      .update({
+        where: { id: businessId },
+        data: { quoteSeq: { increment: 1 } },
+        select: { quoteSeq: true },
+      })
+      .catch((e: unknown) => {
+        if (e && typeof e === "object" && "code" in e && e.code === "P2025") {
+          throw new ApiError("No business profile found", 404);
+        }
+        throw e;
+      });
     const quoteNumber = renderQuoteNumber(settings.quoteNumberFormat, seq);
 
     if (opts.clientId) {
@@ -93,7 +102,6 @@ export async function createQuoteDraft(ownerId: string, opts: { clientId?: strin
       },
       include: QUOTE_INCLUDE,
     });
-    await tx.business.update({ where: { id: businessId }, data: { quoteSeq: seq } });
     return serializeQuote(quote);
   });
 
@@ -440,9 +448,18 @@ async function copyQuoteToDraft(
       throw new ApiError("Cannot re-quote an archived quotation — duplicate it instead.", 409);
     }
 
-    const business = await tx.business.findUnique({ where: { id: businessId } });
-    if (!business) throw new ApiError("No business profile found", 404);
-    const seq = business.quoteSeq + 1;
+    const { quoteSeq: seq } = await tx.business
+      .update({
+        where: { id: businessId },
+        data: { quoteSeq: { increment: 1 } },
+        select: { quoteSeq: true },
+      })
+      .catch((e: unknown) => {
+        if (e && typeof e === "object" && "code" in e && e.code === "P2025") {
+          throw new ApiError("No business profile found", 404);
+        }
+        throw e;
+      });
     const quoteNumber = renderQuoteNumber(settings.quoteNumberFormat, seq);
     const title = opts.transformTitle ? opts.transformTitle(source.title) : source.title;
 
@@ -515,7 +532,6 @@ async function copyQuoteToDraft(
         })),
       });
     }
-    await tx.business.update({ where: { id: businessId }, data: { quoteSeq: seq } });
 
     const full = await tx.quotation.findFirst({ where: { id: copy.id }, include: QUOTE_INCLUDE });
     if (!full) throw new ApiError("Quotation not found", 404);

@@ -253,7 +253,6 @@ describe("requoteQuote", () => {
   };
 
   it("creates a new DRAFT linked to the rejected quote", async () => {
-    mockTx.business.findUnique.mockResolvedValue({ id: "biz-1", quoteSeq: 5 });
     mockTx.business.update.mockResolvedValue({ id: "biz-1", quoteSeq: 6 });
     mockTx.quotation.findFirst
       .mockResolvedValueOnce(rejectedQuote)   // source lookup
@@ -271,13 +270,13 @@ describe("requoteQuote", () => {
     expect(mockTx.quotationLineItem.createMany).toHaveBeenCalledOnce();
     expect(mockTx.business.update).toHaveBeenCalledWith({
       where: { id: "biz-1" },
-      data: { quoteSeq: 6 },
+      data: { quoteSeq: { increment: 1 } },
+      select: { quoteSeq: true },
     });
   });
 
   it("does not double-prefix title with Re:", async () => {
     const alreadyRequoted = { ...rejectedQuote, title: "Re: Old Roof Repair" };
-    mockTx.business.findUnique.mockResolvedValue({ id: "biz-1", quoteSeq: 5 });
     mockTx.business.update.mockResolvedValue({ id: "biz-1", quoteSeq: 6 });
     mockTx.quotation.findFirst
       .mockResolvedValueOnce(alreadyRequoted)
@@ -291,21 +290,18 @@ describe("requoteQuote", () => {
   });
 
   it("rejects re-quoting an archived quotation", async () => {
-    mockTx.business.findUnique.mockResolvedValue({ id: "biz-1", quoteSeq: 5 });
     mockTx.quotation.findFirst.mockResolvedValueOnce({ ...rejectedQuote, status: "ARCHIVED" });
 
     await expect(requoteQuote("u-1", "q-1")).rejects.toMatchObject({ status: 409 });
   });
 
   it("throws 404 for a missing quotation", async () => {
-    mockTx.business.findUnique.mockResolvedValue({ id: "biz-1", quoteSeq: 5 });
     mockTx.quotation.findFirst.mockResolvedValueOnce(null);
 
     await expect(requoteQuote("u-1", "missing")).rejects.toMatchObject({ status: 404 });
   });
 
   it("copies line items from the source", async () => {
-    mockTx.business.findUnique.mockResolvedValue({ id: "biz-1", quoteSeq: 5 });
     mockTx.business.update.mockResolvedValue({ id: "biz-1", quoteSeq: 6 });
     mockTx.quotation.findFirst
       .mockResolvedValueOnce(rejectedQuote)
