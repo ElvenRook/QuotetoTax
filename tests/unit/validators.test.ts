@@ -163,3 +163,17 @@ describe("invoicePatchSchema", () => {
     expect(invoicePatchSchema.safeParse({ title: "T" }).success).toBe(true);
   });
 });
+
+describe("assignedToId dormancy (M-02)", () => {
+  it("strips assignedToId from quotationPatchSchema", () => {
+    const result = quotationPatchSchema.safeParse({ title: "x", assignedToId: "user-foreign" });
+    expect(result.success).toBe(true);
+    expect(result.success && "assignedToId" in result.data).toBe(false);
+  });
+
+  it("strips assignedToId from invoicePatchSchema", () => {
+    const result = invoicePatchSchema.safeParse({ title: "x", assignedToId: "user-foreign" });
+    expect(result.success).toBe(true);
+    expect(result.success && "assignedToId" in result.data).toBe(false);
+  });
+});

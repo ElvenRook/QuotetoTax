@@ -560,6 +560,13 @@ export async function updateInvoice(
     }
     if (patch.assignedToId !== undefined) {
       if (patch.assignedToId) {
+        // Dormant-from-HTTP but validated now (M-02): a future schema that
+        // exposes assignedToId must not connect a foreign-tenant user.
+        const assignBiz = await tx.business.findUnique({ where: { id: businessId }, select: { organizationId: true } });
+        const assignMember = assignBiz?.organizationId
+          ? await tx.member.findFirst({ where: { userId: patch.assignedToId, organizationId: assignBiz.organizationId } })
+          : null;
+        if (!assignMember) throw new ApiError("Assignee not found", 404);
         data.assignedTo = { connect: { id: patch.assignedToId } };
       } else {
         data.assignedTo = { disconnect: true };

@@ -196,6 +196,12 @@ export async function notifyAssignedUser(input: NotifyAssignedInput): Promise<vo
       select: { organizationId: true },
     });
     if (!biz?.organizationId) return;
+    // Tenant guard (M-02): never write into a user's feed unless they are a
+    // member of the notifying business's organization.
+    const member = await db.member.findFirst({
+      where: { userId: input.userId, organizationId: biz.organizationId },
+    });
+    if (!member) return;
     await createNotification({
       userId: input.userId,
       organizationId: biz.organizationId,

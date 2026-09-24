@@ -173,6 +173,21 @@ export async function createCalendarEvent(ownerId: string, businessId: string, d
 
   const startTime = data.startTime ? new Date(data.startTime) : null;
 
+  let organizationId: string | null = null;
+  if (data.assignedToId) {
+    const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true } });
+    organizationId = biz?.organizationId ?? null;
+    if (!organizationId) throw new ApiError("Assignee not found", 404);
+    const member = await db.member.findFirst({
+      where: { userId: data.assignedToId, organizationId },
+    });
+    if (!member) throw new ApiError("Assignee not found", 404);
+  }
+  if (data.quotationId) {
+    const quotation = await db.quotation.findFirst({ where: { id: data.quotationId, businessId } });
+    if (!quotation) throw new ApiError("Quotation not found", 404);
+  }
+
   const event = await db.calendarEvent.create({
     data: {
       businessId,
@@ -190,21 +205,18 @@ export async function createCalendarEvent(ownerId: string, businessId: string, d
     },
   });
 
-  if (data.assignedToId) {
-    const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true } });
-    if (biz?.organizationId) {
-      createNotification({
-        userId: data.assignedToId,
-        organizationId: biz.organizationId,
-        businessId,
-        actorId: ownerId,
-        type: NOTIFICATION_TYPES.CALENDAR_EVENT_ASSIGNED,
-        title: `Calendar event assigned to you`,
-        body: `"${data.title}" has been assigned to you.`,
-        resourceType: "calendar",
-        resourceId: event.id,
-      });
-    }
+  if (data.assignedToId && organizationId) {
+    createNotification({
+      userId: data.assignedToId,
+      organizationId,
+      businessId,
+      actorId: ownerId,
+      type: NOTIFICATION_TYPES.CALENDAR_EVENT_ASSIGNED,
+      title: "Calendar event assigned to you",
+      body: `"${data.title}" has been assigned to you.`,
+      resourceType: "calendar",
+      resourceId: event.id,
+    });
   }
 
   return event;
@@ -213,6 +225,19 @@ export async function createCalendarEvent(ownerId: string, businessId: string, d
 export async function updateCalendarEvent(ownerId: string, businessId: string, eventId: string, data: Partial<CalendarEventInput>) {
   const existing = await db.calendarEvent.findFirst({ where: { id: eventId, businessId } });
   if (!existing) throw new ApiError("Event not found", 404);
+
+  if (data.assignedToId) {
+    const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true } });
+    if (!biz?.organizationId) throw new ApiError("Assignee not found", 404);
+    const member = await db.member.findFirst({
+      where: { userId: data.assignedToId, organizationId: biz.organizationId },
+    });
+    if (!member) throw new ApiError("Assignee not found", 404);
+  }
+  if (data.quotationId) {
+    const quotation = await db.quotation.findFirst({ where: { id: data.quotationId, businessId } });
+    if (!quotation) throw new ApiError("Quotation not found", 404);
+  }
 
   const patch: Record<string, unknown> = {};
   if (data.title !== undefined) patch.title = data.title;
@@ -265,7 +290,8 @@ export async function updateEventStatus(
     }),
   ]);
 
-  // Notify relevant parties on completion
+  // Notify relevant parties on completion — only org members (stale or
+  // foreign assignedToId rows from before the M-02 fix are filtered out).
   if (newStatus === "COMPLETED") {
     const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true } });
     if (biz?.organizationId) {
@@ -273,18 +299,27 @@ export async function updateEventStatus(
       if (existing.assignedToId && existing.assignedToId !== ownerId) notifyIds.add(existing.assignedToId);
       if (existing.createdById && existing.createdById !== ownerId) notifyIds.add(existing.createdById);
 
-      for (const userId of notifyIds) {
-        createNotification({
-          userId,
-          organizationId: biz.organizationId,
-          businessId,
-          actorId: ownerId,
-          type: NOTIFICATION_TYPES.CALENDAR_EVENT_STATUS_CHANGED,
-          title: `Event completed`,
-          body: `"${existing.title}" has been marked as completed.`,
-          resourceType: "calendar",
-          resourceId: eventId,
+      if (notifyIds.size > 0) {
+        const members = await db.member.findMany({
+          where: { organizationId: biz.organizationId, userId: { in: [...notifyIds] } },
+          select: { userId: true },
         });
+        const allowed = new Set(members.map((m) => m.userId));
+
+        for (const userId of notifyIds) {
+          if (!allowed.has(userId)) continue;
+          createNotification({
+            userId,
+            organizationId: biz.organizationId,
+            businessId,
+            actorId: ownerId,
+            type: NOTIFICATION_TYPES.CALENDAR_EVENT_STATUS_CHANGED,
+            title: `Event completed`,
+            body: `"${existing.title}" has been marked as completed.`,
+            resourceType: "calendar",
+            resourceId: eventId,
+          });
+        }
       }
     }
   }
