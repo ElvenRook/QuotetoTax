@@ -1,10 +1,19 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { updateExpense, deleteExpense } from "@/server/tax-quarters";
-import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
+import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { getClientIp } from "@/server/api-utils";
+import { rateLimitHeaders } from "@/server/rate-limit";
+
+const updateExpenseSchema = z.object({
+  hmrcCategoryId: z.string().optional(),
+  date: z.string().optional(),
+  description: z.string().optional(),
+  amountPence: z.number().int().optional(),
+});
 
 // PUT /api/tax-quarters/[id]/expenses/[expenseId] — update an expense
 export async function PUT(
@@ -14,8 +23,14 @@ export async function PUT(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "expense:update");
+    const _rl = rateLimitHeaders(`mut:put:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { expenseId } = await params;
     const body = await readJson(req);
+    const parsed = updateExpenseSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
     const data: {
       hmrcCategoryId?: string;
@@ -23,10 +38,10 @@ export async function PUT(
       description?: string;
       amountPence?: bigint;
     } = {};
-    if (typeof body.hmrcCategoryId === "string") data.hmrcCategoryId = body.hmrcCategoryId;
-    if (typeof body.date === "string") data.date = new Date(body.date);
-    if (typeof body.description === "string") data.description = body.description;
-    if (typeof body.amountPence === "number") data.amountPence = BigInt(body.amountPence);
+    if (parsed.data.hmrcCategoryId !== undefined) data.hmrcCategoryId = parsed.data.hmrcCategoryId;
+    if (parsed.data.date !== undefined) data.date = new Date(parsed.data.date);
+    if (parsed.data.description !== undefined) data.description = parsed.data.description;
+    if (parsed.data.amountPence !== undefined) data.amountPence = BigInt(parsed.data.amountPence);
 
     const expense = await updateExpense(orgCtx.businessId, expenseId, data);
     return jsonOk(expense);
@@ -43,6 +58,8 @@ export async function DELETE(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "expense:delete");
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { expenseId } = await params;
     await deleteExpense(orgCtx.businessId, expenseId);
 

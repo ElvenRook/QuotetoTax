@@ -1,8 +1,14 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { setActiveTeam } from "@/server/teams";
 import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
+import { rateLimitHeaders } from "@/server/rate-limit";
+
+const setActiveTeamSchema = z.object({
+  teamId: z.string().nullable().optional(),
+});
 
 /**
  * POST /api/team/active — set the active team for the current session.
@@ -16,13 +22,15 @@ export async function POST(req: NextRequest) {
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "team:read");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const body = await readJson(req);
-    const teamId = body?.teamId ?? null;
-
-    if (teamId !== null && typeof teamId !== "string") {
-      return jsonError("teamId must be a string or null", 400);
+    const parsed = setActiveTeamSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
     }
+    const teamId = parsed.data.teamId ?? null;
 
     const resolved = await setActiveTeam(
       orgCtx.session.session.id,

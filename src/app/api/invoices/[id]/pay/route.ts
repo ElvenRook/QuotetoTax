@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { handleApiError, jsonError, jsonOk, readJson } from "@/server/api-utils";
+import { rateLimitHeaders, getClientIp } from "@/server/rate-limit";
 import { requirePortalSession } from "@/server/portal-auth";
 import { createCheckoutSession } from "@/server/stripe/checkout";
 import { getBankTransferDetails } from "@/server/stripe/bank-details";
@@ -29,6 +30,9 @@ export async function POST(
   try {
     const ctx = await requirePortalSession(req);
     if (!ctx) return jsonError("Not authenticated", 401);
+
+    const _rl = rateLimitHeaders(`mut:post:${getClientIp(req) ?? ctx.clientId}`, { limit: 20, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const { id: invoiceId } = await params;
 

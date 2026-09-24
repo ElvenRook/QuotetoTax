@@ -9,6 +9,42 @@ import {
   toDate,
   bigintToNumber,
 } from "@/server/tax-helpers";
+import { z } from "zod";
+import { rateLimitHeaders } from "@/server/rate-limit";
+
+const moneyValue = z.union([z.number(), z.string()]).optional();
+const dateString = z.string().nullable().optional();
+
+const CreateEmploymentSchema = z.object({
+  employerName: z.string().min(1),
+  payeReference: z.string().nullable().optional(),
+  taxCode: z.string().nullable().optional(),
+  dateStarted: dateString,
+  dateEnded: dateString,
+  grossPayPence: moneyValue,
+  taxDeductedPence: moneyValue,
+  nicDeductedPence: moneyValue,
+  benefitsInKindPence: moneyValue,
+  expensesBenefitPence: moneyValue,
+  statutoryPaymentsPence: moneyValue,
+});
+
+const UpdateEmploymentSchema = z.object({
+  id: z.string().min(1),
+  employerName: z.string().optional(),
+  payeReference: z.string().nullable().optional(),
+  taxCode: z.string().nullable().optional(),
+  dateStarted: dateString,
+  dateEnded: dateString,
+  grossPayPence: moneyValue,
+  taxDeductedPence: moneyValue,
+  nicDeductedPence: moneyValue,
+  benefitsInKindPence: moneyValue,
+  expensesBenefitPence: moneyValue,
+  statutoryPaymentsPence: moneyValue,
+});
+
+const IdSchema = z.object({ id: z.string().min(1) });
 
 function toEmploymentJson(record: {
   id: string;
@@ -72,10 +108,16 @@ export async function POST(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
 
     const body = await req.json();
+    const parsed = CreateEmploymentSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
     if (!body.employerName || typeof body.employerName !== "string") {
       return jsonError("employerName is required", 400);
     }
@@ -121,10 +163,16 @@ export async function PUT(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:put:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     void parseTaxYear((await params).taxYear);
 
     const body = await req.json();
+    const parsed = UpdateEmploymentSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
     if (!body.id || typeof body.id !== "string") {
       return jsonError("id is required", 400);
     }
@@ -184,10 +232,16 @@ export async function DELETE(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     void parseTaxYear((await params).taxYear);
 
     const body = await req.json();
+    const parsed = IdSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
     if (!body.id || typeof body.id !== "string") {
       return jsonError("id is required", 400);
     }

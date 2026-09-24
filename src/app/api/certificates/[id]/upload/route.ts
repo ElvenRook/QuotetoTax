@@ -5,6 +5,7 @@ import { attachFileToCertificate } from "@/server/certificates";
 import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { sniffMimeType } from "@/lib/sniff";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const MAX_UPLOAD_SIZE = 10 * 1024 * 1024; // 10 MB
 const ALLOWED_MIME_TYPES = new Set([
@@ -20,6 +21,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const orgCtx = await requireOrg();
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "certificate:update");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const form = await req.formData();
     const file = form.get("file");

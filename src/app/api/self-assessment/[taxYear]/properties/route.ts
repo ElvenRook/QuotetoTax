@@ -4,8 +4,43 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { db } from "@/server/db";
 import { parseTaxYear, toPence, toBool } from "@/server/tax-helpers";
+import { z } from "zod";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const VALID_PROPERTY_TYPES = ["FHL", "OTHER_UK", "FOREIGN"] as const;
+
+const moneyValue = z.union([z.number(), z.string()]).optional();
+const boolValue = z.union([z.boolean(), z.string()]).optional();
+
+const PROPERTY_MONEY_FIELDS = {
+  rentReceivedPence: moneyValue,
+  premiumPence: moneyValue,
+  reversePremiumPence: moneyValue,
+  repairsPence: moneyValue,
+  agentFeesPence: moneyValue,
+  insurancePence: moneyValue,
+  legalFeesPence: moneyValue,
+  groundRentPence: moneyValue,
+  mortgageInterestPence: moneyValue,
+  otherExpensesPence: moneyValue,
+  isJointlyLet: boolValue,
+  rentARoomRelief: boolValue,
+} as const;
+
+const CreatePropertySchema = z.object({
+  propertyAddress: z.string().min(1),
+  propertyType: z.string().optional(),
+  ...PROPERTY_MONEY_FIELDS,
+});
+
+const UpdatePropertySchema = z.object({
+  id: z.string().min(1),
+  propertyAddress: z.string().optional(),
+  propertyType: z.string().optional(),
+  ...PROPERTY_MONEY_FIELDS,
+});
+
+const IdSchema = z.object({ id: z.string().min(1) });
 
 function toRow(r: {
   id: string;
@@ -73,9 +108,15 @@ export async function POST(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
     const body = await req.json();
+    const parsed = CreatePropertySchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
     if (!body.propertyAddress || typeof body.propertyAddress !== "string") {
       return jsonError("propertyAddress is required");
@@ -120,9 +161,15 @@ export async function PUT(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:put:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
     const body = await req.json();
+    const parsed = UpdatePropertySchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
     if (!body.id || typeof body.id !== "string") {
       return jsonError("id is required in the request body");
@@ -170,9 +217,15 @@ export async function DELETE(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
     const body = await req.json();
+    const parsed = IdSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
     if (!body.id || typeof body.id !== "string") {
       return jsonError("id is required in the request body");

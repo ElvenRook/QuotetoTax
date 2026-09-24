@@ -74,6 +74,11 @@ export async function createApiKey(
 ): Promise<{ key: string; apiKey: ApiKeyDto }> {
   if (!name?.trim()) throw new ApiError("API key name is required", 400);
   if (scopes.length === 0) throw new ApiError("At least one scope is required", 400);
+  // AP-05: reject free-form / wildcard scopes at the DAO too (route schema is primary)
+  const allowed = new Set(["read:quotes", "read:invoices", "read:clients"]);
+  if (scopes.some(s => !allowed.has(s))) {
+    throw new ApiError("Invalid API key scope", 400);
+  }
 
   const key = generateKey();
   const keyHash = hashKey(key);
@@ -148,23 +153,4 @@ export async function deleteApiKey(businessId: string, id: string): Promise<void
 
   await db.apiKey.delete({ where: { id } });
   log("info", "api_key.deleted", { apiKeyId: id, businessId });
-}
-
-/** Check if a business has a specific scope on any active API key. */
-export async function hasScope(businessId: string, scope: string): Promise<boolean> {
-  const keys = await db.apiKey.findMany({
-    where: {
-      businessId,
-      revokedAt: null,
-      OR: [
-        { expiresAt: null },
-        { expiresAt: { gt: new Date() } },
-      ],
-    },
-    select: { scopes: true },
-  });
-  return keys.some((k) => {
-    const parsed = parseScopes(k.scopes);
-    return parsed.includes(scope) || parsed.includes("*");
-  });
 }

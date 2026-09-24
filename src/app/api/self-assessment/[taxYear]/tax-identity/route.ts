@@ -3,6 +3,17 @@ import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { db } from "@/server/db";
+import { z } from "zod";
+import { rateLimitHeaders } from "@/server/rate-limit";
+
+const TaxIdentitySchema = z.object({
+  utrNumber: z.string().nullable().optional(),
+  nin: z.string().nullable().optional(),
+  dateOfBirth: z.string().nullable().optional(),
+  businessDescription: z.string().nullable().optional(),
+  businessStartDate: z.string().nullable().optional(),
+  businessCessationDate: z.string().nullable().optional(),
+});
 
 function parseDate(raw: unknown): Date | null {
   if (raw === null || raw === undefined) return null;
@@ -70,10 +81,16 @@ export async function PUT(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:put:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     await params;
 
     const body = await req.json();
+    const parsed = TaxIdentitySchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
     const update: Record<string, unknown> = {};
 

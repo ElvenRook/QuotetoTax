@@ -1,13 +1,14 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
-import { getWebhookSubscription, updateWebhookSubscription, deleteWebhookSubscription, getWebhookSecret } from "@/server/webhooks";
+import { getWebhookSubscription, updateWebhookSubscription, deleteWebhookSubscription, getWebhookSecret, isWebhookUrlSafe } from "@/server/webhooks";
 import { z } from "zod";
 
 const UpdateWebhookSchema = z.object({
-  url: z.string().url().optional(),
+  url: z.string().url().refine(isWebhookUrlSafe, "URL must use https and point to a public host").optional(),
   events: z.array(z.string()).min(1).max(20).optional(),
   enabled: z.boolean().optional(),
 });
@@ -35,6 +36,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   try {
     const org = await requireOrg();
     authorizeOrg(org, "settings:update");
+
+    const rl = rateLimitHeaders(`webhook:${org.memberId}`, { limit: 5, windowMs: 60_000 });
+    if (rl) return rl;
+
     const { id } = await params;
 
     const body = await readJson(req);
@@ -63,6 +68,10 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   try {
     const org = await requireOrg();
     authorizeOrg(org, "settings:update");
+
+    const rl = rateLimitHeaders(`webhook:${org.memberId}`, { limit: 5, windowMs: 60_000 });
+    if (rl) return rl;
+
     const { id } = await params;
 
     await deleteWebhookSubscription(org.businessId, id);

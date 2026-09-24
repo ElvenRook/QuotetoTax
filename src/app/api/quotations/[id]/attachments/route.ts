@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { rateLimitHeaders } from "@/server/rate-limit";
-import { getClientIp, handleApiError, jsonOk, jsonError } from "@/server/api-utils";
+import { getClientIp, handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
@@ -12,6 +13,10 @@ import crypto from "node:crypto";
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2 MB
 const MAX_FILES = 10;
+
+const deleteAttachmentSchema = z.object({
+  attachmentId: z.string().min(1),
+});
 
 function sniffType(buffer: Buffer): string | null {
   const sig = buffer.subarray(0, 8).toString("hex");
@@ -136,10 +141,15 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "quotation:delete");
     const { id } = await params;
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
-    const body = await req.json().catch(() => ({}));
-    const attachmentId = body.attachmentId as string | undefined;
-    if (!attachmentId) return jsonError("attachmentId is required", 400);
+    const body = await readJson(req);
+    const parsed = deleteAttachmentSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
+    const { attachmentId } = parsed.data;
 
     const attachment = await db.attachment.findFirst({
       where: { id: attachmentId, quotationId: id, businessId, kind: "QUOTATION_PHOTO" },

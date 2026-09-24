@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import {
   upsertSmsConfig,
   getSmsConfigSafe,
@@ -44,6 +45,8 @@ export async function POST(req: NextRequest) {
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "settings:manage");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const body = await readJson(req);
     const parsed = saveConfigSchema.safeParse(body);
@@ -79,6 +82,8 @@ export async function DELETE() {
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "settings:manage");
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     await deleteSmsConfig(orgCtx.businessId);
     return jsonOk({ deleted: true });

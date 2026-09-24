@@ -1,12 +1,19 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireOrg } from "@/server/org";
 import { handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
+import { rateLimitHeaders } from "@/server/rate-limit";
 import {
   listNotifications,
   getUnreadCount,
   markRead,
   markAllRead,
 } from "@/server/notifications";
+
+const markReadSchema = z.union([
+  z.object({ all: z.literal(true) }),
+  z.object({ ids: z.array(z.string().min(1)).min(1) }),
+]);
 
 // GET /api/notifications — list notifications + unread count
 export async function GET(req: NextRequest) {
@@ -28,18 +35,21 @@ export async function GET(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const { session } = await requireOrg();
+    const _rl = rateLimitHeaders(`mut:patch:${session.user.id}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const body = await readJson(req);
-    if (body.all) {
+    const parsed = markReadSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
+    if ("all" in parsed.data) {
       await markAllRead(session.user.id);
       return jsonOk({ ok: true });
     }
-    if (Array.isArray(body.ids) && body.ids.length > 0) {
-      for (const id of body.ids) {
-        await markRead(session.user.id, id);
-      }
-      return jsonOk({ ok: true });
+    for (const id of parsed.data.ids) {
+      await markRead(session.user.id, id);
     }
-    return jsonError("Provide { all: true } or { ids: [...] }", 400);
+    return jsonOk({ ok: true });
   } catch (e) {
     return handleApiError(e);
   }

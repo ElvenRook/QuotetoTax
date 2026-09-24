@@ -7,9 +7,12 @@ import { writeAudit } from "@/server/audit";
 import { createApiKey, listApiKeys } from "@/server/api-keys";
 import { z } from "zod";
 
+/** AP-05: allowlist of scopes v1 routes actually enforce. */
+export const API_KEY_SCOPES = ["read:quotes", "read:invoices", "read:clients"] as const;
+
 const CreateApiKeySchema = z.object({
   name: z.string().min(1).max(100),
-  scopes: z.array(z.string()).min(1).max(20),
+  scopes: z.array(z.enum(API_KEY_SCOPES)).min(1).max(20),
   expiresAt: z.string().datetime().optional().nullable(),
 });
 

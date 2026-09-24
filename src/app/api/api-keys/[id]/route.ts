@@ -4,12 +4,15 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { revokeApiKey } from "@/server/api-keys";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 /** DELETE /api/api-keys/[id] — revoke an API key */
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const org = await requireOrg();
     authorizeOrg(org, "settings:update");
+    const _rl = rateLimitHeaders(`mut:delete:${org.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { id } = await params;
 
     await revokeApiKey(org.businessId, id);

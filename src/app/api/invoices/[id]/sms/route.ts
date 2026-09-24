@@ -5,6 +5,7 @@ import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { sendInvoiceSms } from "@/server/sms-senders";
 import { createShareLink } from "@/server/shares";
 import { z } from "zod";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const sendInvoiceSmsSchema = z.object({
   to: z.string().min(8).max(20),
@@ -21,6 +22,8 @@ export async function POST(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "invoices:send");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const { id } = await params;
 

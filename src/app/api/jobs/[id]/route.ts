@@ -6,6 +6,7 @@ import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/serv
 import { writeAudit } from "@/server/audit";
 import { broadcast } from "@/server/broadcast";
 import { z } from "zod";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const updateStatusSchema = z.object({
   status: z.enum(["PLANNING", "IN_PROGRESS", "COMPLETED", "INVOICED"]),
@@ -33,6 +34,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "job:update");
+    const _rl = rateLimitHeaders(`mut:patch:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { id } = await params;
 
     const body = await readJson(req);

@@ -1,8 +1,15 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { getCategoryMappings, upsertCategoryMapping } from "@/server/tax-quarters";
 import { handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
+import { rateLimitHeaders } from "@/server/rate-limit";
+
+const mappingSchema = z.object({
+  lineItemCategoryId: z.string().min(1),
+  hmrcCategoryId: z.string().min(1),
+});
 
 // GET /api/category-mappings — list current business's category mappings
 export async function GET(_req: NextRequest) {
@@ -25,20 +32,19 @@ export async function POST(req: NextRequest) {
 
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const body = await readJson(req);
-
-    if (!body.lineItemCategoryId || typeof body.lineItemCategoryId !== "string") {
-      return jsonError("lineItemCategoryId is required", 400);
-    }
-    if (!body.hmrcCategoryId || typeof body.hmrcCategoryId !== "string") {
-      return jsonError("hmrcCategoryId is required", 400);
+    const parsed = mappingSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
     }
 
     const mapping = await upsertCategoryMapping(
       session.user.id,
       businessId,
-      body.lineItemCategoryId,
-      body.hmrcCategoryId,
+      parsed.data.lineItemCategoryId,
+      parsed.data.hmrcCategoryId,
     );
     return jsonOk(mapping);
   } catch (e) {

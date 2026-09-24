@@ -1,11 +1,23 @@
 import { NextRequest } from "next/server";
 import { headers } from "next/headers";
+import { z } from "zod";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { auth } from "@/server/auth";
 import { env } from "@/lib/env";
 import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
 import { createNotification, NOTIFICATION_TYPES } from "@/server/notifications";
+import { rateLimitHeaders } from "@/server/rate-limit";
+
+const inviteSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(3)
+    .max(320)
+    .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Invalid email address"),
+  role: z.enum(["owner", "admin", "member"]).default("member"),
+});
 
 /**
  * POST /api/team/invite — invite a team member to the organization.
@@ -23,15 +35,16 @@ export async function POST(req: NextRequest) {
 
     const { orgId } = orgCtx;
     authorizeOrg(orgCtx, "team:create");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const body = await readJson(req);
-    const email = typeof body?.email === "string" ? body.email.trim() : "";
-    const inviteRole = (typeof body?.role === "string" ? body.role : "member") as "owner" | "admin" | "member";
-
-    if (!email) return jsonError("Email is required", 400);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return jsonError("Invalid email address", 400);
+    const parsed = inviteSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
     }
+    const email = parsed.data.email;
+    const inviteRole = parsed.data.role;
 
     // Call Better Auth's createInvitation endpoint server-side.
     // The session already has activeOrganizationId set by requireOrg().

@@ -1,10 +1,48 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { updateRooms, createBlankRoom, type DetectedRoom, type RoomType } from "@/server/floor-plans";
+
+const roomSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: z.string(),
+  areaM2: z.number(),
+  perimeterM: z.number(),
+  wallAreaM2: z.number(),
+  ceilingHeightM: z.number(),
+  widthM: z.number(),
+  lengthM: z.number(),
+  doorCount: z.number(),
+  windowCount: z.number(),
+  windowAreaM2: z.number(),
+  confidence: z.number(),
+  notes: z.string().optional(),
+  isManual: z.boolean().optional(),
+  floorTag: z.string().optional(),
+});
+
+const roomsPatchSchema = z.object({
+  rooms: z.array(roomSchema),
+});
+
+const addRoomSchema = z.object({
+  name: z.string().optional(),
+  type: z.string().optional(),
+  areaM2: z.number().optional(),
+  perimeterM: z.number().optional(),
+  ceilingHeightM: z.number().optional(),
+  widthM: z.number().optional(),
+  lengthM: z.number().optional(),
+  doorCount: z.number().optional(),
+  windowCount: z.number().optional(),
+  windowAreaM2: z.number().optional(),
+  notes: z.string().optional(),
+});
 
 /** PATCH /api/quotations/[id]/floor-plan/rooms — update rooms after user edits */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -17,11 +55,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (rl) return rl;
 
     const body = await readJson(req);
-    if (!Array.isArray(body.rooms)) {
-      return jsonError("rooms must be an array", 400);
+    const parsed = roomsPatchSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
     }
 
-    const rooms = body.rooms as DetectedRoom[];
+    const rooms = parsed.data.rooms as DetectedRoom[];
     const floorPlan = await updateRooms(org.businessId, id, rooms);
 
     await writeAudit({
@@ -48,6 +87,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (rl) return rl;
 
     const body = await readJson(req);
+    const parsed = addRoomSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
+    const overrides = parsed.data;
     const { getFloorPlan } = await import("@/server/floor-plans");
     const floorPlan = await getFloorPlan(org.businessId, id);
     if (!floorPlan) return jsonError("No floor plan found for this quotation", 404);
@@ -58,17 +102,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     // Merge with any user-provided overrides
     const room: DetectedRoom = {
       ...newRoom,
-      ...(typeof body.name === "string" ? { name: body.name } : {}),
-      ...(typeof body.type === "string" ? { type: body.type as RoomType } : {}),
-      ...(typeof body.areaM2 === "number" ? { areaM2: body.areaM2 } : {}),
-      ...(typeof body.perimeterM === "number" ? { perimeterM: body.perimeterM } : {}),
-      ...(typeof body.ceilingHeightM === "number" ? { ceilingHeightM: body.ceilingHeightM } : {}),
-      ...(typeof body.widthM === "number" ? { widthM: body.widthM } : {}),
-      ...(typeof body.lengthM === "number" ? { lengthM: body.lengthM } : {}),
-      ...(typeof body.doorCount === "number" ? { doorCount: body.doorCount } : {}),
-      ...(typeof body.windowCount === "number" ? { windowCount: body.windowCount } : {}),
-      ...(typeof body.windowAreaM2 === "number" ? { windowAreaM2: body.windowAreaM2 } : {}),
-      ...(typeof body.notes === "string" ? { notes: body.notes } : {}),
+      ...(overrides.name !== undefined ? { name: overrides.name } : {}),
+      ...(overrides.type !== undefined ? { type: overrides.type as RoomType } : {}),
+      ...(overrides.areaM2 !== undefined ? { areaM2: overrides.areaM2 } : {}),
+      ...(overrides.perimeterM !== undefined ? { perimeterM: overrides.perimeterM } : {}),
+      ...(overrides.ceilingHeightM !== undefined ? { ceilingHeightM: overrides.ceilingHeightM } : {}),
+      ...(overrides.widthM !== undefined ? { widthM: overrides.widthM } : {}),
+      ...(overrides.lengthM !== undefined ? { lengthM: overrides.lengthM } : {}),
+      ...(overrides.doorCount !== undefined ? { doorCount: overrides.doorCount } : {}),
+      ...(overrides.windowCount !== undefined ? { windowCount: overrides.windowCount } : {}),
+      ...(overrides.windowAreaM2 !== undefined ? { windowAreaM2: overrides.windowAreaM2 } : {}),
+      ...(overrides.notes !== undefined ? { notes: overrides.notes } : {}),
     };
 
     const updatedRooms = [...floorPlan.rooms, room];

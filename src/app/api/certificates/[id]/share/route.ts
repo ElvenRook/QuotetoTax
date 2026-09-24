@@ -6,6 +6,7 @@ import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { db } from "@/server/db";
 import crypto from "crypto";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const SHARE_TOKEN_LENGTH = 24;
 const SHARE_TTL_DAYS = 30;
@@ -17,6 +18,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const orgCtx = await requireOrg();
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "certificate:read");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     // Verify certificate exists
     await getCertificate(businessId, id);

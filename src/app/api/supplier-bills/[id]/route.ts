@@ -4,6 +4,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { getSupplierBill, updateSupplierBill, deleteSupplierBill } from "@/server/supplier-bills";
 import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { z } from "zod";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const updateBillSchema = z.object({
   supplierId: z.string().min(1).nullable().optional(),
@@ -47,6 +48,8 @@ export async function PATCH(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "invoices:update");
+    const _rl = rateLimitHeaders(`mut:patch:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const { id } = await params;
     const body = await readJson(req);
@@ -70,6 +73,8 @@ export async function DELETE(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "invoices:delete");
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const { id } = await params;
     await deleteSupplierBill(orgCtx.businessId, id);

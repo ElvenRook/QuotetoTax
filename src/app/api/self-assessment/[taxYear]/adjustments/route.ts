@@ -3,8 +3,31 @@ import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { db } from "@/server/db";
+import { z } from "zod";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const VALID_STUDENT_LOAN_PLANS = ["NONE", "PLAN_1", "PLAN_2", "PLAN_4", "POSTGRAD"];
+
+const moneyValue = z.union([z.number(), z.string()]).optional();
+
+const AdjustmentsBodySchema = z
+  .object({
+    employmentIncome: moneyValue,
+    savingsIncome: moneyValue,
+    dividendsIncome: moneyValue,
+    propertyIncome: moneyValue,
+    statePension: moneyValue,
+    pensionContributions: moneyValue,
+    marriageAllowance: moneyValue,
+    studentLoan: moneyValue,
+    giftAid: moneyValue,
+    childBenefitAmount: moneyValue,
+    taxAlreadyPaid: moneyValue,
+    paymentsOnAccount: moneyValue,
+    studentLoanPlan: z.string().optional(),
+    blindPersonAllowance: z.boolean().optional(),
+  })
+  .passthrough();
 
 // GET /api/self-assessment/[taxYear]/adjustments — load saved adjustments
 export async function GET(
@@ -74,6 +97,8 @@ export async function PUT(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:put:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     const { taxYear: taxYearStr } = await params;
     const taxYear = Number(taxYearStr);
@@ -83,6 +108,10 @@ export async function PUT(
     }
 
     const body = await req.json();
+    const parsed = AdjustmentsBodySchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
     const data: Record<string, unknown> = {};
 

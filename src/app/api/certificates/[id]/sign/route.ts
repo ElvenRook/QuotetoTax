@@ -5,6 +5,7 @@ import { signCertificate } from "@/server/certificates";
 import { handleApiError, jsonOk, jsonError, readJson, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { certificateSignSchema } from "@/lib/validators";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 // POST /api/certificates/:id/sign — engineer sign-off
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -13,6 +14,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const orgCtx = await requireOrg();
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "certificate:update");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const body = await readJson(req);
     const parsed = certificateSignSchema.safeParse(body);

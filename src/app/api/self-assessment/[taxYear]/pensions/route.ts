@@ -4,8 +4,30 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { db } from "@/server/db";
 import { parseTaxYear, toPence, toBool } from "@/server/tax-helpers";
+import { z } from "zod";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const VALID_SCHEME_TYPES = ["RELIEF_AT_SOURCE", "NET_PAY", "RETIREMENT_ANNUITY", "OVERSEAS"] as const;
+
+const moneyValue = z.union([z.number(), z.string()]).optional();
+const boolValue = z.union([z.boolean(), z.string()]).optional();
+
+const CreatePensionSchema = z.object({
+  providerName: z.string().min(1),
+  schemeType: z.string().optional(),
+  grossAmountPence: moneyValue,
+  isOneOff: boolValue,
+});
+
+const UpdatePensionSchema = z.object({
+  id: z.string().min(1),
+  providerName: z.string().optional(),
+  schemeType: z.string().optional(),
+  grossAmountPence: moneyValue,
+  isOneOff: boolValue,
+});
+
+const IdSchema = z.object({ id: z.string().min(1) });
 
 export async function GET(
   _req: NextRequest,
@@ -41,9 +63,15 @@ export async function POST(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
     const body = await req.json();
+    const parsed = CreatePensionSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
     if (!body.providerName || typeof body.providerName !== "string") {
       return jsonError("providerName is required");
@@ -84,9 +112,15 @@ export async function PUT(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:put:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
     const body = await req.json();
+    const parsed = UpdatePensionSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
     if (!body.id || typeof body.id !== "string") {
       return jsonError("id is required in the request body");
@@ -133,9 +167,15 @@ export async function DELETE(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
     const body = await req.json();
+    const parsed = IdSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
     if (!body.id || typeof body.id !== "string") {
       return jsonError("id is required in the request body");

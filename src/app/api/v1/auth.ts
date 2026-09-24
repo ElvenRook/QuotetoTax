@@ -30,10 +30,10 @@ export async function authenticateApiKey(req: NextRequest): Promise<{
 
 /**
  * Check if the API key has a required scope.
+ * AP-05: removed `*` super-scope — keys only carry explicit allowlisted scopes.
  */
 export function requireScope(scopes: string[], required: string): void {
-  const hasScope = scopes.some(s => s === required || s === "*");
-  if (!hasScope) {
+  if (!scopes.includes(required)) {
     throw new ApiKeyAuthError(`Insufficient scope. Required: ${required}`);
   }
 }

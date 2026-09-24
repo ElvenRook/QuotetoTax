@@ -5,6 +5,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { db } from "@/server/db";
 import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
 import { GRANTABLE_PERMISSIONS } from "@/lib/rbac-grantable";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const permissionsSchema = z.object({
   userId: z.string().min(1),
@@ -50,6 +51,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const orgCtx = await requireOrg();
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const { orgId } = orgCtx;
     // Grants are an owner power — `team:update` (held by admin) was the

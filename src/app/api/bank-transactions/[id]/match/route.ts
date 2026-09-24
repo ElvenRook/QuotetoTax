@@ -4,6 +4,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { matchTransactionToInvoice } from "@/server/bank-import";
 import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { z } from "zod";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const matchSchema = z.object({
   invoiceId: z.string().min(1),
@@ -16,6 +17,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "bank:update");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { id } = await params;
     const body = await readJson(req);
     const { invoiceId } = matchSchema.parse(body);

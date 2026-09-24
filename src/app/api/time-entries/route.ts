@@ -5,6 +5,7 @@ import { listTimeEntries, startTimeEntry, getRunningTimer } from "@/server/time-
 import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { timeEntryCreateSchema } from "@/lib/validators";
 import { broadcast } from "@/server/broadcast";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 // GET /api/time-entries?userId=...&from=...&to=...&calendarEventId=...&jobId=...
 export async function GET(req: NextRequest) {
@@ -43,6 +44,8 @@ export async function POST(req: NextRequest) {
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "time-entries:create");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const body = await readJson(req);
     const parsed = timeEntryCreateSchema.safeParse(body);

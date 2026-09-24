@@ -4,6 +4,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { unassignAssetFromJob } from "@/server/assets";
 import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 // DELETE /api/jobs/[id]/assets/[assetId] — unassign asset
 export async function DELETE(
@@ -15,6 +16,8 @@ export async function DELETE(
 
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "job:update");
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { id, assetId } = await params;
 
     await unassignAssetFromJob(session.user.id, businessId, id, assetId);

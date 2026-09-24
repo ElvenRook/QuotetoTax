@@ -50,7 +50,7 @@ run gates, push.
 | 6 Authorisation | `docs/audit/06-authorisation.md` | done — R-01…R-10, R-14 fixed; R-11/R-12/R-13 documented (product call); report+fixes pushed in `f596ff5` |
 | 7 Multi-tenant isolation | `docs/audit/07-multi-tenant-isolation.md` | **done 2026-09-24 — M-01…M-04 fixed & pushed; M-05/M-06/M-07 open** |
 | 8 Database security | `docs/audit/08-database-security.md` | **done 2026-09-24 — D-01…D-07 fixed locally (gates 1465/108 green); prod surgery + push AWAIT user approval; A-03/M-05 carried** |
-| 9 API security | — | **NEXT (await user "go") — `Master Security Audit.md:416-457`** (then §10 input validation :459+) |
+| 9 API security | `docs/audit/09-api-security.md` | **done 2026-09-24 — AP-01…AP-06 report + fixed (gates 1503/111 green); A-09/R-07/M-05/A-* carried; inventory `_endpoint-inventory.tsv` (218 routes); awaiting commit approval** (then §10 input validation :459+) |
 
 ## Section 7 findings — status (2026-09-24)
 
@@ -92,7 +92,8 @@ DB-layer verified clean: no SQLi sinks (4 raw sites static/parameterized), zero 
 
 ## Commits this session
 
-> §8 fix series committed locally 2026-09-24 (one group per finding), pushed with this doc update.
+> §8 fix series committed and pushed 2026-09-24 (one group per finding).
+> §9 fix series (AP-01…AP-06) **ready, awaiting commit approval** — not yet committed.
 
 Prior (already on origin/main through `f596ff5`):
 
@@ -121,6 +122,7 @@ Prior (already on origin/main through `f596ff5`):
 - §6 product calls: R-09 remaining matrix normalization, R-11 invitations visibility, R-12 server-side settings gates, R-13 `can()` short-circuit.
 - §7 open: M-05 RLS decision (now sequenced **after D-05 role split**); M-06 unscoped-helper scan; M-07 Stripe vestige cleanup.
 - §8 open: **fixes D-01…D-07 landed** (committed + pushed; prod ledger repaired). Carried: CI empty-PG replay job (blocked OQ 5), D-05 live role cutover (operator runbook), M-05 RLS decision (after D-05 cutover).
+- §9 open: **AP-01…AP-06 report + fixed** (user: "make a plan, then fix them all" 2026-09-24). Gates after fix pass: **lint ✅ · typecheck ✅ · test 1503/111 green** (baseline 1465/108 + 38 new tests: webhook-ssrf, api-key-scopes, certificate-pagination + suite growth). Sweeps post-fix: `mutating_handlers_without_rl=0`, `no_zod_request_body=0`. Uncommitted: 86 modified + 6 untracked (report, inventory TSV, session-state, 3 unit tests, codemod script, AP-01…AP-06 source fixes across webhooks/certificates/api-keys/v1-auth/rate-limited routes/Zod-converted routes). Awaiting **commit/push approval** (stage by explicit path).
 - Open questions across reports: Railway `DATABASE_URL` pooled? + is local `DATABASE_URL` = production branch? (§8 OQ 1–2, also gates e2e-setup safety); Neon PITR/backup automation (§8 OQ 3); Neon IP allowlist (§8 OQ 4); CI `secrets.DATABASE_URL` target (§21/§8 OQ 5); Railway `SENTRY_DSN` set? (§18); Turnstile keys on Railway? (A-01/A-05 residual); `trustedProxies`/XFF (A-09); host log query-string retention (A-10); full Railway env inventory (§21).
 - S-01: key rotated but still in git history until optional `git filter-repo`.
 - Operator: review `TeamMemberPermission` rows for unexpected grants (R-01).
@@ -129,5 +131,5 @@ Prior (already on origin/main through `f596ff5`):
 
 1. **Operator follow-ups (tracked by request):** (a) set `DATABASE_URL_DIRECT` in Railway env — non-`-pooler` host, value never printed; (b) answer §8 OQ 1–3 (Railway `DATABASE_URL` pooled?; does local `DATABASE_URL` = production branch?; Neon PITR/backup automation?); (c) free a Neon snapshot slot — `npm run db:backup` failed today with `snapshots limit exceeded`; only `backups/prisma-migrations-ledger-20260924-121314.json` exists as today's pre-surgery dump.
 2. Verify: `git status` clean, HEAD = §8 series tip, `git log origin/main..` empty; optional `npx prisma migrate status` → up to date.
-3. On user **"go"**: **§9 API Security Audit** — read `docs/Master Security Audit.md:416-457` fully first; inventory all endpoints (218 route files) + classify by risk; auth/authz/z-validation/output-encoding/methods/rate-limits/size/pagination/ownership/isolation/error-handling/exposure/replay/idempotency/logging; test BOLA/IDOR, injection, mass assignment, parameter pollution, unexpected methods, path traversal, SSRF, resource exhaustion, data exposure, function-level perms, API-key misuse, unauthenticated internal/debug/undocumented endpoints. Overlaps §5/§6/§7 — cross-reference rather than re-prove; report → `docs/audit/09-api-security.md`.
+3. §9 report + **AP-01…AP-06 fix pass complete** → `docs/audit/09-api-security.md` (findings marked Fixed) + `_endpoint-inventory.tsv` + source fixes + 3 unit tests + codemod (all **uncommitted**, 86 M + 6 ??). Gates green (lint/typecheck/test 1503/111). **Await user commit/push approval** (stage by explicit path; house rule: never `git add -A`). On approval: commit (suggest one group per finding or single §9 series) → push → then on user **"go"**: **§10 Input Validation and Injection** — `Master Security Audit.md:459-487` (SQLi/NoSQLi/command/template/XSS/CSV/path/SSRF/header/CRLF/deserialisation/prototype pollution; server-side allowlist + max-size; former 26 non-Zod routes now schema'd — payload-test against new schemas; `intParam` has no max — clamp in `src/lib/query.ts`).
 4. D-05 live role cutover only on fresh explicit approval (runbook `docs/playbook/database-roles.md`; after a real `db:backup` succeeds); M-05 RLS sequenced after that cutover.

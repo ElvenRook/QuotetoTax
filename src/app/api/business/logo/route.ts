@@ -4,6 +4,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { getBusinessLogo, setBusinessLogo, clearBusinessLogo } from "@/server/businesses";
 import { getClientIp, handleApiError, jsonError, jsonOk } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const ALLOWED = ["image/png", "image/jpeg", "image/webp"];
 
@@ -14,6 +15,8 @@ export async function POST(req: NextRequest) {
 
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "business:update");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     // Reject oversized bodies before buffering the multipart form — the
     // server would otherwise parse the whole request before we ever look at
@@ -81,6 +84,8 @@ export async function DELETE(req: NextRequest) {
 
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "business:update");
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const business = await clearBusinessLogo(session.user.id, businessId);
     await writeAudit({
       action: "business.logo_remove",

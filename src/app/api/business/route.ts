@@ -67,6 +67,8 @@ export async function PATCH(req: NextRequest) {
 
     const { session, businessId, orgId } = orgCtx;
     authorizeOrg(orgCtx, "business:update");
+    const _rl = rateLimitHeaders(`mut:patch:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const body = await readJson(req);
     const { profile, settings } = splitPatch(body);
 

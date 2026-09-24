@@ -4,6 +4,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { getReceipt, deleteReceipt } from "@/server/receipts";
 import { handleApiError, jsonOk, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 // GET /api/receipts/[id] — get receipt details
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -27,6 +28,8 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "receipt:delete");
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { id } = await params;
 
     await deleteReceipt(session.user.id, businessId, id);

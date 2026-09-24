@@ -5,6 +5,7 @@ import { getAssetForOwner, updateAsset, retireAsset } from "@/server/assets";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { z } from "zod";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const updateAssetSchema = z.object({
   name: z.string().min(1).max(200).optional(),
@@ -37,6 +38,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "asset:update");
+    const _rl = rateLimitHeaders(`mut:patch:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { id } = await params;
 
     const body = await readJson(req);
@@ -76,6 +79,8 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
 
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "asset:delete");
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { id } = await params;
 
     const asset = await retireAsset(session.user.id, businessId, id);

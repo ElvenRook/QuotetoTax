@@ -7,6 +7,7 @@ import { clientUpdateSchema } from "@/lib/validators";
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { broadcast } from "@/server/broadcast";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const updateSchema = clientUpdateSchema.extend({
   customValues: z.record(z.string().max(100), z.string().max(4000)).optional(),
@@ -43,6 +44,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const { session, businessId, orgId: _orgId } = orgCtx;
     authorizeOrg(orgCtx, "client:update");
+    const _rl = rateLimitHeaders(`mut:patch:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { id } = await params;
     const body = await readJson(req);
     const parsed = updateSchema.safeParse(body);
@@ -74,6 +77,8 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
 
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "client:delete");
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { id } = await params;
     await softDeleteClient(businessId, id);
     await writeAudit({

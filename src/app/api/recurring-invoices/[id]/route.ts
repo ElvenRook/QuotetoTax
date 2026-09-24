@@ -5,6 +5,7 @@ import { getRecurringInvoice, updateRecurringInvoice } from "@/server/recurring-
 import { getClientIp, handleApiError, jsonOk, readJson, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { recurringInvoicePatchSchema } from "@/lib/validators";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -26,6 +27,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "recurringInvoice:update");
+    const _rl = rateLimitHeaders(`mut:patch:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { id } = await params;
     const body = await readJson(req);
 

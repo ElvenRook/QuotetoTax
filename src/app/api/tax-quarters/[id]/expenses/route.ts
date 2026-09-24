@@ -1,9 +1,18 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { listExpenses, createExpense } from "@/server/tax-quarters";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
+import { rateLimitHeaders } from "@/server/rate-limit";
+
+const createExpenseSchema = z.object({
+  hmrcCategoryId: z.string().min(1),
+  description: z.string().refine((v) => v.trim().length > 0, "Description is required"),
+  date: z.string().min(1),
+  amountPence: z.number().int().min(1),
+});
 
 // GET /api/tax-quarters/[id]/expenses — list expenses for a quarter
 export async function GET(
@@ -33,28 +42,21 @@ export async function POST(
 
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "expense:create");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { id } = await params;
     const body = await readJson(req);
-
-    if (!body.hmrcCategoryId || typeof body.hmrcCategoryId !== "string") {
-      return jsonError("HMRC category is required", 400);
-    }
-    if (!body.description || typeof body.description !== "string" || !body.description.trim()) {
-      return jsonError("Description is required", 400);
-    }
-    if (!body.date || typeof body.date !== "string") {
-      return jsonError("Date is required", 400);
-    }
-    if (body.amountPence === undefined || typeof body.amountPence !== "number" || !Number.isInteger(body.amountPence) || body.amountPence <= 0) {
-      return jsonError("Amount must be a positive integer (pence)", 400);
+    const parsed = createExpenseSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
     }
 
-    const amountBig = BigInt(body.amountPence);
+    const amountBig = BigInt(parsed.data.amountPence);
     const expense = await createExpense(session.user.id, businessId, {
       taxQuarterId: id,
-      hmrcCategoryId: body.hmrcCategoryId,
-      date: new Date(body.date),
-      description: body.description,
+      hmrcCategoryId: parsed.data.hmrcCategoryId,
+      date: new Date(parsed.data.date),
+      description: parsed.data.description,
       amountPence: amountBig,
     });
 

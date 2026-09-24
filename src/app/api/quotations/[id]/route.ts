@@ -80,6 +80,8 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "quotation:delete");
     const { id } = await params;
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { setQuoteStatus } = await import("@/server/quotations");
     const quote = await setQuoteStatus(businessId, id, "ARCHIVED", session.user.id);
     await writeAudit({ action: "quotation.archive", userId: session.user.id, businessId: quote.businessId, metadata: { quotationId: quote.id, quoteNumber: quote.quoteNumber } });

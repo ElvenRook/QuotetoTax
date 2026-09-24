@@ -7,6 +7,7 @@ import { writeAudit } from "@/server/audit";
 import { db } from "@/server/db";
 import type { InvoiceLineItemInput } from "@/server/invoices";
 import { invoicePatchSchema } from "@/lib/validators";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 // GET /api/credit-notes/[id]
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -33,6 +34,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "invoice:update");
+    const _rl = rateLimitHeaders(`mut:patch:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { id } = await params;
     const body = await readJson(req);
 
@@ -97,6 +100,8 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
 
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "invoice:delete");
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { id } = await params;
 
     const creditNote = await getInvoiceForOwner(session.user.id, businessId, id);

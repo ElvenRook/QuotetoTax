@@ -4,6 +4,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { createGpsLog, listGpsLogs } from "@/server/time-tracking";
 import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { z } from "zod";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const gpsLogCreateSchema = z.object({
   timeEntryId: z.string().min(1),
@@ -36,6 +37,8 @@ export async function POST(req: NextRequest) {
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "time-entries:create");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const body = await readJson(req);
     const parsed = gpsLogCreateSchema.safeParse(body);

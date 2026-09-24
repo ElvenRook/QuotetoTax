@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { destroyPortalSession, extractPortalToken, PORTAL_SESSION_COOKIE } from "@/server/client-auth";
 import { handleApiError } from "@/server/api-utils";
+import { rateLimitHeaders, getClientIp } from "@/server/rate-limit";
 import { env } from "@/lib/env";
 
 /**
@@ -10,6 +11,9 @@ import { env } from "@/lib/env";
  */
 export async function POST(req: NextRequest) {
   try {
+    const _rl = rateLimitHeaders(`mut:post:${getClientIp(req) ?? "anon"}`, { limit: 30, windowMs: 60_000 });
+    if (_rl) return _rl;
+
     const cookieHeader = req.headers.get("cookie");
     const token = extractPortalToken(cookieHeader);
 

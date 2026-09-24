@@ -5,6 +5,7 @@ import { uploadReceipt } from "@/server/tax-quarters";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { getClientIp } from "@/server/api-utils";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const MAX_BODY_BYTES = 12 * 1024 * 1024; // 12 MB (slightly larger than the 10 MB file limit)
 
@@ -16,6 +17,8 @@ export async function POST(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "expense:update");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { expenseId } = await params;
 
     const contentType = req.headers.get("content-type") ?? "";

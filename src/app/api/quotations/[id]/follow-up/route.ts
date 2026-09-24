@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { sendQuoteFollowUp } from "@/server/email";
@@ -6,6 +7,10 @@ import { handleApiError, jsonOk, jsonError, getClientIp, readJson } from "@/serv
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 import { db } from "@/server/db";
+
+const followUpSchema = z.object({
+  message: z.string().optional(),
+});
 
 // POST /api/quotations/[id]/follow-up — send a follow-up email for a SENT quotation.
 // Rate limit: 1 follow-up per quote per day.
@@ -35,7 +40,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const body = (await readJson(req).catch(() => ({}))) as Record<string, unknown>;
-    const message = typeof body?.message === "string" ? body.message : undefined;
+    const parsed = followUpSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
+    const message = parsed.data.message;
 
     const result = await sendQuoteFollowUp(session.user.id, businessId, id, { message });
 

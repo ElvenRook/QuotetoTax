@@ -504,8 +504,9 @@ export async function listCertificates(
   businessId: string,
   opts: ListCertificatesOpts = {},
 ): Promise<{ items: CertificateDto[]; total: number }> {
-  const take = opts.take ?? 50;
-  const skip = opts.skip ?? 0;
+  // AP-02: clamp pagination — align with listClients/listInvoices (max 100)
+  const take = Math.min(Math.max(opts.take ?? 50, 1), 100);
+  const skip = Math.max(opts.skip ?? 0, 0);
 
   const where: Record<string, unknown> = { businessId };
 

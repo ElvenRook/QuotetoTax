@@ -4,6 +4,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { getOrCreateTimeTrackingSettings, updateTimeTrackingSettings } from "@/server/time-tracking";
 import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { timeTrackingSettingsPatchSchema } from "@/lib/validators";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 // GET /api/time-tracking/settings
 export async function GET() {
@@ -23,6 +24,8 @@ export async function PATCH(req: NextRequest) {
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "settings:update");
+    const _rl = rateLimitHeaders(`mut:patch:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const body = await readJson(req);
     const parsed = timeTrackingSettingsPatchSchema.safeParse(body);

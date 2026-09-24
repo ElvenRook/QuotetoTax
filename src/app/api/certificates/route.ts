@@ -5,6 +5,7 @@ import { createCertificate, listCertificates, type CertificateType } from "@/ser
 import { handleApiError, jsonOk, jsonError, readJson, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { certificateCreateSchema } from "@/lib/validators";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 // GET /api/certificates — list certificates
 export async function GET(req: NextRequest) {
@@ -46,6 +47,8 @@ export async function POST(req: NextRequest) {
     const orgCtx = await requireOrg();
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "certificate:create");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const body = await readJson(req);
     const parsed = certificateCreateSchema.safeParse(body);

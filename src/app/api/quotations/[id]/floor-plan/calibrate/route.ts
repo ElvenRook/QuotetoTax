@@ -1,10 +1,16 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { updateCalibration } from "@/server/floor-plans";
+
+const calibrateSchema = z.object({
+  calibrationScalePxPerM: z.number().positive(),
+  calibrationNote: z.string().default(""),
+});
 
 /** PATCH /api/quotations/[id]/floor-plan/calibrate — update calibration data */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -17,12 +23,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (rl) return rl;
 
     const body = await readJson(req);
-    const scalePxPerM = body.calibrationScalePxPerM;
-    if (typeof scalePxPerM !== "number" || scalePxPerM <= 0) {
-      return jsonError("calibrationScalePxPerM must be a positive number", 400);
+    const parsed = calibrateSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
     }
 
-    const note = typeof body.calibrationNote === "string" ? body.calibrationNote : "";
+    const scalePxPerM = parsed.data.calibrationScalePxPerM;
+    const note = parsed.data.calibrationNote;
 
     const floorPlan = await updateCalibration(org.businessId, id, scalePxPerM, note);
 

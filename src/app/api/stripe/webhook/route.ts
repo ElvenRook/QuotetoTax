@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { handleApiError, jsonError, jsonOk } from "@/server/api-utils";
+import { rateLimitHeaders, getClientIp } from "@/server/rate-limit";
 import {
   verifyStripeWebhook,
   handleStripeWebhook,
@@ -17,6 +18,10 @@ export const runtime = "nodejs";
  */
 export async function POST(req: NextRequest) {
   try {
+    // Signature is the real gate; this only blunts unsigned flood traffic
+    const _rl = rateLimitHeaders(`mut:post:${getClientIp(req) ?? "anon"}`, { limit: 120, windowMs: 60_000 });
+    if (_rl) return _rl;
+
     const businessId = req.nextUrl.searchParams.get("businessId");
 
     const body = await req.text();

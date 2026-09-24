@@ -4,6 +4,8 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { db } from "@/server/db";
 import { parseTaxYear, toPence } from "@/server/tax-helpers";
+import { z } from "zod";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const ALLOWANCE_TYPES = [
   "AIA",
@@ -20,6 +22,27 @@ type AllowanceType = (typeof ALLOWANCE_TYPES)[number];
 function isAllowanceType(v: unknown): v is AllowanceType {
   return typeof v === "string" && (ALLOWANCE_TYPES as readonly string[]).includes(v);
 }
+
+const moneyValue = z.union([z.number(), z.string()]).optional();
+
+const CreateClaimSchema = z.object({
+  assetName: z.string().min(1),
+  allowanceType: z.string().optional(),
+  originalCostPence: moneyValue,
+  poolValuePence: moneyValue,
+  claimAmountPence: moneyValue,
+});
+
+const UpdateClaimSchema = z.object({
+  id: z.string().min(1),
+  assetName: z.string().optional(),
+  allowanceType: z.string().optional(),
+  originalCostPence: moneyValue,
+  poolValuePence: moneyValue,
+  claimAmountPence: moneyValue,
+});
+
+const IdSchema = z.object({ id: z.string().min(1) });
 
 function toRow(r: {
   id: string;
@@ -67,9 +90,15 @@ export async function POST(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
     const body = await req.json();
+    const parsed = CreateClaimSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
     if (!body.assetName || typeof body.assetName !== "string") {
       return jsonError("assetName is required");
@@ -102,9 +131,15 @@ export async function PUT(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:put:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
     const body = await req.json();
+    const parsed = UpdateClaimSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
     if (!body.id || typeof body.id !== "string") {
       return jsonError("id is required in the request body");
@@ -143,9 +178,15 @@ export async function DELETE(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
     const body = await req.json();
+    const parsed = IdSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
     if (!body.id || typeof body.id !== "string") {
       return jsonError("id is required in the request body");

@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import {
@@ -11,6 +12,11 @@ import { buildYearToDateSummary } from "@/lib/calc/quarterly";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { getBusinessWithSettings } from "@/server/businesses";
+import { rateLimitHeaders } from "@/server/rate-limit";
+
+const ensureQuartersSchema = z.object({
+  taxYear: z.number().int().min(2000).max(2100),
+});
 
 // GET /api/tax-quarters?taxYear=2026 — list quarters, optionally filtered by year
 // GET /api/tax-quarters?summary=true&taxYear=2026 — return year-to-date summary
@@ -68,12 +74,14 @@ export async function POST(req: NextRequest) {
 
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const body = await readJson(req);
-    const taxYear = Number(body.taxYear);
-
-    if (!Number.isFinite(taxYear) || taxYear < 2000 || taxYear > 2100) {
-      return jsonError("Invalid tax year", 400);
+    const parsed = ensureQuartersSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
     }
+    const { taxYear } = parsed.data;
 
     const quarters = await ensureTaxQuartersForYear(session.user.id, businessId, taxYear);
     await writeAudit({

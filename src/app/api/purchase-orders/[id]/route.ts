@@ -84,6 +84,9 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     authorizeOrg(org, "job:delete");
     const { id } = await params;
 
+    const rl = rateLimitHeaders(`mut:delete:${org.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (rl) return rl;
+
     await deletePurchaseOrder(
       org.businessId,
       id,

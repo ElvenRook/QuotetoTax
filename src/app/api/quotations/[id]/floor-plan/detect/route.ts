@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -6,6 +7,11 @@ import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils"
 import { writeAudit } from "@/server/audit";
 import { getFloorPlan, updateFloorPlanStatus, saveDetectedRooms } from "@/server/floor-plans";
 import { detectRoomsFromFloorPlan } from "@/server/ai/floor-plan";
+
+const detectSchema = z.object({
+  calibrationScalePxPerM: z.number().nullish(),
+  calibrationNote: z.string().optional(),
+});
 
 /** POST /api/quotations/[id]/floor-plan/detect — trigger AI room detection */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -22,8 +28,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!floorPlan) return jsonError("No floor plan found for this quotation", 404);
 
     const body = await readJson(req);
-    const calibrationScale = typeof body.calibrationScalePxPerM === "number" ? body.calibrationScalePxPerM : undefined;
-    const calibrationNote = typeof body.calibrationNote === "string" ? body.calibrationNote : undefined;
+    const parsed = detectSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
+    const calibrationScale = parsed.data.calibrationScalePxPerM ?? undefined;
+    const calibrationNote = parsed.data.calibrationNote;
 
     await updateFloorPlanStatus(floorPlan.id, "DETECTING");
 

@@ -5,6 +5,7 @@ import { createCertificate, uploadCertificate, type CertificateType } from "@/se
 import { handleApiError, jsonOk, jsonError, readJson, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { certificateCreateSchema } from "@/lib/validators";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 // POST /api/certificates/create — create certificate (JSON or FormData with optional file)
 export async function POST(req: NextRequest) {
@@ -12,6 +13,8 @@ export async function POST(req: NextRequest) {
     const orgCtx = await requireOrg();
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "certificate:create");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const contentType = req.headers.get("content-type") || "";
 

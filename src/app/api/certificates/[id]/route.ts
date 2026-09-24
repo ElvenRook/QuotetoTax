@@ -5,6 +5,7 @@ import { getCertificate, updateCertificate, deleteCertificate } from "@/server/c
 import { handleApiError, jsonOk, readJson, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { certificateUpdateSchema } from "@/lib/validators";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 // GET /api/certificates/:id — get certificate detail
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -28,6 +29,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const orgCtx = await requireOrg();
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "certificate:update");
+    const _rl = rateLimitHeaders(`mut:patch:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const body = await readJson(req);
     const parsed = certificateUpdateSchema.safeParse(body);
@@ -59,6 +62,8 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     const orgCtx = await requireOrg();
     const { session, businessId } = orgCtx;
     authorizeOrg(orgCtx, "certificate:delete");
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     await deleteCertificate(businessId, id);
 

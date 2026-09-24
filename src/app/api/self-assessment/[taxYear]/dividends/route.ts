@@ -4,6 +4,30 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { db } from "@/server/db";
 import { parseTaxYear, toPence, toDate } from "@/server/tax-helpers";
+import { z } from "zod";
+import { rateLimitHeaders } from "@/server/rate-limit";
+
+const moneyValue = z.union([z.number(), z.string()]).optional();
+const dateString = z.string().nullable().optional();
+
+const CreateDividendSchema = z.object({
+  companyName: z.string().min(1),
+  shareClass: z.string().nullable().optional(),
+  amountPence: moneyValue,
+  taxCreditPence: moneyValue,
+  paymentDate: dateString,
+});
+
+const UpdateDividendSchema = z.object({
+  id: z.string().min(1),
+  companyName: z.string().optional(),
+  shareClass: z.string().nullable().optional(),
+  amountPence: moneyValue,
+  taxCreditPence: moneyValue,
+  paymentDate: dateString,
+});
+
+const IdSchema = z.object({ id: z.string().min(1) });
 
 // GET /api/self-assessment/[taxYear]/dividends — list dividend records
 export async function GET(
@@ -42,9 +66,15 @@ export async function POST(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
     const body = await req.json();
+    const parsed = CreateDividendSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
     if (!body.companyName || typeof body.companyName !== "string") {
       return jsonError("companyName is required");
@@ -83,9 +113,15 @@ export async function PUT(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:put:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
     const body = await req.json();
+    const parsed = UpdateDividendSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
     if (!body.id || typeof body.id !== "string") {
       return jsonError("id is required in the request body");
@@ -131,9 +167,15 @@ export async function DELETE(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:create");
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId } = orgCtx;
     const taxYear = parseTaxYear((await params).taxYear);
     const body = await req.json();
+    const parsed = IdSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError("Invalid input", 422, parsed.error.flatten().fieldErrors);
+    }
 
     if (!body.id || typeof body.id !== "string") {
       return jsonError("id is required in the request body");

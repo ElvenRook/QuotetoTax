@@ -8,6 +8,7 @@ import { importFromQuickBooks } from "@/server/import/quickbooks";
 import { importFromFreeAgent } from "@/server/import/freeagent";
 import { z } from "zod";
 import { log } from "@/lib/log";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const PROVIDERS: OAuthProvider[] = ["xero", "quickbooks", "freeagent"];
 
@@ -29,6 +30,8 @@ export async function POST(
 
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "settings:manage");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { businessId, orgId, session } = orgCtx;
     const userId = session.user.id;
     const rawBody = await readJson(request);

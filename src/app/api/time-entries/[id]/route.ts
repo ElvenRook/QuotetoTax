@@ -5,6 +5,7 @@ import { deleteTimeEntry, getTimeEntry, updateTimeEntry } from "@/server/time-tr
 import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { timeEntryPatchSchema } from "@/lib/validators";
 import { broadcast } from "@/server/broadcast";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 // GET /api/time-entries/[id]
 export async function GET(
@@ -31,6 +32,8 @@ export async function PATCH(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "time-entries:update");
+    const _rl = rateLimitHeaders(`mut:patch:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const { id } = await params;
     const body = await readJson(req);
@@ -55,6 +58,8 @@ export async function DELETE(
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "time-entries:delete");
+    const _rl = rateLimitHeaders(`mut:delete:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const { id } = await params;
     await deleteTimeEntry(orgCtx.businessId, id, orgCtx.session.user.id);

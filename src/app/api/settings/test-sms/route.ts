@@ -4,6 +4,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { sendTestSms } from "@/server/sms-senders";
 import { z } from "zod";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const testSmsSchema = z.object({
   to: z.string().min(8).max(20), // E.164 phone number
@@ -14,6 +15,8 @@ export async function POST(req: NextRequest) {
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "settings:read");
+    const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
 
     const body = await readJson(req);
     const parsed = testSmsSchema.safeParse(body);

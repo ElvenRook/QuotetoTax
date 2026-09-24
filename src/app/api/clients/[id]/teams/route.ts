@@ -4,6 +4,7 @@ import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { setClientTeams, getClientTeamIds } from "@/server/clients";
 import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
+import { rateLimitHeaders } from "@/server/rate-limit";
 
 const setTeamsSchema = z.object({
   teamIds: z.array(z.string()),
@@ -27,6 +28,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "client:update");
+    const _rl = rateLimitHeaders(`mut:put:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
+    if (_rl) return _rl;
     const { id } = await params;
     const body = await readJson(req);
     const parsed = setTeamsSchema.safeParse(body);
