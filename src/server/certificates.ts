@@ -357,6 +357,15 @@ export async function createCertificate(
   }
 
   const cert = await db.$transaction(async (tx) => {
+    if (input.clientId) {
+      const client = await tx.client.findFirst({ where: { id: input.clientId, businessId, deletedAt: null } });
+      if (!client) throw new ApiError("Client not found", 404);
+    }
+    if (input.quotationId) {
+      const quotation = await tx.quotation.findFirst({ where: { id: input.quotationId, businessId } });
+      if (!quotation) throw new ApiError("Quotation not found", 404);
+    }
+
     const certificateNumber = await generateCertificateNumberTx(tx, businessId, input.certificateType);
 
     const business = await tx.business.findUnique({
@@ -409,8 +418,24 @@ export async function updateCertificate(
 
     const data: Record<string, unknown> = {};
 
-    if (input.clientId !== undefined) data.clientId = input.clientId || null;
-    if (input.quotationId !== undefined) data.quotationId = input.quotationId || null;
+    if (input.clientId !== undefined) {
+      if (input.clientId) {
+        const client = await tx.client.findFirst({ where: { id: input.clientId, businessId, deletedAt: null } });
+        if (!client) throw new ApiError("Client not found", 404);
+        data.clientId = input.clientId;
+      } else {
+        data.clientId = null;
+      }
+    }
+    if (input.quotationId !== undefined) {
+      if (input.quotationId) {
+        const quotation = await tx.quotation.findFirst({ where: { id: input.quotationId, businessId } });
+        if (!quotation) throw new ApiError("Quotation not found", 404);
+        data.quotationId = input.quotationId;
+      } else {
+        data.quotationId = null;
+      }
+    }
     if (input.customLabel !== undefined) data.customLabel = input.customLabel || null;
     if (input.status !== undefined) data.status = input.status;
     if (input.inspectionDate !== undefined) {
