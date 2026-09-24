@@ -295,7 +295,13 @@ export async function updateRecurringInvoice(
     if (patch.title !== undefined) data.title = patch.title.trim();
     if (patch.description !== undefined) data.description = patch.description;
     if (patch.clientId !== undefined) {
-      data.client = patch.clientId ? { connect: { id: patch.clientId } } : { disconnect: true };
+      if (patch.clientId) {
+        const client = await tx.client.findFirst({ where: { id: patch.clientId, businessId, deletedAt: null } });
+        if (!client) throw new ApiError("Client not found", 404);
+        data.client = { connect: { id: patch.clientId } };
+      } else {
+        data.client = { disconnect: true };
+      }
     }
     if (patch.isCisReverseCharge !== undefined) data.isCisReverseCharge = patch.isCisReverseCharge;
     if (patch.cisDeductionRate !== undefined) data.cisDeductionRate = patch.cisDeductionRate;

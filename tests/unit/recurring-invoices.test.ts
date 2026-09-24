@@ -1,4 +1,24 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("@/lib/env", () => ({
+  env: { webhookSecret: "test-secret", appUrl: "http://localhost:3000" },
+  isEmailConfigured: () => false,
+  assertEnvOk: () => {},
+}));
+
+const dbMock = vi.hoisted(() => ({
+  $transaction: vi.fn((fn: (tx: typeof dbMock) => Promise<unknown>) => fn(dbMock)),
+  client: {
+    findFirst: vi.fn(),
+  },
+  recurringInvoice: {
+    findFirst: vi.fn(),
+    update: vi.fn(),
+  },
+}));
+vi.mock("@/server/db", () => ({ db: dbMock }));
+
+import { updateRecurringInvoice } from "@/server/recurring-invoices";
 
 // ---- Helpers ----
 function baseRecurring(overrides: Record<string, unknown> = {}) {
@@ -218,5 +238,90 @@ describe("recurring invoice line items", () => {
   it("can have unit cost", () => {
     const li = { unitCostPence: 15000, quantity: 2, description: "Materials", vatRateBp: 2000 };
     expect(li.unitCostPence).toBe(15000);
+  });
+});
+
+// ---- M-01: update clientId must be tenant-scoped ----
+describe("updateRecurringInvoice — clientId tenant validation (M-01)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    dbMock.$transaction.mockImplementation((fn) => fn(dbMock) as never);
+  });
+
+  const existingActive = {
+    id: "rec_1",
+    businessId: "biz_1",
+    status: "ACTIVE",
+    frequency: "MONTHLY",
+    interval: 1,
+    dayOfMonth: null,
+    startAt: new Date("2026-01-15"),
+  };
+
+  function updatedRow(overrides: Record<string, unknown> = {}) {
+    return {
+      id: "rec_1",
+      businessId: "biz_1",
+      clientId: "client-own",
+      title: "Monthly retainer",
+      description: "",
+      currency: "GBP",
+      isCisReverseCharge: false,
+      cisDeductionRate: 2000,
+      frequency: "MONTHLY",
+      interval: 1,
+      dayOfMonth: null,
+      startAt: new Date("2026-01-15"),
+      endAfterCount: null,
+      endAt: null,
+      generatedCount: 0,
+      status: "ACTIVE",
+      cancelledAt: null,
+      cancelledReason: null,
+      pausedAt: null,
+      nextRunAt: new Date("2026-02-15"),
+      lastRunAt: null,
+      remindDaysBefore: 3,
+      createdById: "user-1",
+      createdAt: new Date("2026-01-15"),
+      updatedAt: new Date("2026-01-15"),
+      client: { id: "client-own", name: "Own Client", companyName: null, email: "own@example.test" },
+      lineItems: [],
+      _count: { generatedInvoices: 0 },
+      ...overrides,
+    };
+  }
+
+  it("rejects a clientId that does not belong to the business", async () => {
+    vi.mocked(dbMock.recurringInvoice.findFirst).mockResolvedValue(existingActive as never);
+    vi.mocked(dbMock.client.findFirst).mockResolvedValue(null as never);
+
+    await expect(
+      updateRecurringInvoice("user-1", "biz_1", "rec_1", { clientId: "foreign-client" }),
+    ).rejects.toThrow("Client not found");
+    expect(dbMock.client.findFirst).toHaveBeenCalledWith({
+      where: { id: "foreign-client", businessId: "biz_1", deletedAt: null },
+    });
+    expect(dbMock.recurringInvoice.update).not.toHaveBeenCalled();
+  });
+
+  it("accepts a clientId that belongs to the business", async () => {
+    vi.mocked(dbMock.recurringInvoice.findFirst).mockResolvedValue(existingActive as never);
+    vi.mocked(dbMock.client.findFirst).mockResolvedValue({ id: "client-own" } as never);
+    vi.mocked(dbMock.recurringInvoice.update).mockResolvedValue(updatedRow() as never);
+
+    const result = await updateRecurringInvoice("user-1", "biz_1", "rec_1", { clientId: "client-own" });
+    expect(result.clientId).toBe("client-own");
+    expect(dbMock.recurringInvoice.update).toHaveBeenCalledOnce();
+  });
+
+  it("allows clearing clientId with null without a client lookup", async () => {
+    vi.mocked(dbMock.recurringInvoice.findFirst).mockResolvedValue(existingActive as never);
+    vi.mocked(dbMock.recurringInvoice.update).mockResolvedValue(updatedRow({ clientId: null, client: null }) as never);
+
+    const result = await updateRecurringInvoice("user-1", "biz_1", "rec_1", { clientId: null });
+    expect(result.id).toBe("rec_1");
+    expect(dbMock.client.findFirst).not.toHaveBeenCalled();
+    expect(dbMock.recurringInvoice.update).toHaveBeenCalledOnce();
   });
 });
