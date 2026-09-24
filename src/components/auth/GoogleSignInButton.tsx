@@ -3,12 +3,14 @@
 import { useState, useTransition } from "react";
 import { signIn } from "@/lib/auth-client";
 
-const googleAuthEnabled = Boolean(process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED);
+const googleAuthEnabled = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
 
 /**
  * "Continue with Google" button — hidden unless the deployment sets
- * NEXT_PUBLIC_GOOGLE_AUTH_ENABLED (server-side GOOGLE_CLIENT_ID/SECRET gate
- * the actual provider registration in src/server/auth.ts).
+ * NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true (exact string; "false"/"1"/unset all
+ * hide it). Server-side GOOGLE_CLIENT_ID/SECRET gate the actual provider
+ * registration in src/server/auth.ts — without them the button shows but the
+ * click returns a friendly error, so keep all three vars in sync.
  */
 export function GoogleSignInButton({ next, className }: { next: string; className?: string }) {
   const [error, setError] = useState<string | null>(null);
