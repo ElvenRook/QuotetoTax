@@ -1,17 +1,17 @@
 "use client";
 
 import { useMemo } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, LogOut, CircleHelp, Wallet, Car, Briefcase, Landmark, Calculator, FileImage, FileSpreadsheet, ClipboardList, Package, Search, Truck, ShoppingCart, Shield, Clock, Database } from "lucide-react";
+import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, CircleHelp, Wallet, Car, Briefcase, Landmark, Calculator, FileImage, FileSpreadsheet, ClipboardList, Package, Search, Truck, ShoppingCart, Shield, Clock, Database } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { can, toAppRole } from "@/lib/rbac-utils";
-import { signOut } from "@/lib/auth-client";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { OrgSwitcher, OrgSwitcherMobile } from "@/components/org/OrgSwitcher";
 import { TeamSwitcher, TeamSwitcherMobile } from "@/components/team/TeamSwitcher";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { SessionWarningBanner } from "@/components/layout/SessionWarningBanner";
+import { UserMenu } from "@/components/layout/UserMenu";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, permission: "dashboard:visibility" },
@@ -67,7 +67,6 @@ export function AppShell({
   customPermissions?: string[];
 }) {
   const pathname = usePathname();
-  const router = useRouter();
   const role = toAppRole(roleProp);
   const perms = useMemo(() => customPermissions ?? [], [customPermissions]);
 
@@ -86,12 +85,6 @@ export function AppShell({
     () => MOBILE_NAV.filter((item) => can(role, item.permission, perms)),
     [role, perms],
   );
-
-  async function handleSignOut() {
-    await signOut();
-    router.push("/auth/signin");
-    router.refresh();
-  }
 
   return (
     <div className="min-h-screen supports-[min-height:100dvh]:min-h-dvh bg-slate-50 dark:bg-zinc-950">
@@ -166,13 +159,7 @@ export function AppShell({
             >
               <Search className="size-4" aria-hidden /> <kbd className="hidden rounded border border-slate-200 px-1 py-0.5 text-[10px] font-medium text-slate-400 dark:border-zinc-700 dark:text-zinc-500 lg:inline">Ctrl K</kbd>
             </button>
-            <button
-              onClick={handleSignOut}
-              className="flex h-9 items-center gap-2 text-sm text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-              type="button"
-            >
-              <LogOut className="size-4" aria-hidden /> Sign out
-            </button>
+            <UserMenu variant="sidebar" role={roleProp} businessName={businessName} />
           </div>
         </div>
       </aside>
@@ -199,13 +186,7 @@ export function AppShell({
               <CircleHelp className="size-5" aria-hidden />
             </Link>
           )}
-          <button
-            onClick={handleSignOut}
-            className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-            aria-label="Sign out"
-          >
-            <LogOut className="size-5" aria-hidden />
-          </button>
+          <UserMenu variant="topbar" role={roleProp} businessName={businessName} />
         </div>
       </header>
 

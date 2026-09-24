@@ -113,10 +113,24 @@ export async function POST(req: NextRequest) {
     return res;
   }
 
+  // Password complexity: same policy on in-session password change
+  // (not a Turnstile path — session-authenticated + rate-limited by Better Auth).
+  if (path.endsWith("/change-password")) {
+    const ip = getClientIp(req) ?? "unknown";
+    const { newPassword } = await readAuthBody(req);
+    if (newPassword) {
+      const complexityError = validatePasswordComplexity(newPassword);
+      if (complexityError) {
+        await writeAudit({ action: "auth.complexity_blocked", ip, metadata: { route: path } });
+        return NextResponse.json({ ok: false, error: complexityError, message: complexityError }, { status: 400 });
+      }
+    }
+  }
+
   return authPost(req);
 }
 
-async function readAuthBody(req: NextRequest): Promise<{ email: string | null; cfTurnstileToken: string | null; password: string | null }> {
+async function readAuthBody(req: NextRequest): Promise<{ email: string | null; cfTurnstileToken: string | null; password: string | null; newPassword: string | null }> {
   try {
     const clone = req.clone();
     const text = await clone.text();
@@ -125,9 +139,10 @@ async function readAuthBody(req: NextRequest): Promise<{ email: string | null; c
       email: typeof body?.email === "string" ? body.email : null,
       cfTurnstileToken: typeof body?.cfTurnstileToken === "string" ? body.cfTurnstileToken : null,
       password: typeof body?.password === "string" ? body.password : null,
+      newPassword: typeof body?.newPassword === "string" ? body.newPassword : null,
     };
   } catch {
-    return { email: null, cfTurnstileToken: null, password: null };
+    return { email: null, cfTurnstileToken: null, password: null, newPassword: null };
   }
 }
 

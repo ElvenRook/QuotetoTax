@@ -14,6 +14,7 @@ export const {
   useSession,
   requestPasswordReset,
   resetPassword,
+  changePassword,
   listSessions,
   revokeSession,
   revokeSessions,
