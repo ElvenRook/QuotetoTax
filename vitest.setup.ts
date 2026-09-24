@@ -2,6 +2,14 @@ import "@testing-library/jest-dom/vitest";
 import { vi } from "vitest";
 import { type ReactNode } from "react";
 
+// D-02: the Prisma datasource declares directUrl = env("DATABASE_URL_DIRECT").
+// Derive it from DATABASE_URL when only the pooled URL is present so schema-
+// loading commands (db push in DB-backed suites) never fail P1012. dotenv is
+// not loaded by vitest itself; CI sets DATABASE_URL in the job env.
+if (process.env.DATABASE_URL && !process.env.DATABASE_URL_DIRECT) {
+  process.env.DATABASE_URL_DIRECT = process.env.DATABASE_URL.replace("-pooler.", ".");
+}
+
 // Global mock: server-only throws at import time in vitest's Node environment.
 // Individual test files that need real server modules (integration tests with
 // their own DB) can override with vi.mock("server-only", ...) at the top.

@@ -50,6 +50,9 @@ export function createPgTestDb(label: string): PgTestDb {
   }
   url.searchParams.set("schema", schema);
   process.env.DATABASE_URL = url.toString();
+  // D-02: keep directUrl in lockstep so db push (which uses directUrl when
+  // declared) targets the same throwaway schema on the direct endpoint.
+  process.env.DATABASE_URL_DIRECT = url.toString();
 
   // assertEnvOk() throws at import of src/server/auth.ts when missing — CI
   // checks jobs may not set it, and these suites never verify real sessions.

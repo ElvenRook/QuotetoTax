@@ -60,6 +60,9 @@ export default defineConfig({
     timeout: 180_000,
     env: {
       DATABASE_URL: databaseUrl,
+      // D-02: datasource directUrl — same stripped URL so any migrate/db-push
+      // path inside the e2e server never hits the pooler.
+      DATABASE_URL_DIRECT: databaseUrl,
       BETTER_AUTH_SECRET: authSecret,
       APP_URL: BASE_URL,
       // Blank the Turnstile keys so the e2e server neither renders the widget

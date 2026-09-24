@@ -43,6 +43,9 @@ if ($env:DATABASE_URL.Contains("-pooler.")) {
   $env:DATABASE_URL = $env:DATABASE_URL.Replace("-pooler.", ".")
 }
 
+# D-02: datasource directUrl — point it at the same direct URL we just ensured.
+$env:DATABASE_URL_DIRECT = $env:DATABASE_URL
+
 # Force-refresh the owner password hash to the documented seed constant so
 # Playwright can always sign in. NOTE: hashPassword is plain salted scrypt and
 # is NOT keyed to BETTER_AUTH_SECRET (audit S-08) — the refresh guarantees the
