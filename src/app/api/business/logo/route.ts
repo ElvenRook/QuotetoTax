@@ -5,6 +5,7 @@ import { getBusinessLogo, setBusinessLogo, clearBusinessLogo } from "@/server/bu
 import { getClientIp, handleApiError, jsonError, jsonOk, requireContentLength } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { rateLimitHeaders } from "@/server/rate-limit";
+import { sniffMimeType } from "@/lib/sniff";
 
 const ALLOWED = ["image/png", "image/jpeg", "image/webp"];
 
@@ -33,7 +34,7 @@ export async function POST(req: NextRequest) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    const type = sniffType(buffer);
+    const type = sniffMimeType(buffer);
     if (!type || !ALLOWED.includes(type)) {
       return jsonError("Logo must be a valid PNG, JPEG or WebP image", 400);
     }
@@ -95,12 +96,4 @@ export async function DELETE(req: NextRequest) {
   } catch (e) {
     return handleApiError(e);
   }
-}
-
-function sniffType(buffer: Buffer): string | null {
-  const sig = buffer.subarray(0, 8).toString("hex");
-  if (sig.startsWith("89504e470d0a1a0a")) return "image/png";
-  if (sig.startsWith("ffd8ff")) return "image/jpeg";
-  if (sig.startsWith("52494646")) return "image/webp";
-  return null;
 }

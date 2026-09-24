@@ -4,6 +4,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError } from "@/server/api-utils";
 import { getReceipt } from "@/server/receipts";
 import { readAttachmentFile } from "@/server/storage";
+import { contentDisposition } from "@/lib/files";
 
 /** GET /api/receipts/[id]/image — serve the receipt image file */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -23,7 +24,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         "Content-Type": receipt.mimeType,
         "Cache-Control": "private, max-age=86400",
         "X-Content-Type-Options": "nosniff",
-        "Content-Disposition": `inline; filename="${encodeURIComponent(receipt.originalFilename)}"`,
+        "Content-Disposition": contentDisposition("inline", receipt.originalFilename),
       },
     });
   } catch (e) {

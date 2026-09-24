@@ -378,7 +378,7 @@ export async function uploadReceipt(
     await deleteAttachmentFile(expense.receiptPath).catch((e) => log("warn", "fire_and_forget.exp_receipt_file_delete_failed", { error: e instanceof Error ? e.message : String(e) }));
   }
 
-  const relPath = await saveAttachmentFile(businessId, `expense-${expenseId}`, filename, buffer);
+  const relPath = await saveAttachmentFile(businessId, `expense-${expenseId}`, filename, buffer, detectedType);
 
   return db.businessExpense.update({
     where: { id: expenseId },

@@ -8,6 +8,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { env } from "@/lib/env";
+import { extensionForMimeType, safeExtensionForFilename } from "@/lib/files";
 
 /** Resolve and ensure the storage directory exists. */
 export async function getStorageDir(): Promise<string> {
@@ -28,31 +29,34 @@ function assertSafePath(baseDir: string, relativePath: string): void {
   }
 }
 
-/** Strip potentially dangerous characters from a filename, keeping only safe chars. */
-function safeFilename(original: string): string {
-  const ext = path.extname(original).toLowerCase();
-  const base = path.basename(original, ext)
-    .replace(/[^a-zA-Z0-9_\- ]/g, "_")
-    .slice(0, 80);
-  return `${base || "file"}${ext}`;
-}
-
-/** Compute a unique relative path: {businessId}/{quoteId}/{cuid}.{ext} */
-export function attachmentRelativePath(businessId: string, quoteId: string, originalFilename: string): string {
+/** Compute a unique relative path: {businessId}/{quoteId}/{uuid}.{ext}.
+ * The extension derives from the *validated* MIME type — never the client
+ * filename — so a PNG uploaded as `evil.html` is stored as `{uuid}.png` (FU-02).
+ * Falls back to an allow-listed extension from the filename when no MIME is
+ * supplied, degrading to `.bin` otherwise. */
+export function attachmentRelativePath(
+  businessId: string,
+  quoteId: string,
+  originalFilename: string,
+  mimeType?: string | null,
+): string {
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 24);
-  const safe = safeFilename(originalFilename);
-  return path.join(businessId, quoteId, `${id}${path.extname(safe)}`).replace(/\\/g, "/");
+  const ext = mimeType ? extensionForMimeType(mimeType) : safeExtensionForFilename(originalFilename);
+  return path.join(businessId, quoteId, `${id}${ext}`).replace(/\\/g, "/");
 }
 
-/** Save a file buffer to the storage directory. Returns the relative path. */
+/** Save a file buffer to the storage directory. Returns the relative path.
+ * Pass the already-validated MIME type so the on-disk extension is derived
+ * from content, not from the client filename. */
 export async function saveAttachmentFile(
   businessId: string,
   quoteId: string,
   originalFilename: string,
   buffer: Buffer,
+  mimeType?: string | null,
 ): Promise<string> {
   const baseDir = await getStorageDir();
-  const relPath = attachmentRelativePath(businessId, quoteId, originalFilename);
+  const relPath = attachmentRelativePath(businessId, quoteId, originalFilename, mimeType);
   assertSafePath(baseDir, relPath);
 
   const absolute = path.join(baseDir, relPath);

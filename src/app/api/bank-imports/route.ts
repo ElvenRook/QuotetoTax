@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { importCsv, listImports } from "@/server/bank-import";
+import { validateCsvUpload, sanitizeFilename } from "@/lib/files";
 import { handleApiError, jsonOk, jsonError, getClientIp, requireContentLength } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
@@ -27,10 +28,6 @@ export async function POST(req: NextRequest) {
       return jsonError("No CSV file provided", 400);
     }
 
-    if (!file.name.endsWith(".csv") && file.type !== "text/csv") {
-      return jsonError("File must be a CSV", 400);
-    }
-
     // Check file size before reading into memory (5 MB limit)
     const MAX_CSV_BYTES = 5 * 1024 * 1024;
     if (file.size > MAX_CSV_BYTES) {
@@ -38,13 +35,21 @@ export async function POST(req: NextRequest) {
     }
 
     const csvText = await file.text();
-    const result = await importCsv(session.user.id, businessId, file.name, csvText);
+
+    // FU-04: the gate requires a .csv extension (case-insensitive) *and* text
+    // content — the old check also accepted a bare client MIME claim
+    // (`file.type === "text/csv"`), which any multipart client can forge.
+    const csvError = validateCsvUpload(file.name, csvText);
+    if (csvError) return jsonError(csvError, 400);
+
+    const uploadName = sanitizeFilename(file.name);
+    const result = await importCsv(session.user.id, businessId, uploadName, csvText);
 
     await writeAudit({
       action: "bank_import.upload",
       userId: session.user.id,
       businessId,
-      metadata: { importId: result.id, filename: file.name, transactionCount: result.transactionCount },
+      metadata: { importId: result.id, filename: uploadName, transactionCount: result.transactionCount },
       ip: getClientIp(req),
     });
 

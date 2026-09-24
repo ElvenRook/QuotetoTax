@@ -8,6 +8,8 @@ import { writeAudit } from "@/server/audit";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { saveAttachmentFile, deleteAttachmentFile } from "@/server/storage";
+import { sniffMimeType } from "@/lib/sniff";
+import { sanitizeFilename } from "@/lib/files";
 import crypto from "node:crypto";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -17,14 +19,6 @@ const MAX_FILES = 10;
 const deleteAttachmentSchema = z.object({
   attachmentId: z.string().min(1),
 });
-
-function sniffType(buffer: Buffer): string | null {
-  const sig = buffer.subarray(0, 8).toString("hex");
-  if (sig.startsWith("89504e470d0a1a0a")) return "image/png";
-  if (sig.startsWith("ffd8ff")) return "image/jpeg";
-  if (sig.startsWith("52494646")) return "image/webp";
-  return null;
-}
 
 /** POST /api/quotations/[id]/attachments — upload photo(s) */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -69,19 +63,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
 
       const buffer = Buffer.from(await file.arrayBuffer());
-      const contentType = sniffType(buffer);
+      const contentType = sniffMimeType(buffer);
       if (!contentType || !ALLOWED_TYPES.includes(contentType)) {
         return jsonError(`File "${file.name}" is not a supported image type. Use JPEG, PNG or WebP.`, 400);
       }
 
-      const storagePath = await saveAttachmentFile(businessId, id, file.name, buffer);
+      const storagePath = await saveAttachmentFile(businessId, id, file.name, buffer, contentType);
 
       const attachment = await db.attachment.create({
         data: {
           businessId,
           quotationId: id,
           kind: "QUOTATION_PHOTO",
-          filename: file.name,
+          filename: sanitizeFilename(file.name),
           contentType,
           sizeBytes: file.size,
           storagePath,

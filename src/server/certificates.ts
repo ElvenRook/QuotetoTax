@@ -3,6 +3,8 @@ import "server-only";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { saveAttachmentFile, deleteAttachmentFile } from "@/server/storage";
+import { sniffMimeType } from "@/lib/sniff";
+import { sanitizeFilename } from "@/lib/files";
 import { log } from "@/lib/log";
 
 // ---------------------------------------------------------------------------
@@ -550,7 +552,7 @@ export async function listCertificates(
 export async function uploadCertificate(
   businessId: string,
   ownerId: string,
-  file: { buffer: Buffer; originalFileName: string; mimeType: string },
+  file: { buffer: Buffer; originalFileName: string },
   metadata: {
     clientId?: string;
     certificateType: CertificateType;
@@ -569,12 +571,13 @@ export async function uploadCertificate(
     throw new ApiError("File too large (max 20MB)", 413);
   }
 
-  // Validate MIME type
-  if (!ALLOWED_CERT_MIME_TYPES.has(file.mimeType)) {
-    throw new ApiError(
-      "Invalid file type. Allowed: PDF, JPEG, PNG, WebP",
-      400,
-    );
+  // §12 FU-01: the type check derives from content, never the client's declared
+  // MIME (the multipart part Content-Type is attacker-controlled — the earlier
+  // F14 fix only covered [id]/upload, leaving certificates/create trusting it).
+  // The sniffed value is what gets stored and later served.
+  const sniffedMime = sniffMimeType(file.buffer);
+  if (!sniffedMime || !ALLOWED_CERT_MIME_TYPES.has(sniffedMime)) {
+    throw new ApiError("Invalid file type. Allowed: PDF, JPEG, PNG, WebP", 400);
   }
 
   const certificateNumber = await generateCertificateNumber(
@@ -600,12 +603,13 @@ export async function uploadCertificate(
     );
   }
 
-  // Save file to storage
+  // Save file to storage (extension from the sniffed MIME — FU-02)
   const pdfPath = await saveAttachmentFile(
     businessId,
     "certificates",
     file.originalFileName,
     file.buffer,
+    sniffedMime,
   );
 
   const orgId = (
@@ -633,8 +637,8 @@ export async function uploadCertificate(
       propertyPostcode: metadata.propertyPostcode || null,
       dataJson: JSON.stringify(metadata.dataJson ?? {}),
       pdfPath,
-      originalFileName: file.originalFileName,
-      mimeType: file.mimeType,
+      originalFileName: sanitizeFilename(file.originalFileName),
+      mimeType: sniffedMime,
       fileSizeBytes: file.buffer.length,
       createdById: ownerId,
     },
@@ -702,19 +706,18 @@ export async function signCertificate(
 export async function attachFileToCertificate(
   businessId: string,
   certId: string,
-  file: { buffer: Buffer; originalFileName: string; mimeType: string },
+  file: { buffer: Buffer; originalFileName: string },
 ): Promise<CertificateDto> {
   // Validate file size
   if (file.buffer.length > MAX_CERTIFICATE_BYTES) {
     throw new ApiError("File too large (max 20MB)", 413);
   }
 
-  // Validate MIME type
-  if (!ALLOWED_CERT_MIME_TYPES.has(file.mimeType)) {
-    throw new ApiError(
-      "Invalid file type. Allowed: PDF, JPEG, PNG, WebP",
-      400,
-    );
+  // §12 FU-01: content-sniffed type validation — same trust boundary as
+  // uploadCertificate; the caller's declared MIME is never used.
+  const sniffedMime = sniffMimeType(file.buffer);
+  if (!sniffedMime || !ALLOWED_CERT_MIME_TYPES.has(sniffedMime)) {
+    throw new ApiError("Invalid file type. Allowed: PDF, JPEG, PNG, WebP", 400);
   }
 
   const updated = await db.$transaction(async (tx) => {
@@ -728,20 +731,21 @@ export async function attachFileToCertificate(
       await deleteAttachmentFile(existing.pdfPath).catch(() => {});
     }
 
-    // Save new file to storage
+    // Save new file to storage (extension from the sniffed MIME — FU-02)
     const pdfPath = await saveAttachmentFile(
       businessId,
       "certificates",
       file.originalFileName,
       file.buffer,
+      sniffedMime,
     );
 
     return tx.certificate.update({
       where: { id: certId },
       data: {
         pdfPath,
-        originalFileName: file.originalFileName,
-        mimeType: file.mimeType,
+        originalFileName: sanitizeFilename(file.originalFileName),
+        mimeType: sniffedMime,
         fileSizeBytes: file.buffer.length,
         source: existing.source === "GENERATED" ? "GENERATED" : "UPLOADED",
       },

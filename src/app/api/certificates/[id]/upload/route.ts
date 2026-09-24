@@ -4,15 +4,9 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { attachFileToCertificate } from "@/server/certificates";
 import { handleApiError, jsonOk, jsonError, getClientIp, requireContentLength } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
-import { sniffMimeType } from "@/lib/sniff";
 import { rateLimitHeaders } from "@/server/rate-limit";
 
 const MAX_UPLOAD_SIZE = 10 * 1024 * 1024; // 10 MB
-const ALLOWED_MIME_TYPES = new Set([
-  "application/pdf",
-  "image/png",
-  "image/jpeg",
-]);
 
 // POST /api/certificates/:id/upload — attach a file to an existing certificate
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -42,16 +36,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return jsonError(`File too large. Maximum size is ${MAX_UPLOAD_SIZE / 1024 / 1024} MB`, 400);
     }
 
-    // Validate MIME type via magic bytes, not client-supplied file.type
-    const sniffedMime = sniffMimeType(buffer);
-    if (!sniffedMime || !ALLOWED_MIME_TYPES.has(sniffedMime)) {
-      return jsonError("Only PDF, PNG, and JPEG files are allowed", 400);
-    }
-
+    // Type validation happens in the DAO via magic-byte sniffing (FU-01) —
+    // no client-declared MIME is accepted anywhere on this path.
     const cert = await attachFileToCertificate(businessId, id, {
       buffer,
       originalFileName: file.name,
-      mimeType: sniffedMime,
     });
 
     await writeAudit({

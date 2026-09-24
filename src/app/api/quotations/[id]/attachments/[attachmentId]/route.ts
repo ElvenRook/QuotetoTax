@@ -1,20 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiUser } from "@/server/session";
+import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError } from "@/server/api-utils";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { readAttachmentFile } from "@/server/storage";
-import { getBusinessByOwnerIdOrDefault } from "@/server/businesses";
+import { contentDisposition } from "@/lib/files";
 
 /** GET /api/quotations/[id]/attachments/[attachmentId] — serve an attachment file */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string; attachmentId: string }> }) {
   try {
-    const session = await requireApiUser();
+    // FU-06: same tenant resolution + permission gate as list/upload/delete —
+    // the old getBusinessByOwnerIdOrDefault heuristic skipped authorizeOrg and
+    // could resolve a different business than the active org context.
+    const orgCtx = await requireOrg();
+    const { businessId } = orgCtx;
+    authorizeOrg(orgCtx, "quotation:read");
     const { id, attachmentId } = await params;
-
-    const business = await getBusinessByOwnerIdOrDefault(session.user.id);
-    if (!business) throw new ApiError("No business found", 404);
-    const businessId = business.id;
 
     const quote = await db.quotation.findFirst({ where: { id, businessId } });
     if (!quote) throw new ApiError("Quotation not found", 404);
@@ -32,7 +34,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         "Content-Type": attachment.contentType,
         "Cache-Control": "private, max-age=3600",
         "X-Content-Type-Options": "nosniff",
-        "Content-Disposition": `inline; filename="${encodeURIComponent(attachment.filename)}"`,
+        "Content-Disposition": contentDisposition("inline", attachment.filename),
       },
     });
   } catch (e) {

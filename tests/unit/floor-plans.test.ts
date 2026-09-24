@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { csvEscape } from "@/lib/csv";
+import { sniffMimeType } from "@/lib/sniff";
 
 // ---------------------------------------------------------------------------
 // Pure functions from src/server/floor-plans.ts — tested directly
@@ -39,15 +40,9 @@ interface DetectedRoom {
   floorTag?: string;
 }
 
-// Mirror of sniffMimeType from src/lib/sniff.ts
-function sniffMimeType(buffer: Buffer): string | null {
-  const sig = buffer.subarray(0, 8).toString("hex");
-  if (sig.startsWith("89504e470d0a1a0a")) return "image/png";
-  if (sig.startsWith("ffd8ff")) return "image/jpeg";
-  if (sig.startsWith("52494646")) return "image/webp";
-  if (sig.startsWith("255044462d")) return "application/pdf";
-  return null;
-}
+// sniffMimeType is imported from the real shared helper (@/lib/sniff) —
+// §12 FU-03 replaced this test file's mirror copy so the suite exercises the
+// actual implementation (the old mirror still accepted any RIFF container).
 
 // Mirror of generateRoomId from src/server/floor-plans.ts
 function generateRoomId(rooms: DetectedRoom[]): string {

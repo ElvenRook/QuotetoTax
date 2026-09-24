@@ -58,12 +58,12 @@ export async function POST(req: NextRequest) {
 
       let cert;
       if (file && typeof file !== "string") {
-        // Upload mode — create certificate with file
+        // Upload mode — create certificate with file. No MIME passed: the DAO
+        // content-sniffs the buffer itself (FU-01 — file.type is client-set).
         const buffer = Buffer.from(await file.arrayBuffer());
         cert = await uploadCertificate(businessId, session.user.id, {
           buffer,
           originalFileName: file.name,
-          mimeType: file.type,
         }, metadata);
       } else {
         // No file — create draft certificate

@@ -3,6 +3,7 @@ import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { getCertificate } from "@/server/certificates";
 import { readAttachmentFile } from "@/server/storage";
+import { contentDisposition } from "@/lib/files";
 import { handleApiError, jsonError } from "@/server/api-utils";
 
 // GET /api/certificates/[id]/download — download the certificate file
@@ -24,13 +25,14 @@ export async function GET(
 
     const fileBuffer = await readAttachmentFile(cert.pdfPath);
     const rawFilename = cert.originalFileName || `certificate-${cert.certificateNumber}.pdf`;
-    // Sanitize filename: strip control characters and quotes to prevent header injection
-    const safeFilename = rawFilename.replace(/[\r\n\x00-\x1f]/g, "_").replace(/"/g, "_");
+    // Shared helper (FU-05): strips control/quote chars for the quoted ASCII
+    // fallback and adds an RFC 5987 filename* for the exact UTF-8 name.
+    const disposition = contentDisposition("attachment", rawFilename);
 
     return new Response(new Uint8Array(fileBuffer), {
       headers: {
         "Content-Type": cert.mimeType || "application/octet-stream",
-        "Content-Disposition": `attachment; filename="${safeFilename}"; filename*=UTF-8''${encodeURIComponent(rawFilename)}`,
+        "Content-Disposition": disposition,
         "Cache-Control": "private, max-age=3600",
         "X-Content-Type-Options": "nosniff",
       },

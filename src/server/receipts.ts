@@ -3,6 +3,7 @@ import "server-only";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { saveAttachmentFile, deleteAttachmentFile } from "@/server/storage";
+import { sanitizeFilename } from "@/lib/files";
 import { log } from "@/lib/log";
 
 // ---------------------------------------------------------------------------
@@ -147,7 +148,7 @@ export async function uploadReceipt(
     if (!expense) throw new ApiError("Expense not found", 404);
   }
 
-  const relPath = await saveAttachmentFile(businessId, "receipts", filename, buffer);
+  const relPath = await saveAttachmentFile(businessId, "receipts", filename, buffer, sniffedType);
 
   const biz = await db.business.findUnique({ where: { id: businessId }, select: { organizationId: true } });
 
@@ -157,7 +158,7 @@ export async function uploadReceipt(
       organizationId: biz?.organizationId ?? "",
       expenseId: expenseId ?? null,
       imagePath: relPath,
-      originalFilename: filename,
+      originalFilename: sanitizeFilename(filename),
       mimeType: sniffedType,
       sizeBytes: buffer.length,
       ocrStatus: "PENDING",

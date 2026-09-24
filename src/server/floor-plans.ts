@@ -3,6 +3,7 @@ import "server-only";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { saveAttachmentFile, readAttachmentFile, deleteAttachmentFile } from "@/server/storage";
+import { sanitizeFilename } from "@/lib/files";
 import { log } from "@/lib/log";
 import { sniffMimeType } from "@/lib/sniff";
 
@@ -352,8 +353,8 @@ export async function uploadFloorPlan(
     await db.floorPlan.delete({ where: { id: existing.id } });
   }
 
-  // Save file to storage
-  const storagePath = await saveAttachmentFile(businessId, quotationId, file.name, buffer);
+  // Save file to storage (extension from the sniffed MIME, not the filename — FU-02)
+  const storagePath = await saveAttachmentFile(businessId, quotationId, file.name, buffer, mimeType);
 
   // Create DB record
   const row = await db.floorPlan.create({
@@ -361,7 +362,7 @@ export async function uploadFloorPlan(
       businessId,
       quotationId,
       storagePath,
-      originalFilename: file.name,
+      originalFilename: sanitizeFilename(file.name),
       mimeType,
       sizeBytes: file.size,
       status: "UPLOADING",
