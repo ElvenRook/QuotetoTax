@@ -151,6 +151,53 @@ describe("Stripe webhook idempotency", () => {
     });
   });
 
+  describe("WH-01: transient failures must not poison the dedup cache", () => {
+    it("processes Stripe's retry after the first attempt throws", async () => {
+      dbMock.invoicePayment.findFirst.mockResolvedValue(null);
+      dbMock.invoice.findFirst.mockResolvedValue({
+        id: "inv-1",
+        businessId: "biz-1",
+        grandTotalPence: BigInt(5000),
+        status: "SENT",
+        paidAt: null,
+        payments: [],
+      });
+      dbMock.business.findFirst.mockResolvedValue({ ownerId: "user-1" });
+      // First delivery fails transiently (e.g. DB connection reset)
+      dbMock.invoicePayment.create.mockRejectedValueOnce(new Error("connection reset"));
+
+      const event = {
+        id: "evt_wh01_retry",
+        type: "checkout.session.completed",
+        data: {
+          object: {
+            id: "cs_wh01",
+            payment_intent: "pi_wh01",
+            payment_status: "paid",
+            amount_total: 5000,
+            metadata: {
+              invoiceId: "inv-1",
+              invoiceNumber: "INV-00001",
+              businessId: "biz-1",
+            },
+          },
+        },
+      } as never;
+
+      await expect(handleStripeWebhook(event)).rejects.toThrow("connection reset");
+
+      // Stripe retries the same event id — before the fix this returned
+      // "Duplicate event … skipping" for the whole dedup TTL (1h), dropping
+      // the payment. The seen-mark must have been rolled back on throw.
+      dbMock.invoicePayment.create.mockResolvedValue({ id: "pay-1" });
+      dbMock.invoice.update.mockResolvedValue({});
+
+      const retry = await handleStripeWebhook(event);
+      expect(retry.message).not.toContain("Duplicate");
+      expect(retry.message).toContain("Payment recorded");
+    });
+  });
+
   describe("V3: charge.refunded idempotency", () => {
     it("skips duplicate refund notes", async () => {
       // Payment already has a refund note

@@ -281,7 +281,7 @@ describe("verifyStripeWebhook", () => {
 
     const orig = process.env.STRIPE_WEBHOOK_SECRET;
     delete process.env.STRIPE_WEBHOOK_SECRET;
-    const result = await verifyStripeWebhook("biz-1", "body", "sig");
+    const result = await verifyStripeWebhook("body", "sig");
     expect(result).toBeNull();
     process.env.STRIPE_WEBHOOK_SECRET = orig;
   });
@@ -293,7 +293,7 @@ describe("verifyStripeWebhook", () => {
     const origSecret = process.env.STRIPE_WEBHOOK_SECRET;
     delete process.env.STRIPE_SECRET_KEY;
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_xxx";
-    const result = await verifyStripeWebhook("biz-1", "body", "sig");
+    const result = await verifyStripeWebhook("body", "sig");
     expect(result).toBeNull();
     process.env.STRIPE_SECRET_KEY = origKey;
     process.env.STRIPE_WEBHOOK_SECRET = origSecret;
@@ -446,7 +446,7 @@ describe("verifyStripeWebhook security", () => {
     const orig = process.env.STRIPE_WEBHOOK_SECRET;
     delete process.env.STRIPE_WEBHOOK_SECRET;
 
-    const result = await verifyStripeWebhook("biz-1", "body", "sig");
+    const result = await verifyStripeWebhook("body", "sig");
     expect(result).toBeNull();
 
     process.env.STRIPE_WEBHOOK_SECRET = orig;
@@ -455,7 +455,7 @@ describe("verifyStripeWebhook security", () => {
   it("returns null when signature is invalid", async () => {
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
 
-    const result = await verifyStripeWebhook("biz-1", "body", "invalid_sig");
+    const result = await verifyStripeWebhook("body", "invalid_sig");
     expect(result).toBeNull();
   });
 });

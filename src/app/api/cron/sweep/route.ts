@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import { sweepAllBusinesses } from "@/server/scheduler";
 import { secretsEqual } from "@/server/email";
+import { rateLimitHeaders, getClientIp } from "@/server/rate-limit";
 import { log } from "@/lib/log";
 
 /**
@@ -18,6 +19,12 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   const headers = { "Cache-Control": "no-store" };
+
+  // Public writer — throttle per caller IP before the (timing-safe) secret
+  // check, matching the email/Stripe webhook routes (WH-03). 10/min is far
+  // above any legitimate scheduler cadence.
+  const rl = rateLimitHeaders(`cron-sweep:${getClientIp(req) ?? "anon"}`, { limit: 10, windowMs: 60_000 });
+  if (rl) return rl;
 
   // Validate secret
   const secret = env.cronSecret;

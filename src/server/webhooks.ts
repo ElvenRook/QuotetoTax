@@ -348,6 +348,21 @@ export async function getWebhookSecret(businessId: string, id: string): Promise<
   return row.secret;
 }
 
+/**
+ * Rotate the signing secret for a webhook (WH-04 — secret management).
+ * Returns the new secret; the old value stops verifying immediately, so
+ * consumers must be updated with it before their next signature check.
+ */
+export async function rotateWebhookSecret(businessId: string, id: string): Promise<string> {
+  const row = await db.webhookSubscription.findFirst({ where: { id, businessId } });
+  if (!row) throw new ApiError("Webhook subscription not found", 404);
+
+  const secret = randomBytes(32).toString("hex");
+  await db.webhookSubscription.update({ where: { id: row.id }, data: { secret } });
+  log("info", "webhook.secret_rotated", { webhookId: row.id, businessId });
+  return secret;
+}
+
 /** Get delivery history for a webhook. */
 export async function getWebhookDeliveries(
   businessId: string,

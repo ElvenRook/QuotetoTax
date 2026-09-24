@@ -31,9 +31,10 @@ function isDuplicateEvent(eventId: string): boolean {
 /**
  * Verify a Stripe webhook signature using the platform-level webhook secret.
  * Returns null if the secret is not configured or the signature is invalid.
+ * Tenant scoping never comes from a caller-supplied id — it is resolved from
+ * the signed event itself (findBusinessFromEvent).
  */
 export async function verifyStripeWebhook(
-  _businessId: string,
   body: string | Buffer,
   signature: string,
 ): Promise<Stripe.Event | null> {
@@ -85,11 +86,25 @@ export async function findBusinessFromEvent(event: Stripe.Event): Promise<string
 export async function handleStripeWebhook(
   event: Stripe.Event,
 ): Promise<{ handled: boolean; message: string }> {
-  // Reject duplicate / replayed events
+  // Reject duplicate / replayed events. The seen-mark is rolled back when
+  // processing throws (WH-01): Stripe delivers at-least-once and retries on
+  // 5xx, so a transient failure must not be swallowed as a duplicate for the
+  // dedup TTL — that would silently drop payment events.
   if (isDuplicateEvent(event.id)) {
     return { handled: true, message: `Duplicate event ${event.id} — skipping` };
   }
 
+  try {
+    return await dispatchByType(event);
+  } catch (e) {
+    seenEvents.delete(event.id);
+    throw e;
+  }
+}
+
+async function dispatchByType(
+  event: Stripe.Event,
+): Promise<{ handled: boolean; message: string }> {
   switch (event.type) {
     case "checkout.session.completed": {
       const session = event.data.object as Stripe.Checkout.Session;
