@@ -74,7 +74,7 @@ Regression tests: `tests/unit/recurring-invoices.test.ts` (M-01 describe),
 
 | ID | Sev | Topic | Status |
 |---|---|---|---|
-| D-01 | Med | Migration history is SQLite-dialect over PG provider — files not replayable (live proof: `to_regtype('datetime')=NULL`, `createdAt`=timestamp, ledger 55/55 baselined); `migrate dev` P3006 permanent | **Fixed (local, 2026-09-24)** — single PG baseline `20260812122210_init` regenerated `--from-empty --to-schema-datamodel` (81 tables/30 enums, pure `TIMESTAMP(3)`); 53 obsolete folders deleted; kept `20260923090000` + new `20260924120000_audit_event_document_set_null`; scratch `migrate deploy` + `status` green on `?schema=qtt_t_ledger_rehearsal`. **Prod `_prisma_migrations` surgery + push still pending user approval** |
+| D-01 | Med | Migration history is SQLite-dialect over PG provider — files not replayable (live proof: `to_regtype('datetime')=NULL`, `createdAt`=timestamp, ledger 55/55 baselined); `migrate dev` P3006 permanent | **Fixed (local, 2026-09-24)** — single PG baseline `20260812122210_init` regenerated `--from-empty --to-schema-datamodel` (81 tables/30 enums, pure `TIMESTAMP(3)`); 53 obsolete folders deleted; kept `20260923090000` + new `20260924120000_audit_event_document_set_null`; scratch `migrate deploy` + `status` green on `?schema=qtt_t_ledger_rehearsal`. **Prod `_prisma_migrations` surgery DONE 2026-09-24** (ledger JSON dump → `backups/prisma-migrations-ledger-20260924-121314.json`; deleted 53 obsolete rows, re-resolved init checksum, `migrate deploy` applied set_null, `migrate status` up to date; FK `confdeltype=n` verified ×2). Neon `db:backup` snapshot FAILED (`snapshots limit exceeded`) — operator: free a snapshot slot |
 | D-02 | Low | `railway.toml` `migrate deploy;` swallows failures; no `directUrl`; local `DATABASE_URL` is `-pooler` (DDL-over-pooler footgun) | **Fixed (local, 2026-09-24)** — `&&` + boot-export of `DATABASE_URL_DIRECT` (sed `-pooler.`→`.`); `directUrl = env("DATABASE_URL_DIRECT")` in schema; provisioned in `.env`, `.env.example`, `vitest.setup.ts`, `test-db.ts`, `playwright.config.ts`, `e2e-setup.ps1`, CI (both jobs derive); regression test `tests/unit/deploy-config.test.ts`. Operator: set `DATABASE_URL_DIRECT` in Railway env (boot-export is fallback only) |
 | D-03 | Low | `AuditEvent.invoiceId/quotationId` onDelete Cascade + credit-note delete writes audit *after* hard delete → FK-fail swallowed → audit erasure + unrecorded delete | **Fixed (local, 2026-09-24)** — schema → `onDelete: SetNull` ×2; migration `20260924120000_audit_event_document_set_null`; DELETE route writes audit **before** `invoice.delete`; order test `tests/unit/credit-note-delete-audit.test.ts` (3 cases) |
 | D-04 | Low | quoteSeq/invoiceSeq non-atomic read-modify-write (stale "single-writer SQLite" comment); unique indexes are the only backstop (live-verified) | **Fixed (local, 2026-09-24)** — atomic `{ increment: 1 }` + P2025→404 in `createQuoteDraft`, `copyQuoteToDraft`, `nextInvoiceNumber`; stale comment removed; `quote-flow.test.ts` updated to assert increment shape |
@@ -86,13 +86,15 @@ Regression tests: `tests/unit/recurring-invoices.test.ts` (M-01 describe),
 
 **Gates after fixes (2026-09-24):** lint ✅ · typecheck ✅ · **test 1465/108 green** (baseline 1456/106 + 9 new tests: D-06 ×2, D-02 ×4, D-03 ×3). Scratch ledger rehearsal ✅ (3 migrations apply clean, status up to date). Also fixed pre-existing typecheck failure: `scripts/test-bacs-workflow.ts` was a non-module whose global `main` collided (added `export {}`). Plan: `docs/plan-2026-09-24-sec8-fixes.md`.
 
-**Awaiting user:** (1) prod `_prisma_migrations` surgery approval (backup → delete 53 old rows + re-resolve init checksum → verify status), (2) commit/push approval (one commit per finding group), (3) Railway `DATABASE_URL_DIRECT` env set + §8 open questions 1–3.
+**Surgery + commits approved and executed (2026-09-24):** prod ledger repaired (see D-01 row); seven commits staged by finding group (D-06, D-04, D-01+D-03, D-02, D-05, D-07, docs) — push follows this doc update. **Tracked operator follow-ups (next session):** (1) set `DATABASE_URL_DIRECT` in Railway env (non-`-pooler`; boot-export is fallback only), (2) §8 OQ 1–3 — Railway `DATABASE_URL` pooled?; local `DATABASE_URL` = production branch?; Neon PITR/backup automation?, (3) free a Neon snapshot slot (limit hit today; only the ledger JSON dump exists as today's backup).
 
 DB-layer verified clean: no SQLi sinks (4 raw sites static/parameterized), zero functions/triggers/definers (live), 187 FKs + document-number uniques live, dedupe migrations scoped, restore confirm-gate, guarded purge/cleanup scripts, TwoFactor.verified default traced safe. §8 report has full inventory, safety-gate log (replay PoC NOT executed — ledger-pollution risk), 8 open questions (Railway URL shape, DATABASE_URL=prod?, backup automation, Neon allowlist, CI DB target…).
 
-## Commits this session (all pushed to origin/main through `f596ff5`)
+## Commits this session
 
-> Post-`f596ff5` the tree carries **two uncommitted §8 docs**: `docs/audit/08-database-security.md` + this session-state file. No commit ordered yet for §8.
+> §8 fix series committed locally 2026-09-24 (one group per finding), pushed with this doc update.
+
+Prior (already on origin/main through `f596ff5`):
 
 - `3959de0` fix(security): validate clientId on recurring invoice update (M-01)
 - `d4e5509` fix(security): tenant-validate calendar assignment FKs and notify guards (M-02)
@@ -101,19 +103,31 @@ DB-layer verified clean: no SQLi sinks (4 raw sites static/parameterized), zero 
 - `840f08c` docs(audit): section-7 multi-tenant isolation report with remediation status
 - `f596ff5` fix(security): apply section-6 authorisation fixes; add audit reports 05-06 (sweeps remaining §6 worktree: R-01…R-14, reports 05/06, session-state 09-23, neon skills refresh + lock hashes, `start-app.mjs`)
 
+§8 series (2026-09-24):
+
+- `191dd51` fix(security): remove dead env.databaseUrl SQLite fallback (D-06)
+- `cfb9469` fix(security): atomic quoteSeq/invoiceSeq increments (D-04)
+- `c93413c` fix(security): PG migration baseline + AuditEvent SetNull (D-01, D-03)
+- `6ac5933` fix(security): fail-closed deploys + DATABASE_URL_DIRECT provisioning (D-02)
+- `5614410` feat(security): role-split SQL generator + runbook (D-05)
+- `d9cdfe4` docs(security): document at-rest OAuth token split (D-07)
+- `a986336` docs(audit): section-8 database security report, fix plan, session state (+ `export {}` on `scripts/test-bacs-workflow.ts`)
+- session-state surgery/operator-follow-up amendment (this commit)
+
 ## Open items carried forward
 
 - **S-02 rotation still OPEN** (user confirmed "not yet" 2026-09-23; location: §4 report S-02 + `scripts/inspect-test-users.ts` PROTECTED list).
 - **§5 fixes unapproved** (user deferred 2026-09-23): A-01 Turnstile path, A-02 idle timeout, A-03 OAuth state (also M-07-adjacent), A-04 backup codes, A-05 email bomb, … (full table in `session-state-2026-09-23.md`).
 - §6 product calls: R-09 remaining matrix normalization, R-11 invitations visibility, R-12 server-side settings gates, R-13 `can()` short-circuit.
 - §7 open: M-05 RLS decision (now sequenced **after D-05 role split**); M-06 unscoped-helper scan; M-07 Stripe vestige cleanup.
-- §8 open: D-01 migration-baseline regeneration (planned work, not drive-by); D-02/D-03/D-04/D-06 small fixes awaiting section approval; D-05 role split; D-07 at-rest doc/transform.
+- §8 open: **fixes D-01…D-07 landed** (committed + pushed; prod ledger repaired). Carried: CI empty-PG replay job (blocked OQ 5), D-05 live role cutover (operator runbook), M-05 RLS decision (after D-05 cutover).
 - Open questions across reports: Railway `DATABASE_URL` pooled? + is local `DATABASE_URL` = production branch? (§8 OQ 1–2, also gates e2e-setup safety); Neon PITR/backup automation (§8 OQ 3); Neon IP allowlist (§8 OQ 4); CI `secrets.DATABASE_URL` target (§21/§8 OQ 5); Railway `SENTRY_DSN` set? (§18); Turnstile keys on Railway? (A-01/A-05 residual); `trustedProxies`/XFF (A-09); host log query-string retention (A-10); full Railway env inventory (§21).
 - S-01: key rotated but still in git history until optional `git filter-repo`.
 - Operator: review `TeamMemberPermission` rows for unexpected grants (R-01).
 
 ## First actions for next session
 
-1. Verify: `git status` — expect `?? docs/session-state-2026-09-24.md` + `?? docs/audit/08-database-security.md` (uncommitted §8 docs; user has not ordered a commit), HEAD = `f596ff5`.
-2. On user **"go"**: **§9 API Security Audit** — read `docs/Master Security Audit.md:416-457` fully first; inventory all endpoints (218 route files) + classify by risk; auth/authz/z-validation/output-encoding/methods/rate-limits/size/pagination/ownership/isolation/error-handling/exposure/replay/idempotency/logging; test BOLA/IDOR, injection, mass assignment, parameter pollution, unexpected methods, path traversal, SSRF, resource exhaustion, data exposure, function-level perms, API-key misuse, unauthenticated internal/debug/undocumented endpoints. Overlaps §5/§6/§7 — cross-reference rather than re-prove; report → `docs/audit/09-api-security.md`.
-3. §8 fix batches (D-02…D-06) only on fresh explicit approval naming the findings — prior approvals were section-scoped; D-01/D-05 require planned sessions, never drive-by.
+1. **Operator follow-ups (tracked by request):** (a) set `DATABASE_URL_DIRECT` in Railway env — non-`-pooler` host, value never printed; (b) answer §8 OQ 1–3 (Railway `DATABASE_URL` pooled?; does local `DATABASE_URL` = production branch?; Neon PITR/backup automation?); (c) free a Neon snapshot slot — `npm run db:backup` failed today with `snapshots limit exceeded`; only `backups/prisma-migrations-ledger-20260924-121314.json` exists as today's pre-surgery dump.
+2. Verify: `git status` clean, HEAD = §8 series tip, `git log origin/main..` empty; optional `npx prisma migrate status` → up to date.
+3. On user **"go"**: **§9 API Security Audit** — read `docs/Master Security Audit.md:416-457` fully first; inventory all endpoints (218 route files) + classify by risk; auth/authz/z-validation/output-encoding/methods/rate-limits/size/pagination/ownership/isolation/error-handling/exposure/replay/idempotency/logging; test BOLA/IDOR, injection, mass assignment, parameter pollution, unexpected methods, path traversal, SSRF, resource exhaustion, data exposure, function-level perms, API-key misuse, unauthenticated internal/debug/undocumented endpoints. Overlaps §5/§6/§7 — cross-reference rather than re-prove; report → `docs/audit/09-api-security.md`.
+4. D-05 live role cutover only on fresh explicit approval (runbook `docs/playbook/database-roles.md`; after a real `db:backup` succeeds); M-05 RLS sequenced after that cutover.
