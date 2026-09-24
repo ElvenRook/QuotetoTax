@@ -174,7 +174,7 @@ export function FloorPlanStep({ quotationId, onLineItemsGenerated }: FloorPlanSt
 
   const handleExportCsv = useCallback(() => {
     if (!floorPlan) return;
-    window.open(`/api/quotations/${quotationId}/floor-plan/export`, "_blank");
+    window.open(`/api/quotations/${quotationId}/floor-plan/export`, "_blank", "noopener,noreferrer");
   }, [floorPlan, quotationId]);
 
   const _totalArea = rooms.reduce((sum, r) => sum + r.areaM2, 0);

@@ -50,9 +50,21 @@ export function logClientError(error: unknown, context: { url: string; method?: 
  * Returns the unwrapped `data` from the response envelope.
  */
 export async function clientApi<T>(url: string, init?: RequestInit): Promise<T> {
+  // BS-02 hardening: JSON string bodies default to application/json so the
+  // request carries the same Content-Type a browser would attach for a
+  // cross-origin-safe fetch. FormData/multipart bodies and callers that set
+  // their own Content-Type are left untouched.
+  let headers: Headers | null = init?.headers ? new Headers(init.headers) : null;
+  if (typeof init?.body === "string" && !headers?.has("content-type")) {
+    headers ??= new Headers();
+    headers.set("content-type", "application/json");
+  }
+  const opts: RequestInit = { cache: "no-store", ...init };
+  if (headers) opts.headers = headers;
+
   let res: Response;
   try {
-    res = await fetch(url, { cache: "no-store", ...init });
+    res = await fetch(url, opts);
   } catch (e) {
     // Don't log or wrap abort errors — useAsyncData handles them silently.
     if (e instanceof DOMException && e.name === "AbortError") throw e;

@@ -6,6 +6,8 @@ import { createCheckoutSession } from "@/server/stripe/checkout";
 import { getBankTransferDetails } from "@/server/stripe/bank-details";
 import { getStripeClient } from "@/server/stripe";
 import { db } from "@/server/db";
+import { env } from "@/lib/env";
+import { portalInvoiceReturnUrls } from "@/lib/portal-urls";
 import { z } from "zod";
 
 const paySchema = z.object({
@@ -101,9 +103,10 @@ export async function POST(
       return jsonError("Online payments are not configured for this business", 400);
     }
 
-    const origin = req.headers.get("origin") ?? req.nextUrl.origin;
-    const successUrl = `${origin}/portal/invoices/${invoiceId}?paid=1`;
-    const cancelUrl = `${origin}/portal/invoices/${invoiceId}?cancelled=1`;
+    // BS-04: return URLs always from the canonical APP_URL — the Origin
+    // header is client-controlled for non-browser callers and must not aim
+    // the post-payment redirect at a hostile host.
+    const { successUrl, cancelUrl } = portalInvoiceReturnUrls(env.appUrl, invoiceId);
 
     const result = await createCheckoutSession({
       businessId: ctx.businessId,

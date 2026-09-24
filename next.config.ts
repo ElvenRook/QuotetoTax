@@ -1,23 +1,10 @@
 import type { NextConfig } from "next";
+import { securityHeaders } from "./src/lib/security-headers";
 
 // CSP is not set here: it needs a per-request nonce, so the proxy
-// (src/proxy.ts via src/lib/csp.ts) emits it. The headers below are all
-// static values that don't change per request.
-const securityHeaders = [
-  // Only send HSTS in production — in dev the browser caches it and forces
-  // HTTP→HTTPS upgrades even after switching the dev server to plain HTTP.
-  ...(process.env.NODE_ENV === "production"
-    ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }]
-    : []),
-  { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "X-Frame-Options", value: "DENY" },
-  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  {
-    key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()",
-  },
-  { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
-];
+// (src/proxy.ts via src/lib/csp.ts) emits it. The static headers live in
+// src/lib/security-headers.ts so tests can assert them without importing
+// this config (which uses __dirname).
 
 const nextConfig: NextConfig = {
   // Each mode gets its own distDir so dev/build never collide (a prod build's

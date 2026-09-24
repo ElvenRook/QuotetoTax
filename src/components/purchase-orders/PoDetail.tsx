@@ -336,7 +336,7 @@ export function PoDetail({ poId }: PoDetailProps) {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => window.open(`/api/purchase-orders/${poId}/pdf`, "_blank")}
+            onClick={() => window.open(`/api/purchase-orders/${poId}/pdf`, "_blank", "noopener,noreferrer")}
             icon={<Download className="size-4" />}
           >
             PDF

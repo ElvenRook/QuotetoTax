@@ -10,6 +10,7 @@ import { env, assertEnvOk } from "@/lib/env";
 import { sendPasswordResetEmail } from "@/server/email";
 import { log } from "@/lib/log";
 import { networkInterfaces } from "node:os";
+import { buildTrustedOrigins } from "@/lib/trusted-origins";
 
 assertEnvOk();
 
@@ -140,14 +141,10 @@ export const auth = betterAuth({
   database: prismaAdapter(db, { provider: "postgresql" }),
   secret: env.authSecret,
   baseURL: env.appUrl,
-  trustedOrigins: [
-    env.appUrl,
-    // Also trust the HTTP variant so the dev HTTPS redirect (port 3000→3001)
-    // doesn't break if the browser briefly hits the HTTP origin.
-    env.appUrl.replace("https://", "http://"),
-    // In development, also trust the LAN IP for mobile testing.
-    ...getDevLanOrigins(),
-  ],
+  // BS-01: the http:// twin of APP_URL and the LAN origins are dev-only —
+  // buildTrustedOrigins gates both on NODE_ENV so production trusts only the
+  // canonical APP_URL.
+  trustedOrigins: buildTrustedOrigins(env.appUrl, getDevLanOrigins()),
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 12,

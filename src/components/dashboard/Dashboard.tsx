@@ -67,7 +67,7 @@ export function Dashboard() {
   useRealtimeSync(refetch);
 
   const { data: recurring } = useAsyncData<{ dueNow: UpcomingRecurringItem[]; upcomingReminders: UpcomingRecurringItem[] }>(
-    (signal) => clientApi<{ dueNow: UpcomingRecurringItem[]; upcomingReminders: UpcomingRecurringItem[] }>("/api/recurring-invoices/sweep", { signal }),
+    (signal) => clientApi<{ dueNow: UpcomingRecurringItem[]; upcomingReminders: UpcomingRecurringItem[] }>("/api/recurring-invoices/sweep", { method: "POST", signal }),
     [],
   );
 

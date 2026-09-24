@@ -86,6 +86,52 @@ describe("clientApi", () => {
   });
 });
 
+describe("clientApi content-type (BS-02)", () => {
+  it("defaults a JSON string body to application/json", async () => {
+    let captured: RequestInit | undefined;
+    mockFetch(async (_url, init) => {
+      captured = init;
+      return jsonResponse({ ok: true, data: 1 });
+    });
+    await clientApi("/api/clients", { method: "POST", body: JSON.stringify({ name: "A" }) });
+    expect(new Headers(captured?.headers).get("content-type")).toBe("application/json");
+  });
+
+  it("preserves an explicitly set content-type", async () => {
+    let captured: RequestInit | undefined;
+    mockFetch(async (_url, init) => {
+      captured = init;
+      return jsonResponse({ ok: true, data: 1 });
+    });
+    await clientApi("/api/clients/import", {
+      method: "POST",
+      body: "name,email\nA,a@b.c",
+      headers: { "content-type": "text/csv" },
+    });
+    expect(new Headers(captured?.headers).get("content-type")).toBe("text/csv");
+  });
+
+  it("does not inject a content-type for FormData bodies", async () => {
+    let captured: RequestInit | undefined;
+    mockFetch(async (_url, init) => {
+      captured = init;
+      return jsonResponse({ ok: true, data: 1 });
+    });
+    await clientApi("/api/upload", { method: "POST", body: new FormData() });
+    expect(captured?.headers).toBeUndefined();
+  });
+
+  it("does not add a content-type when there is no body", async () => {
+    let captured: RequestInit | undefined;
+    mockFetch(async (_url, init) => {
+      captured = init;
+      return jsonResponse({ ok: true, data: 1 });
+    });
+    await clientApi("/api/recurring-invoices/sweep", { method: "POST" });
+    expect(captured?.headers).toBeUndefined();
+  });
+});
+
 describe("errorMessage", () => {
   it("prefers an Error message", () => {
     expect(errorMessage(new Error("boom"), "fallback")).toBe("boom");

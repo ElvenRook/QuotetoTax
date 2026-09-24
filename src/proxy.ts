@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { buildCsp } from "./lib/csp";
+import { isTrustedWriteOrigin, isWriteMethod } from "./lib/origin";
 
 const protectedPrefixes = ["/dashboard", "/quotations", "/invoices", "/clients", "/calendar", "/settings", "/onboarding", "/expenses", "/mileage", "/jobs", "/cis", "/vat", "/bank-imports", "/receipts", "/self-assessment", "/suppliers", "/purchase-orders", "/certificates", "/import", "/time-tracking", "/supplier-bills", "/recurring-invoices", "/credit-notes", "/assets", "/help"];
 const authPrefixes = ["/auth"];
@@ -34,6 +35,28 @@ export function proxy(request: NextRequest) {
   // src/server/security-guard.ts (route handlers), which can afford memory.
   const malformed = rejectIfMalformed(request, requestId);
   if (malformed) return malformed;
+
+  // BS-02: cross-origin write (CSRF) guard. A browser always attaches Origin
+  // on cross-origin POST/PUT/PATCH/DELETE, so rejecting foreign origins here
+  // blocks CSRF without a per-route token. Requests without an Origin header
+  // pass (server-to-server: Stripe webhooks, /api/cron/sweep, API clients).
+  // Reads are excluded — SameSite=lax plus the absence of any CORS grant
+  // already cover them, and GET must stay usable for <img>/<a> navigation.
+  if (isWriteMethod(request.method)) {
+    const appUrl = process.env.APP_URL || "http://localhost:3000";
+    let appOrigin = "";
+    try {
+      appOrigin = new URL(appUrl).origin;
+    } catch {
+      appOrigin = "";
+    }
+    const ok = isTrustedWriteOrigin(
+      request.headers.get("origin"),
+      resolveRequestOrigin(request),
+      appOrigin ? [appOrigin] : [],
+    );
+    if (!ok) return reject("Cross-origin request blocked.", 403, requestId);
+  }
 
   // CSP must carry a per-request nonce, so it is emitted here (the proxy runs
   // on every document request) rather than as a static next.config header.
@@ -140,7 +163,20 @@ function rejectIfMalformed(request: NextRequest, requestId: string): NextRespons
   return null;
 }
 
-function reject(message: string, status: 400 | 413 | 414, requestId: string): NextResponse {
+// Forwarded-host aware self-origin: behind Railway/Cloudflare the visible
+// Host may differ from nextUrl, so prefer the forwarded headers when present.
+function resolveRequestOrigin(request: NextRequest): string {
+  const proto =
+    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
+    request.nextUrl.protocol.replace(":", "");
+  const host =
+    request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+    request.headers.get("host") ||
+    request.nextUrl.host;
+  return `${proto}://${host}`;
+}
+
+function reject(message: string, status: 400 | 403 | 413 | 414, requestId: string): NextResponse {
   // Minimal static body — never echo anything from the request.
   const res = NextResponse.json({ ok: false, error: message }, { status });
   res.headers.set("x-request-id", requestId);

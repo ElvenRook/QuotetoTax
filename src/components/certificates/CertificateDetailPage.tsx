@@ -183,7 +183,7 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
 
   function handleDownload() {
     if (!certificate) return;
-    window.open(`/api/certificates/${certificate.id}/download`, "_blank");
+    window.open(`/api/certificates/${certificate.id}/download`, "_blank", "noopener,noreferrer");
   }
 
   if (loading) {
