@@ -164,6 +164,14 @@ export async function createSupplierBill(
     });
     if (!supplier) throw new ApiError("Supplier not found", 404);
   }
+  if (input.poId) {
+    const po = await db.purchaseOrder.findFirst({ where: { id: input.poId, businessId } });
+    if (!po) throw new ApiError("Purchase order not found", 404);
+  }
+  if (input.jobId) {
+    const job = await db.jobCosting.findFirst({ where: { id: input.jobId, businessId } });
+    if (!job) throw new ApiError("Job not found", 404);
+  }
 
   // Check for duplicate bill number
   const existing = await db.supplierBill.findFirst({
@@ -250,7 +258,15 @@ export async function updateSupplierBill(
   }
 
   const data: Record<string, unknown> = {};
-  if (patch.supplierId !== undefined) data.supplierId = patch.supplierId;
+  if (patch.supplierId !== undefined) {
+    if (patch.supplierId) {
+      const supplier = await db.supplier.findFirst({ where: { id: patch.supplierId, businessId } });
+      if (!supplier) throw new ApiError("Supplier not found", 404);
+      data.supplierId = patch.supplierId;
+    } else {
+      data.supplierId = null;
+    }
+  }
   if (patch.billNumber !== undefined) data.billNumber = patch.billNumber;
   if (patch.status !== undefined) data.status = patch.status;
   if (patch.supplierVatNumber !== undefined) data.supplierVatNumber = patch.supplierVatNumber;
@@ -262,8 +278,24 @@ export async function updateSupplierBill(
   if (patch.vatAmountPence !== undefined) data.vatAmountPence = BigInt(patch.vatAmountPence);
   if (patch.totalPence !== undefined) data.totalPence = BigInt(patch.totalPence);
   if (patch.notes !== undefined) data.notes = patch.notes;
-  if (patch.poId !== undefined) data.poId = patch.poId;
-  if (patch.jobId !== undefined) data.jobId = patch.jobId;
+  if (patch.poId !== undefined) {
+    if (patch.poId) {
+      const po = await db.purchaseOrder.findFirst({ where: { id: patch.poId, businessId } });
+      if (!po) throw new ApiError("Purchase order not found", 404);
+      data.poId = patch.poId;
+    } else {
+      data.poId = null;
+    }
+  }
+  if (patch.jobId !== undefined) {
+    if (patch.jobId) {
+      const job = await db.jobCosting.findFirst({ where: { id: patch.jobId, businessId } });
+      if (!job) throw new ApiError("Job not found", 404);
+      data.jobId = patch.jobId;
+    } else {
+      data.jobId = null;
+    }
+  }
 
   if (Object.keys(data).length === 0) {
     const full = await db.supplierBill.findFirst({
