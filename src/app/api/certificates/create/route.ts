@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
-import { createCertificate, uploadCertificate, type CertificateType } from "@/server/certificates";
-import { handleApiError, jsonOk, jsonError, readJson, getClientIp } from "@/server/api-utils";
+import { createCertificate, uploadCertificate } from "@/server/certificates";
+import { handleApiError, jsonOk, jsonError, readJson, getClientIp, requireContentLength } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { certificateCreateSchema } from "@/lib/validators";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -19,28 +19,42 @@ export async function POST(req: NextRequest) {
     const contentType = req.headers.get("content-type") || "";
 
     if (contentType.includes("multipart/form-data")) {
+      // IV-04: reject oversized declared bodies before formData() buffers them
+      const reject = requireContentLength(req, 20 * 1024 * 1024 + 64 * 1024);
+      if (reject) return reject;
+
       // FormData — create with optional file upload
       const form = await req.formData();
       const file = form.get("file") as File | null;
 
-      const metadata = {
-        clientId: (form.get("clientId") as string) || undefined,
-        certificateType: (form.get("certificateType") as string) as CertificateType,
-        customLabel: (form.get("customLabel") as string) || undefined,
-        inspectionDate: (form.get("inspectionDate") as string) || new Date().toISOString().split("T")[0],
-        validUntil: (form.get("validUntil") as string) || undefined,
-        propertyAddressLine1: (form.get("propertyAddressLine1") as string) || undefined,
-        propertyAddressLine2: (form.get("propertyAddressLine2") as string) || undefined,
-        propertyCity: (form.get("propertyCity") as string) || undefined,
-        propertyPostcode: (form.get("propertyPostcode") as string) || undefined,
+      const formStr = (key: string): string | undefined => {
+        const v = form.get(key);
+        return typeof v === "string" && v !== "" ? v : undefined;
       };
 
-      if (!metadata.certificateType) {
-        return jsonError("certificateType is required", 400);
+      // IV-04 fold-in: multipart metadata goes through the same Zod schema as
+      // the JSON branch (was raw form.get() casts with no validation).
+      const parsedMeta = certificateCreateSchema.safeParse({
+        clientId: formStr("clientId"),
+        certificateType: formStr("certificateType"),
+        customLabel: formStr("customLabel"),
+        inspectionDate: formStr("inspectionDate") ?? new Date().toISOString().split("T")[0],
+        validUntil: formStr("validUntil"),
+        propertyAddressLine1: formStr("propertyAddressLine1"),
+        propertyAddressLine2: formStr("propertyAddressLine2"),
+        propertyCity: formStr("propertyCity"),
+        propertyPostcode: formStr("propertyPostcode"),
+      });
+      if (!parsedMeta.success) {
+        return jsonError("Invalid input", 422, parsedMeta.error.flatten().fieldErrors);
       }
-      if (!metadata.inspectionDate) {
-        return jsonError("inspectionDate is required", 400);
-      }
+
+      const { clientId, quotationId, ...rest } = parsedMeta.data;
+      const metadata = {
+        ...rest,
+        clientId: clientId ?? undefined,
+        quotationId: quotationId ?? undefined,
+      };
 
       let cert;
       if (file && typeof file !== "string") {

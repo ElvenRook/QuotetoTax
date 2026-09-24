@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { csvEscape } from "@/lib/csv";
 
 // ---------------------------------------------------------------------------
 // Pure functions from src/server/floor-plans.ts — tested directly
@@ -106,15 +107,8 @@ function recalculateRoom(room: DetectedRoom): DetectedRoom {
   };
 }
 
-// Mirror of csvEscape from src/server/floor-plans.ts
-function csvEscape(value: string): string {
-  if (value.includes(",") || value.includes('"') || value.includes("\n")) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
-}
-
 // Mirror of exportRoomsToCsv from src/server/floor-plans.ts
+// (csvEscape is imported from the real shared helper — src/lib/csv)
 function exportRoomsToCsv(rooms: DetectedRoom[]): string {
   const headers = [
     "Room Name", "Type", "Area (m²)", "Perimeter (m)", "Wall Area (m²)",

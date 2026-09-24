@@ -2,6 +2,7 @@ import "server-only";
 
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
+import { csvEscape } from "@/lib/csv";
 
 // ---------------------------------------------------------------------------
 // HMRC Approved Mileage Allowance Payments (AMAP) rates
@@ -444,18 +445,17 @@ export async function exportMileageCsv(
   const header = "Date,From,To,Purpose,Distance (miles),Rate (p/mile),Amount (£),Vehicle,Notes";
   const rows = logs.map((log) => {
     const amountGBP = (log.amountPence / 100).toFixed(2);
-    const notes = log.notes ? `"${log.notes.replace(/"/g, '""')}"` : "";
     return [
       log.date.split("T")[0],
-      `"${log.fromAddress.replace(/"/g, '""')}"`,
-      `"${log.toAddress.replace(/"/g, '""')}"`,
-      `"${log.purpose.replace(/"/g, '""')}"`,
+      log.fromAddress,
+      log.toAddress,
+      log.purpose,
       log.distanceMiles.toFixed(1),
       (log.ratePerMilePence / 100).toFixed(2),
       amountGBP,
       log.vehicleType,
-      notes,
-    ].join(",");
+      log.notes ?? "",
+    ].map(csvEscape).join(",");
   });
 
   return [header, ...rows].join("\n");

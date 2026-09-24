@@ -21,8 +21,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const url = new URL(req.url);
-    const page = intParam(url.searchParams.get("page"), 1, { min: 1 });
-    const limit = intParam(url.searchParams.get("limit"), 10, { min: 1 });
+    const page = intParam(url.searchParams.get("page"), 1, { min: 1, max: 1_000_000 });
+    const limit = intParam(url.searchParams.get("limit"), 10, { min: 1, max: 100 });
 
     const [invoices, total] = await Promise.all([
       db.invoice.findMany({

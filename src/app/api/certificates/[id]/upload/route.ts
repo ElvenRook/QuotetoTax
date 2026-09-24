@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { attachFileToCertificate } from "@/server/certificates";
-import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
+import { handleApiError, jsonOk, jsonError, getClientIp, requireContentLength } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { sniffMimeType } from "@/lib/sniff";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -24,16 +24,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const _rl = rateLimitHeaders(`mut:post:${orgCtx.memberId}`, { limit: 60, windowMs: 60_000 });
     if (_rl) return _rl;
 
+    // IV-04: check Content-Length BEFORE formData() buffers into memory
+    // (was checked after — far too late), then re-check the actual buffer below.
+    const reject = requireContentLength(req, MAX_UPLOAD_SIZE + 64 * 1024);
+    if (reject) return reject;
+
     const form = await req.formData();
     const file = form.get("file");
     if (!file || typeof file === "string") {
       return jsonError("No file provided", 400);
-    }
-
-    // Check Content-Length before buffering into memory
-    const contentLength = Number(req.headers.get("content-length") ?? 0);
-    if (contentLength > MAX_UPLOAD_SIZE) {
-      return jsonError(`File too large. Maximum size is ${MAX_UPLOAD_SIZE / 1024 / 1024} MB`, 400);
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());

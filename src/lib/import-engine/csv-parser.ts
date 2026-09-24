@@ -1,3 +1,5 @@
+import { csvEscape } from "@/lib/csv";
+
 /**
  * Shared CSV parser for the import engine.
  *
@@ -209,19 +211,9 @@ export function detectDelimiter(text: string): string {
  * Generate a CSV string from headers and rows (for template download).
  */
 export function toCsvString(headers: string[], rows: string[][]): string {
-  const lines = [headers.join(",")];
+  const lines = [headers.map(csvEscape).join(",")];
   for (const row of rows) {
-    lines.push(
-      row
-        .map((cell) => {
-          // Quote cells that contain commas, quotes, or newlines
-          if (cell.includes(",") || cell.includes('"') || cell.includes("\n")) {
-            return `"${cell.replace(/"/g, '""')}"`;
-          }
-          return cell;
-        })
-        .join(","),
-    );
+    lines.push(row.map(csvEscape).join(","));
   }
   return lines.join("\r\n");
 }

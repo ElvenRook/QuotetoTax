@@ -2,6 +2,7 @@ import "server-only";
 
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
+import { csvEscape } from "@/lib/csv";
 
 // ---------------------------------------------------------------------------
 // CIS Deduction Tracking (simplified — subcontractor-side)
@@ -242,16 +243,14 @@ export async function exportCisCsv(
   const lines = rows.map((row) => {
     const amountGBP = (Number(row.amountPence) / 100).toFixed(2);
     const ratePercent = (row.rate / 100).toFixed(1);
-    const clientName = row.invoice.client?.name ?? "";
-    const notes = row.notes ? `"${row.notes.replace(/"/g, '""')}"` : "";
     return [
       row.deductionDate.toISOString().split("T")[0],
       row.invoice.invoiceNumber,
-      `"${clientName.replace(/"/g, '""')}"`,
+      row.invoice.client?.name ?? "",
       amountGBP,
       ratePercent,
-      notes,
-    ].join(",");
+      row.notes ?? "",
+    ].map(csvEscape).join(",");
   });
 
   return [header, ...lines].join("\n");

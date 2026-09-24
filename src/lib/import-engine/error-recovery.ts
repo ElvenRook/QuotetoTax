@@ -10,6 +10,7 @@
  */
 
 import type { RowError } from "./types";
+import { csvEscape as escapeCsvCell } from "@/lib/csv";
 
 // ---------------------------------------------------------------------------
 // Generate error CSV for download
@@ -96,17 +97,6 @@ function parseCsvLine(line: string): string[] {
   }
   cells.push(current);
   return cells;
-}
-
-// ---------------------------------------------------------------------------
-// CSV cell escaping
-// ---------------------------------------------------------------------------
-
-function escapeCsvCell(cell: string): string {
-  if (cell.includes(",") || cell.includes('"') || cell.includes("\n")) {
-    return `"${cell.replace(/"/g, '""')}"`;
-  }
-  return cell;
 }
 
 // ---------------------------------------------------------------------------

@@ -2,6 +2,7 @@ import "server-only";
 
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
+import { csvEscape } from "@/lib/csv";
 
 // ---------------------------------------------------------------------------
 // VAT Computation
@@ -477,7 +478,7 @@ export async function exportVatCsv(
       netGBP,
       vatGBP,
       ratePercent,
-    ].join(",");
+    ].map(csvEscape).join(",");
   });
 
   return [header, ...lines].join("\n");

@@ -192,7 +192,7 @@ describe("exportCisCsv", () => {
     const lines = csv.split("\n");
 
     expect(lines[0]).toBe("Date,Invoice Number,Client,Amount (£),Rate (%),Notes");
-    expect(lines[1]).toBe('2026-03-15,INV-00001-2026,"Acme Ltd",100.00,20.0,"Test deduction"');
+    expect(lines[1]).toBe("2026-03-15,INV-00001-2026,Acme Ltd,100.00,20.0,Test deduction");
     expect(lines[2]).toBe('2026-01-20,INV-00002-2026,"Bob ""Build"" Co",50.00,30.0,');
     expect(lines.length).toBe(3);
   });

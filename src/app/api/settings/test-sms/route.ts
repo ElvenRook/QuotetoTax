@@ -3,12 +3,8 @@ import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { sendTestSms } from "@/server/sms-senders";
-import { z } from "zod";
+import { testSmsSchema } from "@/lib/validators";
 import { rateLimitHeaders } from "@/server/rate-limit";
-
-const testSmsSchema = z.object({
-  to: z.string().min(8).max(20), // E.164 phone number
-});
 
 // POST /api/settings/test-sms
 export async function POST(req: NextRequest) {

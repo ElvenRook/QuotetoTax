@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { rateLimitHeaders } from "@/server/rate-limit";
-import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
+import { handleApiError, jsonOk, jsonError, requireContentLength } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { uploadFloorPlan, getFloorPlan, getFloorPlanImage, deleteFloorPlan } from "@/server/floor-plans";
 
@@ -16,6 +16,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     // Rate limit: 10 uploads per minute
     const rl = rateLimitHeaders(`floor-plan:${org.memberId}`, { limit: 10, windowMs: 60_000 });
     if (rl) return rl;
+
+    // Pre-check before formData() buffers the body: 20 MB file + 64 KB overhead
+    const reject = requireContentLength(req, 20 * 1024 * 1024 + 64 * 1024);
+    if (reject) return reject;
 
     const form = await req.formData();
     const file = form.get("file");

@@ -27,6 +27,24 @@ describe("intParam", () => {
     expect(intParam("0", 1, { min: 1 })).toBe(1);
     expect(intParam("2", 1, { min: 1 })).toBe(2);
   });
+
+  it("clamps to the maximum bound (IV-02)", () => {
+    expect(intParam("500", 10, { min: 1, max: 100 })).toBe(100);
+    expect(intParam("101", 10, { min: 1, max: 100 })).toBe(100);
+    expect(intParam("100", 10, { min: 1, max: 100 })).toBe(100);
+    expect(intParam("10", 10, { min: 1, max: 100 })).toBe(10);
+  });
+
+  it("still falls back below the minimum when a max is set", () => {
+    expect(intParam("0", 10, { min: 1, max: 100 })).toBe(10);
+    expect(intParam("abc", 10, { min: 1, max: 100 })).toBe(10);
+  });
+
+  it("supports negative fallbacks for sentinel parsing", () => {
+    expect(intParam("30", -1, { min: 0, max: 3650 })).toBe(30);
+    expect(intParam("-5", -1, { min: 0, max: 3650 })).toBe(-1);
+    expect(intParam("abc", -1, { min: 0, max: 3650 })).toBe(-1);
+  });
 });
 
 describe("secretsEqual", () => {

@@ -4,7 +4,7 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { uploadReceipt } from "@/server/tax-quarters";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
-import { getClientIp } from "@/server/api-utils";
+import { getClientIp, requireContentLength } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 
 const MAX_BODY_BYTES = 12 * 1024 * 1024; // 12 MB (slightly larger than the 10 MB file limit)
@@ -26,10 +26,9 @@ export async function POST(
       return jsonError("Expected multipart/form-data", 400);
     }
 
-    const contentLength = Number(req.headers.get("content-length") || "0");
-    if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
-      return jsonError("Request body too large", 413);
-    }
+    // Pre-check before formData() buffers the body (IV-04)
+    const reject = requireContentLength(req, MAX_BODY_BYTES);
+    if (reject) return reject;
 
     const formData = await req.formData();
     const file = formData.get("receipt");

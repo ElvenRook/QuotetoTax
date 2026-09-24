@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { rateLimitHeaders } from "@/server/rate-limit";
-import { getClientIp, handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
+import { getClientIp, handleApiError, jsonOk, jsonError, readJson, requireContentLength } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
@@ -48,6 +48,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const existingCount = await db.attachment.count({
       where: { quotationId: id, businessId, kind: "QUOTATION_PHOTO" },
     });
+
+    // Pre-check before formData() buffers the body: 10 × 2 MB files + 1 MB overhead
+    const reject = requireContentLength(req, MAX_FILES * MAX_FILE_SIZE + 1024 * 1024);
+    if (reject) return reject;
 
     const form = await req.formData();
     const files = form.getAll("files").filter((f): f is File => f instanceof File);

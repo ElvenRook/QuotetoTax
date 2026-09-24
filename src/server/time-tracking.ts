@@ -2,6 +2,7 @@ import "server-only";
 
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
+import { csvEscape } from "@/lib/csv";
 
 // ---------------------------------------------------------------------------
 // Time Tracking Settings
@@ -398,7 +399,6 @@ export async function exportTimeEntriesCsv(
       e.endLatitude != null && e.endLongitude != null
         ? `${e.endLatitude.toFixed(6)},${e.endLongitude.toFixed(6)}`
         : "";
-    const notes = (e.notes ?? "").replace(/"/g, '""');
     return [
       e.startedAt.toISOString().split("T")[0],
       e.userId,
@@ -407,11 +407,11 @@ export async function exportTimeEntriesCsv(
       end,
       e.durationMinutes ?? "",
       e.calendarEventId ?? e.jobId ?? "",
-      `"${notes}"`,
+      e.notes ?? "",
       e.source,
       gpsStart,
       gpsEnd,
-    ].join(",");
+    ].map((cell) => csvEscape(String(cell))).join(",");
   });
 
   return [header, ...rows].join("\n");

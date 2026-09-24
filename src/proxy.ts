@@ -127,10 +127,15 @@ function rejectIfMalformed(request: NextRequest, requestId: string): NextRespons
   if (pathname.includes("%00") || /[\u0000-\u001f\u007f]/.test(pathname)) return reject("Malformed request.", 400, requestId);
   if (SCANNER_PATTERN.test(pathname)) return reject("Bad request.", 400, requestId);
 
-  // Body guard: only meaningful when the client declared a length. Chunked
-  // bodies get the same 2 MB cap in the route handlers themselves.
-  const contentLength = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) return reject("Request too large.", 413, requestId);
+  // Body guard: JSON bodies are capped at 2 MB (mirrors readJson). Multipart
+  // uploads declare their own per-route limits via requireContentLength — a
+  // global 2 MB cap here would reject legitimate 5–20 MB file uploads (OQ-2).
+  // Chunked bodies (no Content-Length) are bounded in the route handlers.
+  const isMultipart = (request.headers.get("content-type") ?? "").includes("multipart/form-data");
+  if (!isMultipart) {
+    const contentLength = Number(request.headers.get("content-length") ?? "0");
+    if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) return reject("Request too large.", 413, requestId);
+  }
 
   return null;
 }

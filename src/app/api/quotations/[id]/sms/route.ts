@@ -4,15 +4,8 @@ import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { sendQuoteSms } from "@/server/sms-senders";
 import { createShareLink } from "@/server/shares";
-import { z } from "zod";
+import { sendQuoteSmsSchema } from "@/lib/validators";
 import { rateLimitHeaders } from "@/server/rate-limit";
-
-const sendQuoteSmsSchema = z.object({
-  to: z.string().min(8).max(20),
-  shareUrl: z.string().url().optional(),
-  quoteNumber: z.string().optional(),
-  totalPence: z.number().int().optional(),
-});
 
 // POST /api/quotations/[id]/sms
 export async function POST(
@@ -33,13 +26,11 @@ export async function POST(
       return handleApiError(parsed.error);
     }
 
-    let shareUrl = parsed.data.shareUrl;
-    if (!shareUrl) {
-      const share = await createShareLink(orgCtx.businessId, {
-        quotationId: id,
-      });
-      shareUrl = share.url;
-    }
+    // IV-03: the server always mints the share link — a client-supplied
+    // shareUrl is stripped by the schema and can never enter the message.
+    const share = await createShareLink(orgCtx.businessId, {
+      quotationId: id,
+    });
 
     await sendQuoteSms(
       orgCtx.businessId,
@@ -47,7 +38,7 @@ export async function POST(
       parsed.data.to,
       parsed.data.quoteNumber ?? id,
       parsed.data.totalPence ?? 0,
-      shareUrl,
+      share.url,
     );
 
     return jsonOk({ sent: true });

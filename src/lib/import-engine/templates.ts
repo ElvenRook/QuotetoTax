@@ -12,6 +12,7 @@
  */
 
 import type { CsvTemplate, ImportType } from "./types";
+import { csvEscape } from "@/lib/csv";
 
 // ---------------------------------------------------------------------------
 // Template registry
@@ -323,18 +324,9 @@ export function generateTemplateCsv(type: ImportType): string {
     h.required ? `${h.label}*` : h.label,
   );
 
-  const lines = [headers.join(",")];
+  const lines = [headers.map(csvEscape).join(",")];
   for (const row of template.exampleRows) {
-    lines.push(
-      row
-        .map((cell) => {
-          if (cell.includes(",") || cell.includes('"') || cell.includes("\n")) {
-            return `"${cell.replace(/"/g, '""')}"`;
-          }
-          return cell;
-        })
-        .join(","),
-    );
+    lines.push(row.map(csvEscape).join(","));
   }
 
   return lines.join("\r\n");

@@ -5,6 +5,7 @@ import { createCertificate, listCertificates, type CertificateType } from "@/ser
 import { handleApiError, jsonOk, jsonError, readJson, getClientIp } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
 import { certificateCreateSchema } from "@/lib/validators";
+import { intParam } from "@/lib/query";
 import { rateLimitHeaders } from "@/server/rate-limit";
 
 // GET /api/certificates — list certificates
@@ -19,11 +20,15 @@ export async function GET(req: NextRequest) {
     const type = (url.searchParams.get("type") as CertificateType | null) ?? undefined;
     const status = url.searchParams.get("status") as "DRAFT" | "COMPLETED" | "ARCHIVED" | null ?? undefined;
     const clientId = url.searchParams.get("clientId") || undefined;
-    const expiringWithinDays = url.searchParams.get("expiringWithinDays")
-      ? Number(url.searchParams.get("expiringWithinDays"))
-      : undefined;
-    const take = url.searchParams.get("take") ? Number(url.searchParams.get("take")) : undefined;
-    const skip = url.searchParams.get("skip") ? Number(url.searchParams.get("skip")) : undefined;
+    const rawExpiring = url.searchParams.get("expiringWithinDays");
+    let expiringWithinDays: number | undefined;
+    if (rawExpiring !== null) {
+      const n = intParam(rawExpiring, -1, { min: 0, max: 3650 });
+      if (n < 0) return jsonError("Invalid expiringWithinDays", 400);
+      expiringWithinDays = n;
+    }
+    const take = intParam(url.searchParams.get("take"), 50, { min: 1, max: 100 });
+    const skip = intParam(url.searchParams.get("skip"), 0, { min: 0 });
 
     const result = await listCertificates(businessId, {
       q,

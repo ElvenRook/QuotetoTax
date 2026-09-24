@@ -34,7 +34,7 @@ run gates, push.
 - Root `D:\Quotation-Master\quotation-master`; `main` → `https://github.com/ElvenRook/QuotetoTax.git` (private — unauthenticated fetch 404s).
 - Railway auto-deploys; prod `https://quotetotax.com`. Stack: Next.js 16 proxy (`src/proxy.ts`), better-auth 1.7.2, Prisma/Neon (88 models, **no RLS**), Stripe Connect, 218 route files; four identity rails (`qtt_*`, portal, 192-bit share tokens, `qm_live_*`).
 - Tenant model: `businessId` via `requireOrg()` (`src/server/org.ts`) + house pattern `findFirst({ id, businessId }) → 404`; no database-level isolation (M-05 open question: RLS vs documented app-only).
-- Gates: `npm run lint` → `npm run typecheck` → `npm run test` (baseline 1390/100 → §4 fixes 1398/102 → §6 fixes 1426/103 → §7 fixes 1456/106 → **§8 fixes = 1465/108, all green 2026-09-24**). `npm run security:secrets` = `gitleaks detect --no-banner --redact`; gitleaks also runs as pre-commit hook (clean on all 2026-09-24 commits).
+- Gates: `npm run lint` → `npm run typecheck` → `npm run test` (baseline 1390/100 → §4 fixes 1398/102 → §6 fixes 1426/103 → §7 fixes 1456/106 → §8 fixes 1465/108 → **§9 fixes = 1503/111, all green 2026-09-24** → **§10 fixes = 1530/115, all green 2026-09-24**). `npm run security:secrets` = `gitleaks detect --no-banner --redact`; gitleaks also runs as pre-commit hook (clean on all 2026-09-24 commits).
 - Test convention: **explicit `import { describe, it, expect, vi } from "vitest"`** in every test file (typecheck fails otherwise) despite `globals: true`. `restoreMocks: true` → re-set `$transaction` impl in `beforeEach`; Prisma mocks receive `{ data: … }`; `vitest.setup.ts` mocks `server-only`.
 - Migration history: **since 2026-09-24 (§8 D-01)** `prisma/migrations/` is a PG baseline (`20260812122210_init` regenerated from schema) + hand-written PG migrations — P3006 gone; `migrate diff --from-schema-datasource --to-schema-datamodel --script` for new migrations. Datasource has `directUrl = env("DATABASE_URL_DIRECT")` (§8 D-02) — provisioned in local `.env`, CI, tests, e2e, Railway boot-export.
 - Password hashing = plain salted scrypt (`@better-auth/utils`), **secret-independent**; `BETTER_AUTH_SECRET` rotation kills sessions + breaks OAuth/integration AES-GCM decrypt (`src/server/oauth.ts:19-21`) but never invalidates password hashes (S-08).
@@ -50,7 +50,8 @@ run gates, push.
 | 6 Authorisation | `docs/audit/06-authorisation.md` | done — R-01…R-10, R-14 fixed; R-11/R-12/R-13 documented (product call); report+fixes pushed in `f596ff5` |
 | 7 Multi-tenant isolation | `docs/audit/07-multi-tenant-isolation.md` | **done 2026-09-24 — M-01…M-04 fixed & pushed; M-05/M-06/M-07 open** |
 | 8 Database security | `docs/audit/08-database-security.md` | **done 2026-09-24 — D-01…D-07 fixed locally (gates 1465/108 green); prod surgery + push AWAIT user approval; A-03/M-05 carried** |
-| 9 API security | `docs/audit/09-api-security.md` | **done 2026-09-24 — AP-01…AP-06 report + fixed (gates 1503/111 green); A-09/R-07/M-05/A-* carried; inventory `_endpoint-inventory.tsv` (218 routes); awaiting commit approval** (then §10 input validation :459+) |
+| 9 API security | `docs/audit/09-api-security.md` | **done 2026-09-24 — AP-01…AP-06 report + fixed & pushed (`6899cd4`); gates 1503/111 green; A-09/R-07/M-05/A-* carried; inventory `_endpoint-inventory.tsv` (218 routes); prod redeployed + healthy** |
+| 10 Input validation & injection | `docs/audit/10-input-validation-injection.md` | **done 2026-09-24 — IV-01…IV-05 report + fixed (user: "Make a plan, then implement all fixes"); gates 1530/115 green (+27 tests: csv-escape, sms-schemas, request-size, ics); OQ-2 resolved in IV-04 fix; A-03/AP-04/AP-03/M-05 carried; verified-clean inventory covers SQLi/NoSQLi/cmd/shell/template/XSS/LDAP/XPath/path/SSRF/header/CRLF/deserialisation/prototype-pollution/allowlist/max-size; commit AWAIT user approval** |
 
 ## Section 7 findings — status (2026-09-24)
 
@@ -86,14 +87,42 @@ Regression tests: `tests/unit/recurring-invoices.test.ts` (M-01 describe),
 
 **Gates after fixes (2026-09-24):** lint ✅ · typecheck ✅ · **test 1465/108 green** (baseline 1456/106 + 9 new tests: D-06 ×2, D-02 ×4, D-03 ×3). Scratch ledger rehearsal ✅ (3 migrations apply clean, status up to date). Also fixed pre-existing typecheck failure: `scripts/test-bacs-workflow.ts` was a non-module whose global `main` collided (added `export {}`). Plan: `docs/plan-2026-09-24-sec8-fixes.md`.
 
-**Surgery + commits approved and executed (2026-09-24):** prod ledger repaired (see D-01 row); seven commits staged by finding group (D-06, D-04, D-01+D-03, D-02, D-05, D-07, docs) — push follows this doc update. **Tracked operator follow-ups (next session):** (1) set `DATABASE_URL_DIRECT` in Railway env (non-`-pooler`; boot-export is fallback only), (2) §8 OQ 1–3 — Railway `DATABASE_URL` pooled?; local `DATABASE_URL` = production branch?; Neon PITR/backup automation?, (3) free a Neon snapshot slot (limit hit today; only the ledger JSON dump exists as today's backup).
+**Surgery + commits approved and executed (2026-09-24):** prod ledger repaired (see D-01 row); seven commits staged by finding group (D-06, D-04, D-01+D-03, D-02, D-05, D-07, docs) — pushed. **Tracked operator follow-ups:** (1) ~~`DATABASE_URL_DIRECT` in Railway~~ **done 2026-09-24** (pooler workaround — true non-`-pooler` blocked on Neon direct path from Railway; see §9 deploy section), (2) §8 OQ 1–3 — Railway `DATABASE_URL` pooled?; local `DATABASE_URL` = production branch?; Neon PITR/backup automation?, (3) free a Neon snapshot slot (limit hit today; only the ledger JSON dump exists as today's backup).
 
 DB-layer verified clean: no SQLi sinks (4 raw sites static/parameterized), zero functions/triggers/definers (live), 187 FKs + document-number uniques live, dedupe migrations scoped, restore confirm-gate, guarded purge/cleanup scripts, TwoFactor.verified default traced safe. §8 report has full inventory, safety-gate log (replay PoC NOT executed — ledger-pollution risk), 8 open questions (Railway URL shape, DATABASE_URL=prod?, backup automation, Neon allowlist, CI DB target…).
+
+## §9 fix series + prod deploy recovery (2026-09-24)
+
+**Committed & pushed:** `6899cd4` `fix(security): section-9 API security fixes AP-01..AP-06` (92 files: source fixes, 3 unit-test files, AP-03 codemod, report, inventory TSV, session state). Gates green pre-push: lint · typecheck · test **1503/111**.
+
+**Railway deploy diagnosis (after push):** auto-deploy failed twice.
+
+| Deploy | Commit | Error | Root cause |
+|---|---|---|---|
+| `c21fb93b` | `2ff213e` (pre-§9, post-D-02) | **P1012** `Environment variable not found: DATABASE_URL_DIRECT` | D-02 added `directUrl = env("DATABASE_URL_DIRECT")` to `prisma/schema.prisma:13`; Railway env never had the var (boot-export startCommand not applied — dashboard overrides to `npx prisma migrate deploy && next start`) |
+| `ae4d5798` | `6899cd4` | **P1001** can't reach `ep-…neon.tech:5432` (direct/unpooled host) | After var was set to unpooled value: Railway container cannot route to Neon **direct** host. Matches [railwayapp/cli#907](https://github.com/railwayapp/cli/issues/907) — dual-stack Neon host, IPv6 `ENETUNREACH` in Railway, Prisma no IPv4 fallback. Local TCP to both direct + pooler succeeds; Railway historically only ever reached **pooler** (pre-D-02 deploys used pooled `DATABASE_URL`). Pooled vs unpooled Neon passwords differ. |
+
+**Recovery applied (Railway env only, no code change):**
+1. `DATABASE_URL_DIRECT` set to same value as `DATABASE_URL` (pooler host Railway can reach) — booleans only, values never printed.
+2. `NODE_OPTIONS=--dns-result-order=ipv4first` set for future direct connects.
+3. Redeploy `6899cd4` → **SUCCESS** `e821f6c2` (13:36 +01:00). Migrate used pooler, 3 migrations found, none pending; Next started; healthcheck passed.
+
+**Verified live:** `GET /api/health` → 200 `{"status":"ok"}`; `GET /api/v1/health` → 200 `{"status":"ok","db":"up"}`.
+
+**Config-drift residuals (documented, not blocking):**
+- Railway dashboard `startCommand` = `npx prisma migrate deploy && next start` **overrides** `railway.toml:2` boot-export of `DATABASE_URL_DIRECT` (sed `-pooler.`→`.`). Property mapping exists but effective manifest uses the plain command.
+- `healthcheckTimeout` in `railway.toml` (`600`) resolves to **`null`** in serviceManifest (Railway default ~5m used).
+- Migrate therefore runs over **pooler** (D-02 DDL-footgun residual) until true direct path works from Railway — needs Neon IP allowlist (§8 OQ 4) or IPv4-only direct hostname / Railway IPv6 egress fix.
+- Non-fatal boot log: `Invalid Sentry Dsn` (GlitchTip URL shape) — carried §18/`SENTRY_DSN` open question.
+- Railway CLI deprecation warning: Config as Code (`railway.toml`) deprecated → prefer `.railway/railway.ts` by 2026-12-01.
+
+**Known leaked-into-transcript note:** an earlier `railway variables` table dump printed secret *values* into the session transcript (DB passwords, `BETTER_AUTH_SECRET`, `EMAIL_PASS`, `OPENAI_API_KEY`). Not written to any file; do not re-run table dumps. Consider rotation if transcript is retained (ties to S-01/S-02).
 
 ## Commits this session
 
 > §8 fix series committed and pushed 2026-09-24 (one group per finding).
-> §9 fix series (AP-01…AP-06) **ready, awaiting commit approval** — not yet committed.
+> §9 fix series (AP-01…AP-06) **committed + pushed `6899cd4`**; prod redeployed healthy same day.
+> §10 fix series (IV-01…IV-05) **implemented + gates green, NOT yet committed** (awaiting explicit user approval).
 
 Prior (already on origin/main through `f596ff5`):
 
@@ -113,7 +142,11 @@ Prior (already on origin/main through `f596ff5`):
 - `5614410` feat(security): role-split SQL generator + runbook (D-05)
 - `d9cdfe4` docs(security): document at-rest OAuth token split (D-07)
 - `a986336` docs(audit): section-8 database security report, fix plan, session state (+ `export {}` on `scripts/test-bacs-workflow.ts`)
-- session-state surgery/operator-follow-up amendment (this commit)
+- session-state surgery/operator-follow-up amendment
+
+§9 series (2026-09-24):
+
+- `6899cd4` fix(security): section-9 API security fixes AP-01..AP-06 (92 files; pushed; Railway auto-deploy recovered → `e821f6c2` SUCCESS)
 
 ## Open items carried forward
 
@@ -122,14 +155,15 @@ Prior (already on origin/main through `f596ff5`):
 - §6 product calls: R-09 remaining matrix normalization, R-11 invitations visibility, R-12 server-side settings gates, R-13 `can()` short-circuit.
 - §7 open: M-05 RLS decision (now sequenced **after D-05 role split**); M-06 unscoped-helper scan; M-07 Stripe vestige cleanup.
 - §8 open: **fixes D-01…D-07 landed** (committed + pushed; prod ledger repaired). Carried: CI empty-PG replay job (blocked OQ 5), D-05 live role cutover (operator runbook), M-05 RLS decision (after D-05 cutover).
-- §9 open: **AP-01…AP-06 report + fixed** (user: "make a plan, then fix them all" 2026-09-24). Gates after fix pass: **lint ✅ · typecheck ✅ · test 1503/111 green** (baseline 1465/108 + 38 new tests: webhook-ssrf, api-key-scopes, certificate-pagination + suite growth). Sweeps post-fix: `mutating_handlers_without_rl=0`, `no_zod_request_body=0`. Uncommitted: 86 modified + 6 untracked (report, inventory TSV, session-state, 3 unit tests, codemod script, AP-01…AP-06 source fixes across webhooks/certificates/api-keys/v1-auth/rate-limited routes/Zod-converted routes). Awaiting **commit/push approval** (stage by explicit path).
+- §9 open: **AP-01…AP-06 report + fixed + pushed `6899cd4` + prod healthy** (user: "make a plan, then fix them all" 2026-09-24). Gates: **lint ✅ · typecheck ✅ · test 1503/111 green** (baseline 1465/108 + 38 new tests: webhook-ssrf, api-key-scopes, certificate-pagination). Sweeps post-fix: `mutating_handlers_without_rl=0`, `no_zod_request_body=0`. Residuals carried: A-09 (in-memory limiter), dashboard startCommand drift, migrate-over-pooler until Neon direct path fixed from Railway (§8 OQ 4).
+- §10 open: **IV-01…IV-05 reported + FIXED 2026-09-24, commit AWAIT user approval** (`docs/audit/10-input-validation-injection.md`, statuses flipped + applied-fix notes in report). Gates after fixes: **lint ✅ · typecheck ✅ · test 1530/115 green** (baseline 1503/111 + 27 new tests: `csv-escape`, `sms-schemas`, `request-size`, `ics`). Fixes: IV-01 hardened shared `csvEscape` (formula-prefix + number-aware `'` guard) + routed 6 hand-rolled sites; IV-02 `intParam` max-option + recurring-generated `limit`/`page` clamps + certificates `expiringWithinDays` sentinel-400/clamp + `take`/`skip` via `intParam`; IV-03 schemas extracted to `validators.ts` (`shareUrl` removed — routes always `createShareLink`, `.max(64)` numbers, E.164 `to` via `toE164`+regex; OQ-4 DB length limit still open); IV-04 `requireContentLength` before `formData()` in all 8 multipart routes + cert-upload check-order fix + cert-create metadata Zod validation + **proxy multipart exemption from 2MB cap (OQ-2 resolved — was breaking legit 10–20MB uploads)**; IV-05 `icsEscape` extracted to `src/lib/ics.ts` with CR normalisation. Also updated: `floor-plans.test.ts` mirror → real import, `cis.test.ts` expectations (conditional quoting). Carried: A-03, AP-04 (re-verified `no_zod_request_body=0`), AP-03/A-09, M-05, A-05 (email-side sibling).
 - Open questions across reports: Railway `DATABASE_URL` pooled? + is local `DATABASE_URL` = production branch? (§8 OQ 1–2, also gates e2e-setup safety); Neon PITR/backup automation (§8 OQ 3); Neon IP allowlist (§8 OQ 4); CI `secrets.DATABASE_URL` target (§21/§8 OQ 5); Railway `SENTRY_DSN` set? (§18); Turnstile keys on Railway? (A-01/A-05 residual); `trustedProxies`/XFF (A-09); host log query-string retention (A-10); full Railway env inventory (§21).
 - S-01: key rotated but still in git history until optional `git filter-repo`.
 - Operator: review `TeamMemberPermission` rows for unexpected grants (R-01).
 
 ## First actions for next session
 
-1. **Operator follow-ups (tracked by request):** (a) set `DATABASE_URL_DIRECT` in Railway env — non-`-pooler` host, value never printed; (b) answer §8 OQ 1–3 (Railway `DATABASE_URL` pooled?; does local `DATABASE_URL` = production branch?; Neon PITR/backup automation?); (c) free a Neon snapshot slot — `npm run db:backup` failed today with `snapshots limit exceeded`; only `backups/prisma-migrations-ledger-20260924-121314.json` exists as today's pre-surgery dump.
-2. Verify: `git status` clean, HEAD = §8 series tip, `git log origin/main..` empty; optional `npx prisma migrate status` → up to date.
-3. §9 report + **AP-01…AP-06 fix pass complete** → `docs/audit/09-api-security.md` (findings marked Fixed) + `_endpoint-inventory.tsv` + source fixes + 3 unit tests + codemod (all **uncommitted**, 86 M + 6 ??). Gates green (lint/typecheck/test 1503/111). **Await user commit/push approval** (stage by explicit path; house rule: never `git add -A`). On approval: commit (suggest one group per finding or single §9 series) → push → then on user **"go"**: **§10 Input Validation and Injection** — `Master Security Audit.md:459-487` (SQLi/NoSQLi/command/template/XSS/CSV/path/SSRF/header/CRLF/deserialisation/prototype pollution; server-side allowlist + max-size; former 26 non-Zod routes now schema'd — payload-test against new schemas; `intParam` has no max — clamp in `src/lib/query.ts`).
+1. **Operator follow-ups (tracked by request):** (a) ~~set `DATABASE_URL_DIRECT` in Railway env~~ **DONE 2026-09-24** — currently = pooler URL (Railway-reachable workaround); true non-`-pooler` value blocked on Neon direct-path from Railway (§8 OQ 4 / IPv6 issue #907). Prefer fixing allowlist/IPv4 then switch var back to unpooled. (b) answer §8 OQ 1–3 (Railway `DATABASE_URL` pooled?; does local `DATABASE_URL` = production branch?; Neon PITR/backup automation?); (c) free a Neon snapshot slot — `npm run db:backup` failed today with `snapshots limit exceeded`; only `backups/prisma-migrations-ledger-20260924-121314.json` exists as today's pre-surgery dump. (d) reconcile Railway dashboard `startCommand`/`healthcheckTimeout` with `railway.toml` (or migrate Config as Code → `.railway/railway.ts` before 2026-12-01).
+2. Verify: `git status` clean, HEAD = `6899cd4`, `git log origin/main..` empty; optional `npx prisma migrate status` → up to date; prod `/api/health` + `/api/v1/health` green.
+3. **§10 fixes are DONE locally (gates 1530/115 green)** — report + session-state updated. On user approval: commit per finding group (IV-01 csv, IV-02 pagination, IV-03 sms-schemas, IV-04 request-size/proxy, IV-05 ics, docs) by explicit path (never `git add -A`), then push. Post-push operator check: one >2MB multipart upload smoke test (OQ-2 fix). If user instead says **"go"** for next section: §11 (check `Master Security Audit.md` for topic/line range).
 4. D-05 live role cutover only on fresh explicit approval (runbook `docs/playbook/database-roles.md`; after a real `db:backup` succeeds); M-05 RLS sequenced after that cutover.

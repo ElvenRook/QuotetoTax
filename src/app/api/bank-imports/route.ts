@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { importCsv, listImports } from "@/server/bank-import";
-import { handleApiError, jsonOk, jsonError, getClientIp } from "@/server/api-utils";
+import { handleApiError, jsonOk, jsonError, getClientIp, requireContentLength } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
 
@@ -16,6 +16,10 @@ export async function POST(req: NextRequest) {
 
     const bucketKey = `bank-imports:${session.user.id}`;
     const rl = rateLimitHeaders(bucketKey, { limit: 10, windowMs: 60_000 }); if (rl) return rl;
+
+    // Pre-check before formData() buffers the body: 5 MB CSV + 64 KB overhead
+    const reject = requireContentLength(req, 5 * 1024 * 1024 + 64 * 1024);
+    if (reject) return reject;
 
     const form = await req.formData();
     const file = form.get("file");

@@ -94,3 +94,21 @@ export async function readJson(req: NextRequest): Promise<Record<string, unknown
     throw new SyntaxError("Bad request body");
   }
 }
+
+/**
+ * Guard multipart uploads BEFORE `req.formData()` buffers the whole body (IV-04).
+ * Returns a ready-to-send error response, or null when the request may proceed:
+ * - 411 when the client didn't declare a Content-Length (can't pre-check —
+ *   browsers always set it for FormData, so this only catches odd clients)
+ * - 413 when the declared length exceeds maxBytes
+ *
+ * Callers must still re-check file.size / buffered length afterwards —
+ * Content-Length is advisory; the post-read check is the source of truth.
+ */
+export function requireContentLength(req: Pick<NextRequest, "headers">, maxBytes: number): NextResponse | null {
+  const raw = req.headers.get("content-length");
+  if (!raw) return jsonError("Length Required", 411);
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n > maxBytes) return jsonError("Request body too large", 413);
+  return null;
+}

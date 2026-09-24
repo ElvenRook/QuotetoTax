@@ -5,6 +5,7 @@ import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { listCalendarItems } from "@/server/calendar";
 import { toISODate } from "@/lib/format";
+import { icsEscape } from "@/lib/ics";
 
 /**
  * GET /api/calendar/export — download an ICS file of all calendar events and jobs.
@@ -78,13 +79,4 @@ export async function GET(req: NextRequest) {
   } catch (e) {
     return handleApiError(e);
   }
-}
-
-/** Escape special characters for ICS format. */
-function icsEscape(text: string): string {
-  return text
-    .replace(/\\/g, "\\\\")
-    .replace(/;/g, "\\;")
-    .replace(/,/g, "\\,")
-    .replace(/\n/g, "\\n");
 }
