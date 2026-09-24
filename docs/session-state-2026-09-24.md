@@ -1,0 +1,119 @@
+# Session State — 2026-09-24 (Security Audit)
+
+> **NO SECRETS IN THIS FILE.** Previous session-state (`docs/session-state-2026-09-19.md`,
+> deleted) leaked a Resend key + a user password into git history — that is audit
+> finding S-01/S-02. Never store key/password/token *values* here; reference
+> locations (Railway env, `.env`, audit reports) instead.
+
+Carries forward `docs/session-state-2026-09-23.md` (sections 4–6 detail lives there).
+
+## Mission & workflow
+
+Work through `docs/Master Security Audit.md` one section at a time. User says
+**"go"** to start each section; produce an evidence-based report per the §29–31
+rules (evidence → finding ID + severity + status + exploitability → §30-format
+details → verified-clean inventory → safety-gate log → open questions → operator
+actions). Reports live in `docs/audit/NN-topic.md`. Fix approvals are per-section,
+explicit ("User approves M-0x …"); then split into one commit per finding group,
+run gates, push.
+
+## Safety gate (§0) — non-negotiable
+
+- Local/read-only by default; never intrusive-test production without explicit auth.
+- **Never print secret values** anywhere (reports, commands, output) — booleans/counts only.
+- Prod-unsafe tests: mark "Not Executed — Production Safety Restriction".
+- Smallest reversible changes; re-run gates after fixes.
+- **Never commit** unless explicitly asked. When staging a subset of a dirty tree,
+  stage by explicit path (never `git add -A`) — but note: on 2026-09-24 the user
+  explicitly ordered *all* pending changes committed/pushed (commit `f596ff5`,
+  which included `.agents/skills/*`, `skills-lock.json`, `start-app.mjs`). Re-confirm
+  before sweeping again.
+
+## Repo facts
+
+- Root `D:\Quotation-Master\quotation-master`; `main` → `https://github.com/ElvenRook/QuotetoTax.git` (private — unauthenticated fetch 404s).
+- Railway auto-deploys; prod `https://quotetotax.com`. Stack: Next.js 16 proxy (`src/proxy.ts`), better-auth 1.7.2, Prisma/Neon (88 models, **no RLS**), Stripe Connect, 218 route files; four identity rails (`qtt_*`, portal, 192-bit share tokens, `qm_live_*`).
+- Tenant model: `businessId` via `requireOrg()` (`src/server/org.ts`) + house pattern `findFirst({ id, businessId }) → 404`; no database-level isolation (M-05 open question: RLS vs documented app-only).
+- Gates: `npm run lint` → `npm run typecheck` → `npm run test` (baseline 1390/100 → §4 fixes 1398/102 → §6 fixes 1426/103 → §7 fixes 1456/106 → **§8 fixes = 1465/108, all green 2026-09-24**). `npm run security:secrets` = `gitleaks detect --no-banner --redact`; gitleaks also runs as pre-commit hook (clean on all 2026-09-24 commits).
+- Test convention: **explicit `import { describe, it, expect, vi } from "vitest"`** in every test file (typecheck fails otherwise) despite `globals: true`. `restoreMocks: true` → re-set `$transaction` impl in `beforeEach`; Prisma mocks receive `{ data: … }`; `vitest.setup.ts` mocks `server-only`.
+- Migration history: **since 2026-09-24 (§8 D-01)** `prisma/migrations/` is a PG baseline (`20260812122210_init` regenerated from schema) + hand-written PG migrations — P3006 gone; `migrate diff --from-schema-datasource --to-schema-datamodel --script` for new migrations. Datasource has `directUrl = env("DATABASE_URL_DIRECT")` (§8 D-02) — provisioned in local `.env`, CI, tests, e2e, Railway boot-export.
+- Password hashing = plain salted scrypt (`@better-auth/utils`), **secret-independent**; `BETTER_AUTH_SECRET` rotation kills sessions + breaks OAuth/integration AES-GCM decrypt (`src/server/oauth.ts:19-21`) but never invalidates password hashes (S-08).
+
+## Progress
+
+| Section | Report | Status |
+|---|---|---|
+| 2 Recon | `docs/audit/02-project-reconnaissance.md` | done |
+| 3 Threat model | `docs/audit/03-threat-model.md` | done |
+| 4 Secrets & config | `docs/audit/04-secrets-and-configuration.md` | done + fixes pushed |
+| 5 Authentication | `docs/audit/05-authentication.md` | done — A-01…A-14 report-only (user declined fixes 2026-09-23) |
+| 6 Authorisation | `docs/audit/06-authorisation.md` | done — R-01…R-10, R-14 fixed; R-11/R-12/R-13 documented (product call); report+fixes pushed in `f596ff5` |
+| 7 Multi-tenant isolation | `docs/audit/07-multi-tenant-isolation.md` | **done 2026-09-24 — M-01…M-04 fixed & pushed; M-05/M-06/M-07 open** |
+| 8 Database security | `docs/audit/08-database-security.md` | **done 2026-09-24 — D-01…D-07 fixed locally (gates 1465/108 green); prod surgery + push AWAIT user approval; A-03/M-05 carried** |
+| 9 API security | — | **NEXT (await user "go") — `Master Security Audit.md:416-457`** (then §10 input validation :459+) |
+
+## Section 7 findings — status (2026-09-24)
+
+| ID | Sev | Topic | Status |
+|---|---|---|---|
+| M-01 | Med | Recurring-invoice update wrote `clientId` without tenant check → cross-tenant client PII leak through `RECURRING_INCLUDE` joins (PoC executed) | **Fixed** — `recurring-invoices.ts` update validates `findFirst({id,businessId,deletedAt:null})→404` in-tx (mirrors create); null-clear skips lookup |
+| M-02 | Med | Calendar `assignedToId`/`quotationId` unvalidated → foreign user-name leak via list join + cross-tenant notification injection (PoC executed; invoice/quotation `assignedTo` paths dormant — schemas strip field) | **Fixed** — create/update validate assignee org-`Member` + quotation `{id,businessId}` → 404; `updateEventStatus` notify filtered via `member.findMany`; `notifyAssignedUser` membership guard; dormant `updateQuote`/`updateInvoice` connects guarded; dormancy asserted in `validators.test.ts` |
+| M-03 | Low | Supplier-bill FKs: update validated none of `supplierId`/`poId`/`jobId`; create missed `poId`/`jobId` (create `supplierId` was fine) (PoC executed) | **Fixed** — all three `{id,businessId}→404` on create+update, null clears allowed (R-08 pattern) |
+| M-04 | Low | Certificate `clientId`/`quotationId` unvalidated on create+update (static) | **Fixed** — same pattern; client also `deletedAt:null` |
+| M-05 | Info | No RLS — app-layer isolation only | Open (operator decision: RLS vs documented app-only) |
+| M-06 | Info | Unscoped helper functions + userId-only notification feed design | Open (follow-up: extend `authz-remediation.test.ts` scan) |
+| M-07 | Info | Stripe `?businessId=` vestige in callback URLs | Open (cleanup commit) |
+| A-03 | Med | Carried from §5 — OAuth state never compared, SQLite-dialect raw SQL on PG → connect dead, fail-closed | Open (needs Prisma rewrite + value check) |
+
+Regression tests: `tests/unit/recurring-invoices.test.ts` (M-01 describe),
+`tests/unit/calendar-tenant.test.ts` (M-02, 11 cases),
+`tests/unit/supplier-bills.test.ts`, `tests/unit/certificates.test.ts`,
+`validators.test.ts` dormancy block. Full suite after fixes: **1456/106 green**.
+
+## Section 8 findings — status (2026-09-24)
+
+| ID | Sev | Topic | Status |
+|---|---|---|---|
+| D-01 | Med | Migration history is SQLite-dialect over PG provider — files not replayable (live proof: `to_regtype('datetime')=NULL`, `createdAt`=timestamp, ledger 55/55 baselined); `migrate dev` P3006 permanent | **Fixed (local, 2026-09-24)** — single PG baseline `20260812122210_init` regenerated `--from-empty --to-schema-datamodel` (81 tables/30 enums, pure `TIMESTAMP(3)`); 53 obsolete folders deleted; kept `20260923090000` + new `20260924120000_audit_event_document_set_null`; scratch `migrate deploy` + `status` green on `?schema=qtt_t_ledger_rehearsal`. **Prod `_prisma_migrations` surgery + push still pending user approval** |
+| D-02 | Low | `railway.toml` `migrate deploy;` swallows failures; no `directUrl`; local `DATABASE_URL` is `-pooler` (DDL-over-pooler footgun) | **Fixed (local, 2026-09-24)** — `&&` + boot-export of `DATABASE_URL_DIRECT` (sed `-pooler.`→`.`); `directUrl = env("DATABASE_URL_DIRECT")` in schema; provisioned in `.env`, `.env.example`, `vitest.setup.ts`, `test-db.ts`, `playwright.config.ts`, `e2e-setup.ps1`, CI (both jobs derive); regression test `tests/unit/deploy-config.test.ts`. Operator: set `DATABASE_URL_DIRECT` in Railway env (boot-export is fallback only) |
+| D-03 | Low | `AuditEvent.invoiceId/quotationId` onDelete Cascade + credit-note delete writes audit *after* hard delete → FK-fail swallowed → audit erasure + unrecorded delete | **Fixed (local, 2026-09-24)** — schema → `onDelete: SetNull` ×2; migration `20260924120000_audit_event_document_set_null`; DELETE route writes audit **before** `invoice.delete`; order test `tests/unit/credit-note-delete-audit.test.ts` (3 cases) |
+| D-04 | Low | quoteSeq/invoiceSeq non-atomic read-modify-write (stale "single-writer SQLite" comment); unique indexes are the only backstop (live-verified) | **Fixed (local, 2026-09-24)** — atomic `{ increment: 1 }` + P2025→404 in `createQuoteDraft`, `copyQuoteToDraft`, `nextInvoiceNumber`; stale comment removed; `quote-flow.test.ts` updated to assert increment shape |
+| D-05 | Low | App role `neondb_owner` = BYPASSRLS+CREATEROLE+CREATEDB — over-privileged **and blocks M-05 RLS permanently until role split** | **Script+runbook only (2026-09-24)** — `scripts/split-db-roles.ts` (prints catalog-driven GRANT SQL, never executes, never prints passwords) + `docs/playbook/database-roles.md`. Live cutover = operator action (after `db:backup`) |
+| D-06 | Info | `env.databaseUrl` dead `file:./dev.db` fallback (0 consumers; P1012 fail-closed) | **Fixed (2026-09-24)** — field deleted; regression asserts in `tests/unit/env.test.ts` |
+| D-07 | Info | Google `Account` OAuth tokens plaintext vs AES-GCM integration tokens | **Fixed (docs, 2026-09-24)** — SECURITY.md Database layer row documents the at-rest split + accepted boundary |
+| A-03 (§5) | Med | carried — only `$executeRawUnsafe` site; SQLite dialect fail-closed; state never compared | Open (§5 unapproved batch) |
+| M-05 (§7) | Info | carried — live-confirmed 0/82 RLS tables; sequencing now D-05 first | Open (operator decision, after D-05 live cutover) |
+
+**Gates after fixes (2026-09-24):** lint ✅ · typecheck ✅ · **test 1465/108 green** (baseline 1456/106 + 9 new tests: D-06 ×2, D-02 ×4, D-03 ×3). Scratch ledger rehearsal ✅ (3 migrations apply clean, status up to date). Also fixed pre-existing typecheck failure: `scripts/test-bacs-workflow.ts` was a non-module whose global `main` collided (added `export {}`). Plan: `docs/plan-2026-09-24-sec8-fixes.md`.
+
+**Awaiting user:** (1) prod `_prisma_migrations` surgery approval (backup → delete 53 old rows + re-resolve init checksum → verify status), (2) commit/push approval (one commit per finding group), (3) Railway `DATABASE_URL_DIRECT` env set + §8 open questions 1–3.
+
+DB-layer verified clean: no SQLi sinks (4 raw sites static/parameterized), zero functions/triggers/definers (live), 187 FKs + document-number uniques live, dedupe migrations scoped, restore confirm-gate, guarded purge/cleanup scripts, TwoFactor.verified default traced safe. §8 report has full inventory, safety-gate log (replay PoC NOT executed — ledger-pollution risk), 8 open questions (Railway URL shape, DATABASE_URL=prod?, backup automation, Neon allowlist, CI DB target…).
+
+## Commits this session (all pushed to origin/main through `f596ff5`)
+
+> Post-`f596ff5` the tree carries **two uncommitted §8 docs**: `docs/audit/08-database-security.md` + this session-state file. No commit ordered yet for §8.
+
+- `3959de0` fix(security): validate clientId on recurring invoice update (M-01)
+- `d4e5509` fix(security): tenant-validate calendar assignment FKs and notify guards (M-02)
+- `1efd2c5` fix(security): validate supplier bill supplier/po/job FKs (M-03)
+- `df7a9e4` fix(security): validate certificate client/quotation FKs (M-04)
+- `840f08c` docs(audit): section-7 multi-tenant isolation report with remediation status
+- `f596ff5` fix(security): apply section-6 authorisation fixes; add audit reports 05-06 (sweeps remaining §6 worktree: R-01…R-14, reports 05/06, session-state 09-23, neon skills refresh + lock hashes, `start-app.mjs`)
+
+## Open items carried forward
+
+- **S-02 rotation still OPEN** (user confirmed "not yet" 2026-09-23; location: §4 report S-02 + `scripts/inspect-test-users.ts` PROTECTED list).
+- **§5 fixes unapproved** (user deferred 2026-09-23): A-01 Turnstile path, A-02 idle timeout, A-03 OAuth state (also M-07-adjacent), A-04 backup codes, A-05 email bomb, … (full table in `session-state-2026-09-23.md`).
+- §6 product calls: R-09 remaining matrix normalization, R-11 invitations visibility, R-12 server-side settings gates, R-13 `can()` short-circuit.
+- §7 open: M-05 RLS decision (now sequenced **after D-05 role split**); M-06 unscoped-helper scan; M-07 Stripe vestige cleanup.
+- §8 open: D-01 migration-baseline regeneration (planned work, not drive-by); D-02/D-03/D-04/D-06 small fixes awaiting section approval; D-05 role split; D-07 at-rest doc/transform.
+- Open questions across reports: Railway `DATABASE_URL` pooled? + is local `DATABASE_URL` = production branch? (§8 OQ 1–2, also gates e2e-setup safety); Neon PITR/backup automation (§8 OQ 3); Neon IP allowlist (§8 OQ 4); CI `secrets.DATABASE_URL` target (§21/§8 OQ 5); Railway `SENTRY_DSN` set? (§18); Turnstile keys on Railway? (A-01/A-05 residual); `trustedProxies`/XFF (A-09); host log query-string retention (A-10); full Railway env inventory (§21).
+- S-01: key rotated but still in git history until optional `git filter-repo`.
+- Operator: review `TeamMemberPermission` rows for unexpected grants (R-01).
+
+## First actions for next session
+
+1. Verify: `git status` — expect `?? docs/session-state-2026-09-24.md` + `?? docs/audit/08-database-security.md` (uncommitted §8 docs; user has not ordered a commit), HEAD = `f596ff5`.
+2. On user **"go"**: **§9 API Security Audit** — read `docs/Master Security Audit.md:416-457` fully first; inventory all endpoints (218 route files) + classify by risk; auth/authz/z-validation/output-encoding/methods/rate-limits/size/pagination/ownership/isolation/error-handling/exposure/replay/idempotency/logging; test BOLA/IDOR, injection, mass assignment, parameter pollution, unexpected methods, path traversal, SSRF, resource exhaustion, data exposure, function-level perms, API-key misuse, unauthenticated internal/debug/undocumented endpoints. Overlaps §5/§6/§7 — cross-reference rather than re-prove; report → `docs/audit/09-api-security.md`.
+3. §8 fix batches (D-02…D-06) only on fresh explicit approval naming the findings — prior approvals were section-scoped; D-01/D-05 require planned sessions, never drive-by.

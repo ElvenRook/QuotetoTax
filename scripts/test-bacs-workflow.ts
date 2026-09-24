@@ -5,11 +5,13 @@
  * 1. Log in as seed user
  * 2. List invoices, find a SENT one
  * 3. Create a share link
- * 4. Resolve share link — verify bank details present
- * 5. Download share PDF — verify valid PDF
- * 6. Record a full payment — verify status changes to PAID
+ * 4. Resolve share link - verify bank details present
+ * 5. Download share PDF - verify valid PDF
+ * 6. Record a full payment - verify status changes to PAID
  * 7. Verify share page still works after payment
  */
+
+export {};
 
 const BASE = "http://localhost:3000";
 const EMAIL = "owner@example.com";
