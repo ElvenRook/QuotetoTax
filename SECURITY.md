@@ -57,7 +57,7 @@ DB Storage  AI
 | Authorisation | ⚠️ | Single-owner model — every mutation server-side guards `requireApiUser()`; no role matrix (single operator by design) |
 | Tenant isolation | ⚠️ | DAO-level: every query scoped by `businessId` from `requireOrg()`. **RLS ⏳** on Neon — its own workstream (schema-wide, needs per-table policy review) |
 | Application API | ✅ | Zod validation on every mutation, whitelist `splitPatch` (no mass assignment), money as integer pence, 2 MB body cap |
-| Database | ✅ | Postgres (Neon) in dev and prod. RLS policies deferred (see above) |
+| Database | ✅ | Postgres (Neon) in dev and prod. RLS policies deferred (see above). Migration history is PostgreSQL-dialect (single baseline + hand-written migrations; §8 D-01 fixed 2026-09-24). At-rest token split: integration tokens (`OAuthConnection`/`IntegrationConfig`) are AES-256-GCM; better-auth `Account.accessToken/refreshToken/idToken` (Google federated sign-in) are **plaintext by library design** — same accepted boundary as TB-6/T15 (§8 D-07) |
 | Storage | ⚠️ | Logo stored in DB (BLOB); PNG/JPEG/WebP only, ≤2 MB, magic-byte sniffed. No object storage |
 | AI | ✅ | OpenAI-compatible JSON only, no tool calling; strict output Zod schemas; AI items unconfirmed until owner reviews; `AiGeneration` audit rows; 30/min rate limit |
 | Audit | ✅ | `AuditEvent` table (nullable `organizationId` since `20260923090000` — pre-auth `auth.*`, guard blocks and system events persist with null tenancy instead of being dropped); all mutation sites + failed/blocked sign-ins; append-only; no PII in metadata; the audit UI's Auth filter includes the null-tenant rows |
