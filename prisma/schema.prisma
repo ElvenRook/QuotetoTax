@@ -8,8 +8,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_DIRECT")
 }
 
 enum QuoteStatus {
@@ -1690,9 +1691,9 @@ model AuditEvent {
   userId             String?
   user               User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
   quotationId        String?
-  quotation          Quotation?        @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  quotation          Quotation?        @relation(fields: [quotationId], references: [id], onDelete: SetNull)
   invoiceId          String?
-  invoice            Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoice            Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   recurringInvoiceId String?
   recurringInvoice   RecurringInvoice? @relation(fields: [recurringInvoiceId], references: [id], onDelete: SetNull)
   action             String

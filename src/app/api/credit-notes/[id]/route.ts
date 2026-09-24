@@ -107,9 +107,8 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
       return jsonError("Only draft credit notes can be deleted", 400);
     }
 
-    // Cascade deletes line items via Prisma relation
-    await db.invoice.delete({ where: { id, businessId } });
-
+    // Audit BEFORE the hard delete: the SetNull FK preserves the row and
+    // nulls invoiceId; writing after the delete would FK-fail (D-03).
     await writeAudit({
       action: "credit-note.delete",
       userId: session.user.id,
@@ -118,6 +117,10 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
       metadata: { invoiceNumber: creditNote.invoiceNumber },
       ip: getClientIp(_req),
     });
+
+    // Cascade deletes line items via Prisma relation
+    await db.invoice.delete({ where: { id, businessId } });
+
     return jsonOk({ deleted: true });
   } catch (e) {
     return handleApiError(e);

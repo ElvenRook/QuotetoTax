@@ -1,3 +1,0 @@
--- AlterEnum
-ALTER TYPE "LineItemCategory" ADD VALUE 'MILEAGE';
-ALTER TYPE "LineItemCategory" ADD VALUE 'CAPITAL_ALLOWANCES';
