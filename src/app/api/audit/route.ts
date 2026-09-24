@@ -73,9 +73,14 @@ export async function GET(req: NextRequest) {
     const from = url.searchParams.get("from") ?? undefined;
     const to = url.searchParams.get("to") ?? undefined;
 
-    // Includes org-less events (auth.*, email webhooks) via businessId: null —
-    // correct for a single-operator deployment; re-scope if multi-tenant ever ships.
-    const where: Record<string, unknown> = { OR: [{ businessId }, { businessId: null }] };
+    // Includes org-less events (auth.*, email webhooks) — but only the
+    // caller's own: businessId: null rows are shared across tenants (R-03).
+    const where: Record<string, unknown> = {
+      OR: [
+        { businessId },
+        { businessId: null, userId: orgCtx.session.user.id },
+      ],
+    };
     if (action) where.action = { startsWith: action };
     if (userId) where.userId = userId;
     if (from || to) {

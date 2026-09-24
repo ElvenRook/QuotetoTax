@@ -8,12 +8,14 @@ export type Permission = string;
 
 // Permission matrix — mirrors the roles defined in auth.ts
 // Includes visibility permissions (resource:visibility) that control sidebar display.
-const MATRIX: Record<AppRole, Permission[]> = {
+// Exported so tests can assert client/lib mirrors stay in sync.
+export const MATRIX: Record<AppRole, Permission[]> = {
   owner: [
     "quotation:*", "invoice:*", "client:*", "calendar:*", "settings:*",
     "team:*", "expense:*", "mileage:*", "job:*", "asset:*", "bank:*",
     "receipt:*", "vat:*", "cis:*", "tax:*", "recurringInvoice:*", "floorPlan:*",
     "audit:*", "notification:*", "certificate:*", "timeTracking:*",
+    "email:test",
     // Visibility — owner sees everything
     "dashboard:visibility", "quotations:visibility", "invoices:visibility",
     "recurringInvoices:visibility", "calendar:visibility", "expenses:visibility",
@@ -29,6 +31,7 @@ const MATRIX: Record<AppRole, Permission[]> = {
     "receipt:*", "vat:*", "cis:*", "tax:read",
     "recurringInvoice:*", "floorPlan:*",
     "audit:read", "notification:*", "certificate:*", "timeTracking:*",
+    "email:test",
     // Visibility — admin sees everything by default
     "dashboard:visibility", "quotations:visibility", "invoices:visibility",
     "recurringInvoices:visibility", "calendar:visibility", "expenses:visibility",

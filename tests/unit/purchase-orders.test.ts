@@ -45,6 +45,7 @@ vi.mock("@/server/db", () => ({ db: dbMock }));
 
 import {
   createPurchaseOrder,
+  updatePurchaseOrder,
   transitionPoStatus,
   deletePurchaseOrder,
   matchInvoice,
@@ -102,6 +103,38 @@ describe("purchase-orders server functions", () => {
       expect(result.poNumber).toBe("PO-00001-2026");
       expect(result.status).toBe("DRAFT");
       expect(dbMock.purchaseOrder.create).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("updatePurchaseOrder — FK tenant validation (R-08)", () => {
+    it("rejects a jobId that does not belong to the business", async () => {
+      vi.mocked(dbMock.purchaseOrder.findFirst).mockResolvedValue({ ...mockPoRow, status: "DRAFT" } as never);
+      vi.mocked(dbMock.jobCosting.findFirst).mockResolvedValue(null as never);
+
+      await expect(
+        updatePurchaseOrder("biz-1", "po-1", "user-1", "Admin", { jobId: "foreign-job" }),
+      ).rejects.toThrow("Job not found");
+      expect(dbMock.purchaseOrder.update).not.toHaveBeenCalled();
+    });
+
+    it("rejects a quotationId that does not belong to the business", async () => {
+      vi.mocked(dbMock.purchaseOrder.findFirst).mockResolvedValue({ ...mockPoRow, status: "DRAFT" } as never);
+      vi.mocked(dbMock.quotation.findFirst).mockResolvedValue(null as never);
+
+      await expect(
+        updatePurchaseOrder("biz-1", "po-1", "user-1", "Admin", { quotationId: "foreign-quote" }),
+      ).rejects.toThrow("Quotation not found");
+      expect(dbMock.purchaseOrder.update).not.toHaveBeenCalled();
+    });
+
+    it("allows clearing jobId with null without a lookup", async () => {
+      vi.mocked(dbMock.purchaseOrder.findFirst).mockResolvedValue({ ...mockPoRow, status: "DRAFT" } as never);
+      vi.mocked(dbMock.purchaseOrder.update).mockResolvedValue({ ...mockPoRow, jobId: null } as never);
+
+      const result = await updatePurchaseOrder("biz-1", "po-1", "user-1", "Admin", { jobId: null });
+      expect(result.id).toBe("po-1");
+      expect(dbMock.jobCosting.findFirst).not.toHaveBeenCalled();
+      expect(dbMock.purchaseOrder.update).toHaveBeenCalledOnce();
     });
   });
 

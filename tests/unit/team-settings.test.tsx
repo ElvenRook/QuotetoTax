@@ -338,7 +338,7 @@ describe("TeamSettings", () => {
       expect(options).not.toContain("Owner");
     });
 
-    it("shows remove button for member but not for owner", async () => {
+    it("does not show remove button for anyone (removal is owner-only, R-01/R-02)", async () => {
       render(<TeamSettings />);
       await screen.findByText("Alice Owner");
 
@@ -346,7 +346,7 @@ describe("TeamSettings", () => {
       expect(ownerRow.querySelector("[aria-label='Remove Alice Owner']")).toBeNull();
 
       const charlieRow = screen.getByText("Charlie Member").closest("li")!;
-      expect(charlieRow.querySelector("[aria-label='Remove Charlie Member']")).toBeTruthy();
+      expect(charlieRow.querySelector("[aria-label='Remove Charlie Member']")).toBeNull();
     });
 
     it("cannot change their own role", async () => {

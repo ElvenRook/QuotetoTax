@@ -137,10 +137,13 @@ export async function requireTeamMembership(
   if (!isMember) throw new Error("Not a member of this team");
 }
 
-/** Get all members of a team (users who belong to it). */
-export async function getTeamMembers(teamId: string) {
+/** Get all members of a team (users who belong to it), org-scoped (R-05). */
+export async function getTeamMembers(teamId: string, organizationId: string) {
   const members = await db.teamMember.findMany({
-    where: { teamId },
+    where: {
+      teamId,
+      team: { organizationId },
+    },
     include: {
       user: { select: { id: true, name: true, email: true, image: true } },
     },

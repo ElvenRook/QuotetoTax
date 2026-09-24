@@ -1,12 +1,14 @@
 import { NextRequest } from "next/server";
 import { jsonOk, jsonError, handleApiError } from "@/server/api-utils";
 import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { getJobStops, getTodaysStops, buildRouteUrl, getMonthJobDates } from "@/server/routes";
 
 /** GET /api/routes?date=yyyy-mm-dd — get route for a date, or today's route */
 export async function GET(req: NextRequest) {
   try {
     const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "job:read");
     const { businessId } = orgCtx;
     const url = new URL(req.url);
     const dateParam = url.searchParams.get("date");

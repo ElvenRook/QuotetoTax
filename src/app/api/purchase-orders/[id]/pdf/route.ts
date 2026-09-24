@@ -7,8 +7,9 @@ import { renderPurchaseOrderPdf } from "@/server/pdf";
 /** GET /api/purchase-orders/[id]/pdf — download PO PDF */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { session, businessId } = await requireOrg();
-    authorizeOrg({ businessId } as never, "purchase_orders:read");
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "job:read");
+    const { session, businessId } = orgCtx;
     const { id } = await params;
 
     const pdfBuffer = await renderPurchaseOrderPdf(session.user.id, businessId, id);

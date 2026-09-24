@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils";
 import { getValidAccessToken, type OAuthProvider } from "@/server/oauth";
 import { importFromXero } from "@/server/import/xero";
@@ -26,7 +27,9 @@ export async function POST(
       return jsonError("Invalid provider. Must be xero, quickbooks, or freeagent.", 400);
     }
 
-    const { businessId, orgId, session } = await requireOrg();
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "settings:manage");
+    const { businessId, orgId, session } = orgCtx;
     const userId = session.user.id;
     const rawBody = await readJson(request);
     const body = importBodySchema.parse(rawBody);

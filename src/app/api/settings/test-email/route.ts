@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     const orgCtx = await requireOrg();
 
     const { session, businessId } = orgCtx;
-    authorizeOrg(orgCtx, "invoice:update");
+    authorizeOrg(orgCtx, "email:test");
     const rl = rateLimitHeaders(`test-email:${session.user.id}`, { limit: 5, windowMs: 60_000 }); if (rl) return rl;
 
     const body = await readJson(req);

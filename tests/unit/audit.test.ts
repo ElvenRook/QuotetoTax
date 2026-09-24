@@ -119,7 +119,7 @@ describe("GET /api/audit", () => {
     expect(mocks.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          OR: [{ businessId: "biz-1" }, { businessId: null }],
+          OR: [{ businessId: "biz-1" }, { businessId: null, userId: "u1" }],
           action: { startsWith: "auth" },
         },
       }),
@@ -134,7 +134,7 @@ describe("GET /api/audit", () => {
 
     expect(mocks.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { OR: [{ businessId: "biz-1" }, { businessId: null }] },
+        where: { OR: [{ businessId: "biz-1" }, { businessId: null, userId: "u1" }] },
       }),
     );
   });

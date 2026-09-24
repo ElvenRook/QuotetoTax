@@ -139,6 +139,23 @@ export async function startTimeEntry(
     throw new ApiError("You already have a running timer. Stop it before starting a new one.", 409);
   }
 
+  // Tenant-scope the linked FKs (R-04): a foreign calendarEventId/jobId must
+  // not be attachable — it would leak status/timing data across businesses.
+  if (input.calendarEventId) {
+    const event = await db.calendarEvent.findFirst({
+      where: { id: input.calendarEventId, businessId },
+      select: { id: true },
+    });
+    if (!event) throw new ApiError("Calendar event not found", 404);
+  }
+  if (input.jobId) {
+    const job = await db.jobCosting.findFirst({
+      where: { id: input.jobId, businessId },
+      select: { id: true },
+    });
+    if (!job) throw new ApiError("Job not found", 404);
+  }
+
   const now = input.startedAt ? new Date(input.startedAt) : new Date();
 
   // If manual entry, compute endedAt from duration
@@ -171,8 +188,8 @@ export async function startTimeEntry(
 
   // Update calendar event timestamps if linked
   if (input.calendarEventId) {
-    const event = await db.calendarEvent.findUnique({
-      where: { id: input.calendarEventId },
+    const event = await db.calendarEvent.findFirst({
+      where: { id: input.calendarEventId, businessId },
       select: { status: true },
     });
     if (event) {

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { disconnectProvider, type OAuthProvider } from "@/server/oauth";
 
@@ -17,8 +18,9 @@ export async function POST(
       return jsonError("Invalid provider", 400);
     }
 
-    const { businessId } = await requireOrg();
-    await disconnectProvider(businessId, provider);
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "settings:manage");
+    await disconnectProvider(orgCtx.businessId, provider);
 
     return jsonOk({ disconnected: true });
   } catch (e) {

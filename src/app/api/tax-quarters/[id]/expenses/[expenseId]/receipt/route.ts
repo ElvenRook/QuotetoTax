@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { uploadReceipt } from "@/server/tax-quarters";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -14,6 +15,7 @@ export async function POST(
 ) {
   try {
     const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "expense:update");
     const { expenseId } = await params;
 
     const contentType = req.headers.get("content-type") ?? "";

@@ -57,6 +57,10 @@ const ac = createAccessControl({
   floorPlan: ["create", "read", "update", "delete"],
   audit: ["read"],
   invitation: ["create", "cancel"],
+  // member resource must exist for better-auth's remove-member endpoint
+  // (`{ member: ["delete"] }`) — without it every role, including owner,
+  // got 403 and members could never be evicted (audit R-02).
+  member: ["create", "update", "delete"],
   timeTracking: ["create", "read", "update", "delete"],
 });
 
@@ -81,6 +85,7 @@ export const roles = {
     floorPlan: ["create", "read", "update", "delete"],
     audit: ["read"],
     invitation: ["create", "cancel"],
+    member: ["create", "update", "delete"],
     timeTracking: ["create", "read", "update", "delete"],
   }),
   admin: ac.newRole({

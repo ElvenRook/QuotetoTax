@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
     const orgCtx = await requireOrg();
 
     const { session, businessId } = orgCtx;
-    authorizeOrg(orgCtx, "client:read");
+    authorizeOrg(orgCtx, "client:update");
     const body = await readJson(req);
     const parsed = erasureSchema.safeParse(body);
     if (!parsed.success) return jsonError("A client is required", 400, parsed.error.flatten().fieldErrors);

@@ -63,6 +63,11 @@ let quotationsRoute: typeof import("@/app/api/quotations/route");
 let quotationIdRoute: typeof import("@/app/api/quotations/[id]/route");
 let clientsRoute: typeof import("@/app/api/clients/route");
 let clientIdRoute: typeof import("@/app/api/clients/[id]/route");
+let permissionsRoute: typeof import("@/app/api/team-members/[id]/permissions/route");
+let teamMembersRoute: typeof import("@/app/api/team/[teamId]/members/route");
+let erasureRoute: typeof import("@/app/api/privacy/erasure/route");
+let exportRoute: typeof import("@/app/api/privacy/export/route");
+let auditRoute: typeof import("@/app/api/audit/route");
 
 // Seed fixtures
 interface RbacFixtures {
@@ -75,6 +80,7 @@ interface RbacFixtures {
   clientA: string;
   quoteA: string;
   invoiceA: string;
+  teamA: string;
 
   // Org B (tenant isolation)
   ownerB: string;
@@ -83,6 +89,7 @@ interface RbacFixtures {
   clientB: string;
   quoteB: string;
   invoiceB: string;
+  teamB: string;
 }
 
 let fixtures: RbacFixtures;
@@ -130,16 +137,33 @@ function buildSession(userId: string, orgId: string) {
 beforeAll(async () => {
   testDb.setup();
 
-  [db, authorizeMod, requireOrgMod, quotationsRoute, quotationIdRoute, clientsRoute, clientIdRoute] =
-    await Promise.all([
-      import("@/server/db").then((m) => m.db),
-      import("@/server/rbac"),
-      import("@/server/org"),
-      import("@/app/api/quotations/route"),
-      import("@/app/api/quotations/[id]/route"),
-      import("@/app/api/clients/route"),
-      import("@/app/api/clients/[id]/route"),
-    ]);
+  [
+    db,
+    authorizeMod,
+    requireOrgMod,
+    quotationsRoute,
+    quotationIdRoute,
+    clientsRoute,
+    clientIdRoute,
+    permissionsRoute,
+    teamMembersRoute,
+    erasureRoute,
+    exportRoute,
+    auditRoute,
+  ] = await Promise.all([
+    import("@/server/db").then((m) => m.db),
+    import("@/server/rbac"),
+    import("@/server/org"),
+    import("@/app/api/quotations/route"),
+    import("@/app/api/quotations/[id]/route"),
+    import("@/app/api/clients/route"),
+    import("@/app/api/clients/[id]/route"),
+    import("@/app/api/team-members/[id]/permissions/route"),
+    import("@/app/api/team/[teamId]/members/route"),
+    import("@/app/api/privacy/erasure/route"),
+    import("@/app/api/privacy/export/route"),
+    import("@/app/api/audit/route"),
+  ]);
 
   // ---- Seed two tenants with multiple role members -----------------------
 
@@ -275,6 +299,26 @@ beforeAll(async () => {
     },
   });
 
+  // --- Teams (R-01 / R-05 fixtures) ----------------------------------------
+  const teamA = await db.team.create({
+    data: { organizationId: orgA.id, name: "Team A" },
+  });
+  const teamB = await db.team.create({
+    data: { organizationId: orgB.id, name: "Team B" },
+  });
+  await db.teamMember.create({
+    data: { teamId: teamA.id, userId: memberA.id, role: "member" },
+  });
+
+  // --- Audit rows (R-03 scoping fixtures) ----------------------------------
+  // null-businessId rows are shared unless filtered by userId (the fix).
+  await db.auditEvent.create({
+    data: { action: "auth.signin_success", userId: ownerA.id, ip: "10.0.0.1" },
+  });
+  await db.auditEvent.create({
+    data: { action: "auth.signin_success", userId: ownerB.id, ip: "10.0.0.2" },
+  });
+
   fixtures = {
     ownerA: ownerA.id,
     adminA: adminA.id,
@@ -284,12 +328,14 @@ beforeAll(async () => {
     clientA: clientA.id,
     quoteA: quoteA.id,
     invoiceA: invoiceA.id,
+    teamA: teamA.id,
     ownerB: ownerB.id,
     orgB: orgB.id,
     businessB: businessB.id,
     clientB: clientB.id,
     quoteB: quoteB.id,
     invoiceB: invoiceB.id,
+    teamB: teamB.id,
   };
 }, 60_000);
 
@@ -1146,5 +1192,165 @@ describe("edge cases", () => {
     req = makeReq("GET", "http://localhost/api/quotations");
     res = await quotationsRoute.GET(req as any);
     expect(res.status).toBe(401);
+  });
+});
+
+// =========================================================================
+// PART 7 — §6 authorisation remediation (R-01, R-03, R-05, R-06)
+// =========================================================================
+
+describe("POST /api/team-members/[id]/permissions (R-01)", () => {
+  it("admin cannot grant permissions (owner-only)", async () => {
+    sessionFor(fixtures.adminA, fixtures.orgA);
+    const req = makeReq("POST", "http://localhost/api/team-members/x/permissions", {
+      userId: fixtures.memberA,
+      permissions: ["quotation:delete"],
+    });
+    const res = await permissionsRoute.POST(req as any);
+    expect(res.status).toBe(403);
+  });
+
+  it("member cannot grant permissions (owner-only)", async () => {
+    sessionFor(fixtures.memberA, fixtures.orgA);
+    const req = makeReq("POST", "http://localhost/api/team-members/x/permissions", {
+      userId: fixtures.adminA,
+      permissions: ["quotation:delete"],
+    });
+    const res = await permissionsRoute.POST(req as any);
+    expect(res.status).toBe(403);
+  });
+
+  it("owner cannot self-grant", async () => {
+    sessionFor(fixtures.ownerA, fixtures.orgA);
+    const req = makeReq("POST", "http://localhost/api/team-members/x/permissions", {
+      userId: fixtures.ownerA,
+      permissions: ["quotation:delete"],
+    });
+    const res = await permissionsRoute.POST(req as any);
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.error).toContain("own permissions");
+  });
+
+  it("rejects non-allowlisted permissions with 422", async () => {
+    sessionFor(fixtures.ownerA, fixtures.orgA);
+    const req = makeReq("POST", "http://localhost/api/team-members/x/permissions", {
+      userId: fixtures.memberA,
+      permissions: ["settings:update"],
+    });
+    const res = await permissionsRoute.POST(req as any);
+    expect(res.status).toBe(422);
+    const body = await res.json();
+    expect(body.details.permissions).toEqual(["settings:update"]);
+  });
+
+  it("returns 404 when target is not a team member of this org", async () => {
+    sessionFor(fixtures.ownerA, fixtures.orgA);
+    const req = makeReq("POST", "http://localhost/api/team-members/x/permissions", {
+      userId: fixtures.ownerB,
+      permissions: ["quotation:delete"],
+    });
+    const res = await permissionsRoute.POST(req as any);
+    expect(res.status).toBe(404);
+  });
+
+  it("owner grants allowlisted permissions to a member", async () => {
+    sessionFor(fixtures.ownerA, fixtures.orgA);
+    const req = makeReq("POST", "http://localhost/api/team-members/x/permissions", {
+      userId: fixtures.memberA,
+      permissions: ["quotation:delete", "dashboard:visibility"],
+    });
+    const res = await permissionsRoute.POST(req as any);
+    expect(res.status).toBe(200);
+
+    const teamMember = await db.teamMember.findFirst({
+      where: { userId: fixtures.memberA, team: { organizationId: fixtures.orgA } },
+    });
+    const rows = await db.teamMemberPermission.findMany({
+      where: { teamMemberId: teamMember!.id },
+      select: { permission: true },
+    });
+    expect(rows.map((r) => r.permission).sort()).toEqual(["dashboard:visibility", "quotation:delete"]);
+  });
+});
+
+describe("POST /api/privacy/erasure + export (R-06)", () => {
+  it("member cannot trigger erasure (client:delete tier)", async () => {
+    sessionFor(fixtures.memberA, fixtures.orgA);
+    const req = makeReq("POST", "http://localhost/api/privacy/erasure", {
+      clientId: fixtures.clientA,
+    });
+    const res = await erasureRoute.POST(req as any);
+    expect(res.status).toBe(403);
+  });
+
+  it("member cannot trigger export (client:update tier)", async () => {
+    sessionFor(fixtures.memberA, fixtures.orgA);
+    const req = makeReq("POST", "http://localhost/api/privacy/export", {
+      clientId: fixtures.clientA,
+    });
+    const res = await exportRoute.POST(req as any);
+    expect(res.status).toBe(403);
+  });
+
+  it("admin passes the erasure permission gate (invalid body → 400, not 403)", async () => {
+    sessionFor(fixtures.adminA, fixtures.orgA);
+    const req = makeReq("POST", "http://localhost/api/privacy/erasure", {});
+    const res = await erasureRoute.POST(req as any);
+    expect(res.status).toBe(400);
+    expect(res.status).not.toBe(403);
+  });
+
+  it("admin passes the export permission gate (invalid body → 400, not 403)", async () => {
+    sessionFor(fixtures.adminA, fixtures.orgA);
+    const req = makeReq("POST", "http://localhost/api/privacy/export", {});
+    const res = await exportRoute.POST(req as any);
+    expect(res.status).toBe(400);
+    expect(res.status).not.toBe(403);
+  });
+});
+
+describe("GET /api/team/[teamId]/members (R-05)", () => {
+  it("returns members for a team in the caller's org", async () => {
+    sessionFor(fixtures.ownerA, fixtures.orgA);
+    const req = makeReq("GET", `http://localhost/api/team/${fixtures.teamA}/members`);
+    const res = await teamMembersRoute.GET(req as any, {
+      params: Promise.resolve({ teamId: fixtures.teamA }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.members.map((m: { email: string }) => m.email)).toContain(
+      "rbac-member-a@test.test",
+    );
+  });
+
+  it("404 for another org's team", async () => {
+    sessionFor(fixtures.ownerA, fixtures.orgA);
+    const req = makeReq("GET", `http://localhost/api/team/${fixtures.teamB}/members`);
+    const res = await teamMembersRoute.GET(req as any, {
+      params: Promise.resolve({ teamId: fixtures.teamB }),
+    });
+    expect(res.status).toBe(404);
+  });
+});
+
+describe("GET /api/audit (R-03)", () => {
+  it("excludes other tenants' null-businessId rows", async () => {
+    sessionFor(fixtures.ownerA, fixtures.orgA);
+    const req = makeReq("GET", "http://localhost/api/audit?limit=100");
+    const res = await auditRoute.GET(req as any);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.ok).toBe(true);
+
+    const signin = body.data.items.filter(
+      (i: { action: string; userEmail: string | null }) => i.action === "auth.signin_success",
+    );
+    // Own null-businessId row visible…
+    expect(signin.some((i: { userEmail: string | null }) => i.userEmail === "rbac-owner-a@test.test")).toBe(true);
+    // …other tenant's null-businessId row hidden (the R-03 regression).
+    expect(signin.some((i: { userEmail: string | null }) => i.userEmail === "rbac-owner-b@test.test")).toBe(false);
+    // No cross-tenant business rows leak either.
+    expect(body.data.items.every((i: { userEmail: string | null }) => i.userEmail !== "rbac-owner-b@test.test")).toBe(true);
   });
 });

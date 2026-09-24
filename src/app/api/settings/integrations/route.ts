@@ -1,4 +1,5 @@
 import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk } from "@/server/api-utils";
 import { getIntegrationConfigs } from "@/server/integrations";
 
@@ -8,8 +9,9 @@ import { getIntegrationConfigs } from "@/server/integrations";
 
 export async function GET() {
   try {
-    const { businessId } = await requireOrg();
-    const configs = await getIntegrationConfigs(businessId);
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "settings:read");
+    const configs = await getIntegrationConfigs(orgCtx.businessId);
     return jsonOk({ configs });
   } catch (e) {
     return handleApiError(e);

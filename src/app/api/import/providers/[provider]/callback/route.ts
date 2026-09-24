@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { jsonError } from "@/server/api-utils";
 import { exchangeCodeForTokens, type OAuthProvider } from "@/server/oauth";
 import { log } from "@/lib/log";
@@ -18,7 +19,9 @@ export async function GET(
       return jsonError("Invalid provider", 400);
     }
 
-    const { businessId } = await requireOrg();
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "settings:manage");
+    const { businessId } = orgCtx;
 
     const searchParams = request.nextUrl.searchParams;
     const code = searchParams.get("code");

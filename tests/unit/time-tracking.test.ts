@@ -261,6 +261,63 @@ describe("Time Entries", () => {
       deleteTimeEntry(business.id, entry.id, user2.id),
     ).rejects.toThrow("only delete your own");
   });
+
+  it("rejects a calendar event belonging to another business (R-04)", async () => {
+    const a = await createTestBusiness();
+    const b = await createTestBusiness();
+    const foreignEvent = await db.calendarEvent.create({
+      data: { businessId: b.business.id, title: "Foreign event", date: new Date() },
+    });
+
+    await expect(
+      startTimeEntry(a.business.id, a.user.id, {
+        type: "LABOUR",
+        calendarEventId: foreignEvent.id,
+      }),
+    ).rejects.toThrow("Calendar event not found");
+  });
+
+  it("accepts a calendar event belonging to the same business (R-04)", async () => {
+    const a = await createTestBusiness();
+    const ownEvent = await db.calendarEvent.create({
+      data: { businessId: a.business.id, title: "Own event", date: new Date() },
+    });
+
+    const entry = await startTimeEntry(a.business.id, a.user.id, {
+      type: "LABOUR",
+      calendarEventId: ownEvent.id,
+      isManualEntry: true,
+      durationMinutes: 30,
+    });
+    expect(entry.calendarEventId).toBe(ownEvent.id);
+  });
+
+  it("rejects a job belonging to another business (R-04)", async () => {
+    const a = await createTestBusiness();
+    const b = await createTestBusiness();
+    const clientB = await db.client.create({
+      data: { businessId: b.business.id, organizationId: b.org.id, name: "Client B" },
+    });
+    const quoteB = await db.quotation.create({
+      data: {
+        businessId: b.business.id,
+        clientId: clientB.id,
+        quoteNumber: `QT-R04-${Date.now()}`,
+        title: "Quote B",
+        createdById: b.user.id,
+      },
+    });
+    const jobB = await db.jobCosting.create({
+      data: { businessId: b.business.id, quotationId: quoteB.id, title: "Job B" },
+    });
+
+    await expect(
+      startTimeEntry(a.business.id, a.user.id, {
+        type: "LABOUR",
+        jobId: jobB.id,
+      }),
+    ).rejects.toThrow("Job not found");
+  });
 });
 
 describe("Time Entry Summary", () => {

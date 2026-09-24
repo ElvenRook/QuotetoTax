@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { updateExpense, deleteExpense } from "@/server/tax-quarters";
 import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { writeAudit } from "@/server/audit";
@@ -12,6 +13,7 @@ export async function PUT(
 ) {
   try {
     const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "expense:update");
     const { expenseId } = await params;
     const body = await readJson(req);
 
@@ -40,6 +42,7 @@ export async function DELETE(
 ) {
   try {
     const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "expense:delete");
     const { expenseId } = await params;
     await deleteExpense(orgCtx.businessId, expenseId);
 

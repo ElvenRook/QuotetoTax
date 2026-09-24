@@ -11,6 +11,7 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { cn } from "@/lib/cn";
 import { clientApi } from "@/lib/client-api";
 import { RBAC_PRESETS, matchPreset } from "@/lib/rbac-presets";
+import { PERMISSION_GROUPS, VISIBILITY_GROUP } from "@/lib/rbac-grantable";
 
 interface MemberUser {
   id: string;
@@ -65,101 +66,8 @@ function RoleBadge({ role }: { role: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// Grouped permissions — used for the regrouped checkbox list
-// ---------------------------------------------------------------------------
-
-interface PermissionGroup {
-  label: string;
-  permissions: string[];
-}
-
-const PERMISSION_GROUPS: PermissionGroup[] = [
-  {
-    label: "Quotations",
-    permissions: ["quotation:create", "quotation:read", "quotation:update", "quotation:delete"],
-  },
-  {
-    label: "Invoices",
-    permissions: ["invoice:create", "invoice:read", "invoice:update", "invoice:delete"],
-  },
-  {
-    label: "Recurring Invoices",
-    permissions: ["recurringInvoice:create", "recurringInvoice:read", "recurringInvoice:update", "recurringInvoice:delete"],
-  },
-  {
-    label: "Clients",
-    permissions: ["client:create", "client:read", "client:update", "client:delete"],
-  },
-  {
-    label: "Calendar",
-    permissions: ["calendar:create", "calendar:read", "calendar:update", "calendar:delete"],
-  },
-  {
-    label: "Jobs",
-    permissions: ["job:create", "job:read", "job:update", "job:delete"],
-  },
-  {
-    label: "Expenses & Receipts",
-    permissions: ["expense:create", "expense:read", "expense:update", "expense:delete", "receipt:create", "receipt:read"],
-  },
-  {
-    label: "Mileage",
-    permissions: ["mileage:create", "mileage:read", "mileage:update", "mileage:delete"],
-  },
-  {
-    label: "Time Tracking",
-    permissions: ["timeTracking:create", "timeTracking:read", "timeTracking:update", "timeTracking:delete"],
-  },
-  {
-    label: "Assets",
-    permissions: ["asset:read", "asset:create", "asset:update", "asset:delete"],
-  },
-  {
-    label: "Bank",
-    permissions: ["bank:read", "bank:create", "bank:update", "bank:delete"],
-  },
-  {
-    label: "VAT",
-    permissions: ["vat:read", "vat:create", "vat:update", "vat:delete"],
-  },
-  {
-    label: "CIS",
-    permissions: ["cis:read", "cis:create", "cis:update", "cis:delete"],
-  },
-  {
-    label: "Tax & Self Assessment",
-    permissions: ["tax:read", "tax:create", "tax:update", "tax:delete"],
-  },
-  {
-    label: "Floor Plans",
-    permissions: ["floorPlan:create", "floorPlan:read", "floorPlan:update", "floorPlan:delete"],
-  },
-  {
-    label: "Certificates",
-    permissions: ["certificate:create", "certificate:read", "certificate:update", "certificate:delete"],
-  },
-  {
-    label: "Team",
-    permissions: ["team:create", "team:read", "team:update", "team:delete"],
-  },
-  {
-    label: "Audit & Notifications",
-    permissions: ["audit:read", "notification:*"],
-  },
-];
-
-const VISIBILITY_GROUP: PermissionGroup = {
-  label: "Section visibility (controls sidebar display)",
-  permissions: [
-    "dashboard:visibility", "quotations:visibility", "invoices:visibility",
-    "recurringInvoices:visibility", "calendar:visibility", "expenses:visibility",
-    "bank:visibility", "mileage:visibility", "timeTracking:visibility",
-    "jobs:visibility", "assets:visibility", "certificates:visibility",
-    "cis:visibility", "vat:visibility", "selfAssessment:visibility",
-    "clients:visibility", "settings:visibility", "help:visibility",
-  ],
-};
-
+// Grouped permissions live in @/lib/rbac-grantable — shared with the server
+// so the grant endpoint's allowlist can never drift from this UI (R-01).
 // ---------------------------------------------------------------------------
 
 export function TeamSettings() {
@@ -478,6 +386,9 @@ export function TeamSettings() {
               const isOwner = member.role === "owner";
               const canEditMember =
                 canManage && !isCurrentUser && !isOwner;
+              // Custom-permission grants and member removal are owner-only
+                // (R-01/R-02) — matches the server's owner gate.
+              const canEditPerms = currentUserRole === "owner" && canEditMember;
               const isUpdating = updatingRole === member.id;
               const isRemovingMember = removing === member.id;
               const perms = memberPermissions[member.userId] ?? [];
@@ -535,7 +446,7 @@ export function TeamSettings() {
                           <ChevronDown className="pointer-events-none absolute right-2 top-1/2 size-3 -translate-y-1/2 text-slate-400" />
                         </div>
                       ) : null}
-                      {member.role !== "owner" ? (
+                      {canEditPerms ? (
                         <>
                           <Button
                             type="button"
@@ -655,18 +566,20 @@ export function TeamSettings() {
                           ) : null}
                         </>
                       ) : null}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        loading={isRemovingMember}
-                        loadingLabel=""
-                        onClick={() => void removeMember(member)}
-                        className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                        aria-label={`Remove ${memberUser.name || memberUser.email}`}
-                      >
-                        <Trash2 className="size-4" aria-hidden />
-                      </Button>
+                      {canEditPerms ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          loading={isRemovingMember}
+                          loadingLabel=""
+                          onClick={() => void removeMember(member)}
+                          className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                          aria-label={`Remove ${memberUser.name || memberUser.email}`}
+                        >
+                          <Trash2 className="size-4" aria-hidden />
+                        </Button>
+                      ) : null}
                     </div>
                   ) : null}
                 </li>

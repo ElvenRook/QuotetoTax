@@ -20,13 +20,18 @@ type RealtimeEvent = {
   id?: string;
 };
 
- 
+/** A registered connection: controller + optional auth re-validation. */
+type Connection = {
+  controller: ReadableStreamDefaultController;
+  /** Return false to drop the connection (session revoked, ownership lost, …). */
+  validate?: () => Promise<boolean>;
+};
+
 declare global {
-   
-  var __sseConnections: Map<string, Set<ReadableStreamDefaultController>> | undefined;
+  var __sseConnections: Map<string, Set<Connection>> | undefined;
 }
 
-const connections: Map<string, Set<ReadableStreamDefaultController>> =
+const connections: Map<string, Set<Connection>> =
   globalThis.__sseConnections ?? (globalThis.__sseConnections = new Map());
 const HEARTBEAT_MS = 30_000;
 
@@ -42,21 +47,23 @@ function formatSSE(event: RealtimeEvent): string {
 export function addClient(
   businessId: string,
   controller: ReadableStreamDefaultController,
+  validate?: () => Promise<boolean>,
 ): () => void {
   if (!connections.has(businessId)) {
     connections.set(businessId, new Set());
   }
-  connections.get(businessId)!.add(controller);
-   
+  const conn: Connection = { controller, validate };
+  connections.get(businessId)!.add(conn);
+
   console.log(`[sse] client added for business ${businessId} — total connections: ${connections.get(businessId)!.size}`);
 
   return () => {
     const set = connections.get(businessId);
     if (set) {
-      set.delete(controller);
+      set.delete(conn);
       if (set.size === 0) connections.delete(businessId);
     }
-     
+
     console.log(`[sse] client removed for business ${businessId}`);
   };
 }
@@ -64,38 +71,61 @@ export function addClient(
 /** Send a real-time event to all connected clients for a business. */
 export function broadcast(businessId: string, event: RealtimeEvent): void {
   const set = connections.get(businessId);
-   
+
   console.log(`[sse] broadcast to business ${businessId}: ${JSON.stringify(event)} — ${set ? set.size : 0} connections`);
   if (!set || set.size === 0) return;
 
   const data = formatSSE(event);
   const encoded = encoder().encode(data);
 
-  for (const controller of set) {
+  for (const conn of set) {
     try {
-      controller.enqueue(encoded);
+      conn.controller.enqueue(encoded);
     } catch (e) {
       // Controller was closed (client disconnected) — will be cleaned up
-       
+
       console.log(`[sse] enqueue failed, removing dead connection:`, e);
-      set.delete(controller);
+      set.delete(conn);
     }
   }
 }
 
-/** Create a heartbeat interval that keeps SSE connections alive. Returns cleanup fn. */
+function drop(set: Set<Connection>, conn: Connection, reason: string): void {
+  set.delete(conn);
+  try {
+    conn.controller.close();
+  } catch {
+    // already closed
+  }
+  console.log(`[sse] dropped connection (${reason})`);
+}
+
+/**
+ * Create a heartbeat interval that keeps SSE connections alive and
+ * re-validates each connection's auth (R-10). Returns cleanup fn.
+ */
 export function startHeartbeat(): () => void {
   const interval = setInterval(() => {
-    const ping = encoder().encode(": heartbeat\n\n");
-    for (const [, set] of connections) {
-      for (const controller of set) {
-        try {
-          controller.enqueue(ping);
-        } catch {
-          set.delete(controller);
+    void (async () => {
+      const ping = encoder().encode(": heartbeat\n\n");
+      for (const [, set] of connections) {
+        for (const conn of [...set]) {
+          try {
+            if (conn.validate && !(await conn.validate())) {
+              drop(set, conn, "validation failed");
+              continue;
+            }
+            conn.controller.enqueue(ping);
+          } catch {
+            set.delete(conn);
+          }
         }
       }
-    }
+      // prune empty business buckets
+      for (const [key, set] of connections) {
+        if (set.size === 0) connections.delete(key);
+      }
+    })();
   }, HEARTBEAT_MS);
 
   return () => clearInterval(interval);

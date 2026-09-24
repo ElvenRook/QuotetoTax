@@ -29,8 +29,9 @@ const saveConfigSchema = z.object({
 
 export async function GET() {
   try {
-    const { businessId } = await requireOrg();
-    const configs = await getIntegrationConfigs(businessId);
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "settings:read");
+    const configs = await getIntegrationConfigs(orgCtx.businessId);
     return jsonOk({ configs });
   } catch (e) {
     return handleApiError(e);

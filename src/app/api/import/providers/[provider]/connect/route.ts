@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
+import { authorizeOrg } from "@/server/authorize-org";
 import { handleApiError, jsonOk, jsonError } from "@/server/api-utils";
 import { createAuthorizationUrl, type OAuthProvider } from "@/server/oauth";
 
@@ -17,8 +18,9 @@ export async function GET(
       return jsonError("Invalid provider. Must be xero, quickbooks, or freeagent.", 400);
     }
 
-    const { businessId } = await requireOrg();
-    const url = await createAuthorizationUrl(businessId, provider);
+    const orgCtx = await requireOrg();
+    authorizeOrg(orgCtx, "settings:manage");
+    const url = await createAuthorizationUrl(orgCtx.businessId, provider);
 
     return jsonOk({ url });
   } catch (e) {

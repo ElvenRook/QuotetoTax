@@ -13,13 +13,22 @@ export type AppRole = "owner" | "admin" | "member";
 /** Permission string format: "resource:action" or "resource:*" */
 export type Permission = string;
 
-// Permission matrix — mirrors the roles defined in rbac.ts / auth.ts
-const MATRIX: Record<AppRole, Permission[]> = {
+// Permission matrix — mirrors the roles defined in rbac.ts / auth.ts.
+// Exported so tests can assert it stays byte-identical to the server matrix
+// (a previous drift here left the admin sidebar with no nav items — R-14).
+export const MATRIX: Record<AppRole, Permission[]> = {
   owner: [
     "quotation:*", "invoice:*", "client:*", "calendar:*", "settings:*",
     "team:*", "expense:*", "mileage:*", "job:*", "asset:*", "bank:*",
     "receipt:*", "vat:*", "cis:*", "tax:*", "recurringInvoice:*", "floorPlan:*",
     "audit:*", "notification:*", "certificate:*", "timeTracking:*",
+    "email:test",
+    "dashboard:visibility", "quotations:visibility", "invoices:visibility",
+    "recurringInvoices:visibility", "calendar:visibility", "expenses:visibility",
+    "bank:visibility", "mileage:visibility", "timeTracking:visibility",
+    "jobs:visibility", "assets:visibility", "certificates:visibility",
+    "cis:visibility", "vat:visibility", "selfAssessment:visibility",
+    "clients:visibility", "settings:visibility", "help:visibility",
   ],
   admin: [
     "quotation:*", "invoice:*", "client:*", "calendar:*", "settings:read",
@@ -28,6 +37,13 @@ const MATRIX: Record<AppRole, Permission[]> = {
     "receipt:*", "vat:*", "cis:*", "tax:read",
     "recurringInvoice:*", "floorPlan:*",
     "audit:read", "notification:*", "certificate:*", "timeTracking:*",
+    "email:test",
+    "dashboard:visibility", "quotations:visibility", "invoices:visibility",
+    "recurringInvoices:visibility", "calendar:visibility", "expenses:visibility",
+    "bank:visibility", "mileage:visibility", "timeTracking:visibility",
+    "jobs:visibility", "assets:visibility", "certificates:visibility",
+    "cis:visibility", "vat:visibility", "selfAssessment:visibility",
+    "clients:visibility", "settings:visibility", "help:visibility",
   ],
   member: [
     "quotation:create", "quotation:read", "quotation:update",

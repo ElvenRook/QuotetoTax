@@ -424,8 +424,26 @@ export async function updatePurchaseOrder(
     }
     data.supplierId = input.supplierId;
   }
-  if (input.jobId !== undefined) data.jobId = input.jobId;
-  if (input.quotationId !== undefined) data.quotationId = input.quotationId;
+  if (input.jobId !== undefined) {
+    if (input.jobId) {
+      const job = await db.jobCosting.findFirst({
+        where: { id: input.jobId, businessId },
+        select: { id: true },
+      });
+      if (!job) throw new ApiError("Job not found", 404);
+    }
+    data.jobId = input.jobId;
+  }
+  if (input.quotationId !== undefined) {
+    if (input.quotationId) {
+      const quotation = await db.quotation.findFirst({
+        where: { id: input.quotationId, businessId },
+        select: { id: true },
+      });
+      if (!quotation) throw new ApiError("Quotation not found", 404);
+    }
+    data.quotationId = input.quotationId;
+  }
   if (input.deliveryAddress !== undefined) data.deliveryAddress = input.deliveryAddress?.trim() || null;
   if (input.requiredDate !== undefined) data.requiredDate = input.requiredDate ? new Date(input.requiredDate) : null;
   if (input.expectedDate !== undefined) data.expectedDate = input.expectedDate ? new Date(input.expectedDate) : null;
