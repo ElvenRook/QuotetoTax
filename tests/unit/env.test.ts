@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { parseAppUrl, parsePort } from "@/lib/env";
+import { env, parseAppUrl, parsePort } from "@/lib/env";
+
+describe("env object — D-06 no dead SQLite fallback", () => {
+  it("does not expose a databaseUrl field", () => {
+    expect(env).not.toHaveProperty("databaseUrl");
+  });
+
+  it("contains no file: SQLite default anywhere in its values", () => {
+    for (const value of Object.values(env)) {
+      if (typeof value === "string") {
+        expect(value).not.toContain("file:");
+      }
+    }
+  });
+});
 
 describe("parseAppUrl — APP_URL validation", () => {
   it("accepts http and https URLs", () => {

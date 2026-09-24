@@ -34,7 +34,6 @@ export function parsePort(raw: string, fallback: number): number {
 }
 
 export const env = {
-  databaseUrl: text("DATABASE_URL") || "file:./dev.db",
   authSecret: text("BETTER_AUTH_SECRET"),
   appUrl: parseAppUrl(text("APP_URL") || fallbackAppUrl),
   storageDir: text("STORAGE_DIR") || path.join(process.cwd(), "data", "attachments"),
