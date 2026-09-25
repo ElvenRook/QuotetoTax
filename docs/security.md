@@ -151,7 +151,10 @@ Attachments are stored in the `STORAGE_DIR` directory (default: `./data/attachme
 | Endpoint | Limit | Window |
 |----------|-------|--------|
 | Sign-in | 5 attempts | 15 minutes per email+IP |
-| AI generation | 30 requests | 1 minute per user |
+| AI generation (`/api/ai`) | 30 requests | 1 minute per user |
+| Floor-plan detection | 5 requests | 1 minute per user |
+| Floor-plan generation | 10 requests | 1 minute per user |
+| Receipt OCR | 10 requests | 1 minute per user |
 | Email sending | 10 emails | 1 minute per user |
 | Status check | 30 requests | 1 minute per user |
 
@@ -175,6 +178,22 @@ Attachments are stored in the `STORAGE_DIR` directory (default: `./data/attachme
 - AI cost spikes count heavily
 - Successful sign-in earns reward (reduces strike count)
 - History resets after 24 hours clean
+
+AI rate-limit rejects on `/api/ai`, floor-plan detection and receipt OCR feed the
+`ai-spike` signal; guard blocks on those routes emit an `ai.guard_blocked` audit row.
+
+### AI Cost Controls
+
+**Status: Per-business daily budget (audit §15, AI-02)**
+
+| Control | Value |
+|---------|-------|
+| Variable | `AI_DAILY_LIMIT` (default 200) |
+| Scope | Provider-backed generations per business per UTC day — `/api/ai`, floor-plan detect and receipt OCR share the budget |
+| Free paths | Offline generation and privacy mode are never counted (they make no provider call) |
+| On breach | 429 + `ai.quota_exceeded` audit row (checked before any provider request) |
+| Privacy mode | Vision endpoints return a local stub / 409 *before* any image reaches a provider (AI-01) |
+| Retention | Prompts/responses in `AiGeneration` are blanked after 365 days by `npm run db:purge-retired` (dry-run first) — AI-05 |
 
 ### Bot Protection
 
@@ -375,6 +394,7 @@ Attachments are stored in the `STORAGE_DIR` directory (default: `./data/attachme
 3. **Single-instance deployment** — Rate limiting and guard state are in-memory only
 4. **SQLite not encrypted** — Local development only; production uses encrypted Neon
 5. **Attachments not encrypted** — Filesystem storage; S3 with SSE recommended for SOC 2
+6. **AI prompt retention by external providers** — when an OpenAI-compatible provider is configured, prompts/inputs leave the machine and are subject to that provider's retention policy; privacy mode (`aiPrivacyMode`) is the opt-out (offline stub, no provider call) — audit §15, AI-09
 
 ---
 

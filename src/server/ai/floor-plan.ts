@@ -112,7 +112,7 @@ Detect EVERY room visible on the plan. Do not skip hallways, utility rooms, or s
 export async function detectRoomsFromFloorPlan(
   floorPlan: FloorPlanDto,
   calibrationScalePxPerM?: number,
-): Promise<{ rooms: DetectedRoom[]; model: string; raw: string }> {
+): Promise<{ rooms: DetectedRoom[]; model: string; raw: string; prompt: string }> {
   // Read the floor plan image bytes
   const { buffer, mimeType } = await readFloorPlanBuffer(floorPlan);
 
@@ -160,6 +160,7 @@ export async function detectRoomsFromFloorPlan(
     rooms,
     model: "vision-ai",
     raw,
+    prompt: userPrompt,
   };
 }
 

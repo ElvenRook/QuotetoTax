@@ -18,7 +18,7 @@
     "db:seed": "tsx prisma/seed.ts && npm run db:sweep",
     "db:backfill-bill-to": "tsx scripts/backfill-bill-to.ts",
     "db:backfill-team-count": "tsx scripts/backfill-team-member-count.ts",
-    "db:purge-retired": "tsx scripts/purge-retired-invoices.ts",
+    "db:purge-retired": "tsx --conditions=react-server scripts/purge-retired-invoices.ts",
     "db:backup": "pwsh -File scripts/backup-neon.ps1",
     "db:backup:local": "pwsh -File scripts/backup-db.ps1",
     "db:restore": "pwsh -File scripts/restore-neon.ps1",

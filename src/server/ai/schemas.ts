@@ -183,13 +183,15 @@ export const aiSummarizeReceivablesSchema = z.object({
 export const aiReceiptOcrSchema = z.object({
   vendorName: z.string().trim().min(1).max(200).nullish(),
   date: z.string().trim().max(40).nullish(),
-  totalPence: z.number().int().min(0).nullish(),
-  vatPence: z.number().int().min(0).nullish(),
+  // §15 AI-06 — model output is untrusted: bound amounts so a hallucinated
+  // or injected figure can't flow into expense/CSV code as a huge number.
+  totalPence: z.number().int().min(0).max(100_000_000).nullish(),
+  vatPence: z.number().int().min(0).max(100_000_000).nullish(),
   items: z
     .array(
       z.object({
         description: z.string().trim().min(1).max(500),
-        amountPence: z.number().int().min(0),
+        amountPence: z.number().int().min(0).max(100_000_000),
       }),
     )
     .max(30)

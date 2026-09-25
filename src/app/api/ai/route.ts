@@ -8,14 +8,14 @@ import { getQuoteForOwner } from "@/server/quotations";
 import { getInvoiceForOwner } from "@/server/invoices";
 import { db } from "@/server/db";
 import { log } from "@/lib/log";
-import { runAiAction, recordAiGeneration, sanitiseBrief, truncateInputValue, AiValidationError, aiConfiguredFlag, aiModelName, aiTypeForAction, type QuoteBrief } from "@/server/ai/service";
+import { runAiAction, recordAiGeneration, sanitiseBrief, truncateInputValue, AiValidationError, aiConfiguredFlag, aiModelName, aiTypeForAction, aiPermissionForAction, assertAiDailyQuota, OFFLINE_MODEL, type QuoteBrief } from "@/server/ai/service";
 import { runOfflineAction } from "@/server/ai/offline";
 import { AI_SCHEMAS, type AiAction } from "@/server/ai/schemas";
 import { isAiConfigured } from "@/lib/env";
 import { writeAudit } from "@/server/audit";
-import { guardCheck, guardKeyForIp } from "@/server/security-guard";
+import { guardCheck, guardNote, guardKeyForIp } from "@/server/security-guard";
 
-export const OFFLINE_MODEL = "offline-starter";
+export { OFFLINE_MODEL };
 
 /**
  * Single-flight registry: one in-flight generation per (user, action, document).
@@ -60,12 +60,17 @@ export async function POST(req: NextRequest) {
     const orgCtx = await requireOrg();
 
     const { session, businessId } = orgCtx;
-    authorizeOrg(orgCtx, "quotation:create");
 
     // AI calls (or offline generation) can be hammered — cap per-user rate.
+    // A rejected burst is a cost-abuse signal (§15 AI-02): weigh it into the
+    // behavioural guard so a sustained flood escalates to a throttle/ban.
     const ip = getClientIp(req) ?? "unknown";
     const bucketKey = `ai:${session.user.id}:${ip}`;
-    const rl = rateLimitHeaders(bucketKey, { limit: 30, windowMs: 60_000 }); if (rl) return rl;
+    const rl = rateLimitHeaders(bucketKey, { limit: 30, windowMs: 60_000 });
+    if (rl) {
+      guardNote(guardKeyForIp(ip), "ai-spike");
+      return rl;
+    }
 
     // Behavioural guard: an address repeatedly hitting the AI route (or any
     // other guarded route) gets throttled/banned before the rate limit alone.
@@ -84,6 +89,11 @@ export async function POST(req: NextRequest) {
       return jsonError("Invalid request", 400, parsed.error.flatten().fieldErrors);
     }
     const { action, quotationId, invoiceId, instructions, input } = parsed.data;
+
+    // Permission follows the action (§15 AI-04): invoice-flavoured actions
+    // (chaser/invoice/receivables) read invoice data, so they require
+    // invoice:read rather than the blanket quotation:create.
+    authorizeOrg(orgCtx, aiPermissionForAction(action));
 
     // Single-flight per (user, action, document) — see `aiInFlight` above.
     flightKey = `${session.user.id}:${action}:${quotationId ?? "-"}:${invoiceId ?? "-"}`;
@@ -118,6 +128,14 @@ export async function POST(req: NextRequest) {
 
     const settings = await db.businessSettings.findUnique({ where: { businessId } });
     const privacyMode = settings?.aiPrivacyMode ?? false;
+
+    // §15 AI-02 — per-tenant daily budget on the provider-backed path only.
+    // Offline/privacy generations are deterministic and free, so they never
+    // consume the budget. A 429 here is thrown before the inner try, so it is
+    // never mis-recorded as a failed AI attempt.
+    if (!privacyMode && isAiConfigured()) {
+      await assertAiDailyQuota(businessId, { userId: session.user.id, ip });
+    }
 
     // Invoice context (optional) — tenant-scoped.
     let invoiceContext: Record<string, unknown> = {};

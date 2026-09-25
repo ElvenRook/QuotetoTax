@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { purgeRetiredInvoiceData } from "../src/server/invoices";
 import { purgeRetiredQuoteData } from "../src/server/quotations";
+import { purgeAiGenerationPrompts } from "../src/server/ai/service";
 
 /**
  * Storage-limitation sweep (UK GDPR Art. 5(1)(e)):
@@ -16,6 +17,9 @@ import { purgeRetiredQuoteData } from "../src/server/quotations";
  *    dispute window), then anonymised — number, amounts and line items survive
  *    (pricing analytics), client PII does not. Quotations with invoices are
  *    left to the invoice purge.
+ *  - AI generations (§15 AI-05): prompts/responses are business content that
+ *    is not needed for cost reporting past 12 months — blanked while the
+ *    row itself (type, status, model, counts) is retained forever.
  *
  *   npm run db:purge-retired              # apply
  *   npm run db:purge-retired -- --dry-run # preview only, no writes
@@ -67,17 +71,24 @@ async function main() {
     );
   }
 
+  // §15 AI-05 — AI prompt/response payloads older than 12 months.
+  const staleAiPrompts = await purgeAiGenerationPrompts(365, { dryRun: true });
+  console.log(
+    `Found ${staleAiPrompts.rows} AI generation row(s) past 12 months with stored prompt/response content.`,
+  );
+
   if (DRY_RUN) {
     console.log(
-      `Would purge ${expired.length} invoice(s), ${quotationCount} source quotation(s) and ${retiredQuotes.length} rejected quotation(s) of personal data.`,
+      `Would purge ${expired.length} invoice(s), ${quotationCount} source quotation(s) and ${retiredQuotes.length} rejected quotation(s) of personal data, plus blank prompts/responses on ${staleAiPrompts.rows} AI generation row(s).`,
     );
     return;
   }
 
   const result = await purgeRetiredInvoiceData(now);
   const quoteResult = await purgeRetiredQuoteData(now);
+  const aiResult = await purgeAiGenerationPrompts(365);
   console.log(
-    `Purged ${result.invoices} invoice(s), ${result.quotations} source quotation(s) and ${quoteResult.quotations} rejected quotation(s) of personal data.`,
+    `Purged ${result.invoices} invoice(s), ${result.quotations} source quotation(s) and ${quoteResult.quotations} rejected quotation(s) of personal data; blanked prompts/responses on ${aiResult.rows} AI generation row(s).`,
   );
 }
 
