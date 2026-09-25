@@ -343,7 +343,7 @@ export function Settings() {
               id="settings-section"
               value={section}
               onChange={(e) => changeSection(e.target.value as Section)}
-              className="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2.5 pr-10 text-sm font-medium text-slate-900 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              className="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-3 pr-10 text-sm font-medium text-slate-900 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
             >
               {SECTION_OPTIONS.map((s) => (
                 <option key={s.key} value={s.key}>{s.label}</option>

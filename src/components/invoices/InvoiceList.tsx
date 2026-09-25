@@ -152,7 +152,7 @@ export function InvoiceList() {
           <Button
             type="button"
             variant={mineOnly ? "primary" : "secondary"}
-            size="sm"
+            size="md"
             onClick={() => { setMineOnly(!mineOnly); setPage(1); }}
             className="gap-1.5"
           >
