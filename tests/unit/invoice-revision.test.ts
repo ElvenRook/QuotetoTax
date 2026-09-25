@@ -193,6 +193,21 @@ describe("updateInvoice — revising sent invoices", () => {
     const paidCall = mockTx.invoice.update.mock.calls.find((c) => (c[0] as { data?: Record<string, unknown> }).data?.status === "PAID");
     expect(paidCall).toBeTruthy();
   });
+
+  it("flips an OVERDUE invoice to PAID when a revision drops the total to or below what is paid", async () => {
+    // PAY-08: the flip used to check PARTIAL only, so a covered OVERDUE
+    // invoice stayed OVERDUE and kept chasing reminders for settled debt.
+    row = makeRow({
+      status: "OVERDUE",
+      payments: [
+        { id: "p1", invoiceId: "i1", amountPence: 150_000n, method: "bank", reference: null, notes: null, receivedAt: d, recordedById: "u1", createdAt: d },
+      ],
+    });
+    const result = await updateInvoice("biz-1", "i1", { title: "Reduced" }, "owner-1", lineItems, { revise: true });
+    expect(result.status).toBe("PAID");
+    const paidCall = mockTx.invoice.update.mock.calls.find((c) => (c[0] as { data?: Record<string, unknown> }).data?.status === "PAID");
+    expect(paidCall).toBeTruthy();
+  });
 });
 
 describe("listInvoiceRevisions", () => {

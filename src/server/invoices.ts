@@ -609,9 +609,9 @@ export async function updateInvoice(
       final = await persistInvoice(tx, invoiceId, mapped, updated.vatRateBp, updated.isCisReverseCharge);
     }
 
-    // A revision that brings a PARTIAL invoice down to (or below) what has
-    // already been paid leaves nothing outstanding — flip it to PAID.
-    if (revising && inv.status === "PARTIAL") {
+    // A revision that brings a PARTIAL or OVERDUE invoice down to (or below)
+    // what has already been paid leaves nothing outstanding — flip it to PAID.
+    if (revising && (inv.status === "PARTIAL" || inv.status === "OVERDUE")) {
       const paid = sumPayments(final.payments);
       const grand = toNum(final.grandTotalPence) ?? 0;
       if (grand > 0 && paid >= grand) {

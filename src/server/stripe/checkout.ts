@@ -53,6 +53,14 @@ export async function createCheckoutSession(
   const stripe = await getStripeClient(businessId);
   if (!stripe) throw new Error("Stripe not configured for this business");
 
+  // PAY-04: normalise + validate the currency before it reaches Stripe. The
+  // pay route passes the invoice's currency so the charge and the ledger row
+  // can never diverge (the webhook verifies the match again, fail-closed).
+  const normalisedCurrency = currency.toLowerCase();
+  if (!/^[a-z]{3}$/.test(normalisedCurrency)) {
+    throw new Error("Unsupported currency for checkout");
+  }
+
   const stripeCustomerId = await findOrCreateStripeCustomer(
     businessId,
     clientId,
@@ -69,7 +77,7 @@ export async function createCheckoutSession(
 
   const paymentIntentData: Record<string, unknown> = {
     amount,
-    currency,
+    currency: normalisedCurrency,
     customer: stripeCustomerId,
     description,
     metadata: {
@@ -107,7 +115,7 @@ export async function createCheckoutSession(
     line_items: [
       {
         price_data: {
-          currency,
+          currency: normalisedCurrency,
           product_data: {
             name: `Invoice ${invoiceNumber}`,
             description,

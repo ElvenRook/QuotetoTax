@@ -114,6 +114,7 @@ export async function POST(
       invoiceId,
       invoiceNumber: invoice.invoiceNumber,
       amountPence: paymentAmount,
+      currency: invoice.currency,
       paymentMethod,
       clientEmail: client.email ?? "",
       clientName: client.name ?? undefined,

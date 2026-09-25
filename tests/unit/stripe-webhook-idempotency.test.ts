@@ -32,6 +32,11 @@ vi.mock("@/server/webhooks", () => ({
   dispatchWebhookEvent: vi.fn().mockResolvedValue(undefined),
 }));
 
+// PAY-05: recordStripePayment fires reminder cancellation on PAID transition
+vi.mock("@/server/reminders", () => ({
+  cancelRemindersForInvoice: vi.fn().mockResolvedValue(undefined),
+}));
+
 // Mock Stripe SDK
 vi.mock("stripe", () => {
   return {
@@ -198,57 +203,126 @@ describe("Stripe webhook idempotency", () => {
     });
   });
 
-  describe("V3: charge.refunded idempotency", () => {
-    it("skips duplicate refund notes", async () => {
-      // Payment already has a refund note
-      dbMock.invoicePayment.findFirst.mockResolvedValue({
-        id: "pay-1",
-        stripePaymentIntentId: "pi_refund_test",
-        notes: "Original notes | Refunded: £50.00 (2026-09-16T10:00:00.000Z)",
-      });
-
-      const event = {
-        id: "evt_refund_1",
-        type: "charge.refunded",
-        data: {
-          object: {
-            payment_intent: "pi_refund_test",
-            amount_refunded: 5000,
-          },
-        },
-      } as never;
-
-      const result = await handleStripeWebhook(event);
-      expect(result.handled).toBe(true);
-      expect(result.message).toContain("already recorded");
-      // Should NOT have called update (no duplicate note)
-      expect(dbMock.invoicePayment.update).not.toHaveBeenCalled();
+  describe("V3: charge.refunded -> negative ledger row", () => {
+    const paymentRow = (notes: string) => ({
+      id: "pay-1",
+      invoiceId: "inv-1",
+      businessId: "biz-1",
+      stripePaymentIntentId: "pi_refund_test",
+      recordedById: "user-1",
+      notes,
     });
 
-    it("records refund note on first occurrence", async () => {
-      // Payment has no refund note yet
-      dbMock.invoicePayment.findFirst.mockResolvedValue({
-        id: "pay-1",
-        stripePaymentIntentId: "pi_refund_first",
-        notes: "Original notes",
-      });
-      dbMock.invoicePayment.update.mockResolvedValue({});
+    const paidInvoice = {
+      id: "inv-1",
+      businessId: "biz-1",
+      grandTotalPence: BigInt(5000),
+      status: "PAID",
+      paidAt: new Date("2026-09-01T00:00:00.000Z"),
+      dueAt: null,
+      payments: [{ amountPence: BigInt(5000), status: "CLEARED" }],
+    };
 
-      const event = {
-        id: "evt_refund_first",
+    const refundEvent = (eventId: string, amountRefunded: number) =>
+      ({
+        id: eventId,
         type: "charge.refunded",
         data: {
           object: {
-            payment_intent: "pi_refund_first",
-            amount_refunded: 5000,
+            id: "ch_refund_test",
+            payment_intent: "pi_refund_test",
+            amount_refunded: amountRefunded,
           },
         },
-      } as never;
+      }) as never;
 
-      const result = await handleStripeWebhook(event);
+    it("records a negative refund row and annotates the original payment", async () => {
+      dbMock.invoicePayment.findFirst.mockImplementation((args: { where: Record<string, unknown> }) =>
+        args.where.stripePaymentIntentId
+          ? Promise.resolve(paymentRow("Original notes"))
+          : Promise.resolve(null), // no existing refund row
+      );
+      dbMock.invoice.findFirst.mockResolvedValue(paidInvoice);
+      dbMock.invoicePayment.update.mockResolvedValue({});
+      dbMock.invoice.update.mockResolvedValue({});
+
+      const result = await handleStripeWebhook(refundEvent("evt_refund_first", 5000));
+
       expect(result.handled).toBe(true);
-      expect(result.message).toContain("Refund recorded");
-      expect(dbMock.invoicePayment.update).toHaveBeenCalledOnce();
+      expect(result.message).toContain("Refund of");
+      // PAY-03: refund is a negative ledger entry keyed by payment intent
+      expect(dbMock.invoicePayment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            invoiceId: "inv-1",
+            businessId: "biz-1",
+            amountPence: BigInt(-5000),
+            method: "refund",
+            reference: "pi_refund_test",
+            recordedById: "user-1",
+          }),
+        }),
+      );
+      // original payment annotated with the Refunded marker
+      expect(dbMock.invoicePayment.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "pay-1" },
+          data: expect.objectContaining({ notes: expect.stringContaining("Refunded:") }),
+        }),
+      );
+    });
+
+    it("re-delivery converges instead of double-applying the refund", async () => {
+      dbMock.invoicePayment.findFirst.mockImplementation((args: { where: Record<string, unknown> }) =>
+        args.where.stripePaymentIntentId
+          ? Promise.resolve(paymentRow("Original notes | Refunded: £50.00 (2026-09-16T10:00:00.000Z)"))
+          : Promise.resolve({ id: "refund-1", amountPence: BigInt(-5000) }), // cumulative row already exact
+      );
+      dbMock.invoice.findFirst.mockResolvedValue(paidInvoice);
+      dbMock.invoicePayment.update.mockResolvedValue({});
+      dbMock.invoice.update.mockResolvedValue({});
+
+      const result = await handleStripeWebhook(refundEvent("evt_refund_redeliver", 5000));
+
+      expect(result.handled).toBe(true);
+      expect(result.message).toContain("Refund of");
+      // idempotent: no new row, no repeated annotations
+      expect(dbMock.invoicePayment.create).not.toHaveBeenCalled();
+      expect(dbMock.invoicePayment.update).not.toHaveBeenCalled();
+      expect(dbMock.invoice.update).not.toHaveBeenCalled();
+    });
+
+    it("converges a partial refund to the new cumulative amount", async () => {
+      dbMock.invoicePayment.findFirst.mockImplementation((args: { where: Record<string, unknown> }) =>
+        args.where.stripePaymentIntentId
+          ? Promise.resolve(paymentRow("Original notes | Refunded: £20.00 (2026-09-16T10:00:00.000Z)"))
+          : Promise.resolve({ id: "refund-1", amountPence: BigInt(-2000) }), // was -£20
+      );
+      dbMock.invoice.findFirst.mockResolvedValue(paidInvoice);
+      dbMock.invoicePayment.update.mockResolvedValue({});
+      dbMock.invoice.update.mockResolvedValue({});
+
+      const result = await handleStripeWebhook(refundEvent("evt_refund_partial", 5000)); // now -£50
+
+      expect(result.handled).toBe(true);
+      expect(dbMock.invoicePayment.create).not.toHaveBeenCalled();
+      expect(dbMock.invoicePayment.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "refund-1" },
+          data: expect.objectContaining({ amountPence: BigInt(-5000) }),
+        }),
+      );
+    });
+
+    it("does not record refunds for payment intents outside the ledger", async () => {
+      dbMock.invoicePayment.findFirst.mockResolvedValue(null);
+
+      const result = await handleStripeWebhook(refundEvent("evt_refund_orphan", 5000));
+
+      expect(result.handled).toBe(false);
+      expect(result.message).toContain("No payment found");
+      expect(dbMock.invoicePayment.create).not.toHaveBeenCalled();
+      expect(dbMock.invoicePayment.update).not.toHaveBeenCalled();
     });
   });
 });

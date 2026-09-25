@@ -193,6 +193,11 @@ export async function bouncePayment(
 
     const payment = await tx.invoicePayment.findFirst({ where: { id: paymentId, invoiceId } });
     if (!payment) throw new ApiError("Payment not found", 404);
+    if (payment.method === "credit-note" || payment.method === "refund") {
+      // PAY-06: allocation/adjustment rows are not money-in payments. Bouncing
+      // one would silently drop its (negative) amount from the paid total.
+      throw new ApiError("Credit note allocations and refunds cannot be marked as bounced.", 409);
+    }
     if (payment.status === "BOUNCED") throw new ApiError("This payment is already marked as bounced.", 409);
 
     await tx.invoicePayment.update({
@@ -227,6 +232,10 @@ export async function clearPayment(businessId: string, invoiceId: string, paymen
 
     const payment = await tx.invoicePayment.findFirst({ where: { id: paymentId, invoiceId } });
     if (!payment) throw new ApiError("Payment not found", 404);
+    if (payment.method === "credit-note" || payment.method === "refund") {
+      // PAY-06: allocation/adjustment rows are not money-in payments.
+      throw new ApiError("Credit note allocations and refunds cannot be marked as cleared.", 409);
+    }
     if (payment.status === "CLEARED") throw new ApiError("This payment is already marked as cleared.", 409);
 
     await tx.invoicePayment.update({

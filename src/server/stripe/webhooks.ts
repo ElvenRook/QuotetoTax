@@ -2,7 +2,7 @@ import Stripe from "stripe";
 import { Prisma } from "@prisma/client";
 import { db } from "@/server/db";
 import { env } from "@/lib/env";
-import { recordStripePayment } from "@/server/stripe/payments";
+import { recordStripePayment, recordStripeRefund } from "@/server/stripe/payments";
 import { handleAccountUpdated } from "@/server/stripe/onboarding";
 
 // ---------------------------------------------------------------------------
@@ -167,6 +167,7 @@ async function handleCheckoutCompleted(
         businessId,
         invoiceId,
         amountPence: session.amount_total ?? 0,
+        currency: session.currency ?? undefined,
         stripeSessionId: session.id,
         stripePaymentIntentId: session.payment_intent,
         paymentRef: `stripe-${session.id}`,
@@ -213,6 +214,7 @@ async function handleAsyncPaymentSucceeded(
         businessId,
         invoiceId,
         amountPence: session.amount_total ?? 0,
+        currency: session.currency ?? undefined,
         stripeSessionId: session.id,
         stripePaymentIntentId: session.payment_intent,
         paymentRef: `stripe-async-${session.id}`,
@@ -274,6 +276,7 @@ async function handlePaymentIntentSucceeded(
       businessId,
       invoiceId,
       amountPence: paymentIntent.amount_received,
+      currency: paymentIntent.currency,
       stripePaymentIntentId: paymentIntent.id,
       paymentRef: `stripe-pi-${paymentIntent.id}`,
     });
@@ -338,37 +341,55 @@ async function handleChargeRefunded(
     return { handled: false, message: "Charge has no payment intent" };
   }
 
-  const existing = await db.invoicePayment.findFirst({
-    where: { stripePaymentIntentId: paymentIntentId },
-  });
-
-  if (!existing) {
-    return { handled: false, message: `No payment found for PI ${paymentIntentId}` };
-  }
-
-  // Idempotency guard: skip if a refund note already exists for this payment
-  const refundMarker = "Refunded:";
-  if (existing.notes && existing.notes.includes(refundMarker)) {
-    return { handled: true, message: `Refund already recorded for payment ${existing.id}` };
-  }
-
-  // Mark payment as refunded (update notes, don't delete)
+  // PAY-03: refunds are recorded as negative ledger entries and the invoice
+  // status is recalculated, so a refunded payment stops counting as paid.
+  // Idempotency: the refund row is keyed by payment intent and set to Stripe's
+  // cumulative amount_refunded - re-deliveries converge, never double-apply.
   const refundAmount = charge.amount_refunded ?? 0;
-  await db.invoicePayment.update({
-    where: { id: existing.id },
-    data: {
-      notes: `${existing.notes ?? ""} | Refunded: £${(refundAmount / 100).toFixed(2)} (${new Date().toISOString()})`,
-    },
+  const result = await recordStripeRefund({
+    paymentIntentId,
+    chargeId: charge.id,
+    amountRefunded: refundAmount,
   });
+
+  if (!result.success) {
+    if (result.reason?.startsWith("No payment found")) {
+      return { handled: false, message: result.reason };
+    }
+    console.warn(`[stripe-webhook] Refund not recorded for PI ${paymentIntentId}: ${result.reason}`);
+    return { handled: true, message: result.reason ?? "Refund not recorded" };
+  }
 
   console.log(
-    `[stripe-webhook] Charge refunded for payment ${existing.id}: £${(refundAmount / 100).toFixed(2)}`,
+    `[stripe-webhook] Charge refunded for payment ${result.paymentId}: £${(refundAmount / 100).toFixed(2)} (invoice status: ${result.status})`,
   );
 
   return {
     handled: true,
-    message: `Refund recorded for payment ${existing.id}: £${(refundAmount / 100).toFixed(2)}`,
+    message: `Refund of £${(refundAmount / 100).toFixed(2)} recorded for payment ${result.paymentId}`,
   };
+}
+
+/**
+ * Append a marker-guarded audit note to the payment row backing a payment
+ * intent (used by dispute events). Returns "no-payment" when the PI is not in
+ * the ledger, "already" when the marker exists, else "annotated".
+ */
+async function annotatePaymentNotes(
+  paymentIntentId: string,
+  marker: string,
+  entry: string,
+): Promise<string> {
+  const payment = await db.invoicePayment.findFirst({
+    where: { stripePaymentIntentId: paymentIntentId },
+  });
+  if (!payment) return "no-payment";
+  if (payment.notes?.includes(marker)) return "already";
+  await db.invoicePayment.update({
+    where: { id: payment.id },
+    data: { notes: `${payment.notes ?? ""} | ${entry}` },
+  });
+  return "annotated";
 }
 
 async function handleDisputeCreated(
@@ -376,11 +397,18 @@ async function handleDisputeCreated(
 ): Promise<{ handled: boolean; message: string }> {
   const paymentIntentId = dispute.payment_intent as string | null;
   if (!paymentIntentId) {
-    return { handled: false, message: "Dispute has no payment intent" };
+    return { handled: false, message: "Charge has no payment intent" };
   }
 
   console.warn(
     `[stripe-webhook] Dispute created for PI ${paymentIntentId}: reason=${dispute.reason}, amount=£${(dispute.amount / 100).toFixed(2)}`,
+  );
+
+  // PAY-07: leave a durable trail on the affected payment row (idempotent).
+  await annotatePaymentNotes(
+    paymentIntentId,
+    "Dispute opened:",
+    `Dispute opened: ${dispute.reason ?? "unknown"} £${(dispute.amount / 100).toFixed(2)} (${new Date().toISOString()})`,
   );
 
   return {
@@ -394,12 +422,21 @@ async function handleDisputeClosed(
 ): Promise<{ handled: boolean; message: string }> {
   const paymentIntentId = dispute.payment_intent as string | null;
   if (!paymentIntentId) {
-    return { handled: false, message: "Dispute has no payment intent" };
+    return { handled: false, message: "Charge has no payment intent" };
   }
 
   const outcome = dispute.status;
   console.log(
     `[stripe-webhook] Dispute closed for PI ${paymentIntentId}: outcome=${outcome}`,
+  );
+
+  // PAY-07: record the outcome on the payment row (idempotent). A lost dispute
+  // debits the connected account - the financial reversal is still an operator
+  // action (see audit report residual); this makes the case visible in-app.
+  await annotatePaymentNotes(
+    paymentIntentId,
+    "Dispute closed:",
+    `Dispute closed: ${outcome ?? "unknown"} (${new Date().toISOString()})`,
   );
 
   return {
