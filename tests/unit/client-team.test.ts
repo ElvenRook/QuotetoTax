@@ -110,7 +110,7 @@ beforeAll(async () => {
   await assignClientToTeam(businessId, orgId, client2Id, teamBId);
   await assignClientToTeam(businessId, orgId, client3Id, teamAId);
   await assignClientToTeam(businessId, orgId, client3Id, teamBId);
-}, 60_000);
+});
 
 afterAll(async () => {
   await db?.$disconnect();
