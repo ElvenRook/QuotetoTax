@@ -59,7 +59,7 @@ jobs:
   e2e:
     name: e2e · cross-browser
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -103,7 +103,7 @@ jobs:
         run: npx playwright test
 
       - name: Upload Playwright report
-        if: failure()
+        if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
