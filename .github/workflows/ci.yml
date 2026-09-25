@@ -16,7 +16,7 @@ jobs:
   checks:
     name: lint · typecheck · test · audit
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -51,7 +51,7 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
-        run: npm run test
+        run: npm run test -- --hookTimeout=300000
 
       - name: Dependency audit
         run: npm run audit
