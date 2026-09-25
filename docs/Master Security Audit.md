@@ -562,7 +562,7 @@ Pay particular attention to billing, payment, authentication and subscription we
 
 Never trust a webhook merely because it originates from a known URL or provider.
 
-## 14. Payments, Billing and Financial Workflows
+## 14. Payments, Billing and Financial Workflow
 
 Where financial functionality exists, audit:
 
