@@ -62,13 +62,25 @@ test.describe("RBAC & multi-tenancy", () => {
     test("sidebar shows org name for signed-in user", async ({ page }) => {
       await signIn(page);
 
-      // The sidebar should contain the business name
+      // AppShell flips at lg: desktop renders the sidebar (Main navigation)
+      // with the business name in its footer; mobile replaces the sidebar with
+      // the top bar + bottom tab nav, where the business name lives in the
+      // account menu dropdown instead.
       const sidebar = page.getByRole("navigation", { name: /sidebar|main/i }).first();
-      await expect(sidebar).toBeVisible();
-
-      // Org name should be visible somewhere in the sidebar/nav
-      const orgText = page.locator("nav").first();
-      await expect(orgText).toBeVisible();
+      const bottomNav = page.getByRole("navigation", { name: "Quick navigation" });
+      if (await bottomNav.isVisible()) {
+        await expect(bottomNav).toBeVisible();
+        await page.getByRole("button", { name: "Account menu" }).click();
+        const menu = page.getByRole("menu", { name: "Account" });
+        // The "Business" row only renders when the session has a business name
+        await expect(menu.getByText("Business", { exact: true })).toBeVisible();
+        await menu.press("Escape");
+      } else {
+        await expect(sidebar).toBeVisible();
+        // Org name sits in the sidebar footer above the Terms/Privacy nav
+        const orgText = page.locator("nav").first();
+        await expect(orgText).toBeVisible();
+      }
     });
   });
 

@@ -15,7 +15,13 @@ export function stamp() {
  *  fiber on an interactive element covers hydration itself. */
 export async function gotoStable(page: Page, path: string) {
   await page.goto(path);
-  await page.waitForLoadState("networkidle", { timeout: 60_000 }).catch(() => {});
+  // Bounded, not 60s: authenticated pages hold a permanent SSE stream open
+  // (/api/events via useRealtimeSync), so networkidle may never fire there —
+  // an uncapped wait used to burn the entire test budget on every
+  // authenticated navigation. Short window still gives non-streaming pages
+  // (auth/help) their quiescent settle; the hydration wait below is the
+  // real correctness gate either way.
+  await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
   await page
     .waitForFunction(
       () =>
@@ -28,6 +34,18 @@ export async function gotoStable(page: Page, path: string) {
       { timeout: 45_000 },
     )
     .catch(() => {});
+}
+
+/** Open a Settings section. Desktop renders section buttons; mobile renders
+ *  the #settings-section <select> switcher instead (Settings.tsx lg:hidden),
+ *  so pick whichever control exists at the current viewport. */
+export async function openSettingsSection(page: Page, label: string) {
+  const sectionButton = page.getByRole("button", { name: label, exact: true });
+  if (await sectionButton.isVisible()) {
+    await sectionButton.click();
+  } else {
+    await page.locator("#settings-section").selectOption({ label });
+  }
 }
 
 /** Fill a field, verifying the value survives a quiescent window. Slow engines

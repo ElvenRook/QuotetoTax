@@ -46,21 +46,23 @@ test("money-flow journey: client → quotation → accepted → invoice → paid
   await page.getByRole("button", { name: "Mark accepted" }).click();
   await expect(page.getByText("Accepted", { exact: true })).toBeVisible();
 
-  await gotoStable(page, "/invoices/new");
-  const select = page.locator("select");
-  await expect(select).toBeVisible();
-  const option = page.locator("select option", { hasText: quoteTitle });
-  await expect(option).toHaveCount(1);
-  const value = await option.getAttribute("value");
-  await select.selectOption(value!);
+  // Invoices are created from the job now: accept the quotation to a job,
+  // then convert the job to an invoice (jobs flow replaces /invoices/new).
+  await page.getByRole("button", { name: "Accept to job" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page).toHaveURL(/\/jobs\/[^/]+$/);
+
   await page.getByRole("button", { name: "Create invoice" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Create", exact: true }).click();
   await expect(page).toHaveURL(/\/invoices\/[^/]+$/);
 
   await page.getByRole("button", { name: "Send invoice" }).click();
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByLabel("Payment amount")).toBeVisible();
 
-  await fillStable(page.getByLabel("Payment amount"), "250");
+  // Invoice from job costs: line £100 + 25% material markup = £125 net,
+  // + 20% VAT = £150.00 total — pay it off in full.
+  await fillStable(page.getByLabel("Payment amount"), "150");
   await page.getByLabel("Payment amount").press("Tab");
   await expect(page.getByRole("button", { name: "Record payment" })).toBeEnabled();
   await page.getByRole("button", { name: "Record payment" }).click();
