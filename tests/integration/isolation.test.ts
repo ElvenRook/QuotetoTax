@@ -59,7 +59,7 @@ beforeAll(async () => {
   ]);
 
   fixtures = await seed.seedIsolationFixtures();
-}, 60_000);
+});
 
 afterAll(async () => {
   await db?.$disconnect();

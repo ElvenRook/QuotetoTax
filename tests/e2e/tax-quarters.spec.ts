@@ -60,14 +60,20 @@ test.describe("Expenses page", () => {
     await gotoStable(page, "/expenses");
 
     // Page should have a heading
-    await expect(page.getByRole("heading", { name: /expenses/i })).toBeVisible();
+    // Exact match: the empty-state h3 "No expenses yet" also matches /expenses/i
+    // and makes the locator ambiguous (strict mode violation).
+    await expect(page.getByRole("heading", { name: "Expenses", exact: true })).toBeVisible();
 
-    // Should show either expense list or empty state
-    const hasContent = await page.getByText(/no expenses yet/i)
-      .or(page.getByText(/add expense/i))
-      .or(page.getByText(/no tax quarters/i))
-      .isVisible();
-    expect(hasContent).toBe(true);
+    // Should show either expense list or empty state. The page starts in a
+    // "Loading" status, so wait for one of the content markers instead of an
+    // instant isVisible() (which races the fetch).
+    await expect(
+      page
+        .getByText(/no expenses yet/i)
+        .or(page.getByText(/add expense/i))
+        .or(page.getByText(/no tax quarters/i))
+        .first(),
+    ).toBeVisible({ timeout: 15_000 });
   });
 
   test("has no horizontal overflow on mobile", async ({ page }) => {
@@ -96,13 +102,19 @@ test.describe("Expenses page", () => {
       return;
     }
 
-    // Click Add expense button
-    const addBtn = page.getByRole("button", { name: /add expense/i });
+    // Click Add expense button. The page renders two "Add expense" buttons
+    // when the list is empty (toolbar + empty-state action), so take the
+    // first to avoid a strict-mode violation.
+    const addBtn = page.getByRole("button", { name: /add expense/i }).first();
     if (await addBtn.isVisible()) {
       await addBtn.click();
 
       // Modal should appear
-      const modal = page.locator('[role="dialog"]');
+      // Exclude the Next.js dev error overlay (data-nextjs-dialog): a
+      // transient console error under parallel local load opens it alongside
+      // the app modal → strict-mode violation. Dev-only; the CI prod build
+      // has no overlay.
+      const modal = page.locator('[role="dialog"]:not([data-nextjs-dialog])');
       await expect(modal).toBeVisible({ timeout: 5000 });
 
       // Fill in the form
@@ -117,8 +129,9 @@ test.describe("Expenses page", () => {
         await fillStable(amountInput, "25.50");
       }
 
-      // Close the modal (cancel)
-      const closeBtn = modal.getByRole("button", { name: /cancel|close/i });
+      // Close the modal via Cancel (the X also matches /cancel|close/i,
+      // which is a strict-mode violation on the 2-element result).
+      const closeBtn = modal.getByRole("button", { name: "Cancel" });
       if (await closeBtn.isVisible()) {
         await closeBtn.click();
       }
@@ -136,11 +149,16 @@ test.describe("Expenses page", () => {
     if (await importBtn.isVisible()) {
       await importBtn.click();
       // Modal should appear
-      const modal = page.locator('[role="dialog"]');
+      // Exclude the Next.js dev error overlay (data-nextjs-dialog): a
+      // transient console error under parallel local load opens it alongside
+      // the app modal → strict-mode violation. Dev-only; the CI prod build
+      // has no overlay.
+      const modal = page.locator('[role="dialog"]:not([data-nextjs-dialog])');
       await expect(modal).toBeVisible({ timeout: 5000 });
 
-      // Close it
-      const closeBtn = modal.getByRole("button", { name: /cancel|close/i }).or(modal.locator('button[aria-label*="close" i]'));
+      // Close it (Cancel is unique in the modal; /cancel|close/i also matches
+      // the X button → strict-mode violation).
+      const closeBtn = modal.getByRole("button", { name: "Cancel" });
       if (await closeBtn.isVisible()) {
         await closeBtn.click();
       }

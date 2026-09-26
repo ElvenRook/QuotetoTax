@@ -43,6 +43,12 @@ export const env = {
   aiBaseUrl: text("OPENAI_BASE_URL") || "https://api.openai.com/v1",
   aiModel: text("AI_MODEL") || "gpt-4o-mini",
   aiProviders: text("AI_PROVIDERS"), // JSON array for multi-provider fallback
+  // §15 AI-02: daily provider-backed AI budget per business (UTC day).
+  // Offline generations are deterministic and free — they are never counted.
+  aiDailyLimit: (() => {
+    const n = Number(process.env.AI_DAILY_LIMIT || "200");
+    return Number.isInteger(n) && n > 0 ? n : 200;
+  })(),
 
   // Email — SMTP (any provider) or Resend HTTP API, optional
   emailProvider: text("EMAIL_PROVIDER") || "smtp", // "smtp" | "resend" | "e2e" (e2e = test stub, never sends)

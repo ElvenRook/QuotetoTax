@@ -16,7 +16,7 @@ export function ThemeToggle({ className }: { className?: string }) {
   useEffect(() => setMounted(true), []); // eslint-disable-line react-hooks/set-state-in-effect
 
   if (!mounted) {
-    return <div className={cn("size-9", className)} />;
+    return <div className={cn("size-11 lg:size-9", className)} />;
   }
 
   const current = (theme ?? "system") as keyof typeof icons;
@@ -34,7 +34,9 @@ export function ThemeToggle({ className }: { className?: string }) {
       aria-label={labels[current]}
       title={labels[current]}
       className={cn(
-        "flex size-9 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900",
+        // size-11 (44px) on touch/mobile viewports for WCAG 2.5.5; dense
+        // 36px on lg+ desktop where the top bar is pointer-driven.
+        "flex size-11 lg:size-9 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900",
         "dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
         className,
       )}

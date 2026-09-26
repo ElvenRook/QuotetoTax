@@ -231,19 +231,25 @@ export async function updateQuote(
     const updated = await tx.quotation.update({ where: { id: quoteId }, data, include: QUOTE_INCLUDE });
 
     // Auto-bump revision when editing line items on a SENT or ACCEPTED quote
-    // so the share link view and audit trail reflect the change.
+    // so the share link view and audit trail reflect the change. Bump first —
+    // the update above already holds the quote-row lock — and key the snapshot
+    // off the returned counter: reading `quote.revision` from the pre-lock
+    // findFirst let a concurrent snapshotRevision (Send/Accept/Finalise) claim
+    // the same (quotationId, revisionNumber) first, P2002-ing the autosave and
+    // rolling back the whole edit.
     if (lineItems !== undefined && (quote.status === "SENT" || quote.status === "ACCEPTED")) {
+      const locked = await tx.quotation.update({
+        where: { id: quoteId },
+        data: { revision: { increment: 1 }, updatedByUser: { connect: { id: ownerId } } },
+        select: { revision: true },
+      });
       await tx.quotationRevision.create({
         data: {
           quotationId: quoteId,
-          revisionNumber: quote.revision,
+          revisionNumber: locked.revision - 1,
           dataJson: JSON.stringify({ lineItems, patch, scopeCreepWarning }),
           createdById: ownerId,
         },
-      });
-      await tx.quotation.update({
-        where: { id: quoteId },
-        data: { revision: { increment: 1 }, updatedByUser: { connect: { id: ownerId } } },
       });
     }
 
@@ -400,17 +406,23 @@ export async function snapshotRevision(businessId: string, quoteId: string, crea
   await db.$transaction(async (tx) => {
     const quote = await tx.quotation.findFirst({ where: { id: quoteId, businessId } });
     if (!quote) throw new ApiError("Quotation not found", 404);
+    // Take the quote-row lock and consume the revision counter in one UPDATE
+    // (writers must always lock the quote row before touching QuotationRevision
+    // — same order as updateQuote, or the two can deadlock on the unique index).
+    // Reading `quote.revision` from the pre-lock findFirst above let a
+    // concurrent updateQuote bump the counter first and P2002 the snapshot.
+    const locked = await tx.quotation.update({
+      where: { id: quoteId },
+      data: { revision: { increment: 1 }, updatedByUser: { connect: { id: createdById } } },
+      select: { revision: true },
+    });
     await tx.quotationRevision.create({
       data: {
         quotationId: quoteId,
-        revisionNumber: quote.revision,
+        revisionNumber: locked.revision - 1,
         dataJson: JSON.stringify(dataJson),
         createdById,
       },
-    });
-    await tx.quotation.update({
-      where: { id: quoteId },
-        data: { revision: { increment: 1 }, updatedByUser: { connect: { id: createdById } } },
     });
   });
 }

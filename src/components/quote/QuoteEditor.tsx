@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, Download, FileCheck2, Info, Loader2 } from "lucide-react";
 import type { QuoteDto, LineItemDto } from "@/server/quotations";
 import { useLiveBreakdown, calcConfigOf, BreakdownPanel } from "./breakdown";
@@ -37,9 +37,13 @@ const STEPS = [
 
 export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30, priceFluctuationThresholdBp: _priceFluctuationThresholdBp = 500 }: { initial?: QuoteDto; initialClientId?: string; priceFixPeriodDays?: number; priceFluctuationThresholdBp?: number }) {
   const router = useRouter();
+  const pathname = usePathname();
   const toast = useToast();
   const [quote, setQuote] = useState<QuoteDto | null>(initial ?? null);
   const [creating, setCreating] = useState(!initial);
+  // New mode: while pathname is still /quotations/new the create→edit
+  // router.replace() is in flight (see the createDraft effect below).
+  const [navGraceOver, setNavGraceOver] = useState(false);
   // New quotes (created this session) enforce the mandatory details gate;
   // existing quotes opened from the list can navigate freely.
   const startedNew = useRef(!initial).current;
@@ -207,8 +211,12 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
   const patchLineItems = useCallback((items: LineItemDto[]) => patch({ lineItems: items }), [patch]);
 
   // Create the draft on first mount (new mode), then navigate straight to the
-  // draft's edit page. The edit page renders server state, so any typing that
-  // happens after navigation can never be clobbered by a remount.
+  // draft's edit page. Until that navigation lands the editor stays on the
+  // spinner (awaitingNavigation): rendering the editable form here would let
+  // typing happen in state the route-segment remount then discards. The local
+  // setQuote below is the fallback for when navigation is blocked (or mocked
+  // in tests) — navGraceOver releases the spinner so the draft still shows
+  // instead of an error UI.
   const createPromise = useRef<Promise<QuoteDto> | null>(null);
   const createDraft = useCallback(
     () =>
@@ -254,6 +262,21 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
       cancelled = true;
     };
   }, [initial, router, createDraft, toast]);
+
+  // Fallback for a create→edit navigation that never lands: release the
+  // spinner after a generous grace period so the locally rendered draft
+  // (setQuote above) becomes interactive instead of stranding the user.
+  useEffect(() => {
+    if (initial) return;
+    const t = setTimeout(() => setNavGraceOver(true), 30_000);
+    return () => clearTimeout(t);
+  }, [initial]);
+
+  // True only on the /quotations/new instance while the replace to the edit
+  // page is still pending — no point rendering an editor whose state the
+  // imminent remount would throw away.
+  const awaitingNavigation =
+    !initial && quote !== null && !navGraceOver && pathname === "/quotations/new";
 
   // Unsaved-changes guard. Reads the latest quote/saveState directly; the
   // listener re-registers whenever saveState changes.
@@ -367,10 +390,10 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
     }
   }
 
-  if (!quote) {
+  if (!quote || awaitingNavigation) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-        {creating ? (
+        {creating || awaitingNavigation ? (
           <>
             <Loader2 className="size-8 animate-spin text-slate-400" aria-hidden />
             <p className="text-sm text-slate-500">Preparing your quotation…</p>

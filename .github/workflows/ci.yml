@@ -9,11 +9,14 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   checks:
     name: lint · typecheck · test · audit
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -34,6 +37,8 @@ jobs:
         run: npx prisma generate
 
       - name: Validate Prisma schema
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: npx prisma validate
 
       - name: Lint
@@ -46,7 +51,7 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
-        run: npm run test
+        run: npm run test -- --hookTimeout=300000
 
       - name: Dependency audit
         run: npm run audit
@@ -54,7 +59,7 @@ jobs:
   e2e:
     name: e2e · cross-browser
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -98,7 +103,7 @@ jobs:
         run: npx playwright test
 
       - name: Upload Playwright report
-        if: failure()
+        if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report

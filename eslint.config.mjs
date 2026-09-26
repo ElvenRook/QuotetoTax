@@ -67,6 +67,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated Playwright artifacts (exist locally after any e2e run with
+    // the HTML reporter; never present in CI's clean checkout):
+    "playwright-report/**",
+    "test-results/**",
   ]),
 ]);
 

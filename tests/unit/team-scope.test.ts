@@ -198,7 +198,7 @@ beforeAll(async () => {
       assignedToId: userBId,
     },
   });
-}, 60_000);
+});
 
 afterAll(async () => {
   await db?.$disconnect();

@@ -49,7 +49,7 @@ beforeAll(async () => {
     import("@/server/time-tracking"),
     import("@/server/time-tracking"),
   ]);
-}, 60_000);
+});
 
 afterAll(async () => {
   await db?.$disconnect();

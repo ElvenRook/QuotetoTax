@@ -170,10 +170,18 @@ export async function uploadReceipt(
 
 /**
  * Process OCR for a receipt. Extracts text/data from the stored image.
+ *
+ * Cost/privacy controls (§15):
+ *  - privacy mode → local stub only; the image never reaches a provider (AI-01).
+ *  - online path → per-tenant daily budget enforced before any provider call
+ *    (AI-02), so a rejected request leaves the receipt PENDING, not FAILED.
+ *  - provider attempts are recorded on AiGeneration (AI-03); the prompt field
+ *    holds a small descriptor — never the image bytes.
  */
 export async function processReceiptOcr(
   businessId: string,
   receiptId: string,
+  opts: { userId?: string } = {},
 ): Promise<ReceiptDto> {
   const receipt = await db.receipt.findFirst({
     where: { id: receiptId, businessId },
@@ -184,14 +192,52 @@ export async function processReceiptOcr(
     return serializeReceipt(receipt);
   }
 
+  const settings = await db.businessSettings.findUnique({
+    where: { businessId },
+    select: { aiPrivacyMode: true },
+  });
+  const privacyMode = settings?.aiPrivacyMode ?? false;
+
+  const { assertAiDailyQuota, recordAiGeneration, aiModelName } = await import("@/server/ai/service");
+  const { isAiConfigured } = await import("@/lib/env");
+
+  // Free path: privacy mode or no provider configured — no image leaves the
+  // machine, so neither quota nor audit recording applies.
+  if (privacyMode || !isAiConfigured()) {
+    const stub: OcrResult = privacyMode
+      ? { rawText: "[Privacy mode is on — OCR disabled, manual review required.]" }
+      : await processOcrInternal(receiptId, receipt.imagePath);
+    const updated = await db.receipt.update({
+      where: { id: receiptId },
+      data: { ocrStatus: "COMPLETE", ocrResultJson: JSON.stringify(stub) },
+    });
+    return serializeReceipt(updated);
+  }
+
+  // Online path — enforce the daily budget BEFORE flipping to PROCESSING, so
+  // a quota rejection leaves the receipt PENDING for a later retry.
+  await assertAiDailyQuota(businessId, { userId: opts.userId });
+
   // Mark as processing
   await db.receipt.update({
     where: { id: receiptId },
     data: { ocrStatus: "PROCESSING" },
   });
 
+  const promptDescriptor = JSON.stringify({ kind: "receipt-ocr", receiptId });
+
   try {
     const result = await processOcrInternal(receiptId, receipt.imagePath);
+
+    await recordAiGeneration({
+      businessId,
+      userId: opts.userId ?? "system",
+      type: "RECEIPT_OCR",
+      model: aiModelName(),
+      prompt: promptDescriptor,
+      validated: JSON.stringify(result).slice(0, 200_000),
+      status: "SUCCESS",
+    });
 
     const updated = await db.receipt.update({
       where: { id: receiptId },
@@ -203,6 +249,16 @@ export async function processReceiptOcr(
 
     return serializeReceipt(updated);
   } catch (e) {
+    await recordAiGeneration({
+      businessId,
+      userId: opts.userId ?? "system",
+      type: "RECEIPT_OCR",
+      model: aiModelName(),
+      prompt: promptDescriptor,
+      status: "MODEL_ERROR",
+      errorCode: "ocr_failed",
+    });
+
     const updated = await db.receipt.update({
       where: { id: receiptId },
       data: {

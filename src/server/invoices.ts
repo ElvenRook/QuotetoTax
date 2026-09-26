@@ -516,12 +516,20 @@ export async function updateInvoice(
     }
 
     if (revising) {
-      await snapshotInvoiceRevision(tx, invoiceId, inv.revision, serializeInvoice(inv), ownerId);
+      // Lock the invoice row and consume the revision counter before writing
+      // the snapshot (same race as updateQuote): keying off `inv.revision`
+      // from the pre-lock findFirst let a concurrent revise claim the same
+      // (invoiceId, revisionNumber) and P2002 the whole transaction.
+      const locked = await tx.invoice.update({
+        where: { id: invoiceId },
+        data: { revision: { increment: 1 }, updatedByUser: { connect: { id: ownerId } } },
+        select: { revision: true },
+      });
+      await snapshotInvoiceRevision(tx, invoiceId, locked.revision - 1, serializeInvoice(inv), ownerId);
     }
 
     const data: Prisma.InvoiceUpdateInput = {
       updatedByUser: { connect: { id: ownerId } },
-      ...(revising ? { revision: { increment: 1 } } : {}),
     };
     if (patch.clientId !== undefined) {
       if (patch.clientId) {

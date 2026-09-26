@@ -8,6 +8,7 @@ import { AI_SCHEMAS, type AiAction, type AiOutput } from "@/server/ai/schemas";
 import { env, isAiConfigured } from "@/lib/env";
 import { parseSpecFields } from "@/lib/spec";
 import { formatPenceAsGBP } from "@/lib/money";
+import { writeAudit } from "@/server/audit";
 import type { AiGenerationType } from "@prisma/client";
 import { hasConfiguredProviders, getProviderChain } from "@/server/ai/providers";
 
@@ -20,6 +21,9 @@ import { hasConfiguredProviders, getProviderChain } from "@/server/ai/providers"
  *    VALIDATION_ERROR records and never reach the UI as "success".
  *  - Every call is recorded on the AiGeneration table for audit + cost tracking.
  */
+
+/** Model name recorded for deterministic, keyless offline generations. */
+export const OFFLINE_MODEL = "offline-starter";
 
 const ACTION_TO_TYPE: Record<AiAction, AiGenerationType> = {
   generateQuote: "GENERATE_QUOTE",
@@ -37,6 +41,33 @@ const ACTION_TO_TYPE: Record<AiAction, AiGenerationType> = {
 
 export function aiTypeForAction(action: AiAction): AiGenerationType {
   return ACTION_TO_TYPE[action];
+}
+
+/**
+ * Permission required for each AI action (§15 AI-04).
+ *
+ * The route previously required `quotation:create` for every action, which
+ * under-gated invoice-flavoured work: a member could draft a payment chaser
+ * (recipient, amounts, due dates) holding only quotation permissions.
+ * Invoice-reading actions now require `invoice:read` instead — a permission
+ * every non-owner role already holds, so no existing role is locked out.
+ */
+const ACTION_TO_PERMISSION: Record<AiAction, string> = {
+  generateQuote: "quotation:create",
+  suggestLineItems: "quotation:create",
+  improveDescription: "quotation:create",
+  draftScope: "quotation:create",
+  draftSchedule: "quotation:create",
+  draftMethodStatement: "quotation:create",
+  draftRiskAssessment: "quotation:create",
+  draftSpec: "quotation:create",
+  draftInvoice: "invoice:read",
+  draftChaser: "invoice:read",
+  summarizeReceivables: "invoice:read",
+};
+
+export function aiPermissionForAction(action: AiAction): string {
+  return ACTION_TO_PERMISSION[action];
 }
 
 const TYPE_LABEL: Record<AiAction, string> = {
@@ -236,6 +267,90 @@ export async function recordAiGeneration(input: {
   } catch {
     // Auditing must never break the primary flow.
   }
+}
+
+// ---------------------------------------------------------------------------
+// Cost controls (§15 AI-02): per-tenant daily budget + prompt retention
+// ---------------------------------------------------------------------------
+
+/** Start of the current UTC day — the quota window. */
+function utcStartOfToday(): Date {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+/**
+ * Count today's provider-backed generations for a business.
+ *
+ * Offline generations (`model = "offline-starter"`) are deterministic and
+ * free, so they never count. Rows with `errorCode = "fallback_offline"` DO
+ * count: a real provider attempt was made before falling back.
+ */
+async function aiDailyUsage(businessId: string): Promise<number> {
+  return db.aiGeneration.count({
+    where: {
+      businessId,
+      createdAt: { gte: utcStartOfToday() },
+      OR: [
+        { model: { not: OFFLINE_MODEL } },
+        { errorCode: "fallback_offline" },
+      ],
+    },
+  });
+}
+
+/**
+ * Enforce the per-tenant daily AI budget (threat model T12 → §15).
+ *
+ * Throws 429 (and writes an `ai.quota_exceeded` audit row) once a business has
+ * used its `AI_DAILY_LIMIT` provider-backed generations today. Callers must
+ * only invoke this on the online path — offline/privacy-mode runs are free.
+ */
+export async function assertAiDailyQuota(
+  businessId: string,
+  opts: { userId?: string; ip?: string | null } = {},
+): Promise<void> {
+  const limit = env.aiDailyLimit;
+  const used = await aiDailyUsage(businessId);
+  if (used < limit) return;
+
+  await writeAudit({
+    action: "ai.quota_exceeded",
+    businessId,
+    userId: opts.userId ?? null,
+    ip: opts.ip ?? null,
+    metadata: { used, limit },
+  });
+  throw new ApiError(
+    `Daily AI limit reached (${limit} provider-backed generations per day). Try again after midnight UTC, or use offline mode.`,
+    429,
+  );
+}
+
+/**
+ * Storage-limitation sweep for AI prompt/output payloads (§15 AI-05).
+ *
+ * AiGeneration rows are kept forever for cost/audit reporting, but the
+ * business content inside them (prompt, rawResponse, validated) is not needed
+ * past `olderThanDays` — blank it while retaining type/status/model/errorCode.
+ * Idempotent; `dryRun` reports the row count without writing.
+ */
+export async function purgeAiGenerationPrompts(
+  olderThanDays = 365,
+  opts: { dryRun?: boolean } = {},
+): Promise<{ rows: number }> {
+  const cutoff = new Date(Date.now() - olderThanDays * 86_400_000);
+  const where = { createdAt: { lt: cutoff } };
+
+  if (opts.dryRun) {
+    return { rows: await db.aiGeneration.count({ where }) };
+  }
+
+  const res = await db.aiGeneration.updateMany({
+    where: { ...where, prompt: { not: "" } },
+    data: { prompt: "", rawResponse: null, validated: null },
+  });
+  return { rows: res.count };
 }
 
 // ---------------------------------------------------------------------------

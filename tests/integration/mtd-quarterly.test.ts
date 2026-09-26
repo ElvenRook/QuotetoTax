@@ -89,7 +89,7 @@ beforeAll(async () => {
   q1Id = quarters[0].id;
   q2Id = quarters[1].id;
   q3Id = quarters[2].id;
-}, 60_000);
+});
 
   afterAll(async () => {
     // Clean up seeded data — runs after ALL nested describes

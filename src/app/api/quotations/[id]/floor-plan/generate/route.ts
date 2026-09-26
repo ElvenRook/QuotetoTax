@@ -8,28 +8,31 @@ import { writeAudit } from "@/server/audit";
 import { getFloorPlan, type DetectedRoom } from "@/server/floor-plans";
 import { generateTradeItemsFromRooms } from "@/server/ai/floor-plan";
 
+// §15 AI-07 — every room field is client-supplied and drives arithmetic in the
+// offline generator: bound strings and require finite, bounded numbers so a
+// NaN/Infinity/absurd value can't poison totals or bloat the prompt path.
 const roomSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  type: z.string(),
-  areaM2: z.number(),
-  perimeterM: z.number(),
-  wallAreaM2: z.number(),
-  ceilingHeightM: z.number(),
-  widthM: z.number(),
-  lengthM: z.number(),
-  doorCount: z.number(),
-  windowCount: z.number(),
-  windowAreaM2: z.number(),
-  confidence: z.number(),
-  notes: z.string().optional(),
+  id: z.string().max(80),
+  name: z.string().max(120),
+  type: z.string().max(40),
+  areaM2: z.number().finite().min(0).max(1_000_000),
+  perimeterM: z.number().finite().min(0).max(1_000_000),
+  wallAreaM2: z.number().finite().min(0).max(1_000_000),
+  ceilingHeightM: z.number().finite().min(0).max(1_000),
+  widthM: z.number().finite().min(0).max(1_000_000),
+  lengthM: z.number().finite().min(0).max(1_000_000),
+  doorCount: z.number().finite().int().min(0).max(10_000),
+  windowCount: z.number().finite().int().min(0).max(10_000),
+  windowAreaM2: z.number().finite().min(0).max(1_000_000),
+  confidence: z.number().finite().min(0).max(1),
+  notes: z.string().max(2_000).optional(),
   isManual: z.boolean().optional(),
-  floorTag: z.string().optional(),
+  floorTag: z.string().max(40).optional(),
 });
 
 const generateSchema = z.object({
-  rooms: z.array(roomSchema).optional(),
-  trades: z.array(z.string()).optional(),
+  rooms: z.array(roomSchema).max(200).optional(),
+  trades: z.array(z.string().max(40)).max(20).optional(),
 });
 
 /** POST /api/quotations/[id]/floor-plan/generate — generate line items from detected rooms */

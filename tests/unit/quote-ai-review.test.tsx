@@ -6,6 +6,7 @@ import { QuoteEditor } from "@/components/quote/QuoteEditor";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => "/quotations/q1",
 }));
 
 function serverQuote(overrides: Record<string, unknown> = {}) {

@@ -43,7 +43,7 @@ beforeAll(async () => {
     import("@/server/teams"),
     import("@/server/teams"),
   ]);
-}, 60_000);
+});
 
 afterAll(async () => {
   await db?.$disconnect();

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { signIn, gotoStable, fillStable, expectNoHorizontalOverflow, stamp } from "./helpers";
+import { signIn, gotoStable, gotoNewQuote, fillStable, expectNoHorizontalOverflow, stamp } from "./helpers";
 
 test("quick-added client with a phone enables WhatsApp on the quotation", async ({ page }) => {
   test.setTimeout(180_000);
@@ -8,8 +8,7 @@ test("quick-added client with a phone enables WhatsApp on the quotation", async 
   const clientName = `WA Quick ${s}`;
   const quoteTitle = `WA Quote ${s}`;
 
-  await gotoStable(page, "/quotations/new");
-  await expect(page.locator("#q-title")).toBeVisible();
+  await gotoNewQuote(page);
   await fillStable(page.locator("#q-title"), quoteTitle);
 
   await page.getByRole("button", { name: "Select a client" }).click();
@@ -44,8 +43,7 @@ test("add a phone to an existing client from the quotation editor", async ({ pag
   await page.getByRole("button", { name: "Add client" }).click();
   await expect(page).toHaveURL(/\/clients$/);
 
-  await gotoStable(page, "/quotations/new");
-  await expect(page.locator("#q-title")).toBeVisible();
+  await gotoNewQuote(page);
   await fillStable(page.locator("#q-title"), quoteTitle);
 
   await page.getByRole("button", { name: "Select a client" }).click();
