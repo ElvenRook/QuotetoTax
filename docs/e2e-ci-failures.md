@@ -56,6 +56,39 @@ PATCH  /api/quotations/{id}   14:17:29   ← line-items autosave lands AFTER acc
 Root cause: `MoneyInput` commits **only on blur** (`inputs.tsx:132`), so the unit cost enters editor state exactly when the test clicks "Mark as sent" — starting the 900ms autosave debounce *then*. The status blitz (Mark sent → Mark accepted → Accept to job) completes inside that window, so `acceptQuoteToJob` reads a quotation whose line either doesn't exist yet or has `totalPence = 0` → job with 0 cost entries → no button. The DB afterwards *does* contain the line (the late PATCH still succeeds), which is why post-mortem inspection looked contradictory. A human can't hit a sub-second window (two confirm dialogs), so the fix is test-side: `awaitQuoteAutosave(page, '"unitCostPence":5000')` in `helpers.ts` — blurs the focused money field (committing it) and waits for the PATCH **whose request body carries the cost** before the status blitz. Waiting on the body marker (not the save-state header) also ignores older in-flight PATCHes whose success could mark the header "saved" without the money field in them.
 
 
+## Failed (CI run 36252269727 — 24 failed / 3 flaky / 333 passed)
+
+| Spec:line | Test | Failing projects | Exact error |
+|---|---|---|---|
+| `tax-quarters.spec.ts:5` | renders the tax quarters dashboard | **all 6** (chromium, firefox, webkit, pixel-7, galaxy-s8, iphone-15) | `toBeVisible` marker timeout 15s — `error-context.md` shows an **authenticated** page (heading "Tax Quarters" visible, sidebar rendered) stuck at `status "Loading"` |
+| `tax-quarters.spec.ts:58` | renders the expenses page | **all 6** | same — marker never appears, page loading forever |
+| `money-flow.spec.ts:4` | money-flow journey | pixel-7, galaxy-s8, iphone-15 | `toHaveURL` — stays on `/clients/new` after "Add client" (POST never completes) |
+| `user-profile.spec.ts:63` | change password | pixel-7, galaxy-s8, iphone-15 | `Password changed.` / dialog alert never appears (POST never completes) |
+| `invoice-share.spec.ts:5` | invoice share | galaxy-s8, iphone-15 | `Payment amount` / `Settings saved.` waits |
+| `clients-import.spec.ts:9/:40/:65` | import flows | iphone-15 | `N ready to import` never renders (preview API never completes); `:104` flaky |
+| `phone-flow.spec.ts:34` | phone flow | iphone-15 (galaxy-s8 flaky) | stays on `/clients/new` |
+| `bank-details.spec.ts:5` | bank details | iphone-15 (flaky) | `Settings saved.` never appears |
+
+**RC5 — `/api/tax-quarters` fans out ~85 sequential DB queries; on the runner every data fetch overruns the 15s expect timeout and the Prisma-pool pressure cascades into every other DB-backed test.**
+
+Evidence (from the `playwright-report` artifact, not inference):
+
+- `tax-quarters-…-chromium/error-context.md`: the session is valid and the app shell + heading render — the page is parked on `status "Loading"`. A credentials/sign-in race (the theory Copilot posted for this run) cannot produce this signature; it strands tests at `/auth/signin`. The 6 `auth.signin_failed` warnings in the job log are `auth.spec.ts:9`'s *intentional* wrong-password test (6 projects × 1 run), and `auth.complexity_blocked` is `auth.spec.ts:72` — both benign. `auth.spec` passed everywhere.
+- `trace.zip` network log: `/api/tax-quarters` and `/api/export/preview` end the trace at status `-1` (never completed) while `get-session`, `team/teams`, `notifications`, `organization/list` all returned 200 in the same session. No 401/403 anywhere in the run.
+- Every failing test was **post-authentication** (content-marker waits on signed-in pages); no test failed stuck on `/auth/signin`. A broken shared password would have mass-failed `signIn` across the suite — 333 tests passed.
+- Mobile-only clustering (pixel-7/galaxy-s8/iphone-15) is the latency/CPU sensitivity of the slowest projects, not credentials — a race hits whichever project overlaps the change window, regardless of device.
+
+Root cause in code: `buildQuarterSummary` (`src/lib/calc/quarterly.ts`) issued one `quotationLineItem` query **per invoice** (N+1) inside `buildYearToDateSummary`'s 4-quarter loop — 20 + N queries, where the e2e owner org has **68 invoices / 65 with source quotations in the current tax year** ⇒ ~85 sequential round trips. On top of that, `GET /api/tax-quarters` called `computeTurnoverAndForm` → the full year-to-date summary **just to get a turnover total** (a second ~85), and the page fires `/api/export/preview` (a third) concurrently. At the runner's centralus → Neon London RTT (~75ms/query) each chain is 6–17s; `clientApi` has no fetch timeout and `useAsyncData` stays `loading=true` until the request settles, so the 15s marker never appears — on all 6 projects, on every retry. Aborted requests (gotoStable reloads, test teardown) leave server-side query chains running, stacking more work onto the same 5-connection Prisma pool and delaying the unrelated POSTs behind them (`/api/clients`, change-password, import preview, settings save) — which is exactly the "stays on `/clients/new` / never shows `Settings saved.`" cluster, and why `⨯ Error: The destination stream closed early` appears 25× as clients disconnect from stalled streams.
+
+Fix (server-side, benefits production too — the same fan-out runs on every dashboard/expenses/export page hit):
+
+1. `loadQuarterSummaries` in `src/lib/calc/quarterly.ts`: batches each quarter's work into **6 queries** (invoices, credit notes, mappings, tax quarters, line items `where quotationId in […]`, expenses) and assembles per-quarter summaries in JS with byte-identical semantics (bucketing replicates the old `gte/lte` boundary behaviour, distribution/rounding helpers untouched).
+2. `computeTurnoverAndForm` (`src/server/tax-quarters.ts`): replaces the full YTD build with **2 aggregate queries** over the tax-year range (`gt: 0` on invoices to mirror the `total > 0` distribution filter; credit notes summed unfiltered; range = `taxYearStart..taxYearEnd`, which is exactly the union of the 4 quarter ranges).
+
+Result: the tax-quarters page dropped from ~250 sequential queries per load to ~15. Verified: `lint` 0, `typecheck` 0, `npm run test` **1697/1697** (incl. `tests/integration/mtd-quarterly.test.ts`, which asserts the exact quarter/YTD totals, cash+accruals, statuses and expense categories — the equivalence safety net), full local CI-mode e2e **360 passed / 0 failed (16.4m)**.
+
+Not adopted from the Copilot review: isolating `user-profile.spec.ts` onto a dedicated account is reasonable hygiene (removes shared mutable state; the fail-open `LOCK_WAIT_MS` escape in `helpers.ts` could then be dropped) but it does not explain — and would not fix — the tax-quarters signature above, where sign-in already succeeded. Track as optional hardening if the credentials coupling ever shows up again.
+
 ## Closed — fixed before baseline run
 
 | Was | Fix |

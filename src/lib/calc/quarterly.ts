@@ -176,6 +176,184 @@ export function mergeCategoryDistributions(
 // ---------------------------------------------------------------------------
 
 /**
+ * Batched loader for one or more quarters of the same tax year.
+ *
+ * Fetches everything in at most 6 queries (invoices, credit notes, category
+ * mappings, tax quarters, quotation line items, expenses) and assembles the
+ * per-quarter summaries in JS. The previous implementation issued one
+ * quotationLineItem query per invoice (N+1) inside a 4-quarter loop — ~85
+ * sequential round trips against a remote Postgres, which timed out the
+ * cross-browser e2e suite on CI runners.
+ */
+async function loadQuarterSummaries(
+  businessId: string,
+  taxYear: number,
+  quarters: Array<{ quarter: number; startDate: Date; endDate: Date; deadline: Date }>,
+  accountingMethod: string,
+): Promise<QuarterSummary[]> {
+  const dateField = accountingMethod === "cash" ? "paidAt" : "issuedAt";
+  const rangeStart = new Date(Math.min(...quarters.map((q) => q.startDate.getTime())));
+  const rangeEnd = new Date(Math.max(...quarters.map((q) => q.endDate.getTime())));
+  const dateFilter = { gte: rangeStart, lte: rangeEnd };
+
+  const [invoices, creditNotes, mappings, taxQuarters] = await Promise.all([
+    db.invoice.findMany({
+      where: {
+        businessId,
+        type: "INVOICE",
+        status: { notIn: ["VOID", "DRAFT"] },
+        ...(dateField === "paidAt" ? { paidAt: dateFilter } : { issuedAt: dateFilter }),
+      },
+      select: { grandTotalPence: true, sourceQuotationId: true, paidAt: true, issuedAt: true },
+    }),
+    db.invoice.findMany({
+      where: {
+        businessId,
+        type: "CREDIT_NOTE",
+        status: { notIn: ["VOID"] },
+        ...(dateField === "paidAt" ? { paidAt: dateFilter } : { issuedAt: dateFilter }),
+      },
+      select: { grandTotalPence: true, paidAt: true, issuedAt: true },
+    }),
+    db.lineItemCategoryMapping.findMany({
+      where: { businessId },
+      select: { lineItemCategoryId: true, hmrcCategoryId: true },
+    }),
+    db.taxQuarter.findMany({
+      where: { businessId, taxYear, quarter: { in: quarters.map((q) => q.quarter) } },
+      select: { id: true, quarter: true, status: true },
+    }),
+  ]);
+
+  const sourceIds = [
+    ...new Set(invoices.map((inv) => inv.sourceQuotationId).filter((id): id is string => !!id)),
+  ];
+  const lineItems = sourceIds.length
+    ? await db.quotationLineItem.findMany({
+        where: { quotationId: { in: sourceIds } },
+        select: { quotationId: true, category: true, totalPence: true },
+      })
+    : [];
+  const lineItemsByQuotation = new Map<
+    string,
+    Array<{ category: string; totalPence: number | null }>
+  >();
+  for (const li of lineItems) {
+    const arr = lineItemsByQuotation.get(li.quotationId) ?? [];
+    arr.push({
+      category: li.category,
+      totalPence: li.totalPence !== null ? Number(li.totalPence) : null,
+    });
+    lineItemsByQuotation.set(li.quotationId, arr);
+  }
+
+  const taxQuarterByNumber = new Map(taxQuarters.map((t) => [t.quarter, t]));
+  const taxQuarterIds = taxQuarters.map((t) => t.id);
+  const allExpenses = taxQuarterIds.length
+    ? await db.businessExpense.findMany({
+        where: { taxQuarterId: { in: taxQuarterIds } },
+        include: { hmrcCategory: { select: { id: true, name: true, code: true } } },
+      })
+    : [];
+  const expensesByQuarterId = new Map<string, typeof allExpenses>();
+  for (const exp of allExpenses) {
+    const arr = expensesByQuarterId.get(exp.taxQuarterId) ?? [];
+    arr.push(exp);
+    expensesByQuarterId.set(exp.taxQuarterId, arr);
+  }
+
+  const inQuarter = (date: Date | null | undefined, q: { startDate: Date; endDate: Date }) =>
+    !!date && date >= q.startDate && date <= q.endDate;
+  const dateOf = (row: { paidAt: Date | null; issuedAt: Date | null }) =>
+    dateField === "paidAt" ? row.paidAt : row.issuedAt;
+
+  const summaries: QuarterSummary[] = [];
+
+  for (const q of quarters) {
+    const qInvoices = invoices.filter((inv) => inQuarter(dateOf(inv), q));
+    const qCreditNotes = creditNotes.filter((cn) => inQuarter(dateOf(cn), q));
+
+    // For each invoice, try to get the source quotation line items for distribution
+    const invoiceDistros: Array<Array<{ hmrcCategoryId: string | null; amountPence: number }>> = [];
+    for (const inv of qInvoices) {
+      const lineItems = inv.sourceQuotationId
+        ? (lineItemsByQuotation.get(inv.sourceQuotationId) ?? [])
+        : [];
+      const total = Number(inv.grandTotalPence ?? 0);
+      if (total > 0) {
+        invoiceDistros.push(distributeInvoiceIncome(total, lineItems, mappings));
+      }
+    }
+
+    // Merge income distributions
+    const incomeByCategory = mergeCategoryDistributions(invoiceDistros);
+    const incomePence = incomeByCategory.reduce((s, c) => s + c.amountPence, 0);
+
+    // Subtract credit notes
+    const creditNoteTotal = qCreditNotes.reduce(
+      (sum, cn) => sum + Number(cn.grandTotalPence ?? 0),
+      0,
+    );
+    const netIncome = incomePence - creditNoteTotal;
+
+    const taxQuarter = taxQuarterByNumber.get(q.quarter);
+    let expenseCategories: HmrcCategoryTotal[] = [];
+    let totalExpensesPence = 0;
+    let expenseCount = 0;
+    let quarterStatus = "OPEN";
+
+    if (taxQuarter) {
+      quarterStatus = taxQuarter.status;
+      const quarterExpenses = expensesByQuarterId.get(taxQuarter.id) ?? [];
+
+      expenseCount = quarterExpenses.length;
+
+      // Aggregate expenses by HMRC category
+      const expByCategory = new Map<string, { name: string; code: string; amount: number }>();
+      for (const exp of quarterExpenses) {
+        const catId = exp.hmrcCategoryId;
+        const existing = expByCategory.get(catId);
+        const amt = Number(exp.amountPence);
+        if (existing) {
+          existing.amount += amt;
+        } else {
+          expByCategory.set(catId, {
+            name: exp.hmrcCategory.name,
+            code: exp.hmrcCategory.code,
+            amount: amt,
+          });
+        }
+      }
+
+      expenseCategories = [...expByCategory.entries()].map(([catId, data]) => ({
+        hmrcCategoryId: catId,
+        hmrcCategoryName: data.name,
+        hmrcCategoryCode: data.code,
+        amountPence: data.amount,
+      }));
+      totalExpensesPence = expenseCategories.reduce((s, c) => s + c.amountPence, 0);
+    }
+
+    summaries.push({
+      taxYear,
+      quarter: q.quarter,
+      startDate: q.startDate.toISOString(),
+      endDate: q.endDate.toISOString(),
+      deadline: q.deadline.toISOString(),
+      status: quarterStatus,
+      incomePence: netIncome,
+      invoiceCount: qInvoices.length,
+      expenseCategories,
+      totalExpensesPence,
+      expenseCount,
+      netPence: netIncome - totalExpensesPence,
+    });
+  }
+
+  return summaries;
+}
+
+/**
  * Build a QuarterSummary for a single tax quarter by querying the DB.
  */
 export async function buildQuarterSummary(
@@ -184,144 +362,11 @@ export async function buildQuarterSummary(
   quarter: number,
   accountingMethod: string,
 ): Promise<QuarterSummary> {
-  const quarters = quarterDefinitions(taxYear);
-  const q = quarters[quarter - 1];
+  const q = quarterDefinitions(taxYear)[quarter - 1];
   if (!q) throw new Error(`Invalid quarter ${quarter} for tax year ${taxYear}`);
 
-  // Determine the date field to use for income
-  const dateField = accountingMethod === "cash" ? "paidAt" : "issuedAt";
-
-  // Query invoices in this quarter
-  const invoices = await db.invoice.findMany({
-    where: {
-      businessId,
-      type: "INVOICE",
-      status: { notIn: ["VOID", "DRAFT"] },
-      [dateField]: { gte: q.startDate, lte: q.endDate },
-    },
-    select: {
-      id: true,
-      grandTotalPence: true,
-      netSubtotalPence: true,
-      vatAmountPence: true,
-      sourceQuotationId: true,
-    },
-  });
-
-  // Query credit notes in this quarter (reduce income)
-  const creditNotes = await db.invoice.findMany({
-    where: {
-      businessId,
-      type: "CREDIT_NOTE",
-      status: { notIn: ["VOID"] },
-      [dateField]: { gte: q.startDate, lte: q.endDate },
-    },
-    select: {
-      id: true,
-      grandTotalPence: true,
-    },
-  });
-
-  // Query category mappings for this business
-  const mappings = await db.lineItemCategoryMapping.findMany({
-    where: { businessId },
-    select: { lineItemCategoryId: true, hmrcCategoryId: true },
-  });
-
-  // For each invoice, try to get the source quotation line items for distribution
-  const invoiceDistros: Array<Array<{ hmrcCategoryId: string | null; amountPence: number }>> = [];
-
-  for (const inv of invoices) {
-    let lineItems: Array<{ category: string; totalPence: number | null }> = [];
-
-    if (inv.sourceQuotationId) {
-      const qItems = await db.quotationLineItem.findMany({
-        where: { quotationId: inv.sourceQuotationId },
-        select: { category: true, totalPence: true },
-      });
-      lineItems = qItems.map((li) => ({
-        category: li.category,
-        totalPence: li.totalPence !== null ? Number(li.totalPence) : null,
-      }));
-    }
-
-    const total = Number(inv.grandTotalPence ?? 0);
-    if (total > 0) {
-      invoiceDistros.push(distributeInvoiceIncome(total, lineItems, mappings));
-    }
-  }
-
-  // Merge income distributions
-  const incomeByCategory = mergeCategoryDistributions(invoiceDistros);
-  const incomePence = incomeByCategory.reduce((s, c) => s + c.amountPence, 0);
-
-  // Subtract credit notes
-  const creditNoteTotal = creditNotes.reduce(
-    (sum, cn) => sum + Number(cn.grandTotalPence ?? 0),
-    0,
-  );
-  const netIncome = incomePence - creditNoteTotal;
-
-  // Query expenses for this quarter via the TaxQuarter record
-  const taxQuarter = await db.taxQuarter.findFirst({
-    where: { businessId, taxYear, quarter },
-    select: { id: true, status: true },
-  });
-
-  let expenseCategories: HmrcCategoryTotal[] = [];
-  let totalExpensesPence = 0;
-  let expenseCount = 0;
-  let quarterStatus = "OPEN";
-
-  if (taxQuarter) {
-    quarterStatus = taxQuarter.status;
-    const quarterExpenses = await db.businessExpense.findMany({
-      where: { taxQuarterId: taxQuarter.id },
-      include: { hmrcCategory: { select: { id: true, name: true, code: true } } },
-    });
-
-    expenseCount = quarterExpenses.length;
-
-    // Aggregate expenses by HMRC category
-    const expByCategory = new Map<string, { name: string; code: string; amount: number }>();
-    for (const exp of quarterExpenses) {
-      const catId = exp.hmrcCategoryId;
-      const existing = expByCategory.get(catId);
-      const amt = Number(exp.amountPence);
-      if (existing) {
-        existing.amount += amt;
-      } else {
-        expByCategory.set(catId, {
-          name: exp.hmrcCategory.name,
-          code: exp.hmrcCategory.code,
-          amount: amt,
-        });
-      }
-    }
-
-    expenseCategories = [...expByCategory.entries()].map(([catId, data]) => ({
-      hmrcCategoryId: catId,
-      hmrcCategoryName: data.name,
-      hmrcCategoryCode: data.code,
-      amountPence: data.amount,
-    }));
-    totalExpensesPence = expenseCategories.reduce((s, c) => s + c.amountPence, 0);
-  }
-
-  return {
-    taxYear,
-    quarter,
-    startDate: q.startDate.toISOString(),
-    endDate: q.endDate.toISOString(),
-    deadline: q.deadline.toISOString(),
-    status: quarterStatus,
-    incomePence: netIncome,
-    invoiceCount: invoices.length,
-    expenseCategories,
-    totalExpensesPence,
-    expenseCount,
-    netPence: netIncome - totalExpensesPence,
-  };
+  const summaries = await loadQuarterSummaries(businessId, taxYear, [q], accountingMethod);
+  return summaries[0];
 }
 
 /**
@@ -332,12 +377,12 @@ export async function buildYearToDateSummary(
   taxYear: number,
   accountingMethod: string,
 ): Promise<YearToDateSummary> {
-  const quarterSummaries: QuarterSummary[] = [];
-
-  for (let q = 1; q <= 4; q++) {
-    const summary = await buildQuarterSummary(businessId, taxYear, q, accountingMethod);
-    quarterSummaries.push(summary);
-  }
+  const quarterSummaries = await loadQuarterSummaries(
+    businessId,
+    taxYear,
+    quarterDefinitions(taxYear),
+    accountingMethod,
+  );
 
   const totalIncomePence = quarterSummaries.reduce((s, qs) => s + qs.incomePence, 0);
   const totalExpensesPence = quarterSummaries.reduce((s, qs) => s + qs.totalExpensesPence, 0);

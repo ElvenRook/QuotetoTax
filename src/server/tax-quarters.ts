@@ -6,7 +6,6 @@ import { saveAttachmentFile, deleteAttachmentFile } from "@/server/storage";
 import { log } from "@/lib/log";
 import { sniffMimeType } from "@/server/receipts";
 import { getBusinessWithSettings } from "@/server/businesses";
-import { buildYearToDateSummary } from "@/lib/calc/quarterly";
 import type { TaxQuarterStatus } from "@prisma/client";
 
 // ---------------------------------------------------------------------------
@@ -191,6 +190,11 @@ export async function deleteCategoryMapping(ownerId: string, businessId: string,
 /**
  * Compute annual turnover from invoice income and determine which HMRC
  * self-employment form the business needs (SA103S < £90k, SA103F ≥ £90k).
+ *
+ * Uses two aggregate queries over the tax-year range instead of building the
+ * full year-to-date summary — same result (distributions preserve invoice
+ * totals), but a handful of round trips instead of ~85, which is what timed
+ * out the cross-browser e2e suite on CI runners.
  */
 export async function computeTurnoverAndForm(
   ownerId: string,
@@ -199,8 +203,33 @@ export async function computeTurnoverAndForm(
 ): Promise<{ turnoverPence: number; detectedForm: "SA103S" | "SA103F" }> {
   const business = await getBusinessWithSettings(ownerId, businessId);
   const accountingMethod = business?.settings?.accountingMethod ?? "cash";
-  const ytd = await buildYearToDateSummary(businessId, taxYear, accountingMethod);
-  const turnoverPence = ytd.totalIncomePence;
+  const dateField = accountingMethod === "cash" ? "paidAt" : "issuedAt";
+  const range = { gte: taxYearStart(taxYear), lte: taxYearEnd(taxYear) };
+
+  const [invoices, creditNotes] = await Promise.all([
+    db.invoice.aggregate({
+      where: {
+        businessId,
+        type: "INVOICE",
+        status: { notIn: ["VOID", "DRAFT"] },
+        grandTotalPence: { gt: 0 },
+        ...(dateField === "paidAt" ? { paidAt: range } : { issuedAt: range }),
+      },
+      _sum: { grandTotalPence: true },
+    }),
+    db.invoice.aggregate({
+      where: {
+        businessId,
+        type: "CREDIT_NOTE",
+        status: { notIn: ["VOID"] },
+        ...(dateField === "paidAt" ? { paidAt: range } : { issuedAt: range }),
+      },
+      _sum: { grandTotalPence: true },
+    }),
+  ]);
+
+  const turnoverPence =
+    Number(invoices._sum.grandTotalPence ?? 0) - Number(creditNotes._sum.grandTotalPence ?? 0);
   const detectedForm = turnoverPence >= 90_000_00 ? "SA103F" : "SA103S";
   return { turnoverPence, detectedForm };
 }
