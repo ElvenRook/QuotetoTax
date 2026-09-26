@@ -89,6 +89,28 @@ Result: the tax-quarters page dropped from ~250 sequential queries per load to ~
 
 Not adopted from the Copilot review: isolating `user-profile.spec.ts` onto a dedicated account is reasonable hygiene (removes shared mutable state; the fail-open `LOCK_WAIT_MS` escape in `helpers.ts` could then be dropped) but it does not explain — and would not fix — the tax-quarters signature above, where sign-in already succeeded. Track as optional hardening if the credentials coupling ever shows up again.
 
+## Run 36264608501 (PR #23) — cancelled at the 90m job timeout
+
+| Symptom | Detail |
+|---|---|
+| `e2e · cross-browser` | **cancelled** at `timeout-minutes: 90` (e2e step ran 19:05–20:32Z); the lint/typecheck/test gate passed |
+| Sign-in wall | every pixel-7 test + webkit user-profile failed with the seed account rejected (`/auth/signin` instead of `/dashboard`); chromium clean |
+
+Diagnosis (from the uploaded `playwright-report` artifact):
+
+1. Attempt 1 of `user-profile.spec.ts` failed at the step-8 sign-out URL wait (15s default, slow runner) — the password had already been restored, seed intact.
+2. Retry 1: the real seed→temp change POST (19:31:28Z) **never completed inside the 15s toast assertion** (trace `time=-1`; neighbouring auth calls took 6.6–7.7s) → `expect(...'Password changed.')` failed, the test aborted **before its restore step**, and `finally` only released the credentials lock — so the change landed server-side with nothing left to undo it.
+3. Retry 2 died at the initial seed sign-in (password was now TEMP) before reaching a change of its own.
+4. Password left as TEMP → every later sign-in rejected → each pixel-7 test burned 3 × 15s URL waits → 90-minute job timeout → cancel.
+
+Fix (this branch — response-gated waits + finally restore):
+
+- `submitChange` gates on the `/api/auth/change-password` **HTTP response** (45s) instead of racing the toast; `signOutViaMenu` waits for the sign-out response and allows 30s for the URL; `signInWith` 30s URL; success-toast/dialog-hide assertions 30s.
+- `passwordState` (`seed`/`temp`/`unknown`) tracked at module scope so retries inherit the previous attempt's truth; `finally` first races any in-flight change (≤15s), then runs `restoreSeedAfterAbort` when state ≠ seed (re-sign-in with TEMP falling back to SEED, stale-dialog close, TEMP→seed change; a rejected current-password counts as already-restored) — always before releasing the lock, loud throw after 2 attempts. The next CI run heals regardless via e2e-setup's force-refresh.
+- `test.setTimeout` 240s → 480s; helpers `LOCK_STALE_MS` 300s → 660s to stay above it.
+
+Verified: lint 0, typecheck 0, local `npx playwright test user-profile --project=webkit` **passed (17.2s)**.
+
 ## Closed — fixed before baseline run
 
 | Was | Fix |
@@ -109,6 +131,6 @@ Not adopted from the Copilot review: isolating `user-profile.spec.ts` onto a ded
 4. ~~**RC3**~~ **done:** diagnosed from the report artifact (password-change race on the shared owner account — see the RC3 row above); lock + wait/retry in `signIn` + no-revoke in `submitChange` → verified: user-profile ×4 overlapping **4 passed** (was 1/4), auth + user-profile combined ×4 ×2 projects **16 passed** (was 8 passed / 4 failed).
 5. ~~**RC4**~~ **done:** `awaitQuoteAutosave` helper (blur-commit + wait for the cost-carrying PATCH) in `money-flow` + `invoice-share` before the status blitz — see the RC4 section above → verified: both specs ×6 projects **12 passed** (was 1 failed ×3 + 2 flaky).
 6. Gates: `lint → typecheck → test` ✓ (`lint` exit 0, `tsc` clean, 1697 unit tests incl. mobile-compat, `test:mobile` 12), then a full local CI-mode `npm run test:e2e` — **done: 360 passed / 0 failed / 0 flaky, exit 0 (16.4m), 2026-09-26.**
-7. Commit, push to `audit/ai-llm-security`, watch `e2e · cross-browser` — **pending** (only if step 6 is green).
+7. ~~Commit, push to `audit/ai-llm-security`, watch `e2e · cross-browser`~~ **done:** run 36259808021 all green (lint job 14m12s, e2e 44m15s) → PR #22 merged as `caae79b` 2026-09-26, Railway deployed, prod smoke OK.
 
 Re-check the shared-DB rule: no local `npm run test:e2e` / `scripts/e2e-setup.ps1` while a CI e2e run is in flight.

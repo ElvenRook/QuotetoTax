@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Locator } from "@playwright/test";
+import { test, expect, type Page, type Locator, type Response } from "@playwright/test";
 import {
   signIn,
   gotoStable,
@@ -10,6 +10,16 @@ import {
 
 /** Temporary password used mid-test — always restored to OWNER_PASSWORD at the end. */
 const TEMP_PASSWORD = "N3w!PassPhrase99";
+
+/** Shared owner password as this worker last knew it: "unknown" until a
+ *  successful seed sign-in proves "seed", "temp" once a change response
+ *  confirmed the switch, back to "seed" when the restore response lands.
+ *  Module scope so a retry inherits the state left by the previous attempt's
+ *  finally. */
+let passwordState: "seed" | "temp" | "unknown" = "unknown";
+/** Most recent change-password response promise — awaited in finally so a
+ *  request that outlives its assertion can't race the restore. */
+let lastChangeRequest: Promise<Response> | null = null;
 
 async function openAccountMenu(page: Page) {
   // Both desktop and mobile UserMenu instances exist in the DOM; role
@@ -25,7 +35,13 @@ async function openChangePassword(page: Page): Promise<Locator> {
   return dialog;
 }
 
-async function submitChange(page: Page, current: string, next: string, confirm: string) {
+async function submitChange(
+  page: Page,
+  current: string,
+  next: string,
+  confirm: string,
+  responseTimeoutMs = 45_000,
+): Promise<Response> {
   const dialog = page.getByRole("dialog", { name: /Change your password/ });
   await fillStable(dialog.locator("#change-password-current"), current);
   await fillStable(dialog.locator("#change-password-new"), next);
@@ -38,14 +54,30 @@ async function submitChange(page: Page, current: string, next: string, confirm: 
   // user-profile runs overlap). The default-checked state is asserted in
   // step 2 above; revocation itself has no assertion to protect.
   await dialog.getByRole("checkbox", { name: /Sign out all other devices/ }).uncheck();
+  // Gate on the HTTP response, not just the success toast. Auth requests took
+  // 6-8s on CI runners in run 36264608501 and the real change exceeded the
+  // 15s toast window while still in flight — the assertion failed, the test
+  // aborted, and the change then landed, leaving the shared password as TEMP
+  // so every later sign-in was rejected (pixel-7 wall, 90m job timeout).
+  const responsePromise = page.waitForResponse(
+    (r) => r.url().includes("/api/auth/change-password"),
+    { timeout: responseTimeoutMs },
+  );
+  lastChangeRequest = responsePromise;
   await dialog.getByRole("button", { name: "Update password" }).click();
-  return dialog;
+  return await responsePromise;
 }
 
 async function signOutViaMenu(page: Page) {
   await openAccountMenu(page);
+  // Slow runners stretched sign-out past the 15s URL wait in attempt 1 of run
+  // 36264608501 — wait for the request too, and give the URL transition 30s.
+  const signOutDone = page
+    .waitForResponse((r) => r.url().includes("/api/auth/sign-out"), { timeout: 30_000 })
+    .catch(() => null);
   await page.getByRole("menuitem", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/\/auth\/signin/);
+  await signOutDone;
+  await expect(page).toHaveURL(/\/auth\/signin/, { timeout: 30_000 });
 }
 
 async function signInWith(page: Page, password: string) {
@@ -56,15 +88,70 @@ async function signInWith(page: Page, password: string) {
   await fillStable(page.locator("#email"), OWNER_EMAIL);
   await fillStable(page.locator("#password"), password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/dashboard/);
+  await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 });
+}
+
+/** Best-effort restore of the shared owner password, driven from finally.
+ *  Covers every state an abort can leave behind: signed out (re-sign-in,
+ *  trying TEMP then falling back to SEED), a stale dialog open (close it), or
+ *  the password already back at seed (a rejected current-password counts as
+ *  success). Two attempts, then a loud throw — a silent leak would reject
+ *  every later sign-in in the run (the pixel-7 cascade in 36264608501); the
+ *  next CI run heals anyway via e2e-setup's force-refresh. */
+async function restoreSeedAfterAbort(page: Page) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      if (page.url().includes("/auth/signin")) {
+        try {
+          await signInWith(page, TEMP_PASSWORD);
+        } catch {
+          await signInWith(page, OWNER_PASSWORD);
+          passwordState = "seed";
+          return; // never left seed — nothing to restore
+        }
+      }
+      const staleDialog = page.getByRole("dialog", { name: /Change your password/ });
+      if (await staleDialog.isVisible().catch(() => false)) {
+        await staleDialog
+          .getByRole("button", { name: "Cancel" })
+          .click({ timeout: 5_000 })
+          .catch(() => {});
+      }
+      await openAccountMenu(page);
+      await openChangePassword(page);
+      const resp = await submitChange(page, TEMP_PASSWORD, OWNER_PASSWORD, OWNER_PASSWORD, 30_000);
+      if (resp.ok()) {
+        passwordState = "seed";
+        return;
+      }
+      const alreadySeed = await page
+        .getByText(/current password isn't right/i)
+        .first()
+        .isVisible()
+        .catch(() => false);
+      if (alreadySeed) {
+        passwordState = "seed";
+        return;
+      }
+      await page.waitForTimeout(3_000);
+    } catch {
+      await page.waitForTimeout(3_000);
+    }
+  }
+  throw new Error(
+    "could not restore the shared owner password to the seed constant — later sign-ins in this run will be rejected",
+  );
 }
 
 test.describe("user profile menu and change password", () => {
   test("shows account info, rejects bad input, changes password, and restores the seed password", async ({
     page,
   }) => {
-    test.setTimeout(240_000);
+    // 480s: slow-engine slack plus the restore-seed best-effort in finally —
+    // the lock-stale window in helpers.ts keys off this number.
+    test.setTimeout(480_000);
     await signIn(page);
+    passwordState = "seed";
 
     // --- 1. Account menu shows org-sourced account info ---
     await openAccountMenu(page);
@@ -86,7 +173,7 @@ test.describe("user profile menu and change password", () => {
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
 
     // --- 3. Wrong current password is rejected server-side ---
-    dialog = await submitChange(page, "WrongP@ssword999", TEMP_PASSWORD, TEMP_PASSWORD);
+    await submitChange(page, "WrongP@ssword999", TEMP_PASSWORD, TEMP_PASSWORD);
     await expect(dialog.getByRole("alert")).toContainText(/current password isn't right/i);
     await expect(page.getByText("Password changed.")).toHaveCount(0);
 
@@ -102,9 +189,14 @@ test.describe("user profile menu and change password", () => {
     const releaseCredentials = await acquireOwnerCredentials();
     try {
       // --- 5. Real change: seed password -> temp password ---
-      dialog = await submitChange(page, OWNER_PASSWORD, TEMP_PASSWORD, TEMP_PASSWORD);
-      await expect(page.getByText("Password changed.")).toBeVisible();
-      await expect(dialog).toBeHidden();
+      passwordState = "unknown"; // may already be temp if a prior attempt died mid-window
+      const changeResp = await submitChange(page, OWNER_PASSWORD, TEMP_PASSWORD, TEMP_PASSWORD);
+      if (!changeResp.ok()) {
+        throw new Error(`change-password to temp failed: HTTP ${changeResp.status()}`);
+      }
+      passwordState = "temp";
+      await expect(page.getByText("Password changed.")).toBeVisible({ timeout: 30_000 });
+      await expect(dialog).toBeHidden({ timeout: 30_000 });
 
       // --- 6. Sign out, then sign in with the NEW password ---
       await signOutViaMenu(page);
@@ -113,11 +205,30 @@ test.describe("user profile menu and change password", () => {
       // --- 7. Restore the documented seed password ---
       await openAccountMenu(page);
       dialog = await openChangePassword(page);
-      dialog = await submitChange(page, TEMP_PASSWORD, OWNER_PASSWORD, OWNER_PASSWORD);
-      await expect(page.getByText("Password changed.")).toBeVisible();
-      await expect(dialog).toBeHidden();
+      const restoreResp = await submitChange(page, TEMP_PASSWORD, OWNER_PASSWORD, OWNER_PASSWORD);
+      if (!restoreResp.ok()) {
+        throw new Error(`restore to seed failed: HTTP ${restoreResp.status()}`);
+      }
+      passwordState = "seed";
+      await expect(page.getByText("Password changed.")).toBeVisible({ timeout: 30_000 });
+      await expect(dialog).toBeHidden({ timeout: 30_000 });
     } finally {
-      releaseCredentials();
+      try {
+        if (passwordState !== "seed") {
+          // The change whose assertion timed out may still be in flight — let
+          // it settle before restoring, or the restore races it and concludes
+          // the wrong thing about which password is live.
+          if (lastChangeRequest) {
+            await Promise.race([
+              lastChangeRequest.catch(() => {}),
+              new Promise((r) => setTimeout(r, 15_000)),
+            ]);
+          }
+          await restoreSeedAfterAbort(page);
+        }
+      } finally {
+        releaseCredentials();
+      }
     }
 
     // --- 8. Seed password works again (state fully restored) ---

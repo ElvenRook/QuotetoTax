@@ -13,9 +13,10 @@ export const OWNER_PASSWORD = "Passw0rd!2026";
  *  CI run overlapped a user-profile run to the second. Playwright has no
  *  built-in cross-worker mutex, so a file in the OS temp dir stands in. */
 const OWNER_CREDENTIALS_LOCK = path.join(os.tmpdir(), "qtt-e2e-owner-credentials.lock");
-/** user-profile.test.setTimeout is 240s — a lock older than that means its
- *  worker died without running finally, so treat it as abandoned. */
-const LOCK_STALE_MS = 300_000;
+/** user-profile.test.setTimeout is 480s (slow-engine slack + the restore-seed
+ *  best-effort in its finally) — a lock older than that means its worker died
+ *  without running finally, so treat it as abandoned. */
+const LOCK_STALE_MS = 660_000;
 /** Fail-open ceiling: never block a sign-in on a lock longer than this. */
 const LOCK_WAIT_MS = 90_000;
 
