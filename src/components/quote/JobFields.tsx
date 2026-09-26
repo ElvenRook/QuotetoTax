@@ -90,7 +90,7 @@ export function DetailToggle({
   const [open, setOpen] = useState(defaultOpen);
   return (
     <details className="sm:col-span-2 rounded-lg border border-slate-200 bg-slate-50/70 open:bg-transparent" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="cursor-pointer select-none px-3 py-2.5 text-sm font-medium text-slate-700 hover:text-slate-900">
+      <summary className="cursor-pointer select-none px-3 py-3 text-sm font-medium text-slate-700 hover:text-slate-900">
         {label}
       </summary>
       <div className="px-3 pb-3">{children}</div>

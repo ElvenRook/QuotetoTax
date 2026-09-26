@@ -155,7 +155,7 @@ export function VatComputationPage() {
               type="date"
               value={periodStart}
               onChange={(e) => setPeriodStart(e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="block min-h-11 w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
             />
           </Field>
           <Field label="Period end" htmlFor="periodEnd">
@@ -164,7 +164,7 @@ export function VatComputationPage() {
               type="date"
               value={periodEnd}
               onChange={(e) => setPeriodEnd(e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="block min-h-11 w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
             />
           </Field>
           <div className="flex items-end">
@@ -185,7 +185,7 @@ export function VatComputationPage() {
               type="button"
               onClick={() => { setPeriodStart(qp.start); setPeriodEnd(qp.end); }}
               className={cn(
-                "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                "inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-medium transition-colors",
                 periodStart === qp.start && periodEnd === qp.end
                   ? "border-primary-300 bg-primary-50 text-primary-700"
                   : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-800",

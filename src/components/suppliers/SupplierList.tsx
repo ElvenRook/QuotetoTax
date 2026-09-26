@@ -105,7 +105,6 @@ export function SupplierList() {
           {!search && (
             <Button
               variant="secondary"
-              size="sm"
               className="mt-3"
               onClick={() => router.push("/suppliers/new")}
               icon={<Plus className="size-4" />}

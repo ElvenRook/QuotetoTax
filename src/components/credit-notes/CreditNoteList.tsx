@@ -64,7 +64,7 @@ export function CreditNoteList() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-xl font-bold text-slate-900 dark:text-zinc-100">Credit Notes</h1>
         <Link href="/credit-notes/new">
-          <Button size="sm">
+          <Button>
             <Plus className="mr-1.5 size-4" aria-hidden /> New credit note
           </Button>
         </Link>

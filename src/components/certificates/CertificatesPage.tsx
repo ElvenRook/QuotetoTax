@@ -223,10 +223,9 @@ export function CertificatesPage() {
         title="Compliance Certificates"
         description="Manage gas safety, electrical, and trade compliance certificates"
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
-              size="sm"
               onClick={() => fileInputRef.current?.click()}
               disabled={uploading}
             >
@@ -235,7 +234,6 @@ export function CertificatesPage() {
             </Button>
             <Button
               variant="primary"
-              size="sm"
               onClick={() => router.push("/certificates/new")}
             >
               <FileText className="h-4 w-4" />
@@ -297,13 +295,13 @@ export function CertificatesPage() {
               placeholder="Search certificates..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="min-h-11 w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             />
           </div>
           <select
             value={filterType}
             onChange={(e) => setFilterType(e.target.value as CertificateType | "")}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            className="min-h-11 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
           >
             <option value="">All Types</option>
             {CERT_TYPES_ORDERED.map((type) => (
@@ -313,7 +311,7 @@ export function CertificatesPage() {
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value as CertificateStatus | "")}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            className="min-h-11 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
           >
             <option value="">All Statuses</option>
             <option value="DRAFT">Draft</option>

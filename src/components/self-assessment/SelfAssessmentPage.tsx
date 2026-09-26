@@ -157,7 +157,7 @@ export function SelfAssessmentPage() {
             <select
               value={taxYear}
               onChange={(e) => setTaxYear(Number(e.target.value))}
-              className="h-10 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 text-sm text-slate-900 dark:text-zinc-100 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="h-11 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 text-sm text-slate-900 dark:text-zinc-100 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
             >
               {taxYearOptions().map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -176,7 +176,7 @@ export function SelfAssessmentPage() {
             <select
               value={accountingMethod}
               onChange={(e) => setAccountingMethod(e.target.value as "cash" | "accruals")}
-              className="h-10 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 text-sm text-slate-900 dark:text-zinc-100 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="h-11 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 text-sm text-slate-900 dark:text-zinc-100 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
             >
               <option value="cash">Cash basis</option>
               <option value="accruals">Accruals basis</option>

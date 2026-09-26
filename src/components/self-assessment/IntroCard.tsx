@@ -22,16 +22,16 @@ export function IntroCard() {
   return (
     <Card className="border border-primary-200 bg-primary-50/40">
       <div className="p-4">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-2">
             <HelpCircle className="size-5 text-primary-600" />
             <h2 className="text-sm font-semibold text-primary-800">New to Self Assessment?</h2>
           </div>
           <div className="flex gap-1">
-            <Button variant="ghost" size="sm" onClick={() => setExpanded(!expanded)}>
+            <Button variant="ghost" onClick={() => setExpanded(!expanded)}>
               {expanded ? "Less" : "More"}
             </Button>
-            <Button variant="ghost" size="sm" onClick={dismiss}>Dismiss</Button>
+            <Button variant="ghost" onClick={dismiss}>Dismiss</Button>
           </div>
         </div>
         <div className="mt-2 space-y-2 text-xs text-primary-700">

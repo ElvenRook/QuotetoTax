@@ -288,7 +288,7 @@ export function TimerWidget({
                   key={opt.value}
                   type="button"
                   onClick={() => setSelectedType(opt.value)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
+                  className={`flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
                     isSelected
                       ? "bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 ring-1 ring-primary-300 dark:ring-primary-700"
                       : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-zinc-700"

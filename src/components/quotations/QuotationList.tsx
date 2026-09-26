@@ -241,7 +241,7 @@ export function QuotationList() {
         ) : null}
       </div>
 
-      <button type="button" onClick={syncUrl} className="mt-2 inline-flex items-center gap-1.5 text-xs text-slate-400 dark:text-zinc-500 underline-offset-2 hover:underline">
+      <button type="button" onClick={syncUrl} className="mt-2 inline-flex min-h-11 items-center gap-1.5 px-1 text-xs text-slate-400 dark:text-zinc-500 underline-offset-2 hover:underline">
         {copied ? (
           <>
             <Check className="size-3.5 text-green-600" aria-hidden /> Link copied

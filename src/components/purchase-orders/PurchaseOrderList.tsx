@@ -96,13 +96,13 @@ export function PurchaseOrderList() {
             className="pl-9"
           />
         </div>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {["", "DRAFT", "APPROVED", "SENT", "RECEIVED", "BILLED"].map(status => (
             <button
               key={status}
               onClick={() => setStatusFilter(status)}
               className={cn(
-                "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-3 text-xs font-medium transition-colors",
                 statusFilter === status
                   ? "bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300"
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700",
@@ -124,7 +124,6 @@ export function PurchaseOrderList() {
           {!search && !statusFilter && (
             <Button
               variant="secondary"
-              size="sm"
               className="mt-3"
               onClick={() => router.push("/purchase-orders/new")}
               icon={<Plus className="size-4" />}

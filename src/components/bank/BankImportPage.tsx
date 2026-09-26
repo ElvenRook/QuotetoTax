@@ -241,14 +241,13 @@ export function BankImportPage() {
         description="Import CSV bank statements and match transactions to invoices."
         icon={<FileSpreadsheet className="size-5" aria-hidden />}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {unmatchedCount > 0 && (
-              <Button variant="secondary" size="sm" loading={bulkMatching} onClick={() => void handleBulkMatch()}>
+              <Button variant="secondary" loading={bulkMatching} onClick={() => void handleBulkMatch()}>
                 Auto-match all
               </Button>
             )}
             <Button
-              size="sm"
               onClick={() => fileInputRef.current?.click()}
               loading={uploading}
               loadingLabel="Importing…"

@@ -327,17 +327,15 @@ export function TaxQuartersDashboard() {
             <h2 className="text-sm font-semibold text-slate-800">
               {QUARTER_LABELS[selectedQuarter.quarter - 1]} Detail
             </h2>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="ghost"
-                size="sm"
                 icon={<Eye className="size-4" />}
                 onClick={() => handleExportQuarter(selectedQuarter.quarter, selectedQuarter.taxYear)}
               >
                 Preview
               </Button>
               <Button
-                size="sm"
                 icon={<Download className="size-4" />}
                 onClick={() => handleExportQuarter(selectedQuarter.quarter, selectedQuarter.taxYear)}
               >
