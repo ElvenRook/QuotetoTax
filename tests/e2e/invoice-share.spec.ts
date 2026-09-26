@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { signIn, gotoStable, fillStable, expectNoHorizontalOverflow, stamp, openSettingsSection } from "./helpers";
+import { signIn, gotoStable, gotoNewQuote, fillStable, expectNoHorizontalOverflow, stamp, openSettingsSection, awaitQuoteAutosave } from "./helpers";
 
 test.describe("Invoice share workflow", () => {
   test("create invoice via job, send, share, verify share page and bank details", async ({ page }) => {
@@ -24,9 +24,8 @@ test.describe("Invoice share workflow", () => {
     await page.getByRole("button", { name: "Add client" }).click();
     await expect(page).toHaveURL(/\/clients$/);
 
-    await gotoStable(page, "/quotations/new");
-    await expect(page.locator("#q-title")).toBeVisible();
-    await fillStable(page.locator("#q-title"), `E2E Share Quote ${s}`);
+  await gotoNewQuote(page);
+  await fillStable(page.locator("#q-title"), `E2E Share Quote ${s}`);
 
     await page.getByRole("button", { name: "Select a client" }).click();
     await fillStable(page.getByLabel("Search clients"), clientName);
@@ -48,6 +47,10 @@ test.describe("Invoice share workflow", () => {
     await fillStable(page.getByLabel("Description"), "E2E share item");
     await fillStable(page.getByLabel("Quantity"), "1");
     await fillStable(page.getByLabel("Unit cost"), "50");
+
+    // MoneyInput commits on blur: wait for that edit's autosave to land before
+    // the status blitz — accept-to-job snapshots the lines as they are server-side.
+    await awaitQuoteAutosave(page, '"unitCostPence":5000');
 
     await page.getByRole("button", { name: "Mark as sent" }).click();
     await page.getByRole("button", { name: "Send" }).click();

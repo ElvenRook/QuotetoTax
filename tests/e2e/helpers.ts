@@ -1,7 +1,79 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 export const OWNER_EMAIL = "owner@example.com";
 export const OWNER_PASSWORD = "Passw0rd!2026";
+
+/** Cross-worker lock guarding the shared owner credentials. user-profile.spec
+ *  changes the seed account's password mid-run (seed → temp → seed); until it
+ *  restores the seed, every concurrent signIn() gets "Incorrect email or
+ *  password." and stalls on /auth/signin — both RC3 failures in the baseline
+ *  CI run overlapped a user-profile run to the second. Playwright has no
+ *  built-in cross-worker mutex, so a file in the OS temp dir stands in. */
+const OWNER_CREDENTIALS_LOCK = path.join(os.tmpdir(), "qtt-e2e-owner-credentials.lock");
+/** user-profile.test.setTimeout is 240s — a lock older than that means its
+ *  worker died without running finally, so treat it as abandoned. */
+const LOCK_STALE_MS = 300_000;
+/** Fail-open ceiling: never block a sign-in on a lock longer than this. */
+const LOCK_WAIT_MS = 90_000;
+
+/** Pid of the worker holding the lock, or null if free/stale. Clears stale
+ *  locks as a side effect. */
+function ownerLockHolder(): number | null {
+  try {
+    const lockPath = OWNER_CREDENTIALS_LOCK;
+    if (Date.now() - fs.statSync(lockPath).mtimeMs > LOCK_STALE_MS) {
+      fs.unlinkSync(lockPath);
+      return null;
+    }
+    return parseInt(fs.readFileSync(lockPath, "utf8"), 10) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Wait until no other worker is mid password-change. Bounded and fail-open:
+ *  a broken lock must never wedge every sign-in in the run. */
+async function waitForOwnerCredentials(): Promise<void> {
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  for (;;) {
+    const holder = ownerLockHolder();
+    if (holder === null || holder === process.pid) return;
+    if (Date.now() > deadline) return;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+/** Take the credentials lock around the password-change window. Returns the
+ *  release function — always call it from a finally. Acquire is atomic
+ *  (O_EXCL), so concurrent user-profile runs serialise against each other and
+ *  sign-ins wait instead of racing the change. */
+export async function acquireOwnerCredentials(): Promise<() => void> {
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  for (;;) {
+    try {
+      const fd = fs.openSync(OWNER_CREDENTIALS_LOCK, "wx");
+      fs.writeSync(fd, String(process.pid));
+      fs.closeSync(fd);
+      return () => {
+        try {
+          fs.unlinkSync(OWNER_CREDENTIALS_LOCK);
+        } catch {
+          /* already gone */
+        }
+      };
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      ownerLockHolder(); // clears a stale lock so the next attempt can win
+      // Fail-open, but with a no-op release: on timeout somebody else still
+      // owns the lock and we must not unlink theirs.
+      if (Date.now() > deadline) return () => {};
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+}
 
 export function stamp() {
   return Date.now().toString(36);
@@ -14,7 +86,20 @@ export function stamp() {
  *  Waiting for network idle covers the chunk fetches; waiting for a React
  *  fiber on an interactive element covers hydration itself. */
 export async function gotoStable(page: Page, path: string) {
-  await page.goto(path);
+  // A client-side navigation already in flight — most often the
+  // router.refresh() a settings save fires — aborts this goto with
+  // "interrupted by another navigation" (or NS_BINDING_ABORTED on Firefox).
+  // Let the interrupting navigation land, then retry a bounded number of times.
+  let attempt = 0;
+  for (;;) {
+    try {
+      await page.goto(path);
+      break;
+    } catch (e) {
+      if (++attempt >= 3) throw e;
+      await page.waitForTimeout(750);
+    }
+  }
   // Bounded, not 60s: authenticated pages hold a permanent SSE stream open
   // (/api/events via useRealtimeSync), so networkidle may never fire there —
   // an uncapped wait used to burn the entire test budget on every
@@ -37,15 +122,32 @@ export async function gotoStable(page: Page, path: string) {
 }
 
 /** Open a Settings section. Desktop renders section buttons; mobile renders
- *  the #settings-section <select> switcher instead (Settings.tsx lg:hidden),
- *  so pick whichever control exists at the current viewport. */
+ *  the #settings-section <select> switcher instead (Settings.tsx lg:hidden).
+ *  The whole nav only exists after the settings skeleton resolves
+ *  (`/api/business` load), so wait for the loaded DOM first — otherwise a
+ *  pre-load check finds no button, falls through to the select, and the select
+ *  then appears CSS-hidden at desktop widths (element is not visible forever). */
 export async function openSettingsSection(page: Page, label: string) {
   const sectionButton = page.getByRole("button", { name: label, exact: true });
+  // The select is rendered in the loaded state at every viewport (visibility
+  // is viewport-dependent, attachment is not) — toBeAttached is the load gate.
+  await expect(page.locator("#settings-section")).toBeAttached();
   if (await sectionButton.isVisible()) {
     await sectionButton.click();
   } else {
     await page.locator("#settings-section").selectOption({ label });
   }
+}
+
+/** Navigate to the new-quotation editor and wait until the draft exists and
+ *  the create→edit redirect has landed. QuoteEditor keeps the "Preparing…"
+ *  spinner up until then (awaitingNavigation) because typing during the
+ *  redirect is discarded by the route-segment remount — filling any earlier
+ *  would target state that is about to be thrown away. */
+export async function gotoNewQuote(page: Page) {
+  await gotoStable(page, "/quotations/new");
+  await page.waitForURL((url) => !url.pathname.endsWith("/new"), { timeout: 60_000 });
+  await expect(page.locator("#q-title")).toBeVisible({ timeout: 60_000 });
 }
 
 /** Fill a field, verifying the value survives a quiescent window. Slow engines
@@ -90,7 +192,36 @@ export async function fillStable(locator: Locator, value: string) {
   await expect(locator).toHaveValue(value);
 }
 
+/** Wait until the quotation editor's autosave has persisted a line item
+ *  whose PATCH body contains `bodyMarker` (e.g. '"unitCostPence":5000').
+ *  MoneyInput commits only on blur (inputs.tsx), so the final money field is
+ *  still buffered when fill() returns — blur the focused element first, which
+ *  starts the 900ms debounce, then wait for that flush's response. Without
+ *  this, a fast status blitz (Mark as sent → Accept to job) can reach
+ *  accept-to-job before the flush lands server-side, snapshotting a quotation
+ *  with no persisted lines → a job with zero cost entries and no
+ *  "Create invoice" button (RC4). Waiting on the response body marker (not
+ *  the save-state text) also ignores any older in-flight PATCH whose success
+ *  could mark the header "saved" without the money field in it. */
+export async function awaitQuoteAutosave(page: Page, bodyMarker: string) {
+  const saved = page.waitForResponse(
+    (r) =>
+      r.request().method() === "PATCH" &&
+      /^\/api\/quotations\/[^/]+$/.test(new URL(r.url()).pathname) &&
+      r.ok() &&
+      (r.request().postData() ?? "").includes(bodyMarker),
+    { timeout: 30_000 },
+  );
+  // Commit whatever MoneyInput is still buffering (blur → onChange → patch).
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+  await saved;
+}
+
 export async function signIn(page: Page) {
+  // If another worker is mid password-change on the shared owner account,
+  // wait it out — otherwise the submit below is rejected as wrong-password
+  // and the URL never leaves /auth/signin (the RC3 CI flake).
+  await waitForOwnerCredentials();
   // Give every test its own client address so the per-IP sign-in lockout
   // (5 attempts / 15 min) and behavioural guard never bleed across tests.
   await page
@@ -104,7 +235,29 @@ export async function signIn(page: Page) {
   await gotoStable(page, "/auth/signin");
   await fillStable(page.locator("#email"), OWNER_EMAIL);
   await fillStable(page.locator("#password"), OWNER_PASSWORD);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  // The wait above only holds as a snapshot: the page load and fills take a
+  // few seconds, during which another worker can acquire the lock and flip
+  // the shared password. Re-check immediately before each submit, and if we
+  // still lost that race (server answered wrong-password), back off and try
+  // again — the password-change window is ~25s, so a couple of retries ride
+  // it out. Cap total attempts below the 5-per-15-min per-address lockout,
+  // and never retry on anything other than the credential-rejection alert.
+  for (let attempt = 0; ; attempt++) {
+    await waitForOwnerCredentials();
+    await page.getByRole("button", { name: "Sign in" }).click();
+    const landed = await page
+      .waitForURL(/\/dashboard/, { timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (landed) break;
+    const rejected = await page
+      .getByText("Incorrect email or password.")
+      .first()
+      .isVisible()
+      .catch(() => false);
+    if (!rejected || attempt >= 3) break;
+    await page.waitForTimeout(3_000);
+  }
   await expect(page).toHaveURL(/\/dashboard/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }

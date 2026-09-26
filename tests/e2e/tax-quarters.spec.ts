@@ -110,7 +110,11 @@ test.describe("Expenses page", () => {
       await addBtn.click();
 
       // Modal should appear
-      const modal = page.locator('[role="dialog"]');
+      // Exclude the Next.js dev error overlay (data-nextjs-dialog): a
+      // transient console error under parallel local load opens it alongside
+      // the app modal → strict-mode violation. Dev-only; the CI prod build
+      // has no overlay.
+      const modal = page.locator('[role="dialog"]:not([data-nextjs-dialog])');
       await expect(modal).toBeVisible({ timeout: 5000 });
 
       // Fill in the form
@@ -145,7 +149,11 @@ test.describe("Expenses page", () => {
     if (await importBtn.isVisible()) {
       await importBtn.click();
       // Modal should appear
-      const modal = page.locator('[role="dialog"]');
+      // Exclude the Next.js dev error overlay (data-nextjs-dialog): a
+      // transient console error under parallel local load opens it alongside
+      // the app modal → strict-mode violation. Dev-only; the CI prod build
+      // has no overlay.
+      const modal = page.locator('[role="dialog"]:not([data-nextjs-dialog])');
       await expect(modal).toBeVisible({ timeout: 5000 });
 
       // Close it (Cancel is unique in the modal; /cancel|close/i also matches

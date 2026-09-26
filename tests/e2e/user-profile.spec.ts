@@ -1,5 +1,12 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
-import { signIn, gotoStable, fillStable, OWNER_EMAIL, OWNER_PASSWORD } from "./helpers";
+import {
+  signIn,
+  gotoStable,
+  fillStable,
+  acquireOwnerCredentials,
+  OWNER_EMAIL,
+  OWNER_PASSWORD,
+} from "./helpers";
 
 /** Temporary password used mid-test — always restored to OWNER_PASSWORD at the end. */
 const TEMP_PASSWORD = "N3w!PassPhrase99";
@@ -23,6 +30,14 @@ async function submitChange(page: Page, current: string, next: string, confirm: 
   await fillStable(dialog.locator("#change-password-current"), current);
   await fillStable(dialog.locator("#change-password-new"), next);
   await fillStable(dialog.locator("#change-password-confirm"), confirm);
+  // The owner account is shared by every parallel worker: a successful change
+  // with "Sign out all other devices" checked (the dialog default) deletes the
+  // other workers' session cookies, so their next change-password call comes
+  // back 401 UNAUTHORIZED instead of the expected 400 INVALID_PASSWORD
+  // (reproduced as the generic "Couldn't change your password" alert when
+  // user-profile runs overlap). The default-checked state is asserted in
+  // step 2 above; revocation itself has no assertion to protect.
+  await dialog.getByRole("checkbox", { name: /Sign out all other devices/ }).uncheck();
   await dialog.getByRole("button", { name: "Update password" }).click();
   return dialog;
 }
@@ -80,21 +95,30 @@ test.describe("user profile menu and change password", () => {
     await dialog.getByRole("button", { name: "Update password" }).click();
     await expect(dialog.getByRole("alert")).toContainText(/do not match/i);
 
-    // --- 5. Real change: seed password -> temp password ---
-    dialog = await submitChange(page, OWNER_PASSWORD, TEMP_PASSWORD, TEMP_PASSWORD);
-    await expect(page.getByText("Password changed.")).toBeVisible();
-    await expect(dialog).toBeHidden();
+    // --- 5→7. Change the shared owner password, then restore it. Until the
+    // restore lands, every concurrent signIn() in other workers is rejected
+    // as wrong-password (the RC3 CI flake) — hold the cross-worker
+    // credentials lock for the whole window so sign-ins wait instead.
+    const releaseCredentials = await acquireOwnerCredentials();
+    try {
+      // --- 5. Real change: seed password -> temp password ---
+      dialog = await submitChange(page, OWNER_PASSWORD, TEMP_PASSWORD, TEMP_PASSWORD);
+      await expect(page.getByText("Password changed.")).toBeVisible();
+      await expect(dialog).toBeHidden();
 
-    // --- 6. Sign out, then sign in with the NEW password ---
-    await signOutViaMenu(page);
-    await signInWith(page, TEMP_PASSWORD);
+      // --- 6. Sign out, then sign in with the NEW password ---
+      await signOutViaMenu(page);
+      await signInWith(page, TEMP_PASSWORD);
 
-    // --- 7. Restore the documented seed password ---
-    await openAccountMenu(page);
-    dialog = await openChangePassword(page);
-    dialog = await submitChange(page, TEMP_PASSWORD, OWNER_PASSWORD, OWNER_PASSWORD);
-    await expect(page.getByText("Password changed.")).toBeVisible();
-    await expect(dialog).toBeHidden();
+      // --- 7. Restore the documented seed password ---
+      await openAccountMenu(page);
+      dialog = await openChangePassword(page);
+      dialog = await submitChange(page, TEMP_PASSWORD, OWNER_PASSWORD, OWNER_PASSWORD);
+      await expect(page.getByText("Password changed.")).toBeVisible();
+      await expect(dialog).toBeHidden();
+    } finally {
+      releaseCredentials();
+    }
 
     // --- 8. Seed password works again (state fully restored) ---
     await signOutViaMenu(page);
