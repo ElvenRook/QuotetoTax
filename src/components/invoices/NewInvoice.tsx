@@ -109,7 +109,10 @@ export function NewInvoice({ acceptedQuotations }: { acceptedQuotations: Accepte
                       {selectedQuote.client ? selectedQuote.client : "No client"} · total {formatPenceAsGBP(selectedQuote.grandTotalPence ?? 0)}
                     </p>
                     <p className="mt-2 text-xs text-slate-500">
-                      The invoice copies the accepted lines, VAT rate, CIS flag and client — then you review before sending.
+                      The invoice copies the accepted lines, VAT rate, CIS flag and client - then you review before sending.
+                    </p>
+                    <p className="mt-1 text-xs text-primary-700">
+                      If this work will have extra costs, accept the quotation to a job first and invoice from the job - otherwise those costs never reach this invoice.
                     </p>
                   </div>
                 ) : null}
@@ -140,7 +143,7 @@ export function NewInvoice({ acceptedQuotations }: { acceptedQuotations: Accepte
         ) : (
           <Card className="p-4 sm:p-6">
             <p className="text-sm text-slate-500">
-              No accepted quotations yet. Create a blank invoice below, or accept a quotation first to invoice it.
+              No accepted quotations yet. Create a blank invoice below, or accept a quotation to a job first - the job is where costs are added.
             </p>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Client" className="sm:col-span-2">

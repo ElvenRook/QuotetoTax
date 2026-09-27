@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Spinner, InvoiceStatusBadge, INVOICE_STATUS_LABELS, UserAttribution } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { RevisionHistory } from "@/components/ui/RevisionHistory";
@@ -64,6 +65,14 @@ export function InvoiceEditor({ invoiceId }: { invoiceId: string }) {
             <p className="mt-1 text-sm text-slate-500">
               {invoice.invoiceNumber} · {INVOICE_STATUS_LABELS[invoice.status]} · Revision {invoice.revision}
               {invoice.sourceQuotation ? ` · from ${invoice.sourceQuotation.quoteNumber}` : ""}
+              {invoice.jobCosting ? (
+                <>
+                  {" · "}
+                  <Link href={`/jobs/${invoice.jobCosting.id}`} className="font-medium text-primary-700 hover:underline">
+                    from job {invoice.jobCosting.title || invoice.jobCosting.id}
+                  </Link>
+                </>
+              ) : null}
             </p>
             <UserAttribution
               createdBy={invoice.createdBy}

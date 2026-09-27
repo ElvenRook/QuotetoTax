@@ -27,7 +27,7 @@ const ARTICLES = [
     icon: ReceiptText,
     title: "Invoices",
     body: [
-      "Turn an accepted quotation into an invoice in one click. Invoices track part payments and overdue amounts.",
+      "Invoices are created from the Jobs section - add costs on the job, then invoice it for the final total. You can also invoice an accepted quotation directly, or raise a blank invoice for one-off work. Invoices track part payments and overdue amounts.",
       "UK statutory interest and compensation are calculated automatically on overdue invoices. Chasers respect each client's marketing opt-out.",
       "A paid invoice can't be edited — issue a credit note instead. Sent invoices can be revised (this snapshots the previous version).",
     ],

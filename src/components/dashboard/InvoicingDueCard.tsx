@@ -58,8 +58,12 @@ export function InvoicingDueCard({
           <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
             <ClipboardList className="size-5 text-primary-600" aria-hidden /> Time to invoice
           </h2>
-          <p className="text-sm text-slate-500">Jobs complete with no invoice yet</p>
+          <p className="text-sm text-slate-500">Accepted quotations with no job yet</p>
         </div>
+
+        <p className="mt-2 text-xs text-slate-500">
+          Got costs to add? Accept it to a job first and invoice from there - otherwise the total is only the quoted price.
+        </p>
 
         {error ? (
           <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">

@@ -5,9 +5,17 @@ import { Info } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 const TIP_CLASSES = cn(
-  "pointer-events-none absolute left-1/2 z-30 w-56 -translate-x-1/2 rounded-lg bg-slate-900 px-3 py-2 text-xs leading-relaxed text-white shadow-lg opacity-0 transition-opacity",
+  "pointer-events-none absolute z-30 w-56 rounded-lg bg-slate-900 px-3 py-2 text-xs leading-relaxed text-white shadow-lg opacity-0 transition-opacity",
   "group-hover/tip:opacity-100 group-focus-within/tip:opacity-100",
 );
+
+const ALIGN_CLASSES = {
+  start: "left-0",
+  center: "left-1/2 -translate-x-1/2",
+  end: "right-0",
+} as const;
+
+export type TooltipAlign = keyof typeof ALIGN_CLASSES;
 
 /**
  * Accessible inline tooltip. The trigger is a 44px button (WCAG 2.5.5) that
@@ -17,11 +25,14 @@ const TIP_CLASSES = cn(
 export function Tooltip({
   label,
   side = "top",
+  align = "center",
   className,
 }: {
   /** Tooltip text — also the accessible name via aria-describedby. */
   label: string;
   side?: "top" | "bottom";
+  /** Horizontal anchor. `start`/`end` keep the panel inside narrow viewports. */
+  align?: TooltipAlign;
   className?: string;
 }) {
   const tipId = useId();
@@ -40,6 +51,7 @@ export function Tooltip({
         role="tooltip"
         className={cn(
           TIP_CLASSES,
+          ALIGN_CLASSES[align],
           side === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5",
         )}
       >
@@ -57,11 +69,13 @@ export function Tooltip({
 export function ButtonTooltip({
   label,
   side = "top",
+  align = "center",
   className,
   children,
 }: {
   label: string;
   side?: "top" | "bottom";
+  align?: TooltipAlign;
   className?: string;
   children: ReactNode;
 }) {
@@ -77,6 +91,7 @@ export function ButtonTooltip({
         role="tooltip"
         className={cn(
           TIP_CLASSES,
+          ALIGN_CLASSES[align],
           side === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5",
         )}
       >

@@ -304,6 +304,7 @@ export interface InvoiceDto {
       }
     | null;
   sourceQuotation: { id: string; quoteNumber: string; title: string } | null;
+  jobCosting?: { id: string; title: string; status: string } | null;
   creditNotes: { id: string; invoiceNumber: string; grandTotalPence: number; status: string; issuedAt: string | null }[];
   lineItems: InvoiceLineItemDto[];
   payments: InvoicePaymentDto[];
@@ -325,6 +326,7 @@ export const INVOICE_INCLUDE = {
     },
   },
   sourceQuotation: { select: { id: true, quoteNumber: true, title: true } },
+  jobCosting: { select: { id: true, title: true, status: true } },
   creditNoteOf: { select: { id: true, invoiceNumber: true } },
   creditNotes: { select: { id: true, invoiceNumber: true, grandTotalPence: true, status: true, issuedAt: true }, where: { status: { not: "VOID" } } },
   lineItems: { orderBy: { sortOrder: "asc" as const } },
@@ -396,6 +398,7 @@ export function serializeInvoice(inv: InvoiceRow): InvoiceDto {
     outstandingPence: Math.max(grand - paid, 0),
     client: inv.client,
     sourceQuotation: inv.sourceQuotation,
+    jobCosting: inv.jobCosting ?? null,
     creditNotes: (inv.creditNotes ?? []).map((cn) => ({
       id: cn.id,
       invoiceNumber: cn.invoiceNumber,

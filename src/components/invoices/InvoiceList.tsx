@@ -13,6 +13,8 @@ import { cn } from "@/lib/cn";
 import { clientApi } from "@/lib/client-api";
 import { authClient } from "@/lib/auth-client";
 import { ReminderBadge } from "./ReminderPanel";
+import { JobSsotNote } from "./JobSsotNote";
+import { ButtonTooltip } from "@/components/ui/Tooltip";
 import type { InvoiceDto } from "@/server/invoices";
 import type { InvoiceStatus } from "@prisma/client";
 import { useAsyncData } from "@/components/ui/useAsyncData";
@@ -84,11 +86,15 @@ export function InvoiceList() {
         description={data ? `${data.total} invoice${data.total === 1 ? "" : "s"}` : "Invoice accepted work and track payments."}
         icon={<ReceiptText className="size-5" aria-hidden />}
         actions={
-          <Link href="/invoices/new" className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary-700 px-4 text-sm font-medium text-white hover:bg-primary-800">
-            <Plus className="size-4" aria-hidden /> New invoice
-          </Link>
+          <ButtonTooltip label="Invoices are created from Jobs - add costs on the job first for a true total." align="end" side="bottom">
+            <Link href="/invoices/new" className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary-700 px-4 text-sm font-medium text-white hover:bg-primary-800">
+              <Plus className="size-4" aria-hidden /> New invoice
+            </Link>
+          </ButtonTooltip>
         }
       />
+
+      <JobSsotNote className="mt-4" />
 
       <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto]">
         <div className="relative">
@@ -190,13 +196,15 @@ export function InvoiceList() {
             description={
               q || status || type
                 ? "Try clearing the search or filter."
-                : "Invoice an accepted quotation or create a manual invoice — they will appear here."
+                : "Invoices appear here. Create them from a job — that is where costs are added, so the total is real."
             }
             action={
               !q && !status && !type ? (
-                <Link href="/invoices/new" className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary-700 px-4 text-sm font-medium text-white hover:bg-primary-800">
-                  <Plus className="size-4" aria-hidden /> New invoice
-                </Link>
+                <ButtonTooltip label="Invoices are created from Jobs - add costs on the job first for a true total.">
+                  <Link href="/invoices/new" className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary-700 px-4 text-sm font-medium text-white hover:bg-primary-800">
+                    <Plus className="size-4" aria-hidden /> New invoice
+                  </Link>
+                </ButtonTooltip>
               ) : undefined
             }
           />

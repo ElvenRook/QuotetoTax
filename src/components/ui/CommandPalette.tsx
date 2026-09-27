@@ -40,6 +40,7 @@ interface CommandItem {
   action: () => void;
   keywords?: string[];
   shortcut?: string;
+  hint?: string;
 }
 
 export function CommandPalette() {
@@ -96,7 +97,7 @@ export function CommandPalette() {
 
     // Quick Actions
     { id: "action-new-quote", label: "New Quotation", category: "Quick Actions", icon: <Plus className="size-4" />, action: () => navigate("/quotations/new"), keywords: ["create", "draft"], shortcut: "N Q" },
-    { id: "action-new-invoice", label: "New Invoice", category: "Quick Actions", icon: <Plus className="size-4" />, action: () => navigate("/invoices/new"), keywords: ["create", "bill"], shortcut: "N I" },
+    { id: "action-new-invoice", label: "New Invoice", category: "Quick Actions", icon: <Plus className="size-4" />, action: () => navigate("/invoices/new"), keywords: ["create", "bill", "job", "costs"], shortcut: "N I", hint: "From a job - your true total" },
     { id: "action-new-client", label: "New Client", category: "Quick Actions", icon: <Plus className="size-4" />, action: () => navigate("/clients/new"), keywords: ["create", "add", "customer"] },
     { id: "action-new-credit-note", label: "New Credit Note", category: "Quick Actions", icon: <Plus className="size-4" />, action: () => navigate("/credit-notes/new"), keywords: ["create", "credit", "refund"] },
 
@@ -179,7 +180,12 @@ export function CommandPalette() {
                   onSelect={() => runAction(item.action)}
                 >
                   <span className="text-slate-400 dark:text-zinc-500">{item.icon}</span>
-                  <span className="flex-1">{item.label}</span>
+                  <span className="flex-1">
+                    {item.label}
+                    {item.hint ? (
+                      <span className="block text-xs text-slate-400 dark:text-zinc-500">{item.hint}</span>
+                    ) : null}
+                  </span>
                   {item.shortcut && (
                     <kbd className="hidden rounded border border-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-400 dark:border-zinc-700 dark:text-zinc-500 sm:inline">
                       {item.shortcut}
