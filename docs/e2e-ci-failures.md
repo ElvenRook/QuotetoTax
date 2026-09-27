@@ -194,9 +194,10 @@ Verified: `lint` 0, `typecheck` 0.
 
 - None — galaxy-s8 + iphone-15 ran in 36190304042 and failed with the same root causes.
 
-## Open cleanup (non-blocking, CI-skipped test found it)
+## Open cleanup (non-blocking, CI-skipped test found it) — closed 2026-09-27
 
-- `responsive-audit.spec.ts` @375px: `/dashboard` renders a **127×36px** `Dispatch board` link — under the 44px floor. It never gates CI, so the 40-issue fix series shipped past it; worth folding into the next mobile pass (`min-h-11`/`py` on the row link).
+- ~~`responsive-audit.spec.ts` @375px: `/dashboard` renders a **127×36px** `Dispatch board` link — under the 44px floor~~ → fixed with `min-h-11` on the row link; responsive-audit re-run 0 issues.
+- Follow-up local sweep (`tests/e2e/responsive-sweep.spec.ts`, CI-skipped, 320/414/1024/1440 + lg-flip) found and fixed two more: `PaymentsCard` implicit grid track sized to min-content (312px → 345px scrollWidth @320 — `grid-cols-1` + `min-w-0` on cells) and the bottom-nav row (10 tabs + FAB = fixed 421px) clipping Settings/FAB at ≤414px (labels now `sr-only` below `sm`, `py-3` → 44px tall). Gates: lint 0 · tsc 0 · test 1708 · audit 0 · both specs 0 issues.
 
 ## Next actions (in order — one at a time, verify after each)
 

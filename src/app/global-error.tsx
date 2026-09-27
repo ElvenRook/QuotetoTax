@@ -12,7 +12,7 @@ export default function GlobalError({
   return (
     <html lang="en-GB">
       <body className="bg-slate-50 dark:bg-zinc-950">
-        <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 text-center">
+        <div className="flex min-h-screen supports-[min-height:100dvh]:min-h-dvh flex-col items-center justify-center gap-4 px-4 text-center">
           <div className="flex size-12 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400">
             <AlertTriangle className="size-6" aria-hidden />
           </div>

@@ -3,7 +3,7 @@ import { FileQuestion } from "lucide-react";
 
 export default function NotFound() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 text-center">
+    <div className="flex min-h-screen supports-[min-height:100dvh]:min-h-dvh flex-col items-center justify-center gap-4 px-4 text-center">
       <div className="flex size-12 items-center justify-center rounded-xl bg-slate-100 text-slate-500">
         <FileQuestion className="size-6" aria-hidden />
       </div>

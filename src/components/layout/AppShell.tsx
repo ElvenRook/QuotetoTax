@@ -247,12 +247,14 @@ function BottomLink({
       href={href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium",
+        // 10 tabs + the FAB need ~421px with labels; icon-only below sm keeps
+        // the row inside 320px (labels return at ≥640px). py-3 → 44px tall.
+        "flex flex-1 flex-col items-center gap-0.5 py-3 text-[11px] font-medium",
         active ? "text-primary-700 dark:text-primary-400" : "text-slate-500 dark:text-zinc-500",
       )}
     >
       <Icon className="size-5" aria-hidden />
-      {label}
+      <span className="sr-only sm:not-sr-only">{label}</span>
     </Link>
   );
 }

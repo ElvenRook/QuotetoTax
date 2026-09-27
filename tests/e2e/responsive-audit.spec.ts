@@ -5,6 +5,7 @@ import {
   gotoStable,
   signIn,
 } from "./helpers";
+import { APP_SCREENS, PUBLIC_SCREENS } from "./screens";
 
 const VIEWPORTS = [
   { name: "375", width: 375, height: 667 },
@@ -12,40 +13,6 @@ const VIEWPORTS = [
   { name: "768", width: 768, height: 1024 },
 ];
 
-const APP_SCREENS = [
-  "/dashboard",
-  "/dashboard/tax-quarters",
-  "/clients",
-  "/clients/new",
-  "/quotations",
-  "/quotations/new",
-  "/invoices",
-  "/invoices/new",
-  "/credit-notes",
-  "/recurring-invoices",
-  "/calendar",
-  "/expenses",
-  "/mileage",
-  "/jobs",
-  "/bank-imports",
-  "/receipts",
-  "/import",
-  "/certificates",
-  "/purchase-orders",
-  "/suppliers",
-  "/self-assessment",
-  "/cis",
-  "/vat",
-  "/time-tracking",
-  "/assets",
-  "/settings",
-  "/settings/team",
-  "/help",
-  "/privacy",
-  "/terms",
-];
-
-const PUBLIC_SCREENS = ["/auth/signin", "/privacy", "/terms"];
 
 test("responsive audit at 375/390/768 across all main screens", async ({ page }) => {
   test.skip(!!process.env.CI, "local audit tool — CI runs the standard suite");

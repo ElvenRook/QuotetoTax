@@ -32,7 +32,7 @@ export function PaymentsCard({ payments, className }: { payments: PaymentsDashbo
         </p>
       ) : (
         <>
-          <div className="mt-4 grid gap-6 lg:grid-cols-[auto_1fr] lg:items-end">
+          <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-[auto_1fr] lg:items-end">
             <div>
               <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Paid this quarter</p>
               <p className="mt-1 text-3xl font-bold tracking-tight text-slate-900">{formatPenceAsGBP(payments.thisQuarterPence)}</p>
@@ -53,8 +53,8 @@ export function PaymentsCard({ payments, className }: { payments: PaymentsDashbo
             </p>
           ) : null}
 
-          <div className="mt-5 grid gap-6 lg:grid-cols-2">
-            <div>
+          <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="min-w-0">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Top payers this quarter</h3>
               {payments.topPayers.length === 0 ? (
                 <p className="mt-2 text-sm text-slate-500">Nothing received yet this quarter.</p>
@@ -85,7 +85,7 @@ export function PaymentsCard({ payments, className }: { payments: PaymentsDashbo
               )}
             </div>
 
-            <div>
+            <div className="min-w-0">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Recent payments</h3>
               {payments.recent.length === 0 ? (
                 <p className="mt-2 text-sm text-slate-500">No payments recorded yet.</p>
