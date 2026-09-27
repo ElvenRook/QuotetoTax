@@ -127,6 +127,7 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
   }, [initial]);
 
   const saveToken = useRef(0);
+  const lastStartDateRef = useRef<string | null>(initial?.startDate ?? null);
 
   const flushSave = useCallback(async (): Promise<boolean> => {
     const q = quoteRef.current;
@@ -159,13 +160,17 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
         setSaveState("saved");
         setScopeCreepWarning(data.scopeCreepWarning ?? null);
       }
+      if (token === saveToken.current && data.quote.startDate !== lastStartDateRef.current) {
+        lastStartDateRef.current = data.quote.startDate;
+        router.refresh();
+      }
       return true;
     } catch (e) {
       toast.error(errorMessage(e, "Could not save changes"));
       setSaveState("error");
       return false;
     }
-  }, [toast, initial]);
+  }, [toast, initial, router]);
 
   const scheduleSave = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);

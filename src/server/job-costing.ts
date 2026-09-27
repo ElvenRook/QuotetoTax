@@ -168,11 +168,17 @@ export async function createJobCosting(
 
   const quote = await db.quotation.findFirst({
     where: { id: quotationId, businessId },
-    select: { id: true, title: true, status: true, quoteNumber: true },
+    select: { id: true, title: true, status: true, quoteNumber: true, startDate: true },
   });
   if (!quote) throw new ApiError("Quotation not found", 404);
   if (quote.status !== "ACCEPTED") {
     throw new ApiError("Can only create jobs from accepted quotations", 409);
+  }
+  if (!quote.startDate) {
+    throw new ApiError(
+      "An estimated start date is required before this quotation can be accepted to a job.",
+      409,
+    );
   }
 
   // Check if job already exists for this quote
@@ -498,6 +504,12 @@ export async function acceptQuoteToJob(
   if (!quote) throw new ApiError("Quotation not found", 404);
   if (quote.status !== "ACCEPTED") {
     throw new ApiError("Can only create jobs from accepted quotations", 409);
+  }
+  if (!quote.startDate) {
+    throw new ApiError(
+      "An estimated start date is required before this quotation can be accepted to a job.",
+      409,
+    );
   }
 
   return db.$transaction(async (tx) => {

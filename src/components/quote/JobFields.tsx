@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import type { QuoteDto } from "@/server/quotations";
 import { Field } from "@/components/ui/Field";
 import { Input, Textarea } from "@/components/ui/inputs";
@@ -37,7 +36,8 @@ export function JobFields({
         />
       </Field>
 
-      <DetailToggle label="Site & timing details" defaultOpen>
+      <div className="sm:col-span-2">
+        <h3 className="mb-3 text-sm font-medium text-slate-700">Site &amp; timing details</h3>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Site address line 1" htmlFor="site-a1" className="sm:col-span-2">
             <Input id="site-a1" value={quote.siteAddressLine1 ?? ""} onChange={(e) => onPatch({ siteAddressLine1: e.target.value || null })} placeholder="e.g. 12 High Street" required />
@@ -73,27 +73,8 @@ export function JobFields({
             <Textarea id="sched" rows={2} value={quote.scheduleNotes ?? ""} onChange={(e) => onPatch({ scheduleNotes: e.target.value || null })} placeholder="Customer access, sequencing, key milestones…" required />
           </Field>
         </div>
-      </DetailToggle>
+      </div>
     </div>
   );
 }
 
-export function DetailToggle({
-  label,
-  defaultOpen = false,
-  children,
-}: {
-  label: string;
-  defaultOpen?: boolean;
-  children: React.ReactNode;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <details className="sm:col-span-2 rounded-lg border border-slate-200 bg-slate-50/70 open:bg-transparent" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="cursor-pointer select-none px-3 py-3 text-sm font-medium text-slate-700 hover:text-slate-900">
-        {label}
-      </summary>
-      <div className="px-3 pb-3">{children}</div>
-    </details>
-  );
-}

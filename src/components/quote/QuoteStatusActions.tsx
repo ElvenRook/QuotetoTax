@@ -7,6 +7,7 @@ import type { QuoteDto } from "@/server/quotations";
 import type { QuoteStatus } from "@prisma/client";
 import { StatusBadge } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
+import { ButtonTooltip } from "@/components/ui/Tooltip";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { useToast } from "@/lib/use-toast";
@@ -46,6 +47,7 @@ export function QuoteStatusActions({ quote }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   const actions = ACTION_BY_STATUS[quote.status] ?? [];
+  const needsStartDate = !quote.startDate;
 
   async function change(to: QuoteStatus) {
     const confirmMsg =
@@ -158,16 +160,29 @@ export function QuoteStatusActions({ quote }: Props) {
         );
       })}
       {quote.status === "ACCEPTED" ? (
-        <Button
-          variant="primary"
-          size="md"
-          loading={creatingJob}
-          loadingLabel="Creating job…"
-          onClick={() => void createJob()}
-          icon={<Briefcase className="size-4" aria-hidden />}
-        >
-          Accept to job
-        </Button>
+        needsStartDate ? (
+          <ButtonTooltip label="An estimated start date in Details is required before you can accept this quotation to a job.">
+            <Button
+              variant="primary"
+              size="md"
+              disabled
+              icon={<Briefcase className="size-4" aria-hidden />}
+            >
+              Accept to job
+            </Button>
+          </ButtonTooltip>
+        ) : (
+          <Button
+            variant="primary"
+            size="md"
+            loading={creatingJob}
+            loadingLabel="Creating job."
+            onClick={() => void createJob()}
+            icon={<Briefcase className="size-4" aria-hidden />}
+          >
+            Accept to job
+          </Button>
+        )
       ) : null}
       {quote.status === "SENT" ? (
         <Button

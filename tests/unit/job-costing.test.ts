@@ -36,6 +36,7 @@ vi.mock("@/server/businesses", () => ({
 
 import {
   createJobCosting,
+  acceptQuoteToJob,
   addCostEntry,
   getJobSummary,
   getCostSummary,
@@ -83,6 +84,7 @@ describe("job-costing server functions", () => {
         title: "Bathroom renovation",
         status: "ACCEPTED",
         quoteNumber: "QT-00001",
+        startDate: new Date("2026-09-01"),
       } as never);
       vi.mocked(dbMock.jobCosting.findFirst).mockResolvedValue(null as never);
       vi.mocked(dbMock.jobCosting.create).mockResolvedValue({
@@ -115,12 +117,46 @@ describe("job-costing server functions", () => {
         id: "q-1",
         title: "Test",
         status: "ACCEPTED",
+        startDate: new Date("2026-09-01"),
       } as never);
       vi.mocked(dbMock.jobCosting.findFirst).mockResolvedValue({ id: "existing-job" } as never);
 
       await expect(createJobCosting("owner-1", "biz-1", "q-1")).rejects.toThrow(
         "Job already exists for this quotation",
       );
+    });
+
+    it("rejects a quotation with no estimated start date", async () => {
+      vi.mocked(dbMock.quotation.findFirst).mockResolvedValue({
+        id: "q-1",
+        title: "Test",
+        status: "ACCEPTED",
+        startDate: null,
+      } as never);
+      vi.mocked(dbMock.jobCosting.findFirst).mockResolvedValue(null as never);
+
+      await expect(createJobCosting("owner-1", "biz-1", "q-1")).rejects.toThrow(
+        "An estimated start date is required",
+      );
+      expect(dbMock.jobCosting.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("acceptQuoteToJob", () => {
+    it("rejects a quotation with no estimated start date", async () => {
+      vi.mocked(dbMock.jobCosting.findFirst).mockResolvedValue(null as never);
+      vi.mocked(dbMock.quotation.findFirst).mockResolvedValue({
+        id: "q-1",
+        title: "Test",
+        status: "ACCEPTED",
+        startDate: null,
+        lineItems: [],
+      } as never);
+
+      await expect(acceptQuoteToJob("biz-1", "q-1")).rejects.toThrow(
+        "An estimated start date is required",
+      );
+      expect(dbMock.jobCosting.create).not.toHaveBeenCalled();
     });
   });
 
