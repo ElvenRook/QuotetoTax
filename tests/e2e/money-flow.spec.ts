@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { signIn, gotoStable, gotoNewQuote, fillStable, expectNoHorizontalOverflow, stamp, awaitQuoteAutosave } from "./helpers";
 
 test("money-flow journey: client → quotation → accepted → invoice → paid in full", async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   await signIn(page);
   const s = stamp();
   const clientName = `E2E Flow ${s}`;

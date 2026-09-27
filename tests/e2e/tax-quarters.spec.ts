@@ -12,7 +12,7 @@ test.describe("Tax Quarters Dashboard", () => {
     // Should show either quarter timeline heading or empty state (wait for API)
     await expect(
       page.getByText(/quarter timeline/i).or(page.getByText(/no tax quarters configured/i))
-    ).toBeVisible({ timeout: 15_000 });
+    ).toBeVisible();
   });
 
   test("has no horizontal overflow on mobile", async ({ page }) => {
@@ -73,7 +73,7 @@ test.describe("Expenses page", () => {
         .or(page.getByText(/add expense/i))
         .or(page.getByText(/no tax quarters/i))
         .first(),
-    ).toBeVisible({ timeout: 15_000 });
+    ).toBeVisible();
   });
 
   test("has no horizontal overflow on mobile", async ({ page }) => {

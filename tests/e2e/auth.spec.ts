@@ -97,7 +97,7 @@ test.describe("signup flow", () => {
     await fillStable(page.locator("#password"), "SecureP@ssw0rd123");
     await fillStable(page.locator("#confirm"), "SecureP@ssw0rd123");
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page).toHaveURL(new RegExp(`/auth/verify-email\\?email=${encodeURIComponent(email)}`), { timeout: 15_000 });
+    await expect(page).toHaveURL(new RegExp(`/auth/verify-email\\?email=${encodeURIComponent(email)}`));
   });
 });
 
@@ -113,7 +113,7 @@ test.describe("full account creation flow", () => {
     await fillStable(page.locator("#password"), "SecureP@ssw0rd123");
     await fillStable(page.locator("#confirm"), "SecureP@ssw0rd123");
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page).toHaveURL(new RegExp(`/auth/verify-email\\?email=${encodeURIComponent(email)}`), { timeout: 15_000 });
+    await expect(page).toHaveURL(new RegExp(`/auth/verify-email\\?email=${encodeURIComponent(email)}`));
 
     // Step 2: The verification link in the email contains the token and callbackURL.
     // Since we cannot read the email in the browser, we verify the API endpoint works
@@ -193,14 +193,14 @@ test.describe("signin with unverified email", () => {
     await fillStable(page.locator("#password"), password);
     await fillStable(page.locator("#confirm"), password);
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page).toHaveURL(/\/auth\/verify-email/, { timeout: 15_000 });
+    await expect(page).toHaveURL(/\/auth\/verify-email/);
 
     // Now try to sign in with those credentials — should redirect to verify-email
     await gotoStable(page, "/auth/signin");
     await fillStable(page.locator("#email"), email);
     await fillStable(page.locator("#password"), password);
     await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page).toHaveURL(/\/auth\/verify-email/, { timeout: 15_000 });
+    await expect(page).toHaveURL(/\/auth\/verify-email/);
     await expect(page.getByText(email)).toBeVisible();
   });
 });

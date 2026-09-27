@@ -247,7 +247,7 @@ export async function signIn(page: Page) {
     await waitForOwnerCredentials();
     await page.getByRole("button", { name: "Sign in" }).click();
     const landed = await page
-      .waitForURL(/\/dashboard/, { timeout: 15_000 })
+      .waitForURL(/\/dashboard/)
       .then(() => true)
       .catch(() => false);
     if (landed) break;

@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { signIn, gotoStable, gotoNewQuote, fillStable, expectNoHorizontalOverflow, stamp } from "./helpers";
 
 test("quick-added client with a phone enables WhatsApp on the quotation", async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   await signIn(page);
   const s = stamp();
   const clientName = `WA Quick ${s}`;
@@ -32,7 +32,7 @@ test("quick-added client with a phone enables WhatsApp on the quotation", async 
 });
 
 test("add a phone to an existing client from the quotation editor", async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   await signIn(page);
   const s = stamp();
   const clientName = `WA Inline ${s}`;

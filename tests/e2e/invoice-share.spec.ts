@@ -3,7 +3,7 @@ import { signIn, gotoStable, gotoNewQuote, fillStable, expectNoHorizontalOverflo
 
 test.describe("Invoice share workflow", () => {
   test("create invoice via job, send, share, verify share page and bank details", async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(300_000);
     await signIn(page);
     const s = stamp();
 

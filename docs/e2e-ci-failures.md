@@ -130,6 +130,28 @@ Evidence (job log + the uploaded `test-results/` — 75 `error-context.md` files
 
 **Root cause still the shared compute, unchanged by this PR.** Neon CLI (`neon projects list` / endpoint `ep-rapid-waterfall-zapfciel` on the only branch `production`): region `aws-eu-west-2`, autoscaling **0.25–2 CU**, `pooler_enabled: false`, `suspend_timeout: 0`. CI runs from GitHub's `centralus` → ~75ms RTT per query (RC5), and 2 CU backs the Next.js server, both CI workers *and* any local/production traffic at once — the green run (17:43Z) and the two cancelled runs (19:01Z, 21:00Z) hit the same branch. Raising `timeout-minutes` treats the symptom; the structural options, if this recurs, are a **dedicated CI branch** (Neon branches get their own endpoint, so CI stops sharing compute with local + prod) or a higher `autoscaling_limit_max_cu` — both are account-level changes, not repo changes.
 
+
+## Run 36317521814 (PR #23, head `225ac11`) - 150m cap held, first clean summary: 7 failures, all 15s marker waits
+
+| Symptom | Detail |
+|---|---|
+| `e2e · cross-browser` | **failed** (tests 12:02-13:09Z, `351 passed / 7 failed / 2 flaky / 6 skipped` in 1.1h, exit 1) - no cancel; `lint · typecheck · test · audit` passed |
+| Failures | money-flow (pixel-7, galaxy-s8, iphone-15), invoice-share (galaxy-s8, iphone-15), tax-quarters x2 (iphone-15) - **all mobile, 0 on chromium/firefox/webkit** |
+| Flaky (passed on retry) | galaxy-s8 tax-quarters, iphone-15 `clients-import:65` |
+
+Evidence:
+
+1. **Every failure is a 15s assertion waiting on a server-state marker**, never a touch-target or DOM-shape assertion: `Sent`/`Accepted` badges (`money-flow:48/50`, `invoice-share:57`), the `Payment amount` panel after `Send invoice` (`money-flow:64`, `invoice-share:79`), `#settings-section` attach (`invoice-share:12`), the tax-quarters timeline marker (`tax-quarters:15`).
+2. **Whole-suite slowdown again**, not a regression: 66m vs the green run's 40.6m (1.6x). Checked the obvious suspects - Neon `production` table sizes are tiny (`Invoice` 200 kB, `Quotation` 456 kB) and there were no stalled/long-running queries, so it is not data growth; what is left is the shared 0.25-2 CU compute plus ~75ms `centralus -> aws-eu-west-2` RTT, amplified by mobile projects' CPU cost on a 2-worker runner.
+3. **Nothing from this branch failed.** The branch's only UI diff is the password-eye button; `Payment amount` is `MoneyInput aria-label` in `src/components/invoices/PaymentsPanel.tsx`, untouched.
+
+**Fix applied (test budget, not app code):** CI runners see latencies local runs never see, so give them headroom instead of pinning every wait to 15s.
+
+- `expect.timeout` **15s -> 45s in CI** (local keeps 15s); default test `timeout` **120s -> 180s in CI**.
+- Long journeys (`money-flow`, `invoice-share`, `phone-flow`, `clients-import`) `test.setTimeout` **180s -> 300s** so the longer waits still fit inside one attempt.
+- Dropped the hardcoded `{ timeout: 15_000 }` overrides (auth x4, tax-quarters x2) and the `signIn` URL probe so they inherit the same budget instead of ignoring it.
+
+Verified: `lint` 0, `typecheck` 0.
 ## Closed — fixed before baseline run
 
 

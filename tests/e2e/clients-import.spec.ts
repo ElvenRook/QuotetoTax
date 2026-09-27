@@ -7,7 +7,7 @@ function makeCsv(names: string[]) {
 }
 
 test("imports clients from a CSV file in one flow", async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   await signIn(page);
 
   await gotoStable(page, "/clients");
@@ -38,7 +38,7 @@ test("imports clients from a CSV file in one flow", async ({ page }) => {
 });
 
 test("flags bad rows and imports only the valid ones", async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   await signIn(page);
 
   await gotoStable(page, "/clients");
@@ -63,7 +63,7 @@ test("flags bad rows and imports only the valid ones", async ({ page }) => {
 });
 
 test("maps unknown columns to new custom fields and stores their values", async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   await signIn(page);
 
   await gotoStable(page, "/clients");
@@ -102,7 +102,7 @@ test("maps unknown columns to new custom fields and stores their values", async 
 });
 
 test("imports line-per-field scraper text via paste mode", async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   await signIn(page);
 
   await gotoStable(page, "/clients");
