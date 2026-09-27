@@ -38,8 +38,14 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 2 : undefined,
-  timeout: process.env.CI ? 180_000 : 120_000,
-  expect: { timeout: process.env.CI ? 45_000 : 15_000 },
+  // CI budgets absorb shared-Neon stalls, not healthy-path latency (a green
+  // run resolves every wait in seconds; the ceiling only costs time when a
+  // wait is already failing). Run 36322349784 burned the whole 45s/180s
+  // budget on data fetches (tax-quarters timeline, /api/auth/change-password)
+  // and on tests whose own 300s cap expired mid-journey, so both ceilings
+  // move up one notch: 240s per test, 90s per assertion.
+  timeout: process.env.CI ? 240_000 : 120_000,
+  expect: { timeout: process.env.CI ? 90_000 : 15_000 },
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: BASE_URL,

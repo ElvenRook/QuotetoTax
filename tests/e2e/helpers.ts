@@ -147,8 +147,10 @@ export async function openSettingsSection(page: Page, label: string) {
  *  would target state that is about to be thrown away. */
 export async function gotoNewQuote(page: Page) {
   await gotoStable(page, "/quotations/new");
-  await page.waitForURL((url) => !url.pathname.endsWith("/new"), { timeout: 60_000 });
-  await expect(page.locator("#q-title")).toBeVisible({ timeout: 60_000 });
+  // 90s: the draft-creation POST + RSC redirect burned the previous 60s on
+  // phone-flow's iphone-15 run (36322349784) and landed on retry only.
+  await page.waitForURL((url) => !url.pathname.endsWith("/new"), { timeout: 90_000 });
+  await expect(page.locator("#q-title")).toBeVisible({ timeout: 90_000 });
 }
 
 /** Fill a field, verifying the value survives a quiescent window. Slow engines
@@ -211,7 +213,10 @@ export async function awaitQuoteAutosave(page: Page, bodyMarker: string) {
       /^\/api\/quotations\/[^/]+$/.test(new URL(r.url()).pathname) &&
       r.ok() &&
       (r.request().postData() ?? "").includes(bodyMarker),
-    { timeout: 30_000 },
+    // 90s in CI: the 30s ceiling expired on the iphone-15 money-flow and
+    // invoice-share runs (36322349784) while the PATCH was still queued
+    // behind a stalled server, not because the marker never matched.
+    { timeout: process.env.CI ? 90_000 : 30_000 },
   );
   // Commit whatever MoneyInput is still buffering (blur → onChange → patch).
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());

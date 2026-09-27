@@ -3,7 +3,9 @@ import { signIn, gotoStable, gotoNewQuote, fillStable, expectNoHorizontalOverflo
 
 test.describe("Invoice share workflow", () => {
   test("create invoice via job, send, share, verify share page and bank details", async ({ page }) => {
-    test.setTimeout(300_000);
+    // 360s: the galaxy-s8 attempt in 36322349784 reached the share POST with
+    // the old 300s cap already spent on stalled navigation steps.
+    test.setTimeout(360_000);
     await signIn(page);
     const s = stamp();
 

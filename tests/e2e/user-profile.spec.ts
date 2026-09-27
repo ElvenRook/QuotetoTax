@@ -40,7 +40,7 @@ async function submitChange(
   current: string,
   next: string,
   confirm: string,
-  responseTimeoutMs = 45_000,
+  responseTimeoutMs = 90_000,
 ): Promise<Response> {
   const dialog = page.getByRole("dialog", { name: /Change your password/ });
   await fillStable(dialog.locator("#change-password-current"), current);
@@ -59,6 +59,8 @@ async function submitChange(
   // 15s toast window while still in flight — the assertion failed, the test
   // aborted, and the change then landed, leaving the shared password as TEMP
   // so every later sign-in was rejected (pixel-7 wall, 90m job timeout).
+  // 90s default after run 36322349784: the response never arrived inside 45s
+  // on galaxy-s8/iphone-15 while the server was stalled.
   const responsePromise = page.waitForResponse(
     (r) => r.url().includes("/api/auth/change-password"),
     { timeout: responseTimeoutMs },
@@ -119,7 +121,7 @@ async function restoreSeedAfterAbort(page: Page) {
       }
       await openAccountMenu(page);
       await openChangePassword(page);
-      const resp = await submitChange(page, TEMP_PASSWORD, OWNER_PASSWORD, OWNER_PASSWORD, 30_000);
+      const resp = await submitChange(page, TEMP_PASSWORD, OWNER_PASSWORD, OWNER_PASSWORD, 90_000);
       if (resp.ok()) {
         passwordState = "seed";
         return;

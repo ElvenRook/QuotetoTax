@@ -152,6 +152,35 @@ Evidence:
 - Dropped the hardcoded `{ timeout: 15_000 }` overrides (auth x4, tax-quarters x2) and the `signIn` URL probe so they inherit the same budget instead of ignoring it.
 
 Verified: `lint` 0, `typecheck` 0.
+
+## Run 36322349784 (PR #23, head `04bb6e2`) - 7 failed / 1 flaky / 352 passed (1.8h): the 45s widen fixed the marker waits, the remaining failures are all data-layer stalls on explicit sub-budgets
+
+| Symptom | Detail |
+|---|---|
+| `e2e · cross-browser` | **failed** (tests 13:29-15:15Z, 352 passed / 7 failed / 1 flaky / 6 skipped in 1.8h, exit 1); `lint · typecheck · test · audit` passed |
+| Failures | invoice-share (galaxy-s8, iphone-15), user-profile change-password (galaxy-s8, iphone-15), money-flow (iphone-15), tax-quarters x2 (iphone-15) - **all mobile again, 0 on chromium/firefox/webkit** |
+| Flaky | iphone-15 `phone-flow:4` (`gotoNewQuote` URL wait, passed on retry) |
+
+Evidence (full job log, `gh run view 36322349784 --log-failed`):
+
+1. **The previous fix worked where it applied.** Run 188's seven 15s marker failures (`Sent`/`Accepted` badges, `Payment amount`, `#settings-section`, timeline marker) all passed at the new 45s expect budget - the failure set turned over completely, not a subset.
+2. **Every remaining failure waits on an explicit budget that the config widen did not touch**, or on the test's own cap:
+   - `awaitQuoteAutosave` **30s** (`helpers.ts`) - money-flow iphone-15 failed at `money-flow:44`, invoice-share iphone-15 hit the whole-test cap inside the same wait (`invoice-share:53`);
+   - `submitChange` **45s** default (`user-profile.spec.ts:43`) - the `/api/auth/change-password` response never arrived on galaxy-s8 + iphone-15 (both attempts);
+   - `gotoNewQuote` **60s** (`helpers.ts:150`) - phone-flow iphone-15 flaky;
+   - default expect **45s** - tax-quarters timeline/expenses content markers (`tax-quarters:15`, `:76`) - the heading rendered (SSR) but the data fetch parked past 45s;
+   - invoice-share galaxy-s8 spent its whole **300s** test cap before `POST /api/invoices/{id}/share` (`invoice-share:83`) - the same "server never answered" signature as RC5, plus 30x `⨯ Error: The destination stream closed early` in the webServer log (clients disconnecting from stalled streams).
+3. **Environment, not this branch:** the last green e2e anywhere was run 36259808021 on `audit/ai-llm-security` at 44.2m (26/09 17:39Z); the *same code* on main (caae79b) was then **cancelled at 90.6m** at 18:24Z, and nothing on any branch has finished green since - runtimes 66m -> 110m on this branch while the mobile projects' data waits stretched past every ceiling.
+
+**Fix applied (test budget, same treatment one level up):**
+
+- CI `expect.timeout` **45s -> 90s**; CI default test `timeout` **180s -> 240s**.
+- `awaitQuoteAutosave` **30s -> 90s in CI** (local keeps 30s); `submitChange` default **45s -> 90s** (and the seed-restore override 30s -> 90s); `gotoNewQuote` **60s -> 90s**; invoice-share `test.setTimeout` **300s -> 360s**.
+
+Cost control: on a healthy run every wait resolves in seconds, so a higher ceiling only costs time on attempts that were already going to fail - the green-run wall clock is unchanged. Structural options remain the ones listed under run 36271436400 (dedicated Neon CI branch / higher `autoscaling_limit_max_cu`) if stalls outgrow any ceiling.
+
+Verified: `lint` 0, `typecheck` 0.
+
 ## Closed — fixed before baseline run
 
 
