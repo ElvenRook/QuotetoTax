@@ -124,27 +124,37 @@ const GRACE_PERIOD_MS = GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000;
  * Returns { ok: true } if 2FA is not required or the user has it enabled
  * (or is still within the grace period).
  * Returns { ok: false, reason } otherwise.
+ *
+ * Fast path: the session user already carries `twoFactorEnabled` (from the
+ * twoFactor plugin), so enabled users never hit the DB here. The User lookup
+ * is only needed to read the grace-period timestamp for users who have not
+ * set up 2FA yet.
  */
-async function check2fa(userId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+async function check2fa(user: {
+  id: string;
+  twoFactorEnabled?: boolean | null;
+}): Promise<{ ok: true } | { ok: false; reason: string }> {
   if (!env.require2fa) return { ok: true };
-
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { twoFactorEnabled: true, twoFactorGracePeriodEndsAt: true },
-  });
-  if (!user) return { ok: true }; // user not found — let other guards handle it
 
   if (user.twoFactorEnabled) return { ok: true };
 
+  const row = await db.user.findUnique({
+    where: { id: user.id },
+    select: { twoFactorEnabled: true, twoFactorGracePeriodEndsAt: true },
+  });
+  if (!row) return { ok: true }; // user not found — let other guards handle it
+
+  if (row.twoFactorEnabled) return { ok: true };
+
   // Set grace period if not already set (first time enforcement hits this user)
-  if (!user.twoFactorGracePeriodEndsAt) {
+  if (!row.twoFactorGracePeriodEndsAt) {
     const endsAt = new Date(Date.now() + GRACE_PERIOD_MS);
-    await db.user.update({ where: { id: userId }, data: { twoFactorGracePeriodEndsAt: endsAt } }).catch(() => {});
+    await db.user.update({ where: { id: user.id }, data: { twoFactorGracePeriodEndsAt: endsAt } }).catch(() => {});
     return { ok: true }; // allow access during the newly started grace period
   }
 
   // Still within grace period?
-  if (new Date() < user.twoFactorGracePeriodEndsAt) return { ok: true };
+  if (new Date() < row.twoFactorGracePeriodEndsAt) return { ok: true };
 
   return {
     ok: false,
@@ -157,7 +167,7 @@ async function check2fa(userId: string): Promise<{ ok: true } | { ok: false; rea
  * has not enabled 2FA and the grace period has elapsed.
  */
 export async function require2fa(session: Session): Promise<void> {
-  const result = await check2fa(session.user.id);
+  const result = await check2fa(session.user);
   if (!result.ok) throw new ApiError(result.reason, 403);
 }
 
@@ -166,6 +176,6 @@ export async function require2fa(session: Session): Promise<void> {
  * required but not yet enabled and the grace period has elapsed.
  */
 export async function require2faPage(session: Session): Promise<void> {
-  const result = await check2fa(session.user.id);
+  const result = await check2fa(session.user);
   if (!result.ok) redirect("/settings/security");
 }

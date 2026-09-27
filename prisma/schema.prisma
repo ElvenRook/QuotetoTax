@@ -1703,6 +1703,7 @@ model AuditEvent {
   createdAt          DateTime          @default(now())
 
   @@index([businessId, createdAt])
+  @@index([businessId, userId, createdAt])
   @@index([quotationId])
   @@index([invoiceId])
   @@index([organizationId])
