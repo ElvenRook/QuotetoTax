@@ -59,7 +59,12 @@ jobs:
   e2e:
     name: e2e · cross-browser
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # Healthy runs finish in 40-46m. When the shared Neon compute (aws-eu-west-2,
+    # 0.25-2 CU) is slow from the runner, per-test waits stretch and retries pile
+    # up — runs 36264608501 and 36271436400 were both cancelled at 90m mid-suite,
+    # which reports no summary at all. 150m lets a degraded run finish (and fail
+    # with real errors) instead of dying silently.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 

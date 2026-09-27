@@ -111,7 +111,27 @@ Fix (this branch — response-gated waits + finally restore):
 
 Verified: lint 0, typecheck 0, local `npx playwright test user-profile --project=webkit` **passed (17.2s)**.
 
+## Run 36271436400 (PR #23, head `204c733`) — cancelled at 90m again, but the code is clean
+
+| Symptom | Detail |
+|---|---|
+| `e2e · cross-browser` | **cancelled** at `timeout-minutes: 90` (tests 21:04–22:30Z); `lint · typecheck · test · audit` passed, `security` passed |
+| Progress at cancel | 416 attempts in 86m, still mid `iphone-15` — no Playwright summary (cancel skips it) |
+| Failures | 24 tests exhausted all 3 attempts; **all 24 on mobile projects** (pixel-7 3, galaxy-s8 11, iphone-15 10), **0 on chromium/firefox/webkit** |
+
+Evidence (job log + the uploaded `test-results/` — 75 `error-context.md` files):
+
+1. **Whole-suite slowdown, not a regression.** Same test, green run 36259808021 → this run: `shell.spec /dashboard` chromium 9.1s → 16.9s; `rbac owner access` pixel-7 20.9s → 39.8s, iphone-15 27.5s → 43.5s; `auth sign-in` galaxy-s8 22.0s → 1.3m. Green run's six projects took 40.6m end-to-end (60 tests each, zero retries); here chromium 7.1m / firefox 7.6m / webkit 10.2m / pixel-7 18.3m / galaxy-s8 26.4m / iphone-15 25.4m+ (incomplete).
+2. **Every failure is "the server never answered"** — the RC5 signature, none is a touch-target or DOM assertion: `tax-quarters` parked on `status "Loading"` (15s marker); `user-profile` `page.waitForResponse: Timeout 45000ms exceeded` on the change-password POST; `clients-import` `2 ready to import` never renders; `phone-flow` `+44 7700 900123` never appears; `bank-details` `#settings-section` not attached (settings nav never loaded).
+3. **Nothing from this branch failed.** No `expectTapTargets`/44px assertion appears in any of the 75 error contexts, and `responsive-audit.spec.ts` was skipped in CI as designed (`test.skip(!!process.env.CI)`, 6 skips).
+4. **Local check (this branch, all 6 projects, 13.1m): 365 passed / 1 failed.** The single failure is `responsive-audit` (skipped in CI) and it is a *real* finding, not a flake: `375 /dashboard tap-targets :: undersized tap targets: A 127x36px Dispatch board` → tracked as cleanup below.
+
+**Fix applied:** `timeout-minutes` 90 → 150 on the e2e job. A degraded run must be allowed to finish — cancelling at 90m produced two runs with no summary and no usable signal.
+
+**Root cause still the shared compute, unchanged by this PR.** Neon CLI (`neon projects list` / endpoint `ep-rapid-waterfall-zapfciel` on the only branch `production`): region `aws-eu-west-2`, autoscaling **0.25–2 CU**, `pooler_enabled: false`, `suspend_timeout: 0`. CI runs from GitHub's `centralus` → ~75ms RTT per query (RC5), and 2 CU backs the Next.js server, both CI workers *and* any local/production traffic at once — the green run (17:43Z) and the two cancelled runs (19:01Z, 21:00Z) hit the same branch. Raising `timeout-minutes` treats the symptom; the structural options, if this recurs, are a **dedicated CI branch** (Neon branches get their own endpoint, so CI stops sharing compute with local + prod) or a higher `autoscaling_limit_max_cu` — both are account-level changes, not repo changes.
+
 ## Closed — fixed before baseline run
+
 
 | Was | Fix |
 |---|---|
@@ -122,6 +142,10 @@ Verified: lint 0, typecheck 0, local `npx playwright test user-profile --project
 ## Not yet evaluated
 
 - None — galaxy-s8 + iphone-15 ran in 36190304042 and failed with the same root causes.
+
+## Open cleanup (non-blocking, CI-skipped test found it)
+
+- `responsive-audit.spec.ts` @375px: `/dashboard` renders a **127×36px** `Dispatch board` link — under the 44px floor. It never gates CI, so the 40-issue fix series shipped past it; worth folding into the next mobile pass (`min-h-11`/`py` on the row link).
 
 ## Next actions (in order — one at a time, verify after each)
 
