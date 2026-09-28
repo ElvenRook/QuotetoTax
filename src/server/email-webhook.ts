@@ -12,13 +12,20 @@ import { env } from "@/lib/env";
  * record. Duplicate or backward webhooks no-op (idempotent) instead of erroring,
  * so provider retries don't loop.
  *
+ * `secret` is the shared-secret gate for the generic /api/email/webhook path
+ * (checked here before any DB read). Omit it when the caller already
+ * authenticated the request at the route level — the Resend route verifies the
+ * Svix signature (or legacy Bearer/Basic) before calling in.
+ *
  * Returns a redacted projection ({ id, status }) plus tenancy ids for the
  * caller's audit write — never the recipient/subject/body of another tenant's
  * email.
  */
-export async function handleEmailWebhook(input: { secret: string; messageId: string; status: string; error?: string | null; provider?: string }): Promise<{ id: string; status: string; updated: boolean; businessId: string; organizationId: string }> {
-  if (!env.webhookSecret) throw new ApiError("Unauthorized", 401);
-  if (!secretsEqual(input.secret, env.webhookSecret)) throw new ApiError("Unauthorized", 401);
+export async function handleEmailWebhook(input: { secret?: string; messageId: string; status: string; error?: string | null; provider?: string }): Promise<{ id: string; status: string; updated: boolean; businessId: string; organizationId: string }> {
+  if (input.secret !== undefined) {
+    if (!env.webhookSecret) throw new ApiError("Unauthorized", 401);
+    if (!secretsEqual(input.secret, env.webhookSecret)) throw new ApiError("Unauthorized", 401);
+  }
 
   // Provider discriminator: SMTP message IDs are not globally unique, so match
   // within the provider the webhook was signed for (defaults to smtp — the

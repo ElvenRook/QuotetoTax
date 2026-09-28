@@ -6,14 +6,35 @@ import type { NextRequest } from "next/server";
 
 const constructEventMock = vi.hoisted(() => vi.fn());
 
-const dbMock = vi.hoisted(() => ({
-  $transaction: vi.fn((fn: (tx: typeof dbMock) => Promise<unknown>) => fn(dbMock)),
-  businessSettings: { findFirst: vi.fn() },
-  auditEvent: { create: vi.fn() },
-  invoicePayment: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
-  invoice: { findFirst: vi.fn(), update: vi.fn() },
-  business: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
-}));
+const dbMock = vi.hoisted(() => {
+  const seen = new Set<string>();
+  return {
+    $transaction: vi.fn((fn: (tx: typeof dbMock) => Promise<unknown>) => fn(dbMock)),
+    businessSettings: { findFirst: vi.fn() },
+    auditEvent: { create: vi.fn() },
+    invoicePayment: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    invoice: { findFirst: vi.fn(), update: vi.fn() },
+    business: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+    // F-4: stateful stand-in for the ProcessedWebhookEvent table (claim/release)
+    processedWebhookEvent: {
+      __reset: () => seen.clear(),
+      create: async ({ data }: { data: { id: string } }) => {
+        if (seen.has(data.id)) {
+          const err = new Error("Unique constraint failed") as Error & { code?: string };
+          err.code = "P2002";
+          throw err;
+        }
+        seen.add(data.id);
+        return data;
+      },
+      delete: async ({ where }: { where: { id: string } }) => {
+        seen.delete(where.id);
+        return where;
+      },
+      deleteMany: async () => ({ count: 0 }),
+    },
+  };
+});
 vi.mock("@/server/db", () => ({ db: dbMock }));
 
 vi.mock("@/lib/env", () => ({
@@ -47,6 +68,7 @@ describe("POST /api/stripe/webhook — §13", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     constructEventMock.mockReset();
+    dbMock.processedWebhookEvent.__reset();
   });
 
   it("400s when the stripe-signature header is missing, without verifying anything", async () => {
