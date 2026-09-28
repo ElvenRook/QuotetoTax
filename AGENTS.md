@@ -243,7 +243,7 @@ What rotating the secret DOES break — check both before rotating in production
 5. **Env vars:** Update `.env.example` and `src/lib/env.ts`
 6. **Mobile:** verify at 375/390/768px (no horizontal overflow, 44px targets, safe areas intact)
 7. **Route protection / CSP:** edit `src/proxy.ts` + `src/lib/csp.ts` — don't add static headers to `next.config.ts`
-8. **Utility scripts:** `scripts/` — `seed-mock-data.ts`, `backfill-bill-to.ts`, `backfill-team-member-count.ts`, `purge-retired-invoices.ts`, `sweep-reminders.ts`, `check-migration-drift.ts`, `check-db.ts`, `generate-dev-certs.ts`, `test-bacs-workflow.ts`, `verify-hmrc-workflow.ts`
+8. **Utility scripts:** `scripts/` — `seed-mock-data.ts`, `backfill-bill-to.ts`, `backfill-team-member-count.ts`, `purge-retired-invoices.ts`, `sweep-reminders.ts`, `check-migration-drift.ts`, `check-db.ts`, `generate-dev-certs.ts`, `test-bacs-workflow.ts`, `verify-hmrc-workflow.ts`, `enable-pg-stat-statements.ts`
    - BACS share-to-payment test: `npx tsx scripts/test-bacs-workflow.ts` (requires running dev server)
 
 ---
