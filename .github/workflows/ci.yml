@@ -1,8 +1,12 @@
 name: CI
 
+# PR-only by design: the strict ruleset guarantees every squash-merged PR was
+# tested against current main (update-branch + required checks), so the tested
+# content always equals the deployed content — a push-triggered run on main
+# re-tested identical code and cost ~$0.55 per merge. Railway deploys main
+# automatically; CI-green still holds because merges only land on green PRs.
+# If a push trigger is ever re-added, the e2e tier step below already handles it.
 on:
-  push:
-    branches: [main]
   pull_request:
 
 concurrency:
@@ -67,10 +71,11 @@ jobs:
     #
     # Cost tiering (GitHub Actions budget is capped): the job always reports the
     # required "e2e · cross-browser" check, but the heavy steps inside are tiered
-    # by event — PRs run chromium + iphone-15 (two engines), dependabot PRs run
-    # chromium only, docs-only PRs skip the run entirely, push to main runs the
-    # full 6-project sweep. Tiers are step-level `if`s on purpose: matrix jobs
-    # would rename the check and break the branch ruleset.
+    # by event — human PRs run chromium + iphone-15 (two engines), dependabot
+    # PRs run chromium only, docs-only PRs skip the run entirely (the script's
+    # else-branch keeps a full 6-project sweep should a push trigger ever return).
+    # Tiers are step-level `if`s on purpose: matrix jobs would rename the check
+    # and break the branch ruleset.
     timeout-minutes: 150
     steps:
       # fetch-depth 0 so the docs-only tier can diff against the PR base branch
