@@ -59,35 +59,83 @@ jobs:
   e2e:
     name: e2e · cross-browser
     runs-on: ubuntu-latest
-    # Healthy runs finish in 40-46m. When the shared Neon compute (aws-eu-west-2,
-    # 0.25-2 CU) is slow from the runner, per-test waits stretch and retries pile
-    # up — runs 36264608501 and 36271436400 were both cancelled at 90m mid-suite,
-    # which reports no summary at all. 150m lets a degraded run finish (and fail
-    # with real errors) instead of dying silently.
+    # Healthy full-matrix runs finish in 40-46m. When the shared Neon compute
+    # (aws-eu-west-2, 0.25-2 CU) is slow from the runner, per-test waits stretch
+    # and retries pile up — runs 36264608501 and 36271436400 were both cancelled
+    # at 90m mid-suite, which reports no summary at all. 150m lets a degraded run
+    # finish (and fail with real errors) instead of dying silently.
+    #
+    # Cost tiering (GitHub Actions budget is capped): the job always reports the
+    # required "e2e · cross-browser" check, but the heavy steps inside are tiered
+    # by event — PRs run chromium + iphone-15 (two engines), dependabot PRs run
+    # chromium only, docs-only PRs skip the run entirely, push to main runs the
+    # full 6-project sweep. Tiers are step-level `if`s on purpose: matrix jobs
+    # would rename the check and break the branch ruleset.
     timeout-minutes: 150
     steps:
+      # fetch-depth 0 so the docs-only tier can diff against the PR base branch
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine e2e tier
+        id: tier
+        env:
+          EVENT: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          run_tests=true
+          projects=""
+          browsers=""
+          if [ "$EVENT" = "pull_request" ]; then
+            if [ "$ACTOR" = "dependabot[bot]" ]; then
+              projects="--project=chromium"
+              browsers="chromium"
+            elif [ -z "$(git diff --name-only "origin/$BASE_REF...HEAD" | grep -vE '^(docs/|[^/]+\.md$)' || true)" ]; then
+              # docs/** and root *.md changes only — green check, no browser run
+              run_tests=false
+            else
+              projects="--project=chromium --project=iphone-15"
+              browsers="chromium webkit"
+            fi
+          else
+            projects="--project=chromium --project=firefox --project=webkit --project=pixel-7 --project=galaxy-s8 --project=iphone-15"
+            browsers="chromium firefox webkit"
+          fi
+          {
+            echo "run_tests=$run_tests"
+            echo "projects=$projects"
+            echo "browsers=$browsers"
+          } >> "$GITHUB_OUTPUT"
+          echo "tier: run_tests=$run_tests projects='$projects' browsers='$browsers'"
 
       - uses: actions/setup-node@v4
+        if: steps.tier.outputs.run_tests == 'true'
         with:
           node-version: 24
           cache: npm
 
       - name: Derive DATABASE_URL_DIRECT
+        if: steps.tier.outputs.run_tests == 'true'
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: echo "DATABASE_URL_DIRECT=$(echo "$DATABASE_URL" | sed 's/-pooler\././')" >> "$GITHUB_ENV"
 
       - name: Install dependencies
+        if: steps.tier.outputs.run_tests == 'true'
         run: npm ci
 
       - name: Generate Prisma client
+        if: steps.tier.outputs.run_tests == 'true'
         run: npx prisma generate
 
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium firefox webkit
+        if: steps.tier.outputs.run_tests == 'true'
+        run: npx playwright install --with-deps ${{ steps.tier.outputs.browsers }}
 
       - name: Build
+        if: steps.tier.outputs.run_tests == 'true'
         env:
           BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -95,17 +143,19 @@ jobs:
         run: npm run build
 
       - name: Prepare e2e database
+        if: steps.tier.outputs.run_tests == 'true'
         env:
           BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: pwsh -File scripts/e2e-setup.ps1
 
       - name: Run e2e tests
+        if: steps.tier.outputs.run_tests == 'true'
         env:
           CI: "true"
           BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: npx playwright test
+        run: npx playwright test ${{ steps.tier.outputs.projects }}
 
       - name: Upload Playwright report
         if: ${{ always() }}
@@ -116,3 +166,4 @@ jobs:
             playwright-report/
             test-results/
           if-no-files-found: ignore
+          retention-days: 7
