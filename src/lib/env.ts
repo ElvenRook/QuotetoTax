@@ -63,6 +63,7 @@ export const env = {
   resendApiKey: text("RESEND_API_KEY"),
 
   webhookSecret: text("WEBHOOK_SECRET"),
+  resendWebhookSecret: text("RESEND_WEBHOOK_SECRET"),
   cronSecret: text("CRON_SECRET"),
 
   // Turnstile bot protection (optional). Set TURNSTILE_SECRET_KEY (server) and

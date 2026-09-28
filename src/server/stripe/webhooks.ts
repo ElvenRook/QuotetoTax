@@ -1,36 +1,36 @@
 import Stripe from "stripe";
+import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { db } from "@/server/db";
 import { env } from "@/lib/env";
+import { claimEvent, releaseEvent } from "@/server/webhook-dedupe";
 import { recordStripePayment, recordStripeRefund } from "@/server/stripe/payments";
 import { handleAccountUpdated } from "@/server/stripe/onboarding";
 
 // ---------------------------------------------------------------------------
-// Event replay protection — in-memory dedup by event ID.
-// Prevents replayed or duplicate webhook deliveries from causing side effects.
+// Event replay protection — durable (Postgres) dedup by event id via
+// claimEvent/releaseEvent (F-4). Prevents replayed or duplicate webhook
+// deliveries from causing side effects; survives restarts and instances.
 // ---------------------------------------------------------------------------
 
-const seenEvents = new Map<string, number>();
-const EVENT_TTL_MS = 60 * 60 * 1000; // 1 hour
-
-function isDuplicateEvent(eventId: string): boolean {
-  const now = Date.now();
-  if (seenEvents.has(eventId)) return true;
-  seenEvents.set(eventId, now);
-
-  // Evict stale entries when the map grows large
-  if (seenEvents.size > 10_000) {
-    for (const [id, ts] of seenEvents) {
-      if (now - ts > EVENT_TTL_MS) seenEvents.delete(id);
-    }
-  }
-
-  return false;
-}
+/**
+ * F-6: structural envelope check on the signed event before any dispatch.
+ * Stripe's SDK already validated the signature; this guards the fields the
+ * handlers rely on (id/type/data.object) against malformed constructs.
+ * Returns null when the envelope doesn't match.
+ */
+const stripeEventEnvelopeSchema = z.object({
+  id: z.string().min(1),
+  type: z.string().min(1),
+  data: z.object({ object: z.unknown() }),
+  account: z.string().nullish(),
+  created: z.number().optional(),
+});
 
 /**
  * Verify a Stripe webhook signature using the platform-level webhook secret.
- * Returns null if the secret is not configured or the signature is invalid.
+ * Returns null if the secret is not configured, the signature is invalid, or
+ * the verified event fails envelope validation.
  * Tenant scoping never comes from a caller-supplied id — it is resolved from
  * the signed event itself (findBusinessFromEvent).
  */
@@ -49,7 +49,13 @@ export async function verifyStripeWebhook(
   }
 
   try {
-    return Stripe.webhooks.constructEvent(body, signature, signingSecret);
+    const event = Stripe.webhooks.constructEvent(body, signature, signingSecret);
+    const envelope = stripeEventEnvelopeSchema.safeParse(event);
+    if (!envelope.success) {
+      console.error(`[stripe-webhook] Rejected event with malformed envelope (type: ${(event as { type?: string }).type ?? "unknown"})`);
+      return null;
+    }
+    return event;
   } catch {
     return null;
   }
@@ -86,18 +92,20 @@ export async function findBusinessFromEvent(event: Stripe.Event): Promise<string
 export async function handleStripeWebhook(
   event: Stripe.Event,
 ): Promise<{ handled: boolean; message: string }> {
-  // Reject duplicate / replayed events. The seen-mark is rolled back when
-  // processing throws (WH-01): Stripe delivers at-least-once and retries on
-  // 5xx, so a transient failure must not be swallowed as a duplicate for the
-  // dedup TTL — that would silently drop payment events.
-  if (isDuplicateEvent(event.id)) {
+  // Reject duplicate / replayed events — claim the event id in Postgres
+  // before any side effects (F-4). The claim is released when processing
+  // throws (WH-01): Stripe delivers at-least-once and retries on 5xx, so a
+  // transient failure must not be swallowed as a duplicate — that would
+  // silently drop payment events.
+  const fresh = await claimEvent("stripe", event.id);
+  if (!fresh) {
     return { handled: true, message: `Duplicate event ${event.id} — skipping` };
   }
 
   try {
     return await dispatchByType(event);
   } catch (e) {
-    seenEvents.delete(event.id);
+    await releaseEvent("stripe", event.id);
     throw e;
   }
 }

@@ -4,14 +4,35 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 // Mocks — must be hoisted before imports
 // ---------------------------------------------------------------------------
 
-const dbMock = vi.hoisted(() => ({
-  $transaction: vi.fn((fn: (tx: typeof dbMock) => Promise<unknown>) => fn(dbMock)),
-  businessSettings: { findUnique: vi.fn() },
-  stripeCustomer: { findFirst: vi.fn(), create: vi.fn() },
-  invoice: { findFirst: vi.fn(), update: vi.fn() },
-  invoicePayment: { findFirst: vi.fn(), create: vi.fn(), findMany: vi.fn() },
-  business: { findFirst: vi.fn() },
-}));
+const dbMock = vi.hoisted(() => {
+  const seen = new Set<string>();
+  return {
+    $transaction: vi.fn((fn: (tx: typeof dbMock) => Promise<unknown>) => fn(dbMock)),
+    businessSettings: { findUnique: vi.fn() },
+    stripeCustomer: { findFirst: vi.fn(), create: vi.fn() },
+    invoice: { findFirst: vi.fn(), update: vi.fn() },
+    invoicePayment: { findFirst: vi.fn(), create: vi.fn(), findMany: vi.fn() },
+    business: { findFirst: vi.fn() },
+    // F-4: stateful stand-in for the ProcessedWebhookEvent table (claim/release)
+    processedWebhookEvent: {
+      __reset: () => seen.clear(),
+      create: async ({ data }: { data: { id: string } }) => {
+        if (seen.has(data.id)) {
+          const err = new Error("Unique constraint failed") as Error & { code?: string };
+          err.code = "P2002";
+          throw err;
+        }
+        seen.add(data.id);
+        return data;
+      },
+      delete: async ({ where }: { where: { id: string } }) => {
+        seen.delete(where.id);
+        return where;
+      },
+      deleteMany: async () => ({ count: 0 }),
+    },
+  };
+});
 
 vi.mock("@/server/db", () => ({ db: dbMock }));
 
@@ -67,6 +88,7 @@ import { getBankTransferDetails } from "@/server/stripe/bank-details";
 beforeEach(() => {
   vi.clearAllMocks();
   _resetStripeCache();
+  dbMock.processedWebhookEvent.__reset();
 });
 
 // ---------------------------------------------------------------------------

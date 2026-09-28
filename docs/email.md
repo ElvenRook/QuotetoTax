@@ -62,9 +62,20 @@ Resend can push delivery/open/bounce events back to the app (shown on
 1. Resend dashboard → Domains → your domain → Webhooks → Add webhook.
 2. URL: `https://yourdomain.com/api/email/webhook/resend`
    (locally: `http://localhost:3000/api/email/webhook/resend`).
-3. Turn on **Basic auth** with username `webhook` and password = your
-   `WEBHOOK_SECRET` value. Enable the `email.delivered`, `email.opened`,
-   `email.bounced` and `email.complained` event types.
+3. Copy the webhook's **signing secret** (`whsec_…`, shown once after
+   creation) into `RESEND_WEBHOOK_SECRET` (falls back to `WEBHOOK_SECRET`
+   if unset). Every delivery is verified with the Svix/Standard-Webhooks
+   HMAC-SHA256 signature over the raw body, including the ±5 minute
+   timestamp replay window — no auth mode to turn on in Resend.
+4. Enable the `email.delivered`, `email.opened`, `email.bounced` and
+   `email.complained` event types.
+
+Legacy compatibility: deliveries **without** signature headers are still
+accepted when they carry Resend's Basic auth (username `webhook`,
+password = `WEBHOOK_SECRET`) — existing integrations keep working.
+Replayed deliveries (same `svix-id`, or the same status for the same
+message) are detected server-side and ignored; malformed payloads are
+rejected with `400` instead of a silent `200`.
 
 Events map to the existing status flow (`DELIVERED`/`OPENED`/`BOUNCED`/`FAILED`),
 idempotently and never regressing a terminal state.

@@ -19,6 +19,28 @@ export function jsonError(message: string, status = 400, details?: unknown): Nex
   return NextResponse.json({ ok: false, error: message, details }, { status });
 }
 
+/**
+ * Reject with a 504 when `promise` does not settle within `ms`.
+ * Used on webhook routes so a hung dependency can never hold a delivery
+ * connection open (F-3); providers treat the non-2xx as retryable.
+ * The timer is always cleared, so tests don't leak open handles.
+ */
+export function withTimeout<T>(promise: Promise<T>, ms: number, message = "Processing timed out"): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new ApiError(message, 504)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
 export async function handleApiError(e: unknown, context: { url?: string; method?: string } = {}): Promise<NextResponse> {
   const h = await headers();
   const requestId = h.get("x-request-id") ?? "-";
@@ -50,19 +72,23 @@ export async function handleApiError(e: unknown, context: { url?: string; method
   return jsonError("Something went wrong. Please try again.", 500);
 }
 
-export async function readJson(req: NextRequest): Promise<Record<string, unknown>> {
+/**
+ * Read the request body as raw text with the 2 MB streaming guard.
+ * Use for webhook signature verification — the signature is computed over the
+ * exact bytes, so the body must never be parsed and re-serialised first.
+ */
+export async function readRawBody(req: NextRequest): Promise<string> {
   const contentLength = Number(req.headers.get("content-length") || "0");
   if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
     throw new ApiError("Request body too large", 413);
   }
   // Use a streaming reader to enforce the size limit before buffering.
-  // req.text() buffers the entire body; we wrap it with a size guard.
   const reader = req.body?.getReader();
   if (reader) {
     const chunks: Uint8Array[] = [];
     let totalBytes = 0;
     try {
-        while (true) {
+      while (true) {
         const { done, value } = await reader.read();
         if (done) break;
         totalBytes += value.length;
@@ -76,17 +102,16 @@ export async function readJson(req: NextRequest): Promise<Record<string, unknown
       if (e instanceof ApiError) throw e;
       throw new SyntaxError("Bad request body");
     }
-    const raw = new TextDecoder().decode(Buffer.concat(chunks.map((c) => Buffer.from(c))));
-    if (!raw.trim()) return {};
-    try {
-      return JSON.parse(raw);
-    } catch {
-      throw new SyntaxError("Bad request body");
-    }
+    return new TextDecoder().decode(Buffer.concat(chunks.map((c) => Buffer.from(c))));
   }
   // Fallback for requests without a streaming body (e.g. already buffered)
   const raw = await req.text();
   if (raw.length > MAX_BODY_BYTES) throw new ApiError("Request body too large", 413);
+  return raw;
+}
+
+export async function readJson(req: NextRequest): Promise<Record<string, unknown>> {
+  const raw = await readRawBody(req);
   if (!raw.trim()) return {};
   try {
     return JSON.parse(raw);

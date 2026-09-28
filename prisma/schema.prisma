@@ -2592,6 +2592,18 @@ model WebhookDelivery {
   @@index([webhookId, createdAt])
 }
 
+// Inbound webhook replay protection — processed event ids (Stripe evt_…,
+// Resend svix msg ids, email messageId:status) claimed here before side
+// effects. Durable across restarts; rows pruned opportunistically (30 d).
+model ProcessedWebhookEvent {
+  id          String   @id // provider event id (composite key per source)
+  source      String // stripe | resend | email
+  processedAt DateTime @default(now())
+  expiresAt   DateTime
+
+  @@index([source, expiresAt])
+}
+
 // ---------------------------------------------------------------------------
 // OAuth connections for third-party accounting software (Xero, QuickBooks, FreeAgent)
 // ---------------------------------------------------------------------------

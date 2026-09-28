@@ -5,9 +5,30 @@ import type { NextRequest } from "next/server";
 // shared handleEmailWebhook secret gate (fail-closed, constant-time, before
 // any DB lookup).
 
-const dbMock = vi.hoisted(() => ({
-  emailRecord: { findFirst: vi.fn(), update: vi.fn() },
-}));
+const dbMock = vi.hoisted(() => {
+  const seen = new Set<string>();
+  return {
+    emailRecord: { findFirst: vi.fn(), update: vi.fn() },
+    // F-4: stateful stand-in for the ProcessedWebhookEvent table (claim/release)
+    processedWebhookEvent: {
+      __reset: () => seen.clear(),
+      create: async ({ data }: { data: { id: string } }) => {
+        if (seen.has(data.id)) {
+          const err = new Error("Unique constraint failed") as Error & { code?: string };
+          err.code = "P2002";
+          throw err;
+        }
+        seen.add(data.id);
+        return data;
+      },
+      delete: async ({ where }: { where: { id: string } }) => {
+        seen.delete(where.id);
+        return where;
+      },
+      deleteMany: async () => ({ count: 0 }),
+    },
+  };
+});
 vi.mock("@/server/db", () => ({ db: dbMock }));
 
 vi.mock("@/lib/env", () => ({
@@ -45,6 +66,7 @@ describe("POST /api/email/webhook/resend — §13", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (env as { webhookSecret?: string }).webhookSecret = "wh-secret";
+    dbMock.processedWebhookEvent.__reset();
     dbMock.emailRecord.findFirst.mockResolvedValue({
       id: "er-1",
       status: "SENT",
@@ -96,10 +118,10 @@ describe("POST /api/email/webhook/resend — §13", () => {
     expect(dbMock.emailRecord.findFirst).not.toHaveBeenCalled();
   });
 
-  it("returns handled 0 for an invalid payload instead of erroring the batch", async () => {
+  it("returns 400 for an invalid payload instead of silently accepting it (F-5)", async () => {
     const res = await POST(makeReq({ kind: "Bearer", value: "wh-secret" }, { nope: true }));
-    expect(res.status).toBe(200);
-    expect((await res.json()).data.handled).toBe(0);
+    expect(res.status).toBe(400);
+    expect((await res.json()).ok).toBe(false);
   });
 });
 

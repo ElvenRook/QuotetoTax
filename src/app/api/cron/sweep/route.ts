@@ -4,6 +4,8 @@ import { sweepAllBusinesses } from "@/server/scheduler";
 import { enqueueDailySweep } from "@/server/queue";
 import { secretsEqual } from "@/server/email";
 import { rateLimitHeaders, getClientIp } from "@/server/rate-limit";
+import { withTimeout } from "@/server/api-utils";
+import { ApiError } from "@/server/errors";
 import { log } from "@/lib/log";
 
 /**
@@ -20,6 +22,10 @@ import { log } from "@/lib/log";
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// F-3: platform hint; the in-code withTimeout below is the real enforcement.
+export const maxDuration = 15;
+
+const SWEEP_TIMEOUT_MS = 15_000;
 
 export async function GET(req: NextRequest) {
   const headers = { "Cache-Control": "no-store" };
@@ -52,17 +58,22 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const queued = await enqueueDailySweep();
+    // F-3: both the enqueue and the legacy inline sweep run under a 15s
+    // timeout so a hung DB call can't hold the scheduler's connection open.
+    const queued = await withTimeout(enqueueDailySweep(), SWEEP_TIMEOUT_MS, "Sweep enqueue timed out");
     if (queued) {
       return NextResponse.json({ ok: true, queued: true }, { headers });
     }
     // Queue unavailable — run the sweep inline (legacy behaviour).
-    const result = await sweepAllBusinesses();
+    const result = await withTimeout(sweepAllBusinesses(), SWEEP_TIMEOUT_MS, "Sweep processing timed out");
     return NextResponse.json({ ok: true, queued: false, ...result }, { headers });
   } catch (err) {
     log("error", "cron.sweep_failed", {
       error: err instanceof Error ? err.message : String(err),
     });
+    if (err instanceof ApiError && err.status === 504) {
+      return NextResponse.json({ error: err.message }, { status: 504, headers });
+    }
     return NextResponse.json(
       { error: "Sweep failed" },
       { status: 500, headers },
