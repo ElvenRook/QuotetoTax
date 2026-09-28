@@ -55,6 +55,11 @@ export async function GET() {
   // Revalidation closure — run by the broadcast heartbeat every 30s. Uses the
   // cookie captured at connect time (headers() is unavailable inside the
   // stored stream callback).
+  // pg_stat_statements: this closure produced 221k+ Business lookups in 3 days.
+  // Session/email/2FA are still checked every beat (revocation closes the
+  // stream immediately); business ownership — which changes rarely — is
+  // re-checked every 5th beat (≤2.5 min stale window).
+  let validateBeat = 0;
   const validate = async (): Promise<boolean> => {
     try {
       const vh = new Headers();
@@ -63,6 +68,7 @@ export async function GET() {
       if (!s?.user) return false;
       if (s.user.emailVerified === false) return false;
       await require2fa(s);
+      if (validateBeat++ % 5 !== 0) return true;
       const biz = await db.business.findFirst({
         where: { ownerId: s.user.id, deletedAt: null },
         select: { id: true },

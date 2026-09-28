@@ -1,5 +1,7 @@
 import "server-only";
 
+import { invalidateDash } from "@/server/dashboard-cache";
+
 /**
  * In-memory SSE connection manager for real-time cross-device sync.
  *
@@ -70,6 +72,11 @@ export function addClient(
 
 /** Send a real-time event to all connected clients for a business. */
 export function broadcast(businessId: string, event: RealtimeEvent): void {
+  // A mutation just happened for this business — drop cached dashboard reads
+  // (before the no-connections early return) so the SSE-triggered refetch
+  // sees fresh counts instead of waiting out the TTL (perf plan Phase 3).
+  invalidateDash(businessId);
+
   const set = connections.get(businessId);
 
   console.log(`[sse] broadcast to business ${businessId}: ${JSON.stringify(event)} — ${set ? set.size : 0} connections`);

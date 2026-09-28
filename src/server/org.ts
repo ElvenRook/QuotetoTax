@@ -31,24 +31,44 @@ export interface OrgContext {
 const GRACE_PERIOD_DAYS = 7;
 const GRACE_PERIOD_MS = GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000;
 
-async function check2fa(userId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+/**
+ * Auto-resolve persistence guard.
+ *
+ * Better Auth's cookie cache (60s) can keep serving a session whose
+ * activeOrganizationId was set after the cache was minted, so every request
+ * in that window sees a null orgId and used to re-UPDATE the same session
+ * row — pg_stat_statements showed 131k such writes in 3 days. Deduplicate:
+ * at most one lookup+write per session per 120s, and the write only touches
+ * rows that are actually null (updateMany + IS NULL filter → no-op otherwise).
+ */
+const ORG_RESOLVE_TTL_MS = 120_000;
+const ORG_RESOLVE_MAX_ENTRIES = 1000;
+const orgResolveCache = new Map<string, { orgId: string; ts: number }>();
+
+async function check2fa(user: {
+  id: string;
+  twoFactorEnabled?: boolean | null;
+}): Promise<{ ok: true } | { ok: false; reason: string }> {
   if (!env.require2fa) return { ok: true };
 
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { twoFactorEnabled: true, twoFactorGracePeriodEndsAt: true },
-  });
-  if (!user) return { ok: true };
-
+  // Fast path: session user already carries this from the twoFactor plugin.
   if (user.twoFactorEnabled) return { ok: true };
 
-  if (!user.twoFactorGracePeriodEndsAt) {
+  const row = await db.user.findUnique({
+    where: { id: user.id },
+    select: { twoFactorEnabled: true, twoFactorGracePeriodEndsAt: true },
+  });
+  if (!row) return { ok: true };
+
+  if (row.twoFactorEnabled) return { ok: true };
+
+  if (!row.twoFactorGracePeriodEndsAt) {
     const endsAt = new Date(Date.now() + GRACE_PERIOD_MS);
-    await db.user.update({ where: { id: userId }, data: { twoFactorGracePeriodEndsAt: endsAt } }).catch(() => {});
+    await db.user.update({ where: { id: user.id }, data: { twoFactorGracePeriodEndsAt: endsAt } }).catch(() => {});
     return { ok: true };
   }
 
-  if (new Date() < user.twoFactorGracePeriodEndsAt) return { ok: true };
+  if (new Date() < row.twoFactorGracePeriodEndsAt) return { ok: true };
 
   return {
     ok: false,
@@ -71,27 +91,43 @@ export async function requireOrg(): Promise<OrgContext> {
   assertEmailVerifiedApi(session.user);
 
   // 2FA enforcement — block access if 2FA is required but not enabled
-  const twoFA = await check2fa(session.user.id);
+  const twoFA = await check2fa(session.user);
   if (!twoFA.ok) throw new ApiError(twoFA.reason, 403);
 
   let orgId = session.session.activeOrganizationId;
 
   // Auto-resolve from user's business when active org is missing (e.g. seeded DB)
   if (!orgId) {
-    const business = await db.business.findFirst({
-      where: { ownerId: session.user.id, deletedAt: null },
-      select: { organizationId: true },
-    });
-    if (business?.organizationId) {
-      orgId = business.organizationId;
-      // Persist so subsequent requests don't hit this path
-      try {
-        await db.session.update({
-          where: { id: session.session.id },
-          data: { activeOrganizationId: orgId },
-        });
-      } catch {
-        // Best-effort — not fatal if update fails
+    const sessionId = session.session.id;
+    // No session id → no persistence (Prisma would drop an undefined `id`
+    // filter) and no caching — fall through to a plain lookup every time.
+    const cacheKey = sessionId ? `${sessionId}:${session.user.id}` : null;
+    const now = Date.now();
+    const cached = cacheKey ? orgResolveCache.get(cacheKey) : undefined;
+    if (cached && now - cached.ts < ORG_RESOLVE_TTL_MS) {
+      orgId = cached.orgId;
+    } else {
+      const business = await db.business.findFirst({
+        where: { ownerId: session.user.id, deletedAt: null },
+        select: { organizationId: true },
+      });
+      if (business?.organizationId) {
+        orgId = business.organizationId;
+        if (sessionId) {
+          // Persist so subsequent requests don't hit this path. updateMany with
+          // an IS NULL filter makes the write a no-op when the row already has
+          // an org (stale cookie-cache reads), instead of rewriting it each time.
+          try {
+            await db.session.updateMany({
+              where: { id: sessionId, activeOrganizationId: null },
+              data: { activeOrganizationId: orgId },
+            });
+          } catch {
+            // Best-effort — not fatal if update fails
+          }
+          if (orgResolveCache.size >= ORG_RESOLVE_MAX_ENTRIES) orgResolveCache.clear();
+          orgResolveCache.set(cacheKey as string, { orgId, ts: now });
+        }
       }
     }
   }

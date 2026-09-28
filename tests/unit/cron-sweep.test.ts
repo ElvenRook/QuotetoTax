@@ -7,6 +7,10 @@ import type { NextRequest } from "next/server";
 const sweepMock = vi.hoisted(() => vi.fn().mockResolvedValue({ swept: 0 }));
 vi.mock("@/server/scheduler", () => ({ sweepAllBusinesses: sweepMock }));
 
+const enqueueMock = vi.hoisted(() => vi.fn().mockResolvedValue(false));
+vi.mock("@/server/queue", () => ({ enqueueDailySweep: enqueueMock }));
+
+vi.mock("server-only", () => ({}));
 vi.mock("@/server/db", () => ({ db: {} }));
 
 vi.mock("@/lib/env", () => ({
@@ -38,6 +42,7 @@ describe("GET /api/cron/sweep — §13", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sweepMock.mockResolvedValue({ swept: 0 });
+    enqueueMock.mockResolvedValue(false);
     (env as { cronSecret?: string }).cronSecret = "cron-test-secret";
   });
 
@@ -61,6 +66,17 @@ describe("GET /api/cron/sweep — §13", () => {
     expect(res.status).toBe(200);
     expect((await res.json()).swept).toBe(3);
     expect(sweepMock).toHaveBeenCalledOnce();
+  });
+
+  it("enqueues for the pg-boss worker when the queue is available (Phase 4)", async () => {
+    enqueueMock.mockResolvedValue(true);
+
+    const res = await GET(reqWith(undefined, withSecret));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, queued: true });
+    expect(enqueueMock).toHaveBeenCalledOnce();
+    expect(sweepMock).not.toHaveBeenCalled();
   });
 
   it("rate-limits per IP before the secret check (WH-03)", async () => {

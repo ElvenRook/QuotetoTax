@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import { sweepAllBusinesses } from "@/server/scheduler";
+import { enqueueDailySweep } from "@/server/queue";
 import { secretsEqual } from "@/server/email";
 import { rateLimitHeaders, getClientIp } from "@/server/rate-limit";
 import { log } from "@/lib/log";
@@ -12,7 +13,10 @@ import { log } from "@/lib/log";
  * cron) hits this URL daily to sweep overdue invoices and send reminder emails
  * across all businesses. Gated by CRON_SECRET (set in env).
  *
- * The sweep is idempotent — safe to call multiple times per day.
+ * The sweep is idempotent — safe to call multiple times per day. Since the
+ * pg-boss queue landed (perf plan Phase 4) the preferred path enqueues the
+ * sweep for the in-process worker; when the queue is unavailable the endpoint
+ * falls back to running the sweep inline (legacy behaviour).
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,8 +52,13 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    const queued = await enqueueDailySweep();
+    if (queued) {
+      return NextResponse.json({ ok: true, queued: true }, { headers });
+    }
+    // Queue unavailable — run the sweep inline (legacy behaviour).
     const result = await sweepAllBusinesses();
-    return NextResponse.json({ ok: true, ...result }, { headers });
+    return NextResponse.json({ ok: true, queued: false, ...result }, { headers });
   } catch (err) {
     log("error", "cron.sweep_failed", {
       error: err instanceof Error ? err.message : String(err),

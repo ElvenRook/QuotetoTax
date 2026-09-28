@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
+  createMany: vi.fn(),
   findUnique: vi.fn(),
   findMany: vi.fn(),
   count: vi.fn(),
@@ -13,19 +14,21 @@ const mocks = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/db", () => ({
   db: {
-    auditEvent: { create: mocks.create, findMany: mocks.findMany, count: mocks.count },
+    auditEvent: { create: mocks.create, createMany: mocks.createMany, findMany: mocks.findMany, count: mocks.count },
     business: { findUnique: mocks.findUnique },
   },
 }));
 vi.mock("@/server/org", () => ({ requireOrg: mocks.requireOrg }));
 vi.mock("@/server/authorize-org", () => ({ authorizeOrg: mocks.authorizeOrg }));
 
-import { writeAudit } from "@/server/audit";
+import { writeAudit, flushAudits } from "@/server/audit";
 import { GET } from "@/app/api/audit/route";
 
 describe("writeAudit", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await flushAudits(); // drain any rows buffered by a previous test
     mocks.create.mockReset().mockResolvedValue(undefined);
+    mocks.createMany.mockReset().mockResolvedValue({ count: 0 });
     mocks.findUnique.mockReset().mockResolvedValue(null);
   });
 
@@ -58,19 +61,21 @@ describe("writeAudit", () => {
     });
   });
 
-  it("uses an explicit organizationId without a lookup", async () => {
+  it("batches app actions into createMany with the explicit organizationId", async () => {
     await writeAudit({ action: "business.create", organizationId: "org-2", businessId: "biz-2" });
+    await flushAudits();
 
     expect(mocks.findUnique).not.toHaveBeenCalled();
-    expect(mocks.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ organizationId: "org-2", businessId: "biz-2" }),
+    expect(mocks.createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ action: "business.create", organizationId: "org-2", businessId: "biz-2" })],
     });
   });
 
   it("never breaks the business flow when the write fails", async () => {
-    mocks.create.mockRejectedValue(new Error("db down"));
+    mocks.createMany.mockRejectedValue(new Error("db down"));
 
     await expect(writeAudit({ action: "quotation.create", organizationId: "org-3" })).resolves.toBeUndefined();
+    await expect(flushAudits()).resolves.toBeUndefined();
   });
 
   it("mirrors failed sign-ins to structured logs at warn level", async () => {
