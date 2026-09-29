@@ -30,6 +30,10 @@ function Import-DotEnv {
 
 Import-DotEnv
 
+# Prefer TEST_DATABASE_URL (points to `ci` branch) so e2e runs don't hit production.
+# Falls back to DATABASE_URL if TEST_DATABASE_URL isn't set.
+$env:DATABASE_URL = $env:TEST_DATABASE_URL ?? $env:DATABASE_URL
+
 if (-not $env:DATABASE_URL) {
   throw "DATABASE_URL is not set (add it to .env or the CI job environment)."
 }

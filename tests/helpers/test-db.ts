@@ -33,11 +33,13 @@ export interface PgTestDb {
  * `postgresql`; a `file:` URL is rejected with P1012).
  */
 export function createPgTestDb(label: string): PgTestDb {
-  const base = process.env.DATABASE_URL;
+  // Prefer a dedicated test DB URL (points to the `ci` branch in CI/local).
+  // Falls back to DATABASE_URL (production) only if TEST_DATABASE_URL is not set.
+  const base = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
   if (!base || !/^postgres(ql)?:\/\//.test(base)) {
     throw new Error(
-      "DATABASE_URL must be a postgres:// URL for DB-backed tests " +
-        "(set it in .env or the CI job environment).",
+      "TEST_DATABASE_URL (or DATABASE_URL) must be a postgres:// URL for DB-backed tests " +
+        "(set it in .env, CI job env, or the test runner).",
     );
   }
 
@@ -45,6 +47,9 @@ export function createPgTestDb(label: string): PgTestDb {
   const schema = `qtt_t_${safeLabel}_${process.pid}_${Math.random().toString(36).slice(2, 6)}`;
 
   const url = new URL(base);
+  // Always use the direct (non-pooled) endpoint for DDL/schema operations.
+  // The pooler leaks session `search_path` across clients, which causes
+  // parallel `prisma db push` runs to apply DDL into the wrong schema.
   if (url.hostname.includes("-pooler.")) {
     url.hostname = url.hostname.replace("-pooler.", ".");
   }
