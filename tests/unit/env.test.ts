@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { env, parseAppUrl, parsePort } from "@/lib/env";
+import { describe, expect, it, vi } from "vitest";
+import { env, parseAppUrl, parsePort, parseUserIdAllowlist } from "@/lib/env";
 
 describe("env object — D-06 no dead SQLite fallback", () => {
   it("does not expose a databaseUrl field", () => {
@@ -30,6 +30,18 @@ describe("parseAppUrl — APP_URL validation", () => {
   it("accepts URLs with paths", () => {
     expect(parseAppUrl("https://example.com/quote-app")).toBe("https://example.com/quote-app");
   });
+
+  it("requires a valid HTTPS URL in production", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      expect(parseAppUrl("https://app.example.com")).toBe("https://app.example.com");
+      expect(() => parseAppUrl("http://app.example.com")).toThrow("APP_URL must be a valid HTTPS URL in production.");
+      expect(() => parseAppUrl("")).toThrow("APP_URL must be a valid HTTPS URL in production.");
+      expect(() => parseAppUrl("ftp://app.example.com")).toThrow("APP_URL must be a valid HTTPS URL in production.");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
 
 describe("parsePort — EMAIL_PORT validation", () => {
@@ -46,5 +58,12 @@ describe("parsePort — EMAIL_PORT validation", () => {
     expect(parsePort("abc", 587)).toBe(587);
     expect(parsePort("", 587)).toBe(587);
     expect(parsePort("587.5", 587)).toBe(587);
+  });
+});
+
+describe("parseUserIdAllowlist", () => {
+  it("trims entries, removes blanks, and deduplicates IDs", () => {
+    expect(parseUserIdAllowlist(" user-1, ,user-2,user-1 ")).toEqual(["user-1", "user-2"]);
+    expect(parseUserIdAllowlist("")).toEqual([]);
   });
 });

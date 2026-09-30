@@ -13,16 +13,25 @@ const text = (name: string) => process.env[name]?.trim() ?? "";
 
 const fallbackAppUrl = "http://localhost:3000";
 
+export function parseUserIdAllowlist(raw: string): string[] {
+  return [...new Set(raw.split(",").map((id) => id.trim()).filter(Boolean))];
+}
+
 /** Validate an APP_URL value — http(s) only, else the dev fallback. Exported for tests. */
 export function parseAppUrl(raw: string): string {
   try {
     const u = new URL(raw);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return fallbackAppUrl;
-    if (process.env.NODE_ENV === "production" && u.protocol === "http:") {
-      console.warn("[security] APP_URL uses http:// in production — session cookies will be sent over plaintext. Set APP_URL to an https:// URL.");
+    if (u.protocol !== "http:" && u.protocol !== "https:") {
+      throw new Error("APP_URL must use HTTP or HTTPS.");
+    }
+    if (process.env.NODE_ENV === "production" && u.protocol !== "https:") {
+      throw new Error("APP_URL must be a valid HTTPS URL in production.");
     }
     return raw;
-  } catch {
+  } catch (error) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("APP_URL must be a valid HTTPS URL in production.", { cause: error });
+    }
     return fallbackAppUrl;
   }
 }
@@ -37,6 +46,7 @@ export const env = {
   authSecret: text("BETTER_AUTH_SECRET"),
   appUrl: parseAppUrl(text("APP_URL") || fallbackAppUrl),
   storageDir: text("STORAGE_DIR") || path.join(process.cwd(), "data", "attachments"),
+  appBrandingAdminUserIds: parseUserIdAllowlist(text("APP_BRANDING_ADMIN_USER_IDS")),
 
   // AI — optional (single-provider legacy or multi-provider AI_PROVIDERS)
   aiApiKey: text("OPENAI_API_KEY"),

@@ -54,17 +54,34 @@ dashboard-response.txt
 cookie.txt
 test-ids.txt
 
-# env files (can opt-in for committing if needed)
-.env*
+# env files and secrets (never commit real credentials)
+.env
+.env.*
 !.env.example
+!.env.template
+.env.local
+.env.*.local
+.envrc
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.secret
+*.token
 
-# databases
+# databases / local runtime data
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
 /prisma/dev.db
 /prisma/dev.db-journal
-
-# local runtime data
 /data/**
 !/data/.gitkeep
+backups/
+certificates/
+.neon
 
 # vercel
 .vercel

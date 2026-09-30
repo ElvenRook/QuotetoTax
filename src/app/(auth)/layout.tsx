@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { CalendarDays, ReceiptText, ShieldCheck, Sparkles } from "lucide-react";
+import { AppBrandMark } from "@/components/branding/AppBrandMark";
 
 const FEATURES = [
   { icon: Sparkles, text: "AI-assisted quotation drafting" },
@@ -14,14 +15,7 @@ function LogoMark({ className }: { className?: string }) {
     <div
       className={`flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary-600 to-indigo-700 text-white shadow-lg shadow-primary-900/20 ring-1 ring-white/20 ${className ?? ""}`}
     >
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
-        <path
-          d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"
-          stroke="currentColor"
-          strokeWidth="1.8"
-        />
-        <path d="M9 14l2 2 4-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+      <AppBrandMark className="size-[22px]" />
     </div>
   );
 }

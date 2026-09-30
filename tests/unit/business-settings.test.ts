@@ -89,6 +89,32 @@ describe("businessSettingsUpdateSchema", () => {
     expect(result.success).toBe(true);
   });
 
+  it("accepts brandColor as a hex colour", () => {
+    const result = businessSettingsUpdateSchema.safeParse({ brandColor: "#00703c" });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.brandColor).toBe("#00703c");
+    }
+  });
+
+  it("clears brandColor with null and empty string", () => {
+    const fromNull = businessSettingsUpdateSchema.safeParse({ brandColor: null });
+    expect(fromNull.success).toBe(true);
+    if (fromNull.success) {
+      expect(fromNull.data.brandColor).toBeNull();
+    }
+    const fromEmpty = businessSettingsUpdateSchema.safeParse({ brandColor: "" });
+    expect(fromEmpty.success).toBe(true);
+    if (fromEmpty.success) {
+      expect(fromEmpty.data.brandColor).toBeNull();
+    }
+  });
+
+  it("rejects brandColor longer than 7 characters", () => {
+    const result = businessSettingsUpdateSchema.safeParse({ brandColor: "#12345678" });
+    expect(result.success).toBe(false);
+  });
+
   it("accepts a complete settings update", () => {
     const result = businessSettingsUpdateSchema.safeParse({
       currency: "GBP",
@@ -101,6 +127,7 @@ describe("businessSettingsUpdateSchema", () => {
       bankAccountNumber: "12345678",
       bankName: "Barclays",
       aiPrivacyMode: false,
+      brandColor: "#1d70b8",
     });
     expect(result.success).toBe(true);
   });
