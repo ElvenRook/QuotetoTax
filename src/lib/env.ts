@@ -17,14 +17,21 @@ export function parseUserIdAllowlist(raw: string): string[] {
   return [...new Set(raw.split(",").map((id) => id.trim()).filter(Boolean))];
 }
 
-/** Validate an APP_URL value — http(s) only, else the dev fallback. Exported for tests. */
+/**
+ * Validate an APP_URL value — http(s) only, else the dev fallback. Exported for tests.
+ * In production, non-HTTPS throws… except on loopback hosts, where plain HTTP is
+ * legitimate: the e2e suite builds and serves the production bundle on
+ * `http://localhost:3100` (ci.yml Build step + playwright.config.ts webServer).
+ * Public hosts and unset/invalid values still throw.
+ */
 export function parseAppUrl(raw: string): string {
   try {
     const u = new URL(raw);
     if (u.protocol !== "http:" && u.protocol !== "https:") {
       throw new Error("APP_URL must use HTTP or HTTPS.");
     }
-    if (process.env.NODE_ENV === "production" && u.protocol !== "https:") {
+    const isLoopback = u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]";
+    if (process.env.NODE_ENV === "production" && u.protocol !== "https:" && !isLoopback) {
       throw new Error("APP_URL must be a valid HTTPS URL in production.");
     }
     return raw;

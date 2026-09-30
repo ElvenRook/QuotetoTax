@@ -53,6 +53,7 @@ jobs:
 
       - name: Test
         env:
+          DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
           TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
           BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
         run: npm run test -- --hookTimeout=300000
@@ -143,6 +144,7 @@ jobs:
         if: steps.tier.outputs.run_tests == 'true'
         env:
           BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
+          DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
           TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
           APP_URL: http://localhost:3100
         run: npm run build
