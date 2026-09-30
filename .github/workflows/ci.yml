@@ -162,6 +162,7 @@ jobs:
         env:
           CI: "true"
           BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
+          DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
           TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
         run: npx playwright test ${{ steps.tier.outputs.projects }}
 
