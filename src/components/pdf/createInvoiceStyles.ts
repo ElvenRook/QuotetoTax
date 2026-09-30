@@ -77,6 +77,7 @@ export function createInvoiceStyles(theme: InvoiceTheme) {
       fontWeight: "bold",
       color: brand,
       letterSpacing: 2,
+      lineHeight: t.lineHeights.heading,
     },
     docMeta: {
       fontSize: t.sizes.bodySmall,
@@ -98,6 +99,7 @@ export function createInvoiceStyles(theme: InvoiceTheme) {
       fontSize: t.sizes.h3,
       fontWeight: "bold",
       color: defaultColors.textDark,
+      lineHeight: t.lineHeights.heading,
     },
     descValue: {
       fontSize: t.sizes.body,

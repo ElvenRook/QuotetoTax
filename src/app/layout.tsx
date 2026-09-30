@@ -22,6 +22,7 @@ export const metadata: Metadata = {
   },
   description:
     "Create accurate, professional UK quotations for local service businesses in under a minute.",
+  icons: { icon: "/api/app-branding/icon" },
 };
 
 export const viewport: Viewport = {

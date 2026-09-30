@@ -1,6 +1,6 @@
 import "server-only";
 
-import { PgBoss, type Job } from "pg-boss";
+import { PgBoss, type ConstructorOptions, type Job } from "pg-boss";
 import { log } from "@/lib/log";
 import { sweepAllBusinesses } from "@/server/scheduler";
 
@@ -26,6 +26,11 @@ export const DAILY_SWEEP_JOB = "daily-sweep";
 /** 08:00 UTC — matches the historical external-cron cadence (UTC-hosted). */
 const DAILY_SWEEP_CRON = "0 8 * * *";
 const WORKER_RETRY_MS = 60_000;
+
+/** Polling intervals (seconds). 600 = 10 min, so the DB idles ≥5 min and can scale to zero. */
+export const PG_BOSS_POLLING_INTERVAL_SECONDS = 600;
+/** 10 min notify fallback — same intent. */
+export const PG_BOSS_NOTIFY_POLLING_INTERVAL_SECONDS = 600;
 
 declare global {
   // Survive Next.js hot-reload module re-evaluation (same pattern as broadcast.ts).
@@ -58,7 +63,16 @@ async function connectQueue(): Promise<PgBoss> {
     if (!connectionString) {
       throw new Error("no database URL configured (DATABASE_URL_DIRECT / DATABASE_URL)");
     }
-    const boss = new PgBoss({ connectionString, application_name: "quotetotax-queue" });
+    // Construct PgBoss with long polling intervals so the DB can idle ≥5 min
+    // and scale to zero between polls. The pg-boss runtime reads these from the
+    // config (attorney.js), but the shipped ConstructorOptions type predates them,
+    // so we assert the extended shape explicitly.
+    const boss = new PgBoss({
+      connectionString,
+      application_name: "quotetotax-queue",
+      pollingIntervalSeconds: PG_BOSS_POLLING_INTERVAL_SECONDS,
+      notifyPollingIntervalSeconds: PG_BOSS_NOTIFY_POLLING_INTERVAL_SECONDS,
+    } as ConstructorOptions);
     await boss.start();
     // v12: queues must be declared before send()/work() — idempotent upsert.
     await boss.createQueue(DAILY_SWEEP_JOB);
@@ -87,7 +101,11 @@ export async function startQueueWorker(): Promise<void> {
 
     // Batch handler: jobs arrive as an array; the sweep is idempotent, so one
     // run covers the whole batch (singletonKey keeps batches to one job anyway).
-    await boss.work(DAILY_SWEEP_JOB, async (jobs: Job[]) => {
+    // Poll at long intervals so the DB can scale to zero between polls.
+    await boss.work(DAILY_SWEEP_JOB, {
+      pollingIntervalSeconds: PG_BOSS_POLLING_INTERVAL_SECONDS,
+      notifyPollingIntervalSeconds: PG_BOSS_NOTIFY_POLLING_INTERVAL_SECONDS,
+    }, async (jobs: Job[]) => {
       log("info", "queue.job_started", { job: DAILY_SWEEP_JOB, jobs: jobs.length });
       const result = await sweepAllBusinesses();
       log("info", "queue.job_complete", { job: DAILY_SWEEP_JOB, ...result });

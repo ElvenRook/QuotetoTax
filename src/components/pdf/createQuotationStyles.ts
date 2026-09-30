@@ -95,6 +95,7 @@ export function createQuotationStyles(theme: InvoiceTheme) {
       fontSize: 22,
       fontWeight: "bold",
       color: brand,
+      lineHeight: 1.2,
     },
     docMeta: {
       fontSize: 9,
@@ -120,6 +121,7 @@ export function createQuotationStyles(theme: InvoiceTheme) {
       fontSize: 13,
       fontWeight: "bold",
       color: defaultColors.textDark,
+      lineHeight: 1.4,
     },
     descValue: {
       fontSize: 9,

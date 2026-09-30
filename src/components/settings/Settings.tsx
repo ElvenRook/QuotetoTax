@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ShieldEllipsis, Sparkles, CalendarDays, Bell, Users, Clock, CreditCard, Monitor, Plug, ChevronDown } from "lucide-react";
+import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ShieldEllipsis, Sparkles, CalendarDays, Bell, Users, Clock, CreditCard, Monitor, Plug, ChevronDown, ImagePlus } from "lucide-react";
 import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { PrivacySection } from "@/components/settings/PrivacySection";
@@ -96,10 +96,11 @@ interface BusinessData {
     stripeAccountId: string | null;
     stripeEnabled: boolean;
     bankPaymentReference: string | null;
+    brandColor: string | null;
   };
 }
 
-export function Settings() {
+export function Settings({ canManageAppBranding = false }: { canManageAppBranding?: boolean }) {
   const router = useRouter();
   const cardRef = useRef<HTMLDivElement>(null);
   const [section, setSection] = useState<Section>(() => {
@@ -180,6 +181,7 @@ export function Settings() {
           stripeAccountId: d.settings.stripeAccountId ?? null,
           stripeEnabled: d.settings.stripeEnabled,
           bankPaymentReference: d.settings.bankPaymentReference ?? null,
+          brandColor: d.settings.brandColor ?? null,
         });
       })
       .catch((e) => {
@@ -376,6 +378,15 @@ export function Settings() {
               <Sparkles className="size-4" aria-hidden />
               First-run setup
             </Link>
+            {canManageAppBranding ? (
+              <Link
+                href="/settings/app-branding"
+                className="flex h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+              >
+                <ImagePlus className="size-4" aria-hidden />
+                App branding
+              </Link>
+            ) : null}
           </div>
         </div>
 
@@ -422,6 +433,15 @@ export function Settings() {
               <Sparkles className="size-4" aria-hidden />
               First-run setup
             </Link>
+            {canManageAppBranding ? (
+              <Link
+                href="/settings/app-branding"
+                className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              >
+                <ImagePlus className="size-4" aria-hidden />
+                App branding
+              </Link>
+            ) : null}
           </div>
         </nav>
 

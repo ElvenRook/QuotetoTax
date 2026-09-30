@@ -12,6 +12,7 @@ import { TeamSwitcher, TeamSwitcherMobile } from "@/components/team/TeamSwitcher
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { SessionWarningBanner } from "@/components/layout/SessionWarningBanner";
 import { UserMenu } from "@/components/layout/UserMenu";
+import { AppBrandMark } from "@/components/branding/AppBrandMark";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, permission: "dashboard:visibility" },
@@ -260,14 +261,5 @@ function BottomLink({
 }
 
 function Mark() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-      />
-      <path d="M9 14l2 2 4-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+  return <AppBrandMark className="size-[18px]" />;
 }
