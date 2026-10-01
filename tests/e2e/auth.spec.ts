@@ -205,6 +205,22 @@ test.describe("signin with unverified email", () => {
   });
 });
 
+test.describe("email verification enforcement", () => {
+  // Note: the page/API guards for unverified sessions (requireOrg,
+  // requireOrgPage, /api/events) are covered by tests/integration/rbac-api.test.ts
+  // — better-auth never mints a session for an unverified account
+  // (requireEmailVerification skips auto-sign-in), so e2e cannot construct one
+  // without mutating shared seed data.
+
+  test("the removed email-OTP sign-in endpoint returns 404", async ({ page }) => {
+    await page.context().setExtraHTTPHeaders({ "x-forwarded-for": `10.10.0.${Math.floor(Math.random() * 250) + 1}` });
+    const res = await page.request.post("/api/auth/sign-in/email-otp", {
+      data: { email: "otp-probe@example.com", otp: "123456" },
+    });
+    expect(res.status()).toBe(404);
+  });
+});
+
 test.describe("signin form", () => {
   test("signin form renders with all required fields", async ({ page }) => {
     await page.context().setExtraHTTPHeaders({ "x-forwarded-for": `10.10.0.${Math.floor(Math.random() * 250) + 1}` });
