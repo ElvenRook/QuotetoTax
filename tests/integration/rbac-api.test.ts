@@ -68,6 +68,8 @@ let teamMembersRoute: typeof import("@/app/api/team/[teamId]/members/route");
 let erasureRoute: typeof import("@/app/api/privacy/erasure/route");
 let exportRoute: typeof import("@/app/api/privacy/export/route");
 let auditRoute: typeof import("@/app/api/audit/route");
+let sessionMod: typeof import("@/server/session");
+let eventsRoute: typeof import("@/app/api/events/route");
 
 // Seed fixtures
 interface RbacFixtures {
@@ -150,6 +152,8 @@ beforeAll(async () => {
     erasureRoute,
     exportRoute,
     auditRoute,
+    sessionMod,
+    eventsRoute,
   ] = await Promise.all([
     import("@/server/db").then((m) => m.db),
     import("@/server/rbac"),
@@ -163,6 +167,8 @@ beforeAll(async () => {
     import("@/app/api/privacy/erasure/route"),
     import("@/app/api/privacy/export/route"),
     import("@/app/api/audit/route"),
+    import("@/server/session"),
+    import("@/app/api/events/route"),
   ]);
 
   // ---- Seed two tenants with multiple role members -----------------------
@@ -561,6 +567,51 @@ describe("requireOrg() — session resolution", () => {
     setMockSession(buildSession(orphanUser.id, orphanOrg.id));
     await expect(requireOrgMod.requireOrg()).rejects.toMatchObject({ status: 404 });
   });
+
+  // ---- Email-verification guard (B1) --------------------------------------
+
+  it("requireOrg throws 403 'Email not verified' before any org resolution", async () => {
+    setMockSession({
+      user: { id: fixtures.ownerA, name: "Owner A", email: "o@a.test", emailVerified: false },
+      session: { activeOrganizationId: fixtures.orgA },
+    });
+    await expect(requireOrgMod.requireOrg()).rejects.toMatchObject({
+      status: 403,
+      message: "Email not verified",
+    });
+  });
+
+  it("requireOrgPage redirects an unverified session to /auth/verify-email", async () => {
+    setMockSession({
+      user: { id: fixtures.ownerA, name: "Owner A", email: "o@a.test", emailVerified: false },
+      session: { activeOrganizationId: fixtures.orgA },
+    });
+    const err = await requireOrgMod.requireOrgPage().then(
+      () => null,
+      (e: unknown) => e,
+    );
+    // next/navigation redirect() throws an error whose digest carries the target.
+    expect(String((err as { digest?: string } | null)?.digest ?? err)).toContain(
+      "/auth/verify-email",
+    );
+  });
+
+  it("requireApiUser throws 403 'Email not verified' before 2FA", async () => {
+    setMockSession({
+      user: { id: fixtures.ownerA, name: "Owner A", email: "o@a.test", emailVerified: false },
+      session: { activeOrganizationId: fixtures.orgA },
+    });
+    await expect(sessionMod.requireApiUser()).rejects.toMatchObject({
+      status: 403,
+      message: "Email not verified",
+    });
+  });
+
+  it("requireApiUser passes when emailVerified is undefined (legacy/mocked sessions)", async () => {
+    setMockSession(buildSession(fixtures.ownerA, fixtures.orgA));
+    const result = await sessionMod.requireApiUser();
+    expect(result.user.id).toBe(fixtures.ownerA);
+  });
 });
 
 // =========================================================================
@@ -593,6 +644,18 @@ describe("GET /api/quotations", () => {
     expect(res.status).toBe(401);
   });
 
+  it("unverified session gets 403 'Email not verified' (B1 guard)", async () => {
+    setMockSession({
+      user: { id: fixtures.ownerA, name: "Owner A", email: "o@a.test", emailVerified: false },
+      session: { activeOrganizationId: fixtures.orgA },
+    });
+    const req = makeReq("GET", "http://localhost/api/quotations");
+    const res = await quotationsRoute.GET(req as any);
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.error).toBe("Email not verified");
+  });
+
   it("auto-resolves org when no activeOrganizationId but user owns a business", async () => {
     setMockSession({
       user: { id: fixtures.ownerA, name: "Owner A", email: "o@a.test" },
@@ -613,6 +676,26 @@ describe("GET /api/quotations", () => {
     const req = makeReq("GET", "http://localhost/api/quotations");
     const res = await quotationsRoute.GET(req as any);
     expect(res.status).toBe(400);
+  });
+});
+
+// ---- GET /api/events (lightweight SSE auth) ------------------------------
+
+describe("GET /api/events", () => {
+  it("unauthenticated gets 401", async () => {
+    setMockSession(undefined);
+    const res = await eventsRoute.GET();
+    expect(res.status).toBe(401);
+  });
+
+  it("unverified session gets 403 before opening the stream (B1 guard)", async () => {
+    setMockSession({
+      user: { id: fixtures.ownerA, name: "Owner A", email: "o@a.test", emailVerified: false },
+      session: { activeOrganizationId: fixtures.orgA },
+    });
+    const res = await eventsRoute.GET();
+    expect(res.status).toBe(403);
+    expect(await res.text()).toBe("Email not verified");
   });
 });
 

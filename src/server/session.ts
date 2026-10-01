@@ -56,9 +56,12 @@ export async function getSession(): Promise<SessionResult | null> {
 /**
  * Email verification enforcement
  * ---------------------------------------------------------------------------
- * requireEmailVerification only blocks Better Auth sign-*in* — signup with
- * autoSignIn still mints a session for an unverified user (and stale/forged
- * cookies reach the layout unchecked). These guards close that gap.
+ * requireEmailVerification only blocks Better Auth sign-*in* — and because
+ * better-auth also skips auto-sign-in whenever it is set, sign-up never mints
+ * a session either. Unverified sessions can still exist all the same: a
+ * change-email flips the user back to emailVerified=false while the session
+ * stays live, and stale/forged cookies reach the layout unchecked. These
+ * guards close that gap.
  *
  * Only an explicit `emailVerified === false` blocks: a missing/undefined
  * value (mocked sessions in tests, legacy rows) passes, so guards stay
