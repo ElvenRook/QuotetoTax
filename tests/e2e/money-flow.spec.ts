@@ -63,9 +63,14 @@ test("money-flow journey: client → quotation → accepted → invoice → paid
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByLabel("Payment amount")).toBeVisible();
 
-  // Invoice from job costs: line £100 + 25% material markup = £125 net,
-  // + 20% VAT = £150.00 total — pay it off in full.
-  await fillStable(page.getByLabel("Payment amount"), "150");
+  // The invoice total depends on the business's material markup setting
+  // (0% on a fresh DB, 25% on the shared Neon test DB), so never hardcode
+  // the amount — read the outstanding balance and pay exactly that.
+  // Overpayments are rejected server-side.
+  const outstandingText = await page.getByText(/still outstanding/).textContent();
+  const outstanding = outstandingText?.match(/£([\d,]+\.\d{2})\s+still outstanding/)?.[1];
+  expect(outstanding, "outstanding balance should be visible before payment").toBeTruthy();
+  await fillStable(page.getByLabel("Payment amount"), outstanding!.replace(/,/g, ""));
   await page.getByLabel("Payment amount").press("Tab");
   await expect(page.getByRole("button", { name: "Record payment" })).toBeEnabled();
   await page.getByRole("button", { name: "Record payment" }).click();

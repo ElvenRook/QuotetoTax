@@ -78,11 +78,12 @@ jobs:
   e2e:
     name: e2e · cross-browser
     runs-on: ubuntu-latest
-    # Healthy full-matrix runs finish in 40-46m. When the shared Neon compute
-    # (aws-eu-west-2, 0.25-2 CU) is slow from the runner, per-test waits stretch
-    # and retries pile up — runs 36264608501 and 36271436400 were both cancelled
-    # at 90m mid-suite, which reports no summary at all. 150m lets a degraded run
-    # finish (and fail with real errors) instead of dying silently.
+    # CI-local Postgres 18 (same major as Neon) — same service block as the
+    # checks job. scripts/e2e-setup.ps1 and playwright.config.ts read job env
+    # as-is (env-first precedence), so no script changes were needed. The old
+    # 150m timeout existed purely to survive degraded cross-region Neon runs
+    # (cancelled at 90m mid-suite, reporting no summary); localhost removes
+    # that failure mode, so 60m is ample headroom.
     #
     # Cost tiering (GitHub Actions budget is capped): the job always reports the
     # required "e2e · cross-browser" check, but the heavy steps inside are tiered
@@ -91,7 +92,25 @@ jobs:
     # else-branch keeps a full 6-project sweep should a push trigger ever return).
     # Tiers are step-level `if`s on purpose: matrix jobs would rename the check
     # and break the branch ruleset.
-    timeout-minutes: 150
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: quottotax_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/quottotax_ci
+      DATABASE_URL_DIRECT: postgresql://postgres:postgres@localhost:5432/quottotax_ci
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/quottotax_ci
     steps:
       # fetch-depth 0 so the docs-only tier can diff against the PR base branch
       - uses: actions/checkout@v4
@@ -136,12 +155,6 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Derive DATABASE_URL_DIRECT
-        if: steps.tier.outputs.run_tests == 'true'
-        env:
-          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
-        run: echo "DATABASE_URL_DIRECT=$(echo "$TEST_DATABASE_URL" | sed 's/-pooler\././')" >> "$GITHUB_ENV"
-
       - name: Install dependencies
         if: steps.tier.outputs.run_tests == 'true'
         run: npm ci
@@ -170,16 +183,12 @@ jobs:
         if: steps.tier.outputs.run_tests == 'true'
         env:
           BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
-          DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
-          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
         run: pwsh -File scripts/e2e-setup.ps1
 
       - name: Build
         if: steps.tier.outputs.run_tests == 'true'
         env:
           BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
-          DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
-          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
           APP_URL: http://localhost:3100
         run: npm run build
 
@@ -188,8 +197,6 @@ jobs:
         env:
           CI: "true"
           BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
-          DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
-          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
         run: npx playwright test ${{ steps.tier.outputs.projects }}
 
       - name: Upload Playwright report
