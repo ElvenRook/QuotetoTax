@@ -136,6 +136,18 @@ jobs:
         if: steps.tier.outputs.run_tests == 'true'
         run: npx prisma generate
 
+      # Browsers (~150 MB per engine) are the e2e job's biggest uncached cost.
+      # On a hit the download is skipped; --with-deps still runs to keep OS
+      # packages in sync with the pinned Playwright version.
+      - name: Cache Playwright browsers
+        if: steps.tier.outputs.run_tests == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+
       - name: Install Playwright browsers
         if: steps.tier.outputs.run_tests == 'true'
         run: npx playwright install --with-deps ${{ steps.tier.outputs.browsers }}

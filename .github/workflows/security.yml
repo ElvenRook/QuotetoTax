@@ -1,9 +1,14 @@
 name: security
 
+# PR-only: the content-identical push scan on main duplicated every PR run —
+# the strict ruleset already guarantees squash-merges land only on green PRs.
 on:
-  push:
-    branches: [main]
   pull_request:
+
+# Rapid pushes to the same PR otherwise queue duplicate scans; cancel the old run.
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -27,10 +32,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Pinned Node only — npm audit reads package.json + package-lock.json,
+      # not node_modules, so the install (the slowest step) is skipped entirely.
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
       # Fail the build on high/critical vulnerabilities in production deps.
       - run: npm audit --audit-level=high --omit=dev
