@@ -45,7 +45,27 @@ jobs:
       DATABASE_URL_DIRECT: postgresql://postgres:postgres@localhost:5432/quottotax_ci
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/quottotax_ci
     steps:
+      # fetch-depth 0 so the docs-only tier can diff against the PR base branch
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Docs-only PRs (docs/** or root *.md, nothing else) keep lint + typecheck
+      # as cheap insurance but skip the Test and audit steps — mirrors the e2e
+      # job's docs tier. Step-level `if`s on purpose: the required check name
+      # must never change.
+      - name: Determine checks tier
+        id: tier
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          docs_only=false
+          if [ "$EVENT" = "pull_request" ] && [ -z "$(git diff --name-only "origin/$BASE_REF...HEAD" | grep -vE '^(docs/|[^/]+\.md$)' || true)" ]; then
+            docs_only=true
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "tier: docs_only=$docs_only"
 
       - uses: actions/setup-node@v4
         with:
@@ -68,11 +88,13 @@ jobs:
         run: npm run typecheck
 
       - name: Test
+        if: steps.tier.outputs.docs_only != 'true'
         env:
           BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
         run: npm run test -- --hookTimeout=300000
 
       - name: Dependency audit
+        if: steps.tier.outputs.docs_only != 'true'
         run: npm run audit
 
   e2e:
