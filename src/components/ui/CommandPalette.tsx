@@ -22,6 +22,7 @@ import {
   ClipboardList,
   Users,
   CircleHelp,
+  BookOpen,
   Settings,
   Plus,
   Sun,
@@ -93,6 +94,7 @@ export function CommandPalette() {
     { id: "nav-self-assessment", label: "Self Assessment", category: "Navigation", icon: <ClipboardList className="size-4" />, action: () => navigate("/self-assessment"), keywords: ["tax", "hmrc", "return"] },
     { id: "nav-clients", label: "Clients", category: "Navigation", icon: <Users className="size-4" />, action: () => navigate("/clients"), keywords: ["customers", "contacts"] },
     { id: "nav-help", label: "Help & Guides", category: "Navigation", icon: <CircleHelp className="size-4" />, action: () => navigate("/help"), keywords: ["support", "docs"] },
+    { id: "nav-getting-started", label: "Getting Started Guide", category: "Navigation", icon: <BookOpen className="size-4" />, action: () => navigate("/help/getting-started"), keywords: ["guide", "onboarding", "tutorial", "help", "docs", "new"] },
     { id: "nav-settings", label: "Settings", category: "Navigation", icon: <Settings className="size-4" />, action: () => navigate("/settings"), keywords: ["config", "preferences"] },
 
     // Quick Actions

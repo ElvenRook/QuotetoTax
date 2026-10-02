@@ -30,6 +30,7 @@ export const APP_SCREENS = [
   "/settings",
   "/settings/team",
   "/help",
+  "/help/getting-started",
   "/privacy",
   "/terms",
 ];

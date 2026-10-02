@@ -34,6 +34,13 @@ describe("OnboardingPage wizard", () => {
     expect(screen.getByLabelText("Business name")).toBeTruthy();
   });
 
+  it("links to the getting started guide from the welcome splash", () => {
+    render(<OnboardingPage />);
+
+    const link = screen.getByRole("link", { name: /Read the getting started guide/ });
+    expect(link.getAttribute("href")).toBe("/help/getting-started");
+  });
+
   it("submits the business details, then offers the integrations step", async () => {
     const user = userEvent.setup();
     vi.mocked(clientApi).mockResolvedValue({ ok: true, data: {} } as never);

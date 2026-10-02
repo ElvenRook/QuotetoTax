@@ -41,6 +41,7 @@
     "@react-pdf/renderer": "^4.6.0",
     "@sentry/nextjs": "^11.0.0",
     "@tailwindcss/postcss": "^4",
+    "@tailwindcss/typography": "^0.5.20",
     "archiver": "^8.0.0",
     "better-auth": "^1.7.6",
     "clsx": "^2.1.1",

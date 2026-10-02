@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Markdown typography: `prose` classes used by MarkdownRenderer/MarkdownEditor
+   and the getting-started guide (GuideMarkdown) were dead without this plugin. */
+@plugin "@tailwindcss/typography";
+
 /* Skill/markdown docs ship example class names — keep them out of the bundle
    (e.g. min-w-[800px] from .opencode/skills examples was being emitted). */
 @source not "../../.opencode";
