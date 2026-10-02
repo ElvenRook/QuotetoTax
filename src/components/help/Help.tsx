@@ -92,6 +92,14 @@ export function Help() {
                 </li>
               ))}
             </ul>
+            {a.id === "getting-started" ? (
+              <a
+                href="/help/getting-started"
+                className="mt-4 inline-flex min-h-11 items-center text-sm font-medium text-primary-700 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-300"
+              >
+                Read the full guide →
+              </a>
+            ) : null}
           </Card>
         ))}
       </div>

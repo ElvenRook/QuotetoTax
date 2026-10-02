@@ -1,5 +1,7 @@
 # QuotetoTax — Agent Instructions
 
+> **Master blueprint:** `docs/master-blueprint.md` is the product/architecture/functional source of truth (product definition, deterministic-calculation rules, AI limits, security/testing philosophy, compliance posture). Read it before non-trivial feature work; if a requested change conflicts with it, flag the conflict first (blueprint §99).
+
 ## Quick Reference
 
 | Task | Command |
@@ -206,6 +208,8 @@ What rotating the secret DOES break — check both before rotating in production
 ## Key Files to Know
 
 | File | Purpose |
+| `docs/master-blueprint.md` | Master product/architecture blueprint (§1–100) — behavioural baseline for agents |
+| `docs/getting-started.md` | **User-facing** Getting Started guide — rendered at `/help/getting-started` (`src/server/guide.ts`); keep in sync when onboarding/quote→invoice flows change |
 | `prisma/schema.prisma` | Full data model + money conventions |
 | `src/proxy.ts` | Route protection, CSP emission, `x-request-id` (replaces middleware) |
 | `src/lib/csp.ts` | Per-request nonce-based CSP builder |

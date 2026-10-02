@@ -587,6 +587,12 @@ export default function OnboardingPage() {
           <Button type="button" onClick={() => setStep("details")} className="w-full" fullWidth>
             Get started <ArrowRight className="size-4" aria-hidden />
           </Button>
+          <a
+            href="/help/getting-started"
+            className="mt-3 flex min-h-11 items-center justify-center text-sm font-medium text-primary-700 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-300"
+          >
+            Read the getting started guide
+          </a>
         </div>
       </Card>
     );
