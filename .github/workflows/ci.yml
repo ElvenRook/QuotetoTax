@@ -21,6 +21,29 @@ jobs:
     name: lint · typecheck · test · audit
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # CI-local Postgres 18 (same major as Neon): the 9 DB-backed suites each run
+    # prisma db push against the DB, and cross-region Neon DDL (~75ms RTT from
+    # the US runner) turned that into ~2 min per suite — 97% of the old Test
+    # step. On localhost the same pushes finish in seconds. Job env exists only
+    # on this runner, so local dev (.env) and test-db.ts precedence are untouched.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: quottotax_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/quottotax_ci
+      DATABASE_URL_DIRECT: postgresql://postgres:postgres@localhost:5432/quottotax_ci
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/quottotax_ci
     steps:
       - uses: actions/checkout@v4
 
@@ -29,11 +52,6 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Derive DATABASE_URL_DIRECT
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: echo "DATABASE_URL_DIRECT=$(echo "$DATABASE_URL" | sed 's/-pooler\././')" >> "$GITHUB_ENV"
-
       - name: Install dependencies
         run: npm ci
 
@@ -41,8 +59,6 @@ jobs:
         run: npx prisma generate
 
       - name: Validate Prisma schema
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: npx prisma validate
 
       - name: Lint
@@ -53,8 +69,6 @@ jobs:
 
       - name: Test
         env:
-          DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
-          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
           BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
         run: npm run test -- --hookTimeout=300000
 
