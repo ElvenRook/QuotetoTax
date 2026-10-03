@@ -93,6 +93,11 @@ jobs:
           BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-0123456789
         run: npm run test -- --hookTimeout=300000
 
+      # Production deps only — same scope as security.yml's dependency-audit
+      # job (it must keep failing on high/critical prod vulns). A dev-tree
+      # advisory with no upstream fix would otherwise block every PR repo-wide
+      # (GHSA-vfj7-8cjw-p6xm, range updated to `*` on 2026-10-02); full-tree
+      # scans stay available locally via `npm run security:audit`.
       - name: Dependency audit
         if: steps.tier.outputs.docs_only != 'true'
         run: npm run audit
