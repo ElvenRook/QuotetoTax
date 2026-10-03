@@ -190,7 +190,7 @@ jobs:
       # packages in sync with the pinned Playwright version.
       - name: Cache Playwright browsers
         if: steps.tier.outputs.run_tests == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
