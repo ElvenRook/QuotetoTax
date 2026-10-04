@@ -9,7 +9,7 @@
  * multiple times without side effects.
  */
 import { PrismaClient } from "@prisma/client";
-import { parseReminderConfig } from "@/lib/reminder-config";
+import { parseReminderConfig, channelSendsEmail, channelSendsSms } from "@/lib/reminder-config";
 
 const db = new PrismaClient();
 
@@ -67,19 +67,25 @@ async function scheduleRemindersForInvoice(businessId: string, invoiceId: string
   if (!invoice || !invoice.dueAt) return null;
   if (invoice.status !== "OVERDUE") return null;
 
-  if (invoice.clientId) {
-    const client = await db.client.findFirst({
-      where: { id: invoice.clientId, businessId },
-      select: { emailChaserOptOut: true },
-    });
-    if (client?.emailChaserOptOut) return null;
-  }
-
   const settings = await db.businessSettings.findFirst({
     where: { businessId },
     select: { reminderConfigJson: true },
   });
   const config = parseReminderConfig(settings?.reminderConfigJson);
+
+  // Channel eligibility — only schedule when a configured channel can reach
+  // this client (transport is validated again at send time).
+  if (invoice.clientId) {
+    const client = await db.client.findFirst({
+      where: { id: invoice.clientId, businessId },
+      select: { email: true, phone: true, mobile: true, emailChaserOptOut: true, smsChaserOptOut: true },
+    });
+    const emailOk = channelSendsEmail(config.channel) && !!client?.email && !client.emailChaserOptOut;
+    const phone = client?.mobile?.trim() || client?.phone?.trim() || null;
+    const smsOk = channelSendsSms(config.channel) && !!phone && !client?.smsChaserOptOut;
+    if (!emailOk && !smsOk) return null;
+  }
+
   const firstInterval = config.intervalDays[0] ?? 7;
 
   const nextSendAt = new Date(invoice.dueAt);

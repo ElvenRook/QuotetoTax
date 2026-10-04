@@ -695,6 +695,8 @@ model Client {
   customValues      Json?
   // PECR/UK GDPR: client opted out of AI-generated payment chaser emails.
   emailChaserOptOut Boolean      @default(false)
+  // Client opted out of automated SMS chasers/reminders (service messages).
+  smsChaserOptOut   Boolean      @default(false)
   // Client Self-Service Portal — when enabled, the client can log in via magic
   // link and view their own quotations, invoices and calendar events.
   portalEnabled     Boolean      @default(false)
@@ -837,11 +839,13 @@ model Quotation {
   aiReviewedAt       DateTime?
   aiReviewedBy       String?
 
-  // Customer acceptance tracking (e-signature via share links)
+  // Customer acceptance tracking (e-signature via share links or the portal)
   customerAcceptedAt    DateTime?
   customerDeclinedAt    DateTime?
   customerDeclineReason String?
+  customerAcceptedByName String? // customer typed name as e-signature
   acceptanceToken       String?   @unique
+  signedPdfPath         String? // path to signed PDF in storage
 
   // UK Consumer Contracts Regulations 2013: express request to start work early
   earlyStartConsent   Boolean   @default(false)
@@ -912,6 +916,7 @@ model Quotation {
   calendarEvents CalendarEvent[]
   purchaseOrders PurchaseOrder[]
   certificates   Certificate[]
+  reminderSchedules ReminderSchedule[]
 
   @@unique([businessId, quoteNumber])
   @@index([businessId, status])
@@ -1434,6 +1439,10 @@ model CalendarEvent {
   arrivalLongitude  Float?
   departureLatitude Float?
   departureLongitude Float?
+  // Appointment SMS idempotency — stamped when the day-before / morning-of
+  // customer reminder has been attempted (see appointment-sms.ts).
+  smsDayBeforeSentAt  DateTime?
+  smsMorningOfSentAt  DateTime?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
 
@@ -2080,9 +2089,12 @@ model ReminderSchedule {
   businessId     String
   business       Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
   organizationId String?
-  organization   Organization?   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  invoiceId      String
-  invoice        Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  organization   Organization?  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  // Exactly one of invoiceId / quotationId is set: invoice chaser vs quote follow-up.
+  invoiceId      String?
+  invoice        Invoice?       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  quotationId    String?
+  quotation      Quotation?     @relation(fields: [quotationId], references: [id], onDelete: Cascade)
   status         ReminderStatus @default(ACTIVE)
   intervalDays   Int // days between reminders (e.g. 7)
   maxReminders   Int            @default(3)
@@ -2094,6 +2106,7 @@ model ReminderSchedule {
 
   @@index([businessId, status, nextSendAt])
   @@index([invoiceId])
+  @@index([quotationId])
   @@index([organizationId])
 }
 

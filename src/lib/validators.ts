@@ -186,6 +186,7 @@ export const clientSchema = z.object({
   vatNumber: nullableText(32),
   notes: nullableText(4000),
   emailChaserOptOut: z.boolean().optional(),
+  smsChaserOptOut: z.boolean().optional(),
   portalEnabled: z.boolean().optional(),
 });
 

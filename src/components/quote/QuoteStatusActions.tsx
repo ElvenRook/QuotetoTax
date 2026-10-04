@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Send, CheckCircle2, XCircle, Archive, Clock, Copy, Briefcase, Mail, RefreshCw } from "lucide-react";
 import type { QuoteDto } from "@/server/quotations";
@@ -45,9 +45,32 @@ export function QuoteStatusActions({ quote }: Props) {
   const [creatingJob, setCreatingJob] = useState(false);
   const [followingUp, setFollowingUp] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [followUpSchedule, setFollowUpSchedule] = useState<{ nextSendAt: string; sentCount: number; maxReminders: number } | null>(null);
 
   const actions = ACTION_BY_STATUS[quote.status] ?? [];
   const needsStartDate = !quote.startDate;
+
+  // Surface the automated follow-up schedule while the quote is SENT.
+  // (Render gating on quote.status below means no state reset is needed when
+  // the quote leaves SENT — SENT is a one-way transition.)
+  useEffect(() => {
+    if (quote.status !== "SENT") return;
+    let cancelled = false;
+    clientApi<{ reminders: Array<{ status: string; nextSendAt: string; sentCount: number; maxReminders: number }> }>(
+      `/api/quotations/${quote.id}/reminders`,
+    )
+      .then((data) => {
+        if (cancelled) return;
+        const active = data.reminders.find((r) => r.status === "ACTIVE");
+        setFollowUpSchedule(active ?? null);
+      })
+      .catch(() => {
+        // schedule visibility is best-effort
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [quote.id, quote.status]);
 
   async function change(to: QuoteStatus) {
     const confirmMsg =
@@ -195,6 +218,12 @@ export function QuoteStatusActions({ quote }: Props) {
         >
           Send follow-up
         </Button>
+      ) : null}
+      {quote.status === "SENT" && followUpSchedule ? (
+        <p className="w-full text-xs text-slate-500" data-testid="followup-schedule-note">
+          Automatic follow-up {followUpSchedule.sentCount}/{followUpSchedule.maxReminders} scheduled for{" "}
+          {new Date(followUpSchedule.nextSendAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.
+        </p>
       ) : null}
       {quote.aiWarningsJson ? (
         <p role="status" className="w-full rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700" data-testid="ai-pending-note">

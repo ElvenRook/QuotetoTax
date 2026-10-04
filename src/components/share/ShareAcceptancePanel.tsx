@@ -7,7 +7,15 @@ import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 
 interface ShareAcceptancePanelProps {
-  token: string;
+  /** Share-link token — used to build the default `/api/share/...` endpoints. */
+  token?: string;
+  /** Override the sign endpoint (portal passes its own session-authed route). */
+  signEndpoint?: string;
+  /** Override the decline endpoint (portal passes its own session-authed route). */
+  declineEndpoint?: string;
+  /** Called after a successful sign/decline — e.g. router.refresh() so the
+   *  server-rendered status badge flips. */
+  onSuccess?: () => void;
   documentType: "QUOTATION" | "INVOICE" | "CREDIT_NOTE" | "CERTIFICATE";
   status: string;
   customerAcceptedAt: string | null;
@@ -23,6 +31,9 @@ interface ShareAcceptancePanelProps {
 
 export function ShareAcceptancePanel({
   token,
+  signEndpoint,
+  declineEndpoint,
+  onSuccess,
   documentType,
   status,
   customerAcceptedAt,
@@ -85,6 +96,9 @@ export function ShareAcceptancePanel({
   return (
     <AcceptanceForm
       token={token}
+      signEndpoint={signEndpoint}
+      declineEndpoint={declineEndpoint}
+      onSuccess={onSuccess}
       termsAndConditions={termsAndConditions}
       showCancellationNotice={showCancellationNotice}
       businessName={businessName}
@@ -96,13 +110,19 @@ export function ShareAcceptancePanel({
 
 function AcceptanceForm({
   token,
+  signEndpoint,
+  declineEndpoint,
+  onSuccess,
   termsAndConditions,
   showCancellationNotice,
   businessName,
   businessEmail,
   businessAddress,
 }: {
-  token: string;
+  token?: string;
+  signEndpoint?: string;
+  declineEndpoint?: string;
+  onSuccess?: () => void;
   termsAndConditions: string | null;
   showCancellationNotice: boolean;
   businessName: string;
@@ -141,7 +161,7 @@ function AcceptanceForm({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/share/${token}/sign`, {
+      const res = await fetch(signEndpoint ?? `/api/share/${token}/sign`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -156,6 +176,7 @@ function AcceptanceForm({
         return;
       }
       setSuccess({ type: "accepted" });
+      onSuccess?.();
     } catch {
       setError("Network error. Please try again.");
     } finally {
@@ -167,7 +188,7 @@ function AcceptanceForm({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/share/${token}/decline`, {
+      const res = await fetch(declineEndpoint ?? `/api/share/${token}/decline`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -181,6 +202,7 @@ function AcceptanceForm({
         return;
       }
       setSuccess({ type: "declined" });
+      onSuccess?.();
     } catch {
       setError("Network error. Please try again.");
     } finally {

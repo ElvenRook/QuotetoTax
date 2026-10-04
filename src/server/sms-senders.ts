@@ -161,7 +161,7 @@ export async function sendInvoiceSms(
   });
 }
 
-/** Send a payment reminder SMS. */
+/** Send a payment reminder SMS (best-effort — returns null when unconfigured/failed). */
 export async function sendPaymentReminderSms(
   businessId: string,
   invoiceId: string,
@@ -169,9 +169,9 @@ export async function sendPaymentReminderSms(
   invoiceNumber: string,
   totalPence: number,
   shareUrl: string,
-): Promise<void> {
+): Promise<{ record: { id: string } } | null> {
   const body = `Friendly reminder: invoice ${invoiceNumber} for ${formatPenceAsGBP(totalPence)} is due. Pay here: ${shareUrl}`;
-  await sendSmsAndRecord({
+  return sendSmsAndRecord({
     businessId,
     invoiceId,
     to: clientPhone,
@@ -198,5 +198,50 @@ export async function sendQuoteSms(
     body,
     throwOnFailure: true,
     logLabel: "quote-send",
+  });
+}
+
+/** Automated follow-up chaser for a sent quotation (sweep-driven, best-effort). */
+export async function sendQuoteFollowUpSms(
+  businessId: string,
+  quotationId: string,
+  clientPhone: string,
+  quoteNumber: string,
+  totalPence: number,
+  shareUrl: string,
+): Promise<{ record: { id: string } } | null> {
+  const body = `Just following up on quotation ${quoteNumber} for ${formatPenceAsGBP(totalPence)}. Any questions? View it here: ${shareUrl}`;
+  return sendSmsAndRecord({
+    businessId,
+    quotationId,
+    to: clientPhone,
+    body,
+    throwOnFailure: false,
+    logLabel: "quote-follow-up",
+  });
+}
+
+/** Appointment reminder SMS to the customer (day-before / morning-of). */
+export async function sendAppointmentSms(
+  businessId: string,
+  opts: {
+    quotationId?: string | null;
+    clientPhone: string;
+    businessName: string;
+    title: string;
+    /** Human label for the slot, e.g. "Sat 5 Oct at 09:00". */
+    whenLabel: string;
+    location?: string | null;
+  },
+): Promise<{ record: { id: string } } | null> {
+  const locationLine = opts.location ? ` Location: ${opts.location}.` : "";
+  const body = `${opts.businessName}: reminder — "${opts.title}" on ${opts.whenLabel}.${locationLine} Reply to this number if you need to rearrange.`;
+  return sendSmsAndRecord({
+    businessId,
+    quotationId: opts.quotationId ?? undefined,
+    to: opts.clientPhone,
+    body,
+    throwOnFailure: false,
+    logLabel: "appointment-reminder",
   });
 }
