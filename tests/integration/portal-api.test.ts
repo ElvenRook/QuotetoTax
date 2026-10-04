@@ -1,6 +1,24 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
 import { createPgTestDb } from "../helpers/test-db";
+
+// PDF rendering and file storage are irrelevant to acceptance logic here:
+// mock both so the sign flow stays hermetic (no react-pdf render, no disk I/O).
+vi.mock("@/server/pdf", () => ({
+  renderQuotePdf: vi.fn(async () => Buffer.from("%PDF-1.4 test")),
+  renderSignedQuotePdf: vi.fn(async () => Buffer.from("%PDF-1.4 signed test")),
+  renderInvoicePdf: vi.fn(async () => Buffer.from("%PDF-1.4 test")),
+  renderCreditNotePdf: vi.fn(async () => Buffer.from("%PDF-1.4 test")),
+  renderPurchaseOrderPdf: vi.fn(async () => Buffer.from("%PDF-1.4 test")),
+  renderCertificatePdf: vi.fn(async () => Buffer.from("%PDF-1.4 test")),
+}));
+vi.mock("@/server/storage", () => ({
+  getStorageDir: vi.fn(async () => "/tmp"),
+  attachmentRelativePath: vi.fn(() => "b/q/file.bin"),
+  saveAttachmentFile: vi.fn(async () => "b1/q1/signed.pdf"),
+  readAttachmentFile: vi.fn(async () => Buffer.from("%PDF-1.4 test")),
+  deleteAttachmentFile: vi.fn(async () => {}),
+}));
 
 const testDb = createPgTestDb("portal_api");
 process.env.WEBHOOK_SECRET = "portal-api-test-webhook-secret";
@@ -593,5 +611,241 @@ describe("portal edge cases", () => {
     await expect(
       portalQueries.getPortalDashboard("non-existent-client", fixtures.businessA),
     ).rejects.toThrow("Client not found");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Customer acceptance — portal session context (Phase B)
+// ---------------------------------------------------------------------------
+
+describe("portal quotation acceptance", () => {
+  let sharesAccept: typeof import("@/server/shares-accept");
+  let reminders: typeof import("@/server/reminders");
+
+  const portalCtxA = {
+    clientId: "",
+    businessId: "",
+    organizationId: "portal-org-a",
+  };
+
+  beforeAll(async () => {
+    [sharesAccept, reminders] = await Promise.all([
+      import("@/server/shares-accept"),
+      import("@/server/reminders"),
+    ]);
+    portalCtxA.clientId = fixtures.clientA;
+    portalCtxA.businessId = fixtures.businessA;
+  });
+
+  async function createSentQuote(quoteNumber: string): Promise<string> {
+    const q = await db.quotation.create({
+      data: {
+        businessId: fixtures.businessA,
+        organizationId: "portal-org-a",
+        clientId: fixtures.clientA,
+        quoteNumber,
+        title: "Portal acceptance test",
+        status: "SENT",
+        sentAt: new Date(Date.now() - 86_400_000),
+        grandTotalPence: 100000n,
+        createdById: (await db.business.findFirstOrThrow({ where: { id: fixtures.businessA } })).ownerId,
+      },
+    });
+    return q.id;
+  }
+
+  it("signs a SENT quotation from the portal session (full acceptance side effects)", async () => {
+    const quoteId = await createSentQuote("QT-PORTAL-ACCEPT-1");
+
+    const result = await sharesAccept.portalSignQuote(portalCtxA, quoteId, {
+      name: "Alice Carter",
+      signatureDataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==",
+      ipAddress: "203.0.113.9",
+      userAgent: "vitest",
+      earlyStartConsent: true,
+    });
+
+    expect(result.status).toBe("ACCEPTED");
+    expect(result.acceptedByName).toBe("Alice Carter");
+    expect(result.signedPdfPath).toBe("b1/q1/signed.pdf");
+
+    const after = await db.quotation.findUniqueOrThrow({ where: { id: quoteId } });
+    expect(after.status).toBe("ACCEPTED");
+    expect(after.customerAcceptedAt).toBeInstanceOf(Date);
+    expect(after.customerAcceptedByName).toBe("Alice Carter");
+    expect(after.acceptedAt).toBeInstanceOf(Date); // lifecycle parity with owner path
+    expect(after.signedPdfPath).toBe("b1/q1/signed.pdf");
+    expect(after.acceptanceToken).toBeNull(); // portal has no share token
+    expect(after.earlyStartConsent).toBe(true);
+    expect(after.earlyStartConsentIp).toBe("203.0.113.9");
+    expect(after.earlyStartConsentAt).toBeInstanceOf(Date);
+  });
+
+  it("404s when signing a quotation that belongs to another client", async () => {
+    const foreignQuote = await db.quotation.create({
+      data: {
+        businessId: fixtures.businessB,
+        organizationId: "portal-org-b",
+        clientId: fixtures.clientB,
+        quoteNumber: "QT-PORTAL-FOREIGN",
+        title: "Not yours",
+        status: "SENT",
+        createdById: (await db.business.findFirstOrThrow({ where: { id: fixtures.businessB } })).ownerId,
+      },
+    });
+
+    await expect(
+      sharesAccept.portalSignQuote(portalCtxA, foreignQuote.id, {
+        name: "Alice",
+        signatureDataUrl: "data:image/png;base64,AAAA",
+      }),
+    ).rejects.toThrow("Quotation not found");
+  });
+
+  it("409s on double acceptance", async () => {
+    const quoteId = await createSentQuote("QT-PORTAL-ACCEPT-2");
+
+    await sharesAccept.portalSignQuote(portalCtxA, quoteId, {
+      name: "Alice Carter",
+      signatureDataUrl: "data:image/png;base64,AAAA",
+    });
+
+    await expect(
+      sharesAccept.portalSignQuote(portalCtxA, quoteId, {
+        name: "Alice Carter",
+        signatureDataUrl: "data:image/png;base64,AAAA",
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("declines from the portal with GDPR retention stamp and cancels follow-ups", async () => {
+    const quoteId = await createSentQuote("QT-PORTAL-DECLINE-1");
+
+    await reminders.scheduleFollowUpsForQuotation(fixtures.businessA, quoteId);
+    expect(
+      await db.reminderSchedule.count({ where: { quotationId: quoteId, status: "ACTIVE" } }),
+    ).toBeGreaterThan(0);
+
+    const result = await sharesAccept.portalDeclineQuote(portalCtxA, quoteId, {
+      name: "Alice",
+      reason: "Out of budget",
+      ipAddress: "203.0.113.9",
+      userAgent: "vitest",
+    });
+    expect(result.status).toBe("REJECTED");
+
+    const after = await db.quotation.findUniqueOrThrow({ where: { id: quoteId } });
+    expect(after.status).toBe("REJECTED");
+    expect(after.customerDeclinedAt).toBeInstanceOf(Date);
+    expect(after.customerDeclineReason).toBe("Out of budget");
+    expect(after.rejectedAt).toBeInstanceOf(Date);
+    expect(after.retainedUntil).toBeInstanceOf(Date);
+
+    // Follow-up cancellation is fire-and-forget — poll briefly for it.
+    let active = -1;
+    for (let i = 0; i < 40; i++) {
+      active = await db.reminderSchedule.count({ where: { quotationId: quoteId, status: "ACTIVE" } });
+      if (active === 0) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(active).toBe(0);
+    expect(
+      await db.reminderSchedule.count({ where: { quotationId: quoteId, status: "CANCELLED" } }),
+    ).toBeGreaterThan(0);
+  });
+
+  it("409s when declining after acceptance", async () => {
+    const quoteId = await createSentQuote("QT-PORTAL-DECLINE-2");
+
+    await sharesAccept.portalSignQuote(portalCtxA, quoteId, {
+      name: "Alice",
+      signatureDataUrl: "data:image/png;base64,AAAA",
+    });
+
+    await expect(sharesAccept.portalDeclineQuote(portalCtxA, quoteId, { reason: "no" })).rejects.toMatchObject({
+      status: 409,
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Customer acceptance — share-link path regression (refactored shared core)
+// ---------------------------------------------------------------------------
+
+describe("share-link quotation acceptance (regression)", () => {
+  let shares: typeof import("@/server/shares");
+
+  beforeAll(async () => {
+    shares = await import("@/server/shares");
+  });
+
+  it("declines via share link: lifecycle stamps, retention and link audit fields", async () => {
+    const ownerA = await db.business.findFirstOrThrow({ where: { id: fixtures.businessA } });
+    const q = await db.quotation.create({
+      data: {
+        businessId: fixtures.businessA,
+        organizationId: "portal-org-a",
+        clientId: fixtures.clientA,
+        quoteNumber: "QT-PORTAL-SHARE-1",
+        title: "Share decline test",
+        status: "SENT",
+        createdById: ownerA.ownerId,
+      },
+    });
+
+    const { token } = await shares.createShareLink(fixtures.businessA, { quotationId: q.id });
+    const result = await shares.declineQuote(token, {
+      name: "Alice",
+      reason: "Too expensive",
+      ipAddress: "203.0.113.9",
+      userAgent: "vitest",
+    });
+    expect(result.status).toBe("REJECTED");
+
+    const after = await db.quotation.findUniqueOrThrow({ where: { id: q.id } });
+    expect(after.status).toBe("REJECTED");
+    expect(after.customerDeclinedAt).toBeInstanceOf(Date);
+    expect(after.rejectedAt).toBeInstanceOf(Date);
+    expect(after.retainedUntil).toBeInstanceOf(Date);
+
+    const link = await db.shareLink.findFirstOrThrow({ where: { quotationId: q.id } });
+    expect(link.declinedAt).toBeInstanceOf(Date);
+    expect(link.acceptedByName).toBe("Alice");
+    expect(link.acceptedByIp).toBe("203.0.113.9");
+  });
+
+  it("signs via share link: stamps the share token, link and quote columns", async () => {
+    const ownerA = await db.business.findFirstOrThrow({ where: { id: fixtures.businessA } });
+    const q = await db.quotation.create({
+      data: {
+        businessId: fixtures.businessA,
+        organizationId: "portal-org-a",
+        clientId: fixtures.clientA,
+        quoteNumber: "QT-PORTAL-SHARE-2",
+        title: "Share sign test",
+        status: "SENT",
+        createdById: ownerA.ownerId,
+      },
+    });
+
+    const { token } = await shares.createShareLink(fixtures.businessA, { quotationId: q.id });
+    const result = await shares.signQuote(token, {
+      name: "Alice Signature",
+      signatureDataUrl: "data:image/png;base64,AAAA",
+      ipAddress: "203.0.113.9",
+      userAgent: "vitest",
+    });
+    expect(result.status).toBe("ACCEPTED");
+    expect(result.signedPdfPath).toBe("b1/q1/signed.pdf");
+
+    const after = await db.quotation.findUniqueOrThrow({ where: { id: q.id } });
+    expect(after.status).toBe("ACCEPTED");
+    expect(after.acceptanceToken).toBe(token);
+    expect(after.customerAcceptedByName).toBe("Alice Signature");
+    expect(after.signedPdfPath).toBe("b1/q1/signed.pdf");
+
+    const link = await db.shareLink.findFirstOrThrow({ where: { quotationId: q.id } });
+    expect(link.acceptedByName).toBe("Alice Signature");
+    expect(link.signedPdfPath).toBe("b1/q1/signed.pdf");
   });
 });

@@ -704,6 +704,29 @@ export async function setQuoteStatus(businessId: string, quoteId: string, status
     dispatchWebhookEvent(businessId, webhookEvent, quoteId).catch(() => {});
   }
 
+  // Fire-and-forget: start follow-up chasers on send, stop them as soon as
+  // the quote leaves SENT (dynamic import avoids a reminders↔quotations cycle;
+  // the daily sweep also lazily schedules, so a miss here self-heals).
+  if (status === "SENT") {
+    void import("@/server/reminders")
+      .then((m) => m.scheduleFollowUpsForQuotation(businessId, quoteId))
+      .catch((e) =>
+        log("warn", "fire_and_forget.reminder_schedule_failed", {
+          context: "quote_followup_schedule",
+          error: e instanceof Error ? e.message : String(e),
+        }),
+      );
+  } else {
+    void import("@/server/reminders")
+      .then((m) => m.cancelFollowUpsForQuotation(quoteId))
+      .catch((e) =>
+        log("warn", "fire_and_forget.reminder_cancel_failed", {
+          context: "quote_followup_cancel",
+          error: e instanceof Error ? e.message : String(e),
+        }),
+      );
+  }
+
   return txResult.result;
 }
 

@@ -34,6 +34,17 @@ export interface PortalQuotationDetail extends PortalQuotationSummary {
   }>;
   netSubtotalPence: number | null;
   vatAmountPence: number | null;
+  // Customer acceptance (portal sign/decline + legacy share-link acceptance)
+  customerAcceptedAt: string | null;
+  customerDeclinedAt: string | null;
+  customerDeclineReason: string | null;
+  acceptedByName: string | null;
+  // Acceptance panel context (mirrors ShareViewDto)
+  termsAndConditions: string | null;
+  showCancellationNotice: boolean;
+  businessName: string;
+  businessEmail: string | null;
+  businessAddress: string | null;
 }
 
 export interface PortalInvoiceSummary {
@@ -228,9 +239,44 @@ export async function getPortalQuotationDetail(
           totalPence: true,
         },
       },
+      business: {
+        select: {
+          name: true,
+          email: true,
+          addressLine1: true,
+          addressLine2: true,
+          city: true,
+          county: true,
+          postcode: true,
+          settings: {
+            select: {
+              defaultTermsAndConditions: true,
+              includeCancellationNotice: true,
+            },
+          },
+        },
+      },
+      shareLinks: {
+        where: { acceptedAt: { not: null } },
+        orderBy: { acceptedAt: "desc" },
+        take: 1,
+        select: { acceptedByName: true },
+      },
     },
   });
   if (!quote) throw new Error("Quotation not found");
+
+  const settings = quote.business.settings;
+  const businessAddress =
+    [
+      quote.business.addressLine1,
+      quote.business.addressLine2,
+      quote.business.city,
+      quote.business.county,
+      quote.business.postcode,
+    ]
+      .filter(Boolean)
+      .join(", ") || null;
 
   return {
     id: quote.id,
@@ -256,6 +302,15 @@ export async function getPortalQuotationDetail(
     })),
     netSubtotalPence: quote.netSubtotalPence !== null ? Number(quote.netSubtotalPence) : null,
     vatAmountPence: quote.vatAmountPence !== null ? Number(quote.vatAmountPence) : null,
+    customerAcceptedAt: quote.customerAcceptedAt?.toISOString() ?? null,
+    customerDeclinedAt: quote.customerDeclinedAt?.toISOString() ?? null,
+    customerDeclineReason: quote.customerDeclineReason ?? null,
+    acceptedByName: quote.customerAcceptedByName ?? quote.shareLinks[0]?.acceptedByName ?? null,
+    termsAndConditions: settings?.defaultTermsAndConditions ?? null,
+    showCancellationNotice: settings?.includeCancellationNotice ?? true,
+    businessName: quote.business.name,
+    businessEmail: quote.business.email ?? null,
+    businessAddress,
   };
 }
 

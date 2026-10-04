@@ -1,9 +1,11 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Download } from "lucide-react";
 import { extractPortalToken, validatePortalSession, PORTAL_SESSION_COOKIE } from "@/server/client-auth";
 import { getPortalQuotationDetail } from "@/server/portal-queries";
 import { formatPenceAsGBP } from "@/lib/money";
+import { PortalQuoteAcceptance } from "@/components/portal/PortalQuoteAcceptance";
 
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
@@ -100,6 +102,17 @@ export default async function PortalQuoteDetailPage({ params }: { params: Promis
             </p>
           </div>
         </div>
+
+        {/* Download PDF — signed copy after acceptance, fresh render otherwise */}
+        <div className="mt-6 flex justify-end border-t border-gray-100 pt-4">
+          <a
+            href={`/api/portal/quotes/${quote.id}/pdf`}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-medium text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-50"
+          >
+            <Download className="size-4" aria-hidden="true" />
+            Download PDF
+          </a>
+        </div>
       </div>
 
       {/* Line items */}
@@ -143,6 +156,12 @@ export default async function PortalQuoteDetailPage({ params }: { params: Promis
           <p className="mt-2 whitespace-pre-wrap text-sm text-gray-600">{quote.paymentTerms}</p>
         </div>
       )}
+
+      {/* Acceptance actions (sign & accept / decline) — shows the accepted or
+          declined banner instead once the customer has actioned the quote */}
+      <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-200">
+        <PortalQuoteAcceptance quote={quote} />
+      </div>
     </div>
   );
 }

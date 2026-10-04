@@ -219,6 +219,22 @@ export function ClientForm({
         </span>
       </label>
 
+      <label htmlFor="c-sms-chaser" className="flex items-start gap-3 rounded-lg border border-slate-200 p-3 sm:col-span-2">
+        <input
+          id="c-sms-chaser"
+          type="checkbox"
+          checked={form.smsChaserOptOut}
+          onChange={(e) => set("smsChaserOptOut", e.target.checked)}
+          className="mt-0.5 size-4"
+        />
+        <span>
+          <span className="block text-sm font-medium text-slate-800">Stop reminder text messages</span>
+          <span className="block text-xs text-slate-500">
+            When set, this client won&apos;t receive payment chasers, quote follow-ups or appointment reminders by SMS.
+          </span>
+        </span>
+      </label>
+
       <label htmlFor="c-portal" className="flex items-start gap-3 rounded-lg border border-slate-200 p-3 sm:col-span-2">
         <input
           id="c-portal"
