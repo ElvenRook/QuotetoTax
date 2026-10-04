@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plug, CheckCircle2, RefreshCw, Eye, EyeOff, MessageSquare, Send } from "lucide-react";
+import Link from "next/link";
+import { Plug, CheckCircle2, RefreshCw, Eye, EyeOff, MessageSquare, Send, CloudUpload, AlertTriangle } from "lucide-react";
 import { Card } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
@@ -509,11 +510,318 @@ function SmsProviderCard({ onSaved }: { onSaved: () => void }) {
 }
 
 // ---------------------------------------------------------------------------
+// Xero push sync (Phase C.1) — feature flag + connection health
+// ---------------------------------------------------------------------------
+
+interface XeroPushHealth {
+  enabled: boolean;
+  connected: boolean;
+  pushReady: boolean;
+  hasWriteScopes: boolean;
+  providerUserId: string;
+  expiresAt: string | null;
+  connectedAt: string | null;
+}
+
+/** Mirrors DEFAULT_XERO_ACCOUNT_MAPPING in src/server/xero-push.ts (client-safe copy). */
+const DEFAULT_ACCOUNT_CODES = {
+  salesAccountCode: "200",
+  defaultPurchasesAccountCode: "429",
+  defaultBankAccountCode: "090",
+  mileageAccountCode: "449",
+};
+
+interface AccountCodeField {
+  key: keyof typeof DEFAULT_ACCOUNT_CODES;
+  label: string;
+  hint: string;
+}
+
+const ACCOUNT_CODE_FIELDS: AccountCodeField[] = [
+  { key: "salesAccountCode", label: "Sales account", hint: "Invoice income posts here (Xero default 200)" },
+  { key: "defaultPurchasesAccountCode", label: "Purchases account", hint: "Expenses and supplier bills (default 429)" },
+  { key: "defaultBankAccountCode", label: "Bank account", hint: "Payments and spend transactions post here (default 090)" },
+  { key: "mileageAccountCode", label: "Mileage account", hint: "Mileage claims post here (default 449)" },
+];
+
+/**
+ * Local edit of BusinessSettings.xeroAccountMappingJson. Unknown keys
+ * (hmrcCategoryOverrides) are preserved on save — this form only owns the
+ * four scalar codes.
+ */
+function XeroAccountCodesCard() {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [codes, setCodes] = useState<Record<keyof typeof DEFAULT_ACCOUNT_CODES, string>>({
+    ...DEFAULT_ACCOUNT_CODES,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    void clientApi<{ settings: { xeroAccountMappingJson?: string | null } | null }>("/api/business")
+      .then((data) => {
+        if (cancelled) return;
+        try {
+          const parsed: unknown = JSON.parse(data.settings?.xeroAccountMappingJson || "{}");
+          if (parsed && typeof parsed === "object") {
+            const obj = parsed as Record<string, unknown>;
+            setCodes({
+              salesAccountCode:
+                typeof obj.salesAccountCode === "string" && obj.salesAccountCode.trim()
+                  ? obj.salesAccountCode
+                  : DEFAULT_ACCOUNT_CODES.salesAccountCode,
+              defaultPurchasesAccountCode:
+                typeof obj.defaultPurchasesAccountCode === "string" && obj.defaultPurchasesAccountCode.trim()
+                  ? obj.defaultPurchasesAccountCode
+                  : DEFAULT_ACCOUNT_CODES.defaultPurchasesAccountCode,
+              defaultBankAccountCode:
+                typeof obj.defaultBankAccountCode === "string" && obj.defaultBankAccountCode.trim()
+                  ? obj.defaultBankAccountCode
+                  : DEFAULT_ACCOUNT_CODES.defaultBankAccountCode,
+              mileageAccountCode:
+                typeof obj.mileageAccountCode === "string" && obj.mileageAccountCode.trim()
+                  ? obj.mileageAccountCode
+                  : DEFAULT_ACCOUNT_CODES.mileageAccountCode,
+            });
+          }
+        } catch {
+          // Unparseable stored JSON → keep defaults in the form.
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSaved(false);
+    const trimmed = Object.fromEntries(
+      Object.entries(codes).map(([k, v]) => [k, v.trim()]),
+    ) as Record<keyof typeof DEFAULT_ACCOUNT_CODES, string>;
+    for (const field of ACCOUNT_CODE_FIELDS) {
+      if (!trimmed[field.key]) {
+        setError(`${field.label} is required — every pushed line needs an account code.`);
+        return;
+      }
+    }
+    setSaving(true);
+    try {
+      // Merge onto the stored JSON so hmrcCategoryOverrides survive the edit.
+      const existing = await clientApi<{ settings: { xeroAccountMappingJson?: string | null } | null }>(
+        "/api/business",
+      );
+      let overrides: unknown = {};
+      try {
+        const parsed: unknown = JSON.parse(existing.settings?.xeroAccountMappingJson || "{}");
+        if (parsed && typeof parsed === "object") {
+          overrides = (parsed as Record<string, unknown>).hmrcCategoryOverrides ?? {};
+        }
+      } catch {
+        overrides = {};
+      }
+      await clientApi("/api/business", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          xeroAccountMappingJson: JSON.stringify({ ...trimmed, hmrcCategoryOverrides: overrides }),
+        }),
+      });
+      setSaved(true);
+    } catch (e) {
+      setError(errorMessage(e, "Could not save the account codes."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) return null;
+
+  return (
+    <Card className="p-5">
+      <div className="flex min-w-0 items-start gap-4">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 dark:bg-blue-900/40">
+          <CloudUpload className="size-5 text-blue-700 dark:text-blue-400" aria-hidden />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Xero account codes</h3>
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-500">
+            Where pushed records post in your Xero chart of accounts. Match them to your Xero
+            organisation before running a period push.
+          </p>
+        </div>
+      </div>
+
+      <form onSubmit={handleSave} className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2" noValidate>
+        {ACCOUNT_CODE_FIELDS.map((field) => (
+          <Field key={field.key} label={field.label} htmlFor={`xero-account-${field.key}`} hint={field.hint}>
+            <Input
+              id={`xero-account-${field.key}`}
+              type="text"
+              inputMode="numeric"
+              maxLength={10}
+              value={codes[field.key]}
+              onChange={(e) => setCodes((c) => ({ ...c, [field.key]: e.target.value }))}
+              placeholder={DEFAULT_ACCOUNT_CODES[field.key]}
+              autoComplete="off"
+            />
+          </Field>
+        ))}
+
+        <div className="sm:col-span-2">
+          {error && (
+            <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/20 dark:text-red-400">
+              {error}
+            </p>
+          )}
+          {saved && (
+            <p className="flex items-center gap-1.5 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700 dark:bg-green-900/20 dark:text-green-400">
+              <CheckCircle2 className="size-4" aria-hidden /> Account codes saved.
+            </p>
+          )}
+          <div className="mt-3">
+            <Button type="submit" loading={saving} loadingLabel="Saving…">
+              Save account codes
+            </Button>
+          </div>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+function XeroPushCard({
+  health,
+  onSaved,
+}: {
+  health: XeroPushHealth | null;
+  onSaved: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const enabled = health?.enabled ?? false;
+  const connected = health?.connected ?? false;
+
+  async function toggle() {
+    const next = !enabled;
+    setSaving(true);
+    setError(null);
+    try {
+      await clientApi("/api/business", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ xeroPushEnabled: next }),
+      });
+      onSaved();
+    } catch (e) {
+      setError(errorMessage(e, "Could not update the Xero push setting."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card className="p-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-start gap-4">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 dark:bg-blue-900/40">
+            <CloudUpload className="size-5 text-blue-700 dark:text-blue-400" aria-hidden />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Push sync to Xero</h3>
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
+                  enabled
+                    ? "bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+                    : "bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-400",
+                )}
+              >
+                {enabled ? "Enabled" : "Disabled"}
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-500">
+              Manual period batches — invoices, clients, payments, supplier bills, expenses and
+              mileage — pushed from the tax pages into Xero. Nothing pushes automatically; you
+              choose when each quarter or tax year is sent. Xero always stays authoritative.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label="Push sync to Xero"
+          disabled={saving || !health}
+          onClick={() => void toggle()}
+          className={cn(
+            "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors",
+            enabled ? "bg-primary-600" : "bg-slate-300 dark:bg-zinc-600",
+            (saving || !health) && "opacity-60",
+          )}
+        >
+          <span
+            className={cn(
+              "inline-block h-4 w-4 transform rounded-full bg-white transition-transform",
+              enabled ? "translate-x-6" : "translate-x-1",
+            )}
+          />
+        </button>
+      </div>
+
+      {enabled && !connected && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+          <AlertTriangle className="size-4 shrink-0" aria-hidden />
+          <span className="min-w-0">Connect a Xero account before pushing — sync stays idle until then.</span>
+          <Link href="/import/xero" className="font-medium underline hover:no-underline">
+            Connect Xero
+          </Link>
+        </div>
+      )}
+
+      {enabled && connected && !health?.hasWriteScopes && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+          <AlertTriangle className="size-4 shrink-0" aria-hidden />
+          <span className="min-w-0">
+            This Xero connection was made before write access was required — reconnect to grant it.
+          </span>
+          <Link href="/import/xero" className="font-medium underline hover:no-underline">
+            Reconnect Xero
+          </Link>
+        </div>
+      )}
+
+      {enabled && connected && health?.hasWriteScopes && (
+        <p className="mt-3 text-xs text-slate-500 dark:text-zinc-500">
+          Connected{health.providerUserId ? ` · tenant ${health.providerUserId}` : ""}
+          {health.connectedAt ? ` · since ${new Date(health.connectedAt).toLocaleDateString()}` : ""}
+        </p>
+      )}
+
+      {error && (
+        <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/20 dark:text-red-400">
+          {error}
+        </p>
+      )}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Main IntegrationsSection Component
 // ---------------------------------------------------------------------------
 
 export function IntegrationsSection() {
   const [configs, setConfigs] = useState<IntegrationConfig[]>([]);
+  const [xeroPush, setXeroPush] = useState<XeroPushHealth | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -521,8 +829,13 @@ export function IntegrationsSection() {
     let cancelled = false;
     void (async () => {
       try {
-        const data = await clientApi<{ configs: IntegrationConfig[] }>("/api/settings/integrations");
-        if (!cancelled) setConfigs(data.configs);
+        const data = await clientApi<{ configs: IntegrationConfig[]; xeroPush?: XeroPushHealth }>(
+          "/api/settings/integrations",
+        );
+        if (!cancelled) {
+          setConfigs(data.configs);
+          setXeroPush(data.xeroPush ?? null);
+        }
       } catch {
         // Silently handle — cards will show "not configured"
       } finally {
@@ -548,6 +861,10 @@ export function IntegrationsSection() {
           Connect your accounting software and SMS provider. Credentials are stored encrypted in your database.
         </p>
       </div>
+
+      <XeroPushCard health={xeroPush} onSaved={() => setRefreshKey((k) => k + 1)} />
+
+      {xeroPush?.enabled ? <XeroAccountCodesCard /> : null}
 
       <SmsProviderCard onSaved={() => setRefreshKey((k) => k + 1)} />
 

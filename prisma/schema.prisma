@@ -531,6 +531,8 @@ model Business {
   integrationConfigs       IntegrationConfig[]
   smsConfig                SmsConfig?
   importJobs               ImportJob[]
+  xeroSyncLinks            XeroSyncLink[]
+  pushJobs                 PushJob[]
 
   @@index([ownerId])
   @@index([organizationId])
@@ -665,6 +667,13 @@ model BusinessSettings {
 
   // Certificate config
   defaultCertReminderDays  Int  @default(30)
+
+  // Accounting push sync (one-way QM → Xero) — feature flag, default off
+  xeroPushEnabled Boolean @default(false)
+  // Xero chart-of-accounts mapping for batch push (JSON:
+  // { salesAccountCode, defaultPurchasesAccountCode, defaultBankAccountCode,
+  //   mileageAccountCode, hmrcCategoryOverrides: Record<code, accountCode> })
+  xeroAccountMappingJson String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2686,6 +2695,64 @@ model IntegrationConfig {
 
   @@unique([businessId, provider])
   @@index([businessId])
+}
+
+// One-way push sync (QM → Xero) — status of the most recent push attempt.
+// NOT_CONFIGURED is derived (no row exists for the entity) and never stored.
+enum XeroSyncStatus {
+  PENDING // push accepted locally, remote call in flight (or interrupted)
+  SYNCED // last push succeeded; remoteId holds the Xero entity ID
+  ERROR // last push failed; lastError holds the reason (badge + retry)
+}
+
+// Local ↔ Xero link table for idempotent pushes: look up by
+// (businessId, entity, localId) before every create; update when remoteId exists.
+model XeroSyncLink {
+  id            String         @id @default(cuid())
+  businessId    String
+  business      Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  entity        String         // "invoice" | "client" | "payment"
+  localId       String         // Invoice.id | Client.id | InvoicePayment.id
+  status        XeroSyncStatus @default(PENDING)
+  remoteId      String? // Xero InvoiceID / ContactID / PaymentID
+  lastError     String? // most recent push failure (truncated)
+  lastPushedAt  DateTime? // last successful push
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@unique([businessId, entity, localId])
+  @@index([businessId, status])
+}
+
+// Period batch push job (quarter or full tax year) — one row per user-triggered
+// "Send this period to Xero" run. Progress is polled by the UI; execution runs
+// in the pg-boss queue worker (in-process fallback when the queue is down).
+model PushJob {
+  id             String   @id @default(cuid())
+  businessId     String
+  business       Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userId         String // who triggered the batch (audit)
+  provider       String   @default("xero") // "xero" | "quickbooks" (C.2)
+  scope          String // "QUARTER" | "YEAR"
+  taxYear        Int // e.g. 2026 = tax year 2025/26
+  quarter        Int? // 1-4 when scope = QUARTER, null for YEAR
+  startDate      DateTime // inclusive period start
+  endDate        DateTime // inclusive period end
+  status         String   @default("pending") // pending | processing | completed | completed_with_errors | failed
+  totalItems     Int      @default(0)
+  processedItems Int      @default(0)
+  pushedCount    Int      @default(0)
+  failedCount    Int      @default(0)
+  skippedCount   Int      @default(0)
+  errorsJson     String? // JSON-encoded { entity, localId, label, error }[] (truncated)
+  errorMessage   String? // top-level failure (status = "failed")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  startedAt      DateTime?
+  finishedAt     DateTime?
+
+  @@index([businessId, status])
+  @@index([businessId, createdAt])
 }
 
 model SmsConfig {

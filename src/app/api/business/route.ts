@@ -164,6 +164,8 @@ function splitPatch(body: Record<string, unknown>) {
     "bankPaymentReference",
     "taxFormPreference",
     "brandColor",
+    "xeroPushEnabled",
+    "xeroAccountMappingJson",
   ];
   const profile: Record<string, unknown> = {};
   const settings: Record<string, unknown> = {};

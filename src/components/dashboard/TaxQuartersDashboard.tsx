@@ -16,6 +16,7 @@ import { formatPenceAsGBP } from "@/lib/money";
 import { cn } from "@/lib/cn";
 import { clientApi } from "@/lib/client-api";
 import { ExportPreviewModal } from "@/components/dashboard/ExportPreviewModal";
+import { XeroPeriodPush } from "@/components/integrations/XeroPeriodPush";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
@@ -235,13 +236,16 @@ export function TaxQuartersDashboard() {
         description={`Tax year ${yearLabel}`}
         icon={<CalendarDays className="size-5" />}
         actions={
-          <Button
-            variant="secondary"
-            icon={<Download className="size-4" />}
-            onClick={() => handleExportYtd(currentTaxYear)}
-          >
-            Export YTD
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <XeroPeriodPush scope="YEAR" taxYear={currentTaxYear} compact />
+            <Button
+              variant="secondary"
+              icon={<Download className="size-4" />}
+              onClick={() => handleExportYtd(currentTaxYear)}
+            >
+              Export YTD
+            </Button>
+          </div>
         }
       />
 
@@ -390,6 +394,18 @@ export function TaxQuartersDashboard() {
                 </div>
               </div>
             )}
+
+            {/* Manual Xero period push — the one button that sends this quarter to Xero */}
+            <div className="border-t border-slate-100 pt-4">
+              <p className="mb-2 text-xs text-slate-500 dark:text-zinc-500">
+                Send this quarter&apos;s invoices, payments, bills and expenses to Xero in one batch — then file it there.
+              </p>
+              <XeroPeriodPush
+                scope="QUARTER"
+                taxYear={selectedQuarter.taxYear}
+                quarter={selectedQuarter.quarter}
+              />
+            </div>
           </div>
         </Card>
       )}

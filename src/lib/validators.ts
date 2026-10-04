@@ -154,6 +154,8 @@ export const businessSettingsUpdateSchema = z.object({
   competentPersonSchemeId: nullableText(32),
   defaultCertReminderDays: z.number().int().min(1).max(365).optional(),
   brandColor: nullableText(7),
+  xeroPushEnabled: z.boolean().optional(),
+  xeroAccountMappingJson: nullableText(4000),
 });
 
 export const businessUpdateSchema = z.object({
