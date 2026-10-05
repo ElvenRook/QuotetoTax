@@ -78,6 +78,16 @@ export function proxy(request: NextRequest) {
 
   // API routes: only attach the correlation id — never redirect.
   if (pathname.startsWith("/api")) {
+    // OWASP logout hygiene: when the sign-out endpoint responds, tell the
+    // browser to wipe this origin's cookies + storage so no client-side
+    // session state outlives the server-side revocation. This is origin-wide:
+    // it also drops UI-preference keys (cookie-banner dismissed, intro cards)
+    // and a portal session cookie if one exists — both re-establishable, and
+    // a clean slate after sign-out is the point. Browser-saved passwords live
+    // in the password manager, not origin storage, and are untouched.
+    if (request.method === "POST" && pathname === "/api/auth/sign-out") {
+      responseHeaders.set("Clear-Site-Data", '"cookies", "storage"');
+    }
     return NextResponse.next({ request: { headers: nextHeaders }, headers: responseHeaders });
   }
 

@@ -75,7 +75,9 @@ Attachments are stored in the `STORAGE_DIR` directory (default: `./data/attachme
 |---------|-------|-------------|
 | Password hashing | scrypt | Industry-standard key derivation function |
 | Minimum password length | 12 characters | Enforced in `src/server/auth.ts` |
-| Session duration | 30 days | Configurable via `SESSION_IDLE_TIMEOUT` |
+| Idle timeout | 2 hours | Revokes the session after inactivity (`SESSION_IDLE_TIMEOUT`, default 7200) |
+| Absolute session lifetime | 12 hours | Never extended — no sliding refresh (`SESSION_MAX_AGE`, default 43200) |
+| Session cookie lifetime | Browser session | Closing the browser signs out (all sign-in methods) |
 | Session freshness | 12 hours | Sensitive operations require recent authentication |
 | Cookie prefix | `qtt` | Prevents cookie name conflicts |
 | SameSite policy | `lax` | CSRF protection while allowing navigation |

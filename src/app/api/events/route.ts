@@ -1,8 +1,7 @@
 import { addClient, startHeartbeat } from "@/server/broadcast";
-import { auth } from "@/server/auth";
 import { headers } from "next/headers";
 import { db } from "@/server/db";
-import { require2fa } from "@/server/session";
+import { getSession, require2fa } from "@/server/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,7 +22,10 @@ startHeartbeat();
 export async function GET() {
   const h = await headers();
   const cookie = h.get("cookie");
-  const session = await auth.api.getSession({ headers: h });
+  const ua = h.get("user-agent");
+  // Central gate: idle timeout + activity touch (opening the stream is
+  // user activity). auth.api.getSession would bypass both.
+  const session = await getSession({ headers: h });
   if (!session?.user) {
     return new Response("Unauthorized", { status: 401 });
   }
@@ -57,14 +59,17 @@ export async function GET() {
   // stored stream callback).
   // pg_stat_statements: this closure produced 221k+ Business lookups in 3 days.
   // Session/email/2FA are still checked every beat (revocation closes the
-  // stream immediately); business ownership — which changes rarely — is
+  // stream immediately); business ownership — which changes rarely —
   // re-checked every 5th beat (≤2.5 min stale window).
+  // touch:false — heartbeat revalidation is not user activity, so an open but
+  // untouched tab still hits the idle timeout and the stream closes.
   let validateBeat = 0;
   const validate = async (): Promise<boolean> => {
     try {
       const vh = new Headers();
       if (cookie) vh.set("cookie", cookie);
-      const s = await auth.api.getSession({ headers: vh });
+      if (ua) vh.set("user-agent", ua);
+      const s = await getSession({ headers: vh, touch: false });
       if (!s?.user) return false;
       if (s.user.emailVerified === false) return false;
       await require2fa(s);

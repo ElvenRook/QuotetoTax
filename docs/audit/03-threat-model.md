@@ -46,8 +46,8 @@ Format per boundary: **assets · actors · entry points · assumptions · contro
 - **Actors:** unauthenticated attacker with stolen/fored `qtt_*` cookie; unverified-email user; user past 2FA grace.
 - **Entry:** any `protectedPrefixes` page (`proxy.ts:5`).
 - **Assumptions:** proxy cookie check is *presence only* (`proxy.ts:61-67`) — real security is DB session validation here.
-- **Controls:** `getSession()` against DB, idle timeout (`SESSION_IDLE_TIMEOUT`, default 12 h), `assertEmailVerifiedPage`, `require2faPage` (grace 7 days), org membership + business resolution.
-- **Attack paths:** forged cookie → must pass Better Auth signature/DB lookup; stale session after password reset (mitigated: `revokeSessionsOnPasswordReset: true`, `auth.ts:166`); idle-timeout only enforced on this path.
+- **Controls:** `getSession()` against DB, idle timeout (`SESSION_IDLE_TIMEOUT`, default 2 h) + absolute lifetime (`SESSION_MAX_AGE`, default 12 h, no sliding refresh), `assertEmailVerifiedPage`, `require2faPage` (grace 7 days), org membership + business resolution.
+- **Attack paths:** forged cookie → must pass Better Auth signature/DB lookup; stale session after password reset (mitigated: `revokeSessionsOnPasswordReset: true`, `auth.ts:166`); idle timeout enforced centrally in `getSession()` — both page guards and API guards (`requireOrg`, `/api/events`) route through it.
 - **Impact of failure:** full tenant UI exposure.
 
 ### TB-3 — Browser → App API (`requireOrg` → `authorizeOrg` → DAO)

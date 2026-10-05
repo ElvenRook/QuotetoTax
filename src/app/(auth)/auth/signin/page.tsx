@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, useTransition, type FormEvent } from "react";
+import { Suspense, useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { signIn, authClient } from "@/lib/auth-client";
@@ -25,9 +25,44 @@ function SignInForm() {
   const [code, setCode] = useState("");
   const [cfToken, setCfToken] = useState<string | null>(null);
   const [widgetKey, setWidgetKey] = useState(0);
-  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const signedOut = searchParams.get("signedOut") === "1";
+
+  // Arriving from sign-out (`?signedOut=1`): the browser/password manager may
+  // silently refill the boxes on load. Clear those values so nobody can just
+  // hit Sign in on an unlocked machine — only on this path; normal visits keep
+  // password-manager autofill working (sites can't disable it, and shouldn't
+  // try — proper autocomplete attributes are the standard). A deliberate
+  // click into a field can still offer the saved credential: that's an
+  // explicit user action, not a silent autofill.
+  useEffect(() => {
+    if (!signedOut) return;
+    let finished = false;
+    const clear = () => {
+      const el = emailRef.current;
+      if (el && el.value !== "") el.value = "";
+      const pw = passwordRef.current;
+      if (pw && pw.value !== "") pw.value = "";
+    };
+    // Autofill can land on load, a frame later, or on re-attempt after the
+    // first clear — cover the window, then strip the flag.
+    const raf = requestAnimationFrame(clear);
+    const timers = [setTimeout(clear, 300), setTimeout(clear, 1000)];
+    const done = setTimeout(() => {
+      clear();
+      finished = true;
+      router.replace("/auth/signin");
+    }, 1500);
+    return () => {
+      if (finished) return;
+      cancelAnimationFrame(raf);
+      timers.forEach(clearTimeout);
+      clearTimeout(done);
+    };
+  }, [signedOut, router]);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -40,7 +75,9 @@ function SignInForm() {
       const res = await signIn.email({
         email,
         password,
-        rememberMe,
+        // Session-cookie only: closing the browser signs you out. Better Auth
+        // defaults this to true (persistent cookie), so it must be explicit.
+        rememberMe: false,
         fetchOptions: { body: { cfTurnstileToken: cfToken ?? undefined } },
       });
       if (res.error) {
@@ -149,6 +186,7 @@ function SignInForm() {
             <Field label="Email" htmlFor="email">
               <Input
                 id="email"
+                ref={emailRef}
                 type="email"
                 autoComplete="email"
                 inputMode="email"
@@ -161,6 +199,7 @@ function SignInForm() {
             <Field label="Password" htmlFor="password">
               <PasswordInput
                 id="password"
+                ref={passwordRef}
                 autoComplete="current-password"
                 required
                 value={password}
@@ -168,15 +207,6 @@ function SignInForm() {
                 placeholder="••••••••"
               />
             </Field>
-            <label className="flex items-center gap-2 text-sm text-slate-600">
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                className="size-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
-              />
-              Remember me for 7 days
-            </label>
 
             {error ? (
               <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

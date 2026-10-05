@@ -75,6 +75,8 @@ After the fix: `curl -X POST .../api/auth/request-password-reset` without a toke
 
 Status: Confirmed (code and library-source trace; live ageing of a production session Not Executed — Production Safety Restriction)
 
+**Resolution (2026-10-05):** Fixed as recommended below — `session.disableSessionRefresh: true` (absolute `SESSION_MAX_AGE`, default 12 h, `expiresAt` never extended), activity tracked by a throttled `updatedAt` touch in the central `getSession({ headers, touch })` used by `requireUser`/`requireApiUser`/`requireOrg`/`isMemberOf`/`listMyOrganizations`/`/api/events` (SSE revalidation uses `touch: false` so an idle open tab still expires), idle default now `SESSION_IDLE_TIMEOUT=7200` (2 h). Unit coverage: `tests/unit/session-policy.test.ts`.
+
 Risk:
 `SESSION_IDLE_TIMEOUT` (default 12 h) is a primary control against stolen-cookie use (threat T5, TB-2/TB-3). It is enforced in exactly one place and is non-monotonic there. Result: (a) API-only stolen-cookie usage never triggers it; (b) even on guarded paths, a session idle for more than `updateAge` (24 h) is *refreshed before the idle check can see the old timestamp*, so the idle check passes — while a gap of 12–24 h is correctly killed. The documented "7 days absolute max" (`auth.ts:201` comment) is also wrong: refresh rewrites `expiresAt` to now+7 d indefinitely for active users (sliding expiry).
 

@@ -868,7 +868,7 @@ Warn or reject when `NODE_ENV=production` and `APP_URL` uses `http:`.
 |------|--------|-------|
 | `BETTER_AUTH_SECRET` | OK | In `.env`, properly gitignored, never committed to git history |
 | `COOKIE_PREFIX` | OK | `qtt` (not default) |
-| `SESSION_MAX_AGE` | OK | 30 days, rolling |
+| `SESSION_MAX_AGE` | OK | 12 hours, absolute (no sliding refresh); 2 h idle via `SESSION_IDLE_TIMEOUT`; browser-session cookies |
 | `COOKIE_SAME_SITE` | LOW | `lax` — could be `strict` for banking app |
 | `CSP` | OK | Per-request nonce, strict directives |
 | `TURNSTILE` | OK | Optional; fails **closed** on provider error (F02 fixed); covers sign-in / sign-up / forgot-password / reset-password + portal magic-link request |

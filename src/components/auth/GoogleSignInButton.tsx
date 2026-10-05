@@ -21,7 +21,11 @@ export function GoogleSignInButton({ next, className }: { next: string; classNam
   function handleClick() {
     setError(null);
     startTransition(async () => {
-      const res = await signIn.social({ provider: "google", callbackURL: next });
+      // Round-trip through /api/auth/social-return: Google sessions would
+      // otherwise get a persistent cookie (social sign-in has no rememberMe)
+      // and survive browser restarts, unlike email sessions.
+      const callbackURL = `/api/auth/social-return?next=${encodeURIComponent(next)}`;
+      const res = await signIn.social({ provider: "google", callbackURL });
       if (res.error) {
         setError("Google sign-in isn't available right now. Try email and password instead.");
       }
