@@ -11,6 +11,9 @@ import type { Business } from "@prisma/client";
 
 export type SessionResult = Session & { uaChanged: boolean };
 
+/** Throttle for session activity writes (one DB update per minute, max). */
+export const SESSION_TOUCH_THROTTLE_MS = 60_000;
+
 /**
  * Normalize a User-Agent string to a device family fingerprint.
  * Compares browser family + OS family (ignores version numbers).
@@ -32,8 +35,39 @@ function normalizeUA(ua: string): string {
   return `${browser}|${os}`;
 }
 
-export async function getSession(): Promise<SessionResult | null> {
-  const h = await headers();
+export interface GetSessionOptions {
+  /**
+   * Explicit request headers. Defaults to next/headers. Pass the headers you
+   * already hold (SSE heartbeat revalidation, route handlers) to avoid a
+   * second read — headers() is unavailable inside stream callbacks.
+   */
+  headers?: Headers;
+  /**
+   * Record activity (throttled updatedAt write). Default true.
+   *
+   * Set false for passive/revalidation contexts — e.g. the SSE heartbeat
+   * validator — so an open-but-untouched tab still hits the idle timeout
+   * (OWASP: idle = user inactivity, not connection liveness).
+   */
+  touch?: boolean;
+}
+
+/**
+ * Central session gate for the whole app.
+ *
+ * 1. Reads the session via better-auth (60s cookie cache applies).
+ * 2. Enforces the idle timeout — revokes (deletes) sessions idle longer than
+ *    env.sessionIdleTimeout and returns null.
+ * 3. Marks activity: bumps session.updatedAt at most once a minute. With
+ *    session.disableSessionRefresh the DB row is otherwise never written, so
+ *    updatedAt is a pure activity marker — this is what the idle check reads.
+ * 4. Flags user-agent family changes (session/device hijack heuristic).
+ *
+ * Every authenticated code path must come through here — calling
+ * auth.api.getSession directly bypasses idle enforcement.
+ */
+export async function getSession(opts: GetSessionOptions = {}): Promise<SessionResult | null> {
+  const h = opts.headers ?? (await headers());
   const session = await auth.api.getSession({ headers: h });
   if (!session?.session) return null;
 
@@ -43,6 +77,14 @@ export async function getSession(): Promise<SessionResult | null> {
   if (idleMs > env.sessionIdleTimeout * 1000) {
     await db.session.delete({ where: { token: session.session.token } }).catch(() => {});
     return null;
+  }
+
+  // Activity touch — throttled to one write per session per minute. Runs
+  // after the idle check so a revoked session is never resurrected.
+  if (opts.touch !== false && idleMs > SESSION_TOUCH_THROTTLE_MS) {
+    await db.session
+      .updateMany({ where: { token: session.session.token }, data: { updatedAt: new Date() } })
+      .catch(() => {});
   }
 
   // UA consistency check: detect if the browser/OS family has changed

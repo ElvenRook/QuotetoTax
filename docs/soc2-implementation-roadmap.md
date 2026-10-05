@@ -12,7 +12,7 @@
 
 QuotetoTax has strong foundational security controls:
 - RBAC with 30+ permissions across 20+ resource types
-- Better Auth with 2FA, scrypt hashing, 30-day sessions
+- Better Auth with 2FA, scrypt hashing, 2h idle / 12h absolute sessions with browser-session cookies
 - Audit logging across 17+ mutation sites
 - Behavioral guard with adaptive escalation
 - Per-request CSP with nonce-based script-src

@@ -200,8 +200,12 @@ export const auth = betterAuth({
     sendOnSignIn: true,
   },
   session: {
-    expiresIn: 60 * 60 * 24 * 7, // 7 days absolute max
-    updateAge: 60 * 60 * 24, // refresh sliding once/day
+    // Absolute lifetime (12h default): a session row's expiresAt is fixed at
+    // creation and NEVER extended — disableSessionRefresh turns off the
+    // sliding updateAge refresh entirely. Expiry is therefore enforced by
+    // better-auth (expiresAt) plus our own idle check in server/session.ts.
+    expiresIn: env.sessionMaxAge,
+    disableSessionRefresh: true,
     freshAge: 60 * 60 * 12, // sensitive ops require session < 12h old
     cookieCache: { enabled: true, maxAge: 1 * 60 },
   },

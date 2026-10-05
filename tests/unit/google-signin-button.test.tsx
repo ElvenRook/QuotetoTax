@@ -59,7 +59,7 @@ describe("GoogleSignInButton flag gating", () => {
 });
 
 describe("GoogleSignInButton interaction", () => {
-  it("calls signIn.social with the provider and callbackURL", async () => {
+  it("calls signIn.social with the provider and the social-return callbackURL", async () => {
     const { signIn } = await import("@/lib/auth-client");
     const mod = await setFlag("true");
     vi.mocked(signIn.social).mockResolvedValue({ data: null, error: null } as never);
@@ -67,7 +67,12 @@ describe("GoogleSignInButton interaction", () => {
     render(<mod.GoogleSignInButton next="/quotations" />);
     await userEvent.click(screen.getByRole("button", { name: /continue with google/i }));
 
-    expect(signIn.social).toHaveBeenCalledWith({ provider: "google", callbackURL: "/quotations" });
+    // Round-trips through /api/auth/social-return so the Google session cookie
+    // is re-issued without Max-Age (browser-session cookie, like email sign-in).
+    expect(signIn.social).toHaveBeenCalledWith({
+      provider: "google",
+      callbackURL: "/api/auth/social-return?next=%2Fquotations",
+    });
   });
 
   it("shows a fallback error when the provider rejects the sign-in", async () => {

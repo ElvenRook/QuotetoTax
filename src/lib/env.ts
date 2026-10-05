@@ -49,6 +49,16 @@ export function parsePort(raw: string, fallback: number): number {
   return Number.isInteger(n) && n > 0 && n <= 65535 ? n : fallback;
 }
 
+/**
+ * Validate a session timeout/lifetime in seconds — positive integer only,
+ * else the fallback. Used for SESSION_IDLE_TIMEOUT and SESSION_MAX_AGE.
+ * Exported for tests.
+ */
+export function parseSessionSeconds(raw: string | undefined, fallback: number): number {
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+}
+
 export const env = {
   authSecret: text("BETTER_AUTH_SECRET"),
   appUrl: parseAppUrl(text("APP_URL") || fallbackAppUrl),
@@ -95,11 +105,13 @@ export const env = {
   // Error tracking — Sentry-compatible (GlitchTip), optional
   sentryDsn: text("SENTRY_DSN"),
 
-  // Session security — idle timeout in seconds (default 12 hours)
-  sessionIdleTimeout: (() => {
-    const n = Number(process.env.SESSION_IDLE_TIMEOUT || "43200");
-    return Number.isInteger(n) && n > 0 ? n : 43200;
-  })(),
+  // Session security — idle timeout in seconds (default 2 hours)
+  sessionIdleTimeout: parseSessionSeconds(process.env.SESSION_IDLE_TIMEOUT, 7200),
+
+  // Session security — absolute session lifetime in seconds (default 12 hours).
+  // A session can never outlive this, regardless of activity (no sliding
+  // refresh — better-auth runs with session.disableSessionRefresh).
+  sessionMaxAge: parseSessionSeconds(process.env.SESSION_MAX_AGE, 43200),
 
   // 2FA enforcement — when true, users must enable 2FA to access the app
   require2fa: text("REQUIRE_2FA") === "true",

@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { ChevronDown, KeyRound, LogOut } from "lucide-react";
 import { authClient, signOut } from "@/lib/auth-client";
 import { cn } from "@/lib/cn";
+import { hardNavigate } from "@/lib/navigation";
 import { ChangePasswordDialog } from "@/components/layout/ChangePasswordDialog";
 
 function initialsOf(name: string, email: string): string {
@@ -35,7 +35,6 @@ export function UserMenu({
   role?: string;
   businessName?: string;
 }) {
-  const router = useRouter();
   const { data: session } = authClient.useSession();
   const [open, setOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -56,8 +55,10 @@ export function UserMenu({
   async function handleSignOut() {
     setOpen(false);
     await signOut();
-    router.push("/auth/signin");
-    router.refresh();
+    // Full document navigation (not client-side routing): no SPA/bfcache
+    // form-state survives, and `signedOut=1` tells the sign-in form to clear
+    // any credentials the browser silently autofills on load.
+    hardNavigate("/auth/signin?signedOut=1");
   }
 
   const user = session?.user;

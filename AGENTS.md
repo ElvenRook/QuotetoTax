@@ -39,7 +39,7 @@
 - **Framework:** Next.js 16 (App Router, Turbopack), React 19, TypeScript strict
 - **Node.js:** 20+ required (CI uses 24)
 - **Route protection + CSP live in `src/proxy.ts`** — Next 16 renamed middleware → proxy; there is **no** `src/middleware.ts`
-- **Auth:** Better Auth + Prisma adapter, cookie prefix `qtt`, 30-day sessions, 2FA plugin, rate limit 100 req/min; min password 12 chars; password reset silently can't send unless `EMAIL_*` is configured
+- **Auth:** Better Auth + Prisma adapter, cookie prefix `qtt`, session policy = 2h idle timeout + 12h absolute lifetime + browser-session cookies (closing the browser signs out; `SESSION_IDLE_TIMEOUT`/`SESSION_MAX_AGE`, no sliding refresh), 2FA plugin, rate limit 100 req/min; min password 12 chars; password reset silently can't send unless `EMAIL_*` is configured
 - **Database:** Prisma + PostgreSQL via `DATABASE_URL` (Neon/Railway-ready). Schema provider is `postgresql` — `file:` (SQLite) URLs are rejected with P1012
 - **Styling:** Tailwind CSS v4, `@tailwindcss/postcss`
 - **PDF:** `@react-pdf/renderer`; **Email:** nodemailer (SMTP, any provider) or Resend HTTP API via `EMAIL_PROVIDER` (`e2e` = test-only stub, never sends) — see `docs/email.md`
@@ -140,7 +140,8 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
   - `WEBHOOK_SECRET` (email-status webhook — legacy body-secret / Basic-auth fallback and fallback signing secret for the Resend route)
   - `RESEND_WEBHOOK_SECRET` (Svix `whsec_…` signing secret for `POST /api/email/webhook/resend` — preferred over `WEBHOOK_SECRET` when set)
   - `CRON_SECRET` (for `/api/cron/sweep` — daily overdue invoice sweep)
-  - `SESSION_IDLE_TIMEOUT` (seconds, default 43200 = 12h)
+  - `SESSION_IDLE_TIMEOUT` (seconds, default 7200 = 2h — revoke after inactivity)
+  - `SESSION_MAX_AGE` (seconds, default 43200 = 12h — absolute session lifetime, never extended)
   - `REQUIRE_2FA` (`"true"` to enforce 2FA setup — 7-day grace period)
   - `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN` (error tracking)
   - `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (bot challenge)

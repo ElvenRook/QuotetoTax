@@ -1,12 +1,11 @@
 import "server-only";
 
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { auth, type Session } from "@/server/auth";
+import type { Session } from "@/server/auth";
 import { db } from "@/server/db";
 import { env } from "@/lib/env";
 import { ApiError } from "@/server/errors";
-import { assertEmailVerifiedApi, EMAIL_NOT_VERIFIED_MSG } from "@/server/session";
+import { assertEmailVerifiedApi, EMAIL_NOT_VERIFIED_MSG, getSession } from "@/server/session";
 import { toAppRole, type AppRole } from "@/server/rbac";
 import type { Business } from "@prisma/client";
 
@@ -82,8 +81,9 @@ async function check2fa(user: {
  * Also resolves the businessId from the organization.
  */
 export async function requireOrg(): Promise<OrgContext> {
-  const h = await headers();
-  const session = await auth.api.getSession({ headers: h });
+  // Central gate: enforces idle timeout + activity touch. Calling
+  // auth.api.getSession directly here would bypass both.
+  const session = await getSession();
   if (!session?.user) throw new ApiError("Not signed in", 401);
 
   // Email verification enforcement — this guard does its own getSession, so
@@ -178,10 +178,8 @@ export async function requireOrg(): Promise<OrgContext> {
     // Team permissions are optional — degrade gracefully
   }
 
-  // UA consistency check
-  const currentUA = h.get("user-agent") ?? "";
-  const storedUA = session.session.userAgent ?? "";
-  const uaChanged = Boolean(storedUA) && Boolean(currentUA) && normalizeUA(storedUA) !== normalizeUA(currentUA);
+  // UA consistency check (computed centrally by getSession)
+  const uaChanged = session.uaChanged;
 
   return {
     session,
@@ -217,8 +215,7 @@ export async function requireOrgPage(): Promise<OrgContext> {
  */
 export async function isMemberOf(orgId: string): Promise<boolean> {
   try {
-    const h = await headers();
-    const session = await auth.api.getSession({ headers: h });
+    const session = await getSession();
     if (!session?.user) return false;
 
     const member = await db.member.findFirst({
@@ -234,8 +231,7 @@ export async function isMemberOf(orgId: string): Promise<boolean> {
  * Get all organizations the current user belongs to.
  */
 export async function listMyOrganizations() {
-  const h = await headers();
-  const session = await auth.api.getSession({ headers: h });
+  const session = await getSession();
   if (!session?.user) return [];
 
   const memberships = await db.member.findMany({
@@ -264,25 +260,4 @@ export async function requireBusinessByOrg(orgId: string) {
   if (!business) throw new ApiError("No business profile found for this organization", 404);
   const settings = business.settings ?? (await db.businessSettings.create({ data: { businessId: business.id } }));
   return { businessId: business.id, vatNumber: business.vatNumber ?? null, settings };
-}
-
-/**
- * Normalize a User-Agent string to a device family fingerprint.
- * Compares browser family + OS family (ignores version numbers).
- */
-function normalizeUA(ua: string): string {
-  let browser = "other";
-  if (/chrome/i.test(ua) && !/edg/i.test(ua)) browser = "chrome";
-  else if (/firefox/i.test(ua)) browser = "firefox";
-  else if (/safari/i.test(ua) && !/chrome/i.test(ua)) browser = "safari";
-  else if (/edg/i.test(ua)) browser = "edge";
-
-  let os = "other";
-  if (/windows/i.test(ua)) os = "windows";
-  else if (/mac os/i.test(ua)) os = "mac";
-  else if (/linux/i.test(ua)) os = "linux";
-  else if (/android/i.test(ua)) os = "android";
-  else if (/iphone|ipad/i.test(ua)) os = "ios";
-
-  return `${browser}|${os}`;
 }

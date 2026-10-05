@@ -10,9 +10,14 @@ const mockChangePassword = vi.fn();
 const mockPush = vi.fn();
 const mockRefresh = vi.fn();
 const mockToastSuccess = vi.fn();
+const mockHardNavigate = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush, refresh: mockRefresh }),
+}));
+
+vi.mock("@/lib/navigation", () => ({
+  hardNavigate: (...args: unknown[]) => mockHardNavigate(...args),
 }));
 
 vi.mock("@/lib/auth-client", () => ({
@@ -128,7 +133,7 @@ describe("UserMenu", () => {
   });
 
   describe("sign out", () => {
-    it("signs out and navigates to the sign-in page", async () => {
+    it("signs out and hard-navigates to the sign-in page with the signedOut flag", async () => {
       const user = userEvent.setup();
       render(<UserMenu variant="sidebar" role="owner" businessName="ACME Ltd" />);
 
@@ -137,8 +142,10 @@ describe("UserMenu", () => {
 
       await waitFor(() => {
         expect(mockSignOut).toHaveBeenCalled();
-        expect(mockPush).toHaveBeenCalledWith("/auth/signin");
-        expect(mockRefresh).toHaveBeenCalled();
+        // Full document navigation (not router.push) — no SPA/bfcache state
+        // survives; signedOut=1 makes the form clear autofilled credentials.
+        expect(mockHardNavigate).toHaveBeenCalledWith("/auth/signin?signedOut=1");
+        expect(mockPush).not.toHaveBeenCalled();
       });
     });
   });
