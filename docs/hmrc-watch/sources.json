@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "description": "Watch manifest for scripts/hmrc-watch/check.mjs — official GOV.UK pages whose content changes may require QuotetoTax tax-constant updates. Issue-only watcher: a human reviews; nothing is auto-installed. Diff method is sha256 of page content (details.body / details.parts) — never updated_at, which GOV.UK bumps on mass metadata refreshes without content changes.",
+  "contentSources": [
+    {
+      "id": "vat-rates",
+      "path": "/vat-rates",
+      "type": "content",
+      "label": "VAT rates",
+      "affected": [
+        "src/lib/validators.ts:338 (vatRateBp default 2000)",
+        "src/server/businesses.ts:75 (vatRateBp default 2000)",
+        "VAT 2000bp literals also in src/server/purchase-orders.ts, src/server/import/*, src/app/api/credit-notes/*",
+        "tests/unit/vat.test.ts"
+      ]
+    },
+    {
+      "id": "income-tax-rates",
+      "path": "/income-tax-rates",
+      "type": "content",
+      "label": "Income Tax rates and Personal Allowances",
+      "affected": [
+        "src/server/self-assessment.ts:253 (TAX_RATES)",
+        "tests/unit/self-assessment.test.ts"
+      ]
+    },
+    {
+      "id": "national-insurance-rates-letters",
+      "path": "/national-insurance-rates-letters",
+      "type": "content",
+      "label": "National Insurance rates and categories",
+      "affected": [
+        "src/server/self-assessment.ts:253 (TAX_RATES class 2/4 NIC entries)",
+        "tests/unit/self-assessment.test.ts"
+      ]
+    },
+    {
+      "id": "self-assessment-tax-returns",
+      "path": "/self-assessment-tax-returns",
+      "type": "content",
+      "label": "Self Assessment tax returns (deadlines)",
+      "affected": [
+        "src/server/tax-quarters.ts:14-59 (MTD filing deadlines)",
+        "src/server/tax-pack.ts:149-150 (duplicated £500/£1,000 strings)",
+        "tests/unit/tax-quarters.test.ts",
+        "tests/unit/tax-pack.test.ts"
+      ]
+    },
+    {
+      "id": "tax-relief-for-employees",
+      "path": "/tax-relief-for-employees",
+      "type": "content",
+      "label": "Tax relief for employees",
+      "affected": [
+        "src/server/self-assessment.ts (pensionReliefRate, giftAidExtendRate)",
+        "tests/unit/self-assessment.test.ts"
+      ]
+    },
+    {
+      "id": "simpler-income-tax-simplified-expenses",
+      "path": "/simpler-income-tax-simplified-expenses",
+      "type": "content",
+      "label": "Simplified expenses (self-employed)",
+      "affected": [
+        "src/server/mileage.ts:22-29 (HMRC_DEFAULT_RATES flat rates)",
+        "tests/unit/self-assessment.test.ts (45p mileage fixture)"
+      ]
+    },
+    {
+      "id": "expenses-and-benefits-business-travel-mileage",
+      "path": "/expenses-and-benefits-business-travel-mileage",
+      "type": "content",
+      "label": "Business travel and mileage (AMAP rates)",
+      "affected": [
+        "src/server/mileage.ts:22-29 (AMAP 45p/25p car, 24p motorcycle, 20p bicycle)",
+        "tests/unit/self-assessment.test.ts (45p mileage fixture)"
+      ]
+    }
+  ],
+  "announcements": {
+    "enabled": true,
+    "count": 15,
+    "filterOrganisations": "hm-revenue-customs",
+    "order": "-public_timestamp",
+    "label": "HMRC announcements"
+  },
+  "taxRates": {
+    "file": "src/server/self-assessment.ts",
+    "map": "TAX_RATES",
+    "note": "Synthetic warning: if the current 6-Apr-based tax year key is absent from TAX_RATES, getTaxRates() silently reuses the latest known year."
+  },
+  "known404": [
+    "/mileage-rates",
+    "/expenses-and-mileage-rates",
+    "/advisory-fuel-rates"
+  ]
+}

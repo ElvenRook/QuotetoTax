@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "generatedAt": "2026-10-05T12:57:32.229Z",
+  "sources": {
+    "vat-rates": {
+      "hash": "365e9beb8210d7cb49fedb0d96a7f8aba1f975eb70c8f8471ac02c4edd861627",
+      "hashMode": "details.body",
+      "documentType": "answer",
+      "fetchedAt": "2026-10-05T12:57:32.229Z"
+    },
+    "income-tax-rates": {
+      "hash": "db8ed5e98fbc4e19ee9a348fbe371ee7d3f677b017394b95c5a94cf74492f02b",
+      "hashMode": "details.parts",
+      "documentType": "guide",
+      "fetchedAt": "2026-10-05T12:57:32.229Z"
+    },
+    "national-insurance-rates-letters": {
+      "hash": "3f1330d6f27e1400cbbf31569b7c57d32991bd710f1e9151d3dcfd891fd524db",
+      "hashMode": "details.parts",
+      "documentType": "guide",
+      "fetchedAt": "2026-10-05T12:57:32.229Z"
+    },
+    "self-assessment-tax-returns": {
+      "hash": "6905604c033b96a703633d76bbb12266b9fb5a50cc827095263ceeb01f825231",
+      "hashMode": "details.parts",
+      "documentType": "guide",
+      "fetchedAt": "2026-10-05T12:57:32.229Z"
+    },
+    "tax-relief-for-employees": {
+      "hash": "f6b3c4c775531f74947bbb4026894c984459f170410e6135f48afdcc8189d23e",
+      "hashMode": "details.parts",
+      "documentType": "guide",
+      "fetchedAt": "2026-10-05T12:57:32.229Z"
+    },
+    "simpler-income-tax-simplified-expenses": {
+      "hash": "061ef3724ba3d8b255766f58385248cb512c20605c711b59410cd4c9eca39640",
+      "hashMode": "details.parts",
+      "documentType": "guide",
+      "fetchedAt": "2026-10-05T12:57:32.229Z"
+    },
+    "expenses-and-benefits-business-travel-mileage": {
+      "hash": "a0c5e6ac63ae13d6e9ea7f0d4f4ed1430de7e1b2f9a316eb43a420087b474ba7",
+      "hashMode": "details.parts",
+      "documentType": "guide",
+      "fetchedAt": "2026-10-05T12:57:32.229Z"
+    }
+  },
+  "announcements": [
+    {
+      "link": "/government/publications/hmrc-major-projects-appointment-letters-for-senior-responsible-owners",
+      "title": "HMRC major projects: appointment letters for Senior Responsible Owners",
+      "publicTimestamp": "2026-10-05T12:13:25Z"
+    },
+    {
+      "link": "/government/collections/property-transactions-in-the-uk",
+      "title": "Property transactions in the UK",
+      "publicTimestamp": "2026-10-05T11:44:00Z"
+    },
+    {
+      "link": "/guidance/check-if-you-need-to-pay-tax-when-you-sell-cryptoassets",
+      "title": "Check if you need to pay tax when you sell cryptoassets",
+      "publicTimestamp": "2026-10-05T09:46:15Z"
+    },
+    {
+      "link": "/guidance/check-if-you-have-to-pay-tax-on-your-pension",
+      "title": "Check if you have to pay tax on your pension",
+      "publicTimestamp": "2026-10-05T09:32:22Z"
+    },
+    {
+      "link": "/government/news/sole-traders-and-landlords-earning-more-than-30000-urged-to-act-now",
+      "title": "Sole traders and landlords earning more than £30,000 urged to act now",
+      "publicTimestamp": "2026-10-05T09:24:15Z"
+    },
+    {
+      "link": "/government/publications/hmrc-charter",
+      "title": "HMRC Charter",
+      "publicTimestamp": "2026-10-05T08:30:04Z"
+    },
+    {
+      "link": "/hmrc-internal-manuals/appeals-reviews-and-tribunals-guidance/artg15000",
+      "title": "ARTG15000 - Standard paragraphs for use in Appeals, Review and Tribunals correspondence ",
+      "publicTimestamp": "2026-10-05T00:00:00Z"
+    },
+    {
+      "link": "/hmrc-internal-manuals/vaping-products-duty-and-vaping-duty-stamps-guidance/vpds161300",
+      "title": "VPDS161300 - Vaping Products Duty and Vaping Duty Stamps: Scanning events: Transitional duty stamps",
+      "publicTimestamp": "2026-10-05T00:00:00Z"
+    },
+    {
+      "link": "/hmrc-internal-manuals/economic-crime-supervision-handbook/ecsh140000",
+      "title": "ECSH140000 - Witness Statements",
+      "publicTimestamp": "2026-10-05T00:00:00Z"
+    },
+    {
+      "link": "/guidance/receive-goods-into-and-remove-goods-from-an-excise-warehouse-excise-notice-197",
+      "title": "Receive goods into and remove goods from an excise warehouse (Excise Notice 197)",
+      "publicTimestamp": "2026-10-02T16:24:45Z"
+    },
+    {
+      "link": "/government/statistics/announcements/council-tax-challenges-and-changes-in-england-and-wales-march-2026",
+      "title": "Council Tax: challenges and changes in England and Wales, March 2026",
+      "publicTimestamp": "2026-10-02T14:52:55Z"
+    },
+    {
+      "link": "/government/statistics/announcements/council-tax-challenges-and-changes-in-england-and-wales-march-2025",
+      "title": "Council Tax: challenges and changes in England and Wales, March 2025",
+      "publicTimestamp": "2026-10-02T14:52:10Z"
+    },
+    {
+      "link": "/government/publications/inheritance-tax-cessation-of-conditional-exemption-disposal-of-timber-or-underwood-iht100f",
+      "title": "Tell HMRC about an ending of a conditional exemption (IHT100f)",
+      "publicTimestamp": "2026-10-02T14:42:43Z"
+    },
+    {
+      "link": "/government/publications/excise-movement-and-control-system-commercial-software-suppliers",
+      "title": "Find software suppliers for the Excise Movement and Control System",
+      "publicTimestamp": "2026-10-02T14:30:35Z"
+    },
+    {
+      "link": "/hmrc-internal-manuals/paye-manual",
+      "title": "PAYE Manual",
+      "publicTimestamp": "2026-10-02T14:02:53Z"
+    }
+  ]
+}
