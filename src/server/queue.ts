@@ -3,6 +3,7 @@ import "server-only";
 import { PgBoss, type ConstructorOptions, type Job } from "pg-boss";
 import { log } from "@/lib/log";
 import { sweepAllBusinesses } from "@/server/scheduler";
+import { runPushJob } from "@/server/xero-batch";
 
 /**
  * pg-boss job queue (perf plan Phase 4).
@@ -23,9 +24,12 @@ import { sweepAllBusinesses } from "@/server/scheduler";
  */
 
 export const DAILY_SWEEP_JOB = "daily-sweep";
+export const XERO_PUSH_JOB = "xero-push";
 /** 08:00 UTC — matches the historical external-cron cadence (UTC-hosted). */
 const DAILY_SWEEP_CRON = "0 8 * * *";
 const WORKER_RETRY_MS = 60_000;
+/** Period batches are bounded, but a large quarter with slow Xero calls can run minutes. */
+const XERO_PUSH_EXPIRE_SECONDS = 3600;
 
 /** Polling intervals (seconds). 600 = 10 min, so the DB idles ≥5 min and can scale to zero. */
 export const PG_BOSS_POLLING_INTERVAL_SECONDS = 600;
@@ -76,6 +80,7 @@ async function connectQueue(): Promise<PgBoss> {
     await boss.start();
     // v12: queues must be declared before send()/work() — idempotent upsert.
     await boss.createQueue(DAILY_SWEEP_JOB);
+    await boss.createQueue(XERO_PUSH_JOB);
     globalThis.__qttQueueBoss = boss;
     log("info", "queue.connected", {});
     return boss;
@@ -112,6 +117,26 @@ export async function startQueueWorker(): Promise<void> {
     });
 
     await boss.schedule(DAILY_SWEEP_JOB, DAILY_SWEEP_CRON, {}, { retryLimit: 3, retryBackoff: true });
+
+    // One handler per PushJob id — runs the batch and records all progress on
+    // the DB row, so even a lost/retried job lands in a consistent state.
+    await boss.work(XERO_PUSH_JOB, {
+      pollingIntervalSeconds: PG_BOSS_POLLING_INTERVAL_SECONDS,
+      notifyPollingIntervalSeconds: PG_BOSS_NOTIFY_POLLING_INTERVAL_SECONDS,
+    }, async (jobs: Job[]) => {
+      for (const job of jobs) {
+        const pushJobId =
+          job.data && typeof job.data === "object" && "jobId" in job.data
+            ? (job.data as { jobId?: unknown }).jobId
+            : null;
+        if (typeof pushJobId !== "string" || !pushJobId) {
+          log("warn", "queue.xero_push_malformed", { id: job.id });
+          continue;
+        }
+        log("info", "queue.job_started", { job: XERO_PUSH_JOB, pushJobId });
+        await runPushJob(pushJobId); // never throws — failures recorded on the row
+      }
+    });
 
     log("info", "queue.worker_started", { cron: DAILY_SWEEP_CRON });
   } catch (err) {
@@ -151,6 +176,34 @@ export async function enqueueDailySweep(): Promise<boolean> {
   } catch (err) {
     log("warn", "queue.enqueue_failed", {
       job: DAILY_SWEEP_JOB,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return false;
+  }
+}
+
+/**
+ * Enqueue a period push job. Returns false when the queue is unavailable so
+ * the caller can fall back to an in-process fire-and-forget run (the job row
+ * is already committed, so progress is visible either way). `singletonKey` =
+ * the PushJob id — duplicate deliveries of the same job are deduped, while
+ * `runPushJob`'s completed-status guard makes even a redelivery harmless.
+ */
+export async function enqueueXeroPushJob(pushJobId: string): Promise<boolean> {
+  try {
+    const boss = await connectQueue();
+    await boss.send(XERO_PUSH_JOB, { jobId: pushJobId }, {
+      singletonKey: pushJobId,
+      expireInSeconds: XERO_PUSH_EXPIRE_SECONDS,
+      retryLimit: 2,
+      retryDelay: 30,
+      retryBackoff: true,
+      deleteAfterSeconds: 7 * 24 * 3600,
+    });
+    return true;
+  } catch (err) {
+    log("warn", "queue.enqueue_failed", {
+      job: XERO_PUSH_JOB,
       error: err instanceof Error ? err.message : String(err),
     });
     return false;

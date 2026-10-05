@@ -110,6 +110,10 @@ function buildProviderConfig(
           "email",
           "accounting.contacts.read",
           "accounting.transactions.read",
+          // Push sync (QM → Xero) — write scopes; existing connections must
+          // re-consent before Phase C.1 push is used (behind xeroPushEnabled).
+          "accounting.contacts.write",
+          "accounting.transactions.write",
           "accounting.settings.read",
           "accounting.reports.read",
           "accounting.journals.read",

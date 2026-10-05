@@ -165,6 +165,8 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch, b
     "defaultCertReminderDays",
     "taxFormPreference",
     "brandColor",
+    "xeroPushEnabled",
+    "xeroAccountMappingJson",
   ]);
   const cleaned = sanitizeNumbers(allowed, [
     "vatRateBp",
