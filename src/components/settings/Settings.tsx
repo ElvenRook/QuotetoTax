@@ -89,6 +89,7 @@ interface BusinessData {
     defaultInvoicePaymentDays: number;
     statutoryInterestBaseRateBp: number;
     aiPrivacyMode: boolean;
+    bankAutoMatchEnabled: boolean;
     recurringInvoiceRemindDays: number;
     accountingMethod: string;
     reminderConfigJson: string | null;
@@ -174,6 +175,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
           defaultInvoicePaymentDays: d.settings.defaultInvoicePaymentDays,
           statutoryInterestBaseRateBp: d.settings.statutoryInterestBaseRateBp,
           aiPrivacyMode: d.settings.aiPrivacyMode,
+          bankAutoMatchEnabled: d.settings.bankAutoMatchEnabled,
           recurringInvoiceRemindDays: d.settings.recurringInvoiceRemindDays,
           accountingMethod: d.settings.accountingMethod ?? "cash",
           reminderConfigJson: d.settings.reminderConfigJson ?? null,
@@ -303,6 +305,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
       defaultInvoicePaymentDays: numOr(settings.defaultInvoicePaymentDays, 30),
       statutoryInterestBaseRateBp: numOr(settings.statutoryInterestBaseRateBp, 500),
       aiPrivacyMode: Boolean(settings.aiPrivacyMode),
+      bankAutoMatchEnabled: Boolean(settings.bankAutoMatchEnabled),
       recurringInvoiceRemindDays: numOr(settings.recurringInvoiceRemindDays, 3),
       accountingMethod: settings.accountingMethod || "cash",
       reminderConfigJson: settings.reminderConfigJson || null,

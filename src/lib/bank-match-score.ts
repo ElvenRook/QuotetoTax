@@ -323,3 +323,26 @@ export function scoreTransaction(
 export function isGreen(s: { confidence: MatchConfidence | null }): boolean {
   return s.confidence === "GREEN";
 }
+
+/**
+ * Phase B background auto-match gate — stricter than GREEN batch-accept.
+ *
+ * Auto-posting (no human in the loop) requires ALL of:
+ * - GREEN confidence from the reference-unique path (REF_EXACT present —
+ *   amount-only GREEN never qualifies, and the confidence pass already
+ *   demotes multi-reference conflicts to BLUE),
+ * - no EXCEEDS_BALANCE reason (overpayment guard, belt-and-braces),
+ * - amount exactly equal to the outstanding balance (no partial settlements
+ *   and no write-offs happen in the background — residuals stay manual).
+ *
+ * Credits only: callers never pass expense candidates (no reference evidence).
+ */
+export function isAutoMatchEligible(
+  s: ScoredCandidate<InvoiceCandidate>,
+  amountPence: number,
+): boolean {
+  if (s.confidence !== "GREEN") return false;
+  if (!s.reasons.some((r) => r.code === "REF_EXACT")) return false;
+  if (s.reasons.some((r) => r.code === "EXCEEDS_BALANCE")) return false;
+  return s.candidate.outstandingPence > 0 && amountPence === s.candidate.outstandingPence;
+}

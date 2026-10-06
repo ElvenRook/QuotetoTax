@@ -52,6 +52,8 @@ export interface BankTransactionDto {
   matchedExpenseId: string | null;
   matchedInvoiceId: string | null;
   matchedAt: string | null;
+  /** How the match was made: null (unmatched/legacy) | MANUAL | GREEN_BATCH | AUTO_REF. */
+  matchedVia: string | null;
   createdAt: string;
   balanceAfterPence?: number | null;
 }
@@ -91,6 +93,7 @@ function serializeTransaction(row: {
   matchedAt: Date | null;
   createdAt: Date;
   balanceAfterPence?: bigint | null;
+  matchedVia?: string | null;
 }): BankTransactionDto {
   return {
     id: row.id,
@@ -103,6 +106,7 @@ function serializeTransaction(row: {
     matchedExpenseId: row.matchedExpenseId,
     matchedInvoiceId: row.matchedInvoiceId,
     matchedAt: row.matchedAt?.toISOString() ?? null,
+    matchedVia: row.matchedVia ?? null,
     createdAt: row.createdAt.toISOString(),
     balanceAfterPence: row.balanceAfterPence != null ? Number(row.balanceAfterPence) : null,
   };
@@ -397,6 +401,7 @@ export async function matchTransactionToExpense(
   businessId: string,
   transactionId: string,
   expenseId: string,
+  opts?: { matchedVia?: string },
 ): Promise<BankTransactionDto> {
 
   const tx = await db.bankTransaction.findFirst({
@@ -410,12 +415,14 @@ export async function matchTransactionToExpense(
   });
   if (!expense) throw new ApiError("Expense not found", 404);
 
+  const matchedVia = opts?.matchedVia ?? "MANUAL";
   const updated = await db.bankTransaction.update({
     where: { id: transactionId },
     data: {
       status: "MATCHED",
       matchedExpenseId: expenseId,
       matchedAt: new Date(),
+      matchedVia,
     },
   });
 
@@ -429,7 +436,7 @@ export async function matchTransactionToExpense(
     action: "bank_transaction.match_expense",
     businessId,
     userId: ownerId,
-    metadata: { transactionId, expenseId },
+    metadata: { transactionId, expenseId, matchedVia },
   });
 
   return serializeTransaction(updated);
@@ -444,7 +451,7 @@ export async function matchTransactionToInvoice(
   businessId: string,
   transactionId: string,
   invoiceId: string,
-  opts?: { writeOffRemainder?: boolean },
+  opts?: { writeOffRemainder?: boolean; matchedVia?: string },
 ): Promise<BankTransactionDto> {
 
   const bankTx = await db.bankTransaction.findFirst({
@@ -459,6 +466,7 @@ export async function matchTransactionToInvoice(
   }
 
   let writeOffPence = 0;
+  const matchedVia = opts?.matchedVia ?? "MANUAL";
 
   // Create the InvoicePayment and update invoice status in a transaction
   await db.$transaction(async (tx) => {
@@ -520,7 +528,8 @@ export async function matchTransactionToInvoice(
 
     // Optional rounding write-off: clear a ≤£1 residual so a penny-short
     // payment lands the invoice on PAID instead of leaving dust open.
-    if (opts?.writeOffRemainder && grandBefore > 0) {
+    // Never applies to background auto-match (AUTO_REF posts exact amounts only).
+    if (opts?.writeOffRemainder && matchedVia !== "AUTO_REF" && grandBefore > 0) {
       const residual = grandBefore - (paidBefore + amountPence);
       if (residual > WRITE_OFF_TOLERANCE_PENCE) {
         throw new ApiError(
@@ -571,6 +580,7 @@ export async function matchTransactionToInvoice(
         status: "MATCHED",
         matchedInvoiceId: invoiceId,
         matchedAt: new Date(),
+        matchedVia,
       },
     });
 
@@ -585,7 +595,7 @@ export async function matchTransactionToInvoice(
     action: "bank_transaction.match_invoice",
     businessId,
     userId: ownerId,
-    metadata: { transactionId, invoiceId, amountPence, writeOffPence },
+    metadata: { transactionId, invoiceId, amountPence, writeOffPence, matchedVia },
   });
 
   // Re-fetch the updated transaction
@@ -676,6 +686,7 @@ export async function unmatchTransaction(
         matchedExpenseId: null,
         matchedInvoiceId: null,
         matchedAt: null,
+        matchedVia: null,
       },
     });
 
@@ -690,7 +701,7 @@ export async function unmatchTransaction(
     action: "bank_transaction.unmatch",
     businessId,
     userId: ownerId,
-    metadata: { transactionId },
+    metadata: { transactionId, previousMatchedVia: tx.matchedVia },
   });
 
   const updated = await db.bankTransaction.findFirst({ where: { id: transactionId, businessId } });
@@ -880,8 +891,9 @@ const MAX_CANDIDATE_EXPENSES = 100;
 /**
  * Bulk-load open invoices with their outstanding balance (grand total minus
  * non-bounced payments) — one query per run, scored in memory.
+ * Exported for the background auto-match sweep (bank-auto-match.ts).
  */
-async function loadInvoiceCandidates(businessId: string): Promise<InvoiceCandidate[]> {
+export async function loadInvoiceCandidates(businessId: string): Promise<InvoiceCandidate[]> {
   const rows = await db.invoice.findMany({
     where: {
       businessId,
@@ -1040,7 +1052,9 @@ export async function bulkAcceptGreen(
         const scored = scoreTransaction(signal, invoiceCandidates, []);
         const green = scored.invoices.find(isGreen);
         if (green) {
-          await matchTransactionToInvoice(ownerId, businessId, tx.id, green.candidate.id);
+          await matchTransactionToInvoice(ownerId, businessId, tx.id, green.candidate.id, {
+            matchedVia: "GREEN_BATCH",
+          });
           matched++;
         } else if (scored.invoices.length > 0) {
           suggested++;
@@ -1052,7 +1066,9 @@ export async function bulkAcceptGreen(
         const scored = scoreTransaction(signal, [], expenseCandidates);
         const green = scored.expenses.find(isGreen);
         if (green) {
-          await matchTransactionToExpense(ownerId, businessId, tx.id, green.candidate.id);
+          await matchTransactionToExpense(ownerId, businessId, tx.id, green.candidate.id, {
+            matchedVia: "GREEN_BATCH",
+          });
           matched++;
         } else if (scored.expenses.length > 0) {
           suggested++;

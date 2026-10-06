@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { importCsv, listImports } from "@/server/bank-import";
+import { autoMatchBusiness } from "@/server/bank-auto-match";
 import { validateCsvUpload, sanitizeFilename } from "@/lib/files";
 import { handleApiError, jsonOk, jsonError, getClientIp, requireContentLength } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -53,7 +54,19 @@ export async function POST(req: NextRequest) {
       ip: getClientIp(req),
     });
 
-    return jsonOk(result, 201);
+    // Background auto-match (Phase B) — runs only when the global env flag
+    // AND the per-business toggle are on; dark otherwise (gate returns fast).
+    // Never throws: failures are logged inside and counted as skipped.
+    let autoMatched = 0;
+    try {
+      const auto = await autoMatchBusiness(businessId);
+      autoMatched = auto.matched;
+    } catch {
+      // autoMatchBusiness is already non-throwing; this is belt-and-braces so
+      // an auto-match failure can never fail the import itself.
+    }
+
+    return jsonOk({ ...result, autoMatched }, 201);
   } catch (e) {
     return handleApiError(e);
   }

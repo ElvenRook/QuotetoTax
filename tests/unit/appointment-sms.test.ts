@@ -26,6 +26,9 @@ vi.mock("@/server/sms-transport", () => transportMock);
 const invoicesMock = vi.hoisted(() => ({ sweepOverdue: vi.fn() }));
 vi.mock("@/server/invoices", () => invoicesMock);
 
+const autoMatchMock = vi.hoisted(() => ({ autoMatchBusiness: vi.fn() }));
+vi.mock("@/server/bank-auto-match", () => autoMatchMock);
+
 vi.mock("@/lib/log", () => ({ log: vi.fn() }));
 
 import { sweepAppointmentSms } from "@/server/appointment-sms";
@@ -208,17 +211,20 @@ describe("sweepAllBusinesses — scheduler wiring", () => {
     dbMock.business.findMany.mockResolvedValue([{ id: "biz-1", name: "Ace Repairs" }]);
     invoicesMock.sweepOverdue.mockResolvedValue({ overdueCount: 1 });
     remindersMock.sweepReminders.mockResolvedValue({ remindersSent: 2 });
+    autoMatchMock.autoMatchBusiness.mockResolvedValue({ matched: 3, considered: 5, skipped: 2 });
 
     const result = await sweepAllBusinesses();
 
     expect(invoicesMock.sweepOverdue).toHaveBeenCalledWith("biz-1");
     expect(remindersMock.sweepReminders).toHaveBeenCalledWith("biz-1");
     expect(remindersMock.getReminderConfig).toHaveBeenCalledWith("biz-1");
+    expect(autoMatchMock.autoMatchBusiness).toHaveBeenCalledWith("biz-1");
     expect(result).toEqual({
       businesses: 1,
       overdueMarked: 1,
       remindersSent: 2,
       appointmentSmsSent: 0,
+      autoMatched: 3,
     });
   });
 });

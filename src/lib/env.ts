@@ -116,6 +116,11 @@ export const env = {
   // 2FA enforcement — when true, users must enable 2FA to access the app
   require2fa: text("REQUIRE_2FA") === "true",
 
+  // Bank background auto-match (Phase B) — global gate. Dark by default:
+  // both this env flag AND the per-business settings toggle must be on for
+  // a business to auto-match. Ops can hard-disable everywhere by unsetting.
+  bankAutoMatchEnabled: text("BANK_AUTO_MATCH_ENABLED") === "true",
+
   // Stripe Connect — platform-level keys (required for payments)
   stripeSecretKey: text("STRIPE_SECRET_KEY"),
   stripeWebhookSecret: text("STRIPE_WEBHOOK_SECRET"),

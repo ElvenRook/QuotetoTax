@@ -154,6 +154,7 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch, b
     "statutoryInterestBaseRateBp",
     "recurringInvoiceRemindDays",
     "aiPrivacyMode",
+    "bankAutoMatchEnabled",
     "accountingMethod",
     "reminderConfigJson",
     "mileageRateConfig",
@@ -185,6 +186,22 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch, b
     "recurringInvoiceRemindDays",
     "defaultCertReminderDays",
   ]);
+
+  // Background auto-match cut-off (server-managed, never client-writable):
+  // a false→true transition stamps bankAutoMatchEnabledAt = now, so only rows
+  // imported from that moment on are eligible — enabling the toggle never
+  // auto-posts the existing backlog. Repeated saves while already enabled
+  // leave the stamp untouched (the cut-off must not slide forward).
+  if (typeof cleaned.bankAutoMatchEnabled === "boolean") {
+    const current = await db.businessSettings.findUnique({
+      where: { businessId: existing.id },
+      select: { bankAutoMatchEnabled: true, bankAutoMatchEnabledAt: true },
+    });
+    if (cleaned.bankAutoMatchEnabled && !current?.bankAutoMatchEnabled) {
+      cleaned.bankAutoMatchEnabledAt = new Date();
+    }
+  }
+
   return db.businessSettings.update({
     where: { businessId: existing.id },
     data: cleaned,
