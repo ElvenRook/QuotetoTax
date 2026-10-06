@@ -661,6 +661,13 @@ model BusinessSettings {
   // Bank transfer reference (shown on invoices for manual FPS/CHAPS)
   bankPaymentReference String?
 
+  // Background bank auto-match (Phase B) — opt-in per business, default off.
+  // bankAutoMatchEnabledAt = the false→true transition cut-off: only bank
+  // transactions imported at/after that instant are eligible (enabling the
+  // toggle never auto-posts the existing unmatched backlog).
+  bankAutoMatchEnabled   Boolean   @default(false)
+  bankAutoMatchEnabledAt DateTime?
+
   // Trade body registrations (for certificate headers)
   gasSafeRegistrationNumber  String?
   niceicRegistrationNumber   String?
@@ -2383,6 +2390,10 @@ model BankTransaction {
   reference        String?
   balanceAfterPence BigInt? // statement running balance after this line, when the CSV provides one
   status           String           @default("UNMATCHED") // UNMATCHED | MATCHED | IGNORED | ON_ACCOUNT
+  // How the match was made (null until matched): MANUAL (one-click accept),
+  // GREEN_BATCH (human used bulk auto-match), AUTO_REF (background auto-match).
+  // Cleared back to null on unmatch.
+  matchedVia       String?
   matchedExpenseId String?
   matchedExpense   BusinessExpense? @relation(fields: [matchedExpenseId], references: [id], onDelete: SetNull)
   matchedInvoiceId String?

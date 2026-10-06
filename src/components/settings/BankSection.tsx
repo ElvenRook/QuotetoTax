@@ -19,6 +19,24 @@ export function BankSection({ settings, setS }: { settings: Record<string, strin
         <Input id="bankName" value={String(settings.bankName ?? "")} onChange={(e) => setS("bankName", e.target.value)} />
       </Field>
       <p className="text-xs text-gray-500">These details are shown on your quotation and invoice PDFs so clients know how to pay by BACS.</p>
+
+      <div className="border-t border-slate-100 pt-4 dark:border-zinc-800">
+        <h3 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Automatic matching</h3>
+        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-500">
+          When on, newly imported bank payments whose reference uniquely identifies one invoice — and exactly
+          settles its balance — are matched automatically. You&apos;ll see an &quot;Auto&quot; badge on each row and
+          can undo any match with one click. Payments imported before you turn this on always stay manual.
+        </p>
+        <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-2 text-sm text-slate-700 dark:text-zinc-300">
+          <input
+            type="checkbox"
+            checked={Boolean(settings.bankAutoMatchEnabled)}
+            onChange={(e) => setS("bankAutoMatchEnabled", e.target.checked)}
+            className="mt-1 size-4"
+          />
+          <span>Auto-match new bank imports (reference-unique only)</span>
+        </label>
+      </div>
     </div>
   );
 }

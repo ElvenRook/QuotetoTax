@@ -36,6 +36,7 @@ interface BankTransaction {
   matchedExpenseId: string | null;
   matchedInvoiceId: string | null;
   matchedAt: string | null;
+  matchedVia: string | null;
   createdAt: string;
   balanceAfterPence?: number | null;
 }
@@ -145,14 +146,16 @@ export function BankImportPage() {
     try {
       const form = new FormData();
       form.append("file", file);
-      const result = await clientApi<BankImport & { duplicateCount?: number }>("/api/bank-imports", { method: "POST", body: form });
+      const result = await clientApi<BankImport & { duplicateCount?: number; autoMatched?: number }>("/api/bank-imports", { method: "POST", body: form });
       const duplicates = result.duplicateCount ?? 0;
-      if (duplicates > 0) {
-        toast.success(
-          `Imported ${result.transactionCount} new, skipped ${duplicates} duplicate${duplicates === 1 ? "" : "s"}`,
-        );
+      const autoMatched = result.autoMatched ?? 0;
+      const base = duplicates > 0
+        ? `Imported ${result.transactionCount} new, skipped ${duplicates} duplicate${duplicates === 1 ? "" : "s"}`
+        : `Imported ${result.transactionCount} transactions`;
+      if (autoMatched > 0) {
+        toast.success(`${base} · ${autoMatched} matched automatically`);
       } else {
-        toast.success(`Imported ${result.transactionCount} transactions`);
+        toast.success(base);
       }
       // Auto-select the new import
       await loadImportDetail(result.id);
@@ -289,6 +292,7 @@ export function BankImportPage() {
 
   const filteredTransactions = selectedImport?.transactions.filter((tx) => {
     if (statusFilter === "ALL") return true;
+    if (statusFilter === "AUTO") return tx.matchedVia === "AUTO_REF";
     return tx.status === statusFilter;
   }) ?? [];
 
@@ -425,7 +429,7 @@ export function BankImportPage() {
           </Card>
 
           {/* Status filter */}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {["UNMATCHED", "MATCHED", "ON_ACCOUNT", "IGNORED", "ALL"].map((s) => (
               <button
                 key={s}
@@ -445,13 +449,36 @@ export function BankImportPage() {
                 </span>
               </button>
             ))}
+            {/* Phase B provenance filter — only shown when the import has auto-matched rows */}
+            {selectedImport.transactions.some((t) => t.matchedVia === "AUTO_REF") && (
+              <button
+                onClick={() => setStatusFilter("AUTO")}
+                className={cn(
+                  "flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors",
+                  statusFilter === "AUTO"
+                    ? "bg-violet-50 text-violet-800 ring-1 ring-violet-200"
+                    : "bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-800",
+                )}
+              >
+                Auto
+                <span className="ml-1 rounded-full bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 text-xs text-slate-500 dark:text-zinc-500">
+                  {selectedImport.transactions.filter((t) => t.matchedVia === "AUTO_REF").length}
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Transaction list */}
           {filteredTransactions.length === 0 ? (
             <EmptyState
               icon={<CheckCircle className="size-8" />}
-              title={`No ${statusFilter === "ALL" ? "" : statusFilter.toLowerCase()} transactions`}
+              title={
+                statusFilter === "ALL"
+                  ? "No transactions"
+                  : statusFilter === "AUTO"
+                    ? "No auto-matched transactions"
+                    : `No ${statusFilter.toLowerCase()} transactions`
+              }
               description="All transactions in this import have been processed."
             />
           ) : (
@@ -598,10 +625,20 @@ function TransactionRow({
         </div>
       </div>
 
-      <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium", statusInfo.color)}>
-        <StatusIcon className="inline size-3 mr-0.5" aria-hidden />
-        {statusInfo.label}
-      </span>
+      <div className="flex shrink-0 items-center gap-2">
+        {tx.status === "MATCHED" && tx.matchedVia === "AUTO_REF" && (
+          <span
+            className="shrink-0 rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700"
+            title="Matched automatically by reference — undo with Unmatch"
+          >
+            Auto
+          </span>
+        )}
+        <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium", statusInfo.color)}>
+          <StatusIcon className="inline size-3 mr-0.5" aria-hidden />
+          {statusInfo.label}
+        </span>
+      </div>
 
       <span className={cn("shrink-0 text-sm font-semibold", isCredit ? "text-emerald-700" : "text-red-700")}>
         {isCredit ? "+" : ""}{formatPenceAsGBP(tx.amountPence)}

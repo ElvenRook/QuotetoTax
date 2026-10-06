@@ -158,6 +158,7 @@ function splitPatch(body: Record<string, unknown>) {
     "statutoryInterestBaseRateBp",
     "recurringInvoiceRemindDays",
     "aiPrivacyMode",
+    "bankAutoMatchEnabled",
     "accountingMethod",
     "reminderConfigJson",
     "mileageRateConfig",

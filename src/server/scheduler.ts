@@ -4,11 +4,14 @@ import { db } from "@/server/db";
 import { sweepOverdue } from "@/server/invoices";
 import { sweepReminders } from "@/server/reminders";
 import { sweepAppointmentSms } from "@/server/appointment-sms";
+import { autoMatchBusiness } from "@/server/bank-auto-match";
 import { log } from "@/lib/log";
 
 /**
  * Sweep all non-deleted businesses: mark overdue invoices and send due
- * reminder emails/SMS, plus day-before/morning-of appointment texts.
+ * reminder emails/SMS, plus day-before/morning-of appointment texts, and
+ * background bank auto-match (opt-in — no-ops unless both the global env
+ * flag and the per-business toggle are on).
  * Called by the cron endpoint and the local scheduler.
  *
  * All sweeps are idempotent — safe to run multiple times without side effects.
@@ -18,6 +21,7 @@ export async function sweepAllBusinesses(): Promise<{
   overdueMarked: number;
   remindersSent: number;
   appointmentSmsSent: number;
+  autoMatched: number;
 }> {
   const businesses = await db.business.findMany({
     where: { deletedAt: null },
@@ -27,6 +31,7 @@ export async function sweepAllBusinesses(): Promise<{
   let totalOverdue = 0;
   let totalReminders = 0;
   let totalAppointmentSms = 0;
+  let totalAutoMatched = 0;
 
   for (const biz of businesses) {
     try {
@@ -42,6 +47,10 @@ export async function sweepAllBusinesses(): Promise<{
       // appointment texts (no-op unless the business opted in)
       const { sent } = await sweepAppointmentSms(biz.id);
       totalAppointmentSms += sent;
+
+      // background bank auto-match (no-op unless env flag + business toggle)
+      const { matched } = await autoMatchBusiness(biz.id);
+      totalAutoMatched += matched;
     } catch (err) {
       log("warn", "scheduler.sweep_failed", {
         businessId: biz.id,
@@ -56,6 +65,7 @@ export async function sweepAllBusinesses(): Promise<{
     overdueMarked: totalOverdue,
     remindersSent: totalReminders,
     appointmentSmsSent: totalAppointmentSms,
+    autoMatched: totalAutoMatched,
   });
 
   return {
@@ -63,5 +73,6 @@ export async function sweepAllBusinesses(): Promise<{
     overdueMarked: totalOverdue,
     remindersSent: totalReminders,
     appointmentSmsSent: totalAppointmentSms,
+    autoMatched: totalAutoMatched,
   };
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MATCH_FLOOR_SCORE,
   WRITE_OFF_TOLERANCE_PENCE,
+  isAutoMatchEligible,
   isGreen,
   normaliseForMatch,
   referenceMatchesInvoiceNumber,
@@ -239,5 +240,64 @@ describe("constants", () => {
     expect(isGreen({ confidence: "GREEN" })).toBe(true);
     expect(isGreen({ confidence: "BLUE" })).toBe(false);
     expect(isGreen({ confidence: null })).toBe(false);
+  });
+});
+
+describe("isAutoMatchEligible — Phase B background gate", () => {
+  it("accepts a unique-reference match at the exact outstanding amount", () => {
+    const result = scoreTransaction(credit({ reference: "INV-00042" }), [invoice()], []);
+    const top = result.invoices[0];
+
+    expect(isAutoMatchEligible(top, 50_000)).toBe(true);
+  });
+
+  it("rejects a reference-unique underpayment (partial stays manual)", () => {
+    const result = scoreTransaction(
+      credit({ reference: "INV-00042", amountPence: 49_500 }),
+      [invoice()],
+      []);
+    const top = result.invoices[0];
+
+    expect(top.confidence).toBe("GREEN"); // still batch-acceptable for a human…
+    expect(isAutoMatchEligible(top, 49_500)).toBe(false); // …but never auto-posted
+  });
+
+  it("rejects amount-only GREEN (no reference evidence)", () => {
+    const result = scoreTransaction(credit(), [invoice()], []);
+    const top = result.invoices[0];
+
+    expect(top.confidence).toBe("GREEN");
+    expect(isAutoMatchEligible(top, 50_000)).toBe(false);
+  });
+
+  it("rejects an overpayment reference match", () => {
+    const inv = invoice({ outstandingPence: 10_000, grandTotalPence: 10_000 });
+    const result = scoreTransaction(
+      credit({ reference: "INV-00042", amountPence: 50_000 }),
+      [inv],
+      []);
+    const top = result.invoices[0];
+
+    expect(isAutoMatchEligible(top, 50_000)).toBe(false);
+  });
+
+  it("rejects conflicting reference hits (both BLUE)", () => {
+    const a = invoice({ id: "inv-a" });
+    const b = invoice({ id: "inv-b" });
+    const result = scoreTransaction(credit({ reference: "INV-00042" }), [a, b], []);
+
+    for (const s of result.invoices) {
+      expect(isAutoMatchEligible(s, 50_000)).toBe(false);
+    }
+  });
+
+  it("rejects a settled invoice (zero outstanding)", () => {
+    const result = scoreTransaction(
+      credit({ reference: "INV-00042" }),
+      [invoice({ outstandingPence: 0 })],
+      []);
+    // No AMOUNT_EXACT/amount evidence — confidence can't even reach GREEN ref path…
+    const top = result.invoices[0];
+    if (top) expect(isAutoMatchEligible(top, 50_000)).toBe(false);
   });
 });
