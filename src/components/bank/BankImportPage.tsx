@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { Upload, FileSpreadsheet, CheckCircle, XCircle, ArrowRight, Search, X } from "lucide-react";
+import { Upload, FileSpreadsheet, CheckCircle, XCircle, ArrowRight, Search, X, Wallet } from "lucide-react";
 import { PageHeader, Card, EmptyState, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { clientApi, errorMessage } from "@/lib/client-api";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/cn";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 import { useToast } from "@/lib/use-toast";
+import { WRITE_OFF_TOLERANCE_PENCE } from "@/lib/bank-match-score";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -36,10 +37,26 @@ interface BankTransaction {
   matchedInvoiceId: string | null;
   matchedAt: string | null;
   createdAt: string;
+  balanceAfterPence?: number | null;
+}
+
+interface ImportSummary {
+  totalInPence: number;
+  totalOutPence: number;
+  netPence: number;
+  unmatchedCount: number;
+  aging: { d0_7: number; d8_30: number; d31_60: number; d60_plus: number };
+  tieOut: {
+    hasBalances: boolean;
+    openingBalancePence: number | null;
+    closingBalancePence: number | null;
+    deltaPence: number | null;
+  };
 }
 
 interface ImportDetail extends BankImport {
   transactions: BankTransaction[];
+  summary?: ImportSummary;
 }
 
 interface SuggestionInvoice {
@@ -48,6 +65,10 @@ interface SuggestionInvoice {
   title: string;
   grandTotalPence: number;
   clientName: string | null;
+  outstandingPence: number;
+  confidence: "GREEN" | "BLUE" | null;
+  score: number;
+  reasons: Array<{ code: string; label: string }>;
 }
 
 interface SuggestionExpense {
@@ -55,6 +76,9 @@ interface SuggestionExpense {
   description: string;
   amountPence: number;
   date: string;
+  confidence: "GREEN" | "BLUE" | null;
+  score: number;
+  reasons: Array<{ code: string; label: string }>;
 }
 
 interface SuggestResult {
@@ -69,6 +93,7 @@ interface SuggestResult {
 const STATUS_CONFIG: Record<string, { label: string; icon: typeof CheckCircle; color: string }> = {
   UNMATCHED: { label: "Unmatched", icon: Search, color: "text-amber-700 bg-amber-50 border-amber-200" },
   MATCHED: { label: "Matched", icon: CheckCircle, color: "text-emerald-700 bg-emerald-50 border-emerald-200" },
+  ON_ACCOUNT: { label: "On account", icon: Wallet, color: "text-cyan-700 bg-cyan-50 border-cyan-200" },
   IGNORED: { label: "Ignored", icon: XCircle, color: "text-slate-500 dark:text-zinc-500 bg-slate-50 dark:bg-zinc-900/50 border-slate-200 dark:border-zinc-800" },
 };
 
@@ -88,6 +113,7 @@ export function BankImportPage() {
   const [bulkMatching, setBulkMatching] = useState(false);
   const [unmatching, setUnmatching] = useState<string | null>(null);
   const [matching, setMatching] = useState<string | null>(null);
+  const [statusAction, setStatusAction] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { data, loading, refetch } = useAsyncData<{ imports: BankImport[] }>(
@@ -119,7 +145,15 @@ export function BankImportPage() {
     try {
       const form = new FormData();
       form.append("file", file);
-      const result = await clientApi<BankImport>("/api/bank-imports", { method: "POST", body: form });
+      const result = await clientApi<BankImport & { duplicateCount?: number }>("/api/bank-imports", { method: "POST", body: form });
+      const duplicates = result.duplicateCount ?? 0;
+      if (duplicates > 0) {
+        toast.success(
+          `Imported ${result.transactionCount} new, skipped ${duplicates} duplicate${duplicates === 1 ? "" : "s"}`,
+        );
+      } else {
+        toast.success(`Imported ${result.transactionCount} transactions`);
+      }
       // Auto-select the new import
       await loadImportDetail(result.id);
       await refetch();
@@ -144,13 +178,13 @@ export function BankImportPage() {
     }
   }
 
-  async function handleMatchToInvoice(txId: string, invoiceId: string) {
+  async function postMatch(txId: string, body: Record<string, unknown>) {
     setMatching(txId);
     try {
       const updated = await clientApi<BankTransaction>(`/api/bank-transactions/${txId}/match`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ invoiceId }),
+        body: JSON.stringify(body),
       });
       // Update in-place
       setSelectedImport((prev) => {
@@ -168,6 +202,14 @@ export function BankImportPage() {
     } finally {
       setMatching(null);
     }
+  }
+
+  async function handleMatchToInvoice(txId: string, invoiceId: string, writeOffRemainder = false) {
+    await postMatch(txId, { invoiceId, writeOffRemainder });
+  }
+
+  async function handleMatchToExpense(txId: string, expenseId: string) {
+    await postMatch(txId, { expenseId });
   }
 
   async function handleUnmatch(txId: string) {
@@ -192,17 +234,48 @@ export function BankImportPage() {
     }
   }
 
+  async function postStatusAction(txId: string, action: "ignore" | "restore" | "on-account"): Promise<boolean> {
+    setStatusAction(`${txId}:${action}`);
+    try {
+      const updated = await clientApi<BankTransaction>(`/api/bank-transactions/${txId}/${action}`, {
+        method: "POST",
+      });
+      setSelectedImport((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          transactions: prev.transactions.map((t) => (t.id === txId ? updated : t)),
+        };
+      });
+      await refetch();
+      return true;
+    } catch (e) {
+      const labels: Record<string, string> = {
+        ignore: "Ignore failed",
+        restore: "Restore failed",
+        "on-account": "On-account failed",
+      };
+      setError(errorMessage(e, labels[action]));
+      return false;
+    } finally {
+      setStatusAction(null);
+    }
+  }
+
   async function handleBulkMatch() {
     setBulkMatching(true);
     try {
-      const result = await clientApi<{ matched: number; skipped: number }>("/api/bank-transactions/bulk-match", {
-        method: "POST",
-      });
+      const result = await clientApi<{ matched: number; suggested: number; skipped: number }>(
+        "/api/bank-transactions/bulk-match",
+        { method: "POST" },
+      );
       setError(null);
       // Reload to reflect changes
       if (selectedImport) await loadImportDetail(selectedImport.id);
       await refetch();
-      toast.success(`Bulk match complete: ${result.matched} matched, ${result.skipped} skipped`);
+      toast.success(
+        `Accepted ${result.matched} green match${result.matched === 1 ? "" : "es"}, ${result.suggested} left for review, ${result.skipped} skipped`,
+      );
     } catch (e) {
       setError(errorMessage(e, "Bulk match failed"));
     } finally {
@@ -244,7 +317,7 @@ export function BankImportPage() {
           <div className="flex flex-wrap gap-2">
             {unmatchedCount > 0 && (
               <Button variant="secondary" loading={bulkMatching} onClick={() => void handleBulkMatch()}>
-                Auto-match all
+                Accept green matches
               </Button>
             )}
             <Button
@@ -313,16 +386,47 @@ export function BankImportPage() {
               <div className="flex items-center gap-2">
                 {unmatchedCount > 0 && (
                   <Button variant="secondary" size="sm" loading={bulkMatching} onClick={() => void handleBulkMatch()}>
-                    Auto-match
+                    Accept green
                   </Button>
                 )}
               </div>
             </div>
+
+            {selectedImport.summary && (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-100 dark:border-zinc-800 pt-3">
+                <SummaryChip label="In" value={formatPenceAsGBP(selectedImport.summary.totalInPence)} />
+                <SummaryChip label="Out" value={formatPenceAsGBP(selectedImport.summary.totalOutPence)} />
+                <SummaryChip label="Net" value={formatPenceAsGBP(selectedImport.summary.netPence)} className="border-slate-300 dark:border-zinc-700" />
+                {selectedImport.summary.tieOut.hasBalances && (
+                  selectedImport.summary.tieOut.deltaPence === 0 ? (
+                    <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                      ✓ Balanced · {formatPenceAsGBP(selectedImport.summary.tieOut.closingBalancePence ?? 0)} closing
+                    </span>
+                  ) : (
+                    <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
+                      Out by {formatPenceAsGBP(Math.abs(selectedImport.summary.tieOut.deltaPence ?? 0))}
+                    </span>
+                  )
+                )}
+                {selectedImport.summary.aging.d0_7 > 0 && (
+                  <SummaryChip label="≤7d" value={String(selectedImport.summary.aging.d0_7)} className="border-amber-200 bg-amber-50 text-amber-700" />
+                )}
+                {selectedImport.summary.aging.d8_30 > 0 && (
+                  <SummaryChip label="8-30d" value={String(selectedImport.summary.aging.d8_30)} className="border-amber-200 bg-amber-50 text-amber-700" />
+                )}
+                {selectedImport.summary.aging.d31_60 > 0 && (
+                  <SummaryChip label="31-60d" value={String(selectedImport.summary.aging.d31_60)} className="border-orange-200 bg-orange-50 text-orange-700" />
+                )}
+                {selectedImport.summary.aging.d60_plus > 0 && (
+                  <SummaryChip label="60d+" value={String(selectedImport.summary.aging.d60_plus)} className="border-red-200 bg-red-50 text-red-700" />
+                )}
+              </div>
+            )}
           </Card>
 
           {/* Status filter */}
           <div className="flex gap-2">
-            {["UNMATCHED", "MATCHED", "IGNORED", "ALL"].map((s) => (
+            {["UNMATCHED", "MATCHED", "ON_ACCOUNT", "IGNORED", "ALL"].map((s) => (
               <button
                 key={s}
                 onClick={() => setStatusFilter(s)}
@@ -358,8 +462,12 @@ export function BankImportPage() {
                   tx={tx}
                   matching={matching === tx.id}
                   unmatching={unmatching === tx.id}
+                  ignoring={statusAction === `${tx.id}:ignore`}
+                  restoring={statusAction === `${tx.id}:restore`}
                   onSuggest={() => void handleSuggest(tx)}
                   onUnmatch={() => void handleUnmatch(tx.id)}
+                  onIgnore={() => void postStatusAction(tx.id, "ignore")}
+                  onRestore={() => void postStatusAction(tx.id, "restore")}
                 />
               ))}
             </Card>
@@ -400,15 +508,40 @@ export function BankImportPage() {
       {/* Match modal */}
       {matchModal && (
         <MatchModal
+          key={matchModal.id}
           tx={matchModal}
           suggestions={suggesting}
           loading={suggestLoading}
           matching={matching}
           onClose={() => { setMatchModal(null); setSuggesting(null); }}
-          onMatchInvoice={(invoiceId) => void handleMatchToInvoice(matchModal.id, invoiceId)}
+          onMatchInvoice={(invoiceId, writeOffRemainder) => void handleMatchToInvoice(matchModal.id, invoiceId, writeOffRemainder)}
+          onMatchExpense={(expenseId) => void handleMatchToExpense(matchModal.id, expenseId)}
+          parking={statusAction === `${matchModal.id}:on-account`}
+          onParkOnAccount={() => {
+            void postStatusAction(matchModal.id, "on-account").then((ok) => {
+              if (ok) { setMatchModal(null); setSuggesting(null); }
+            });
+          }}
         />
       )}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Summary chip
+// ---------------------------------------------------------------------------
+
+function SummaryChip({ label, value, className }: { label: string; value: string; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "rounded-full border px-2 py-0.5 text-xs font-medium",
+        className ?? "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400",
+      )}
+    >
+      {label} <span className="font-semibold text-slate-900 dark:text-zinc-100">{value}</span>
+    </span>
   );
 }
 
@@ -420,18 +553,31 @@ function TransactionRow({
   tx,
   matching,
   unmatching,
+  ignoring,
+  restoring,
   onSuggest,
   onUnmatch,
+  onIgnore,
+  onRestore,
 }: {
   tx: BankTransaction;
   matching: boolean;
   unmatching: boolean;
+  ignoring: boolean;
+  restoring: boolean;
   onSuggest: () => void;
   onUnmatch: () => void;
+  onIgnore: () => void;
+  onRestore: () => void;
 }) {
   const statusInfo = STATUS_CONFIG[tx.status] ?? STATUS_CONFIG.UNMATCHED;
   const StatusIcon = statusInfo.icon;
   const isCredit = tx.amountPence > 0;
+  // Sampled once at mount: Date.now in render (directly) breaks react-hooks/purity.
+  const [nowMs] = useState(() => Date.now());
+  const ageDays = nowMs && tx.status === "UNMATCHED"
+    ? Math.max(0, Math.floor((nowMs - new Date(tx.date).getTime()) / 86_400_000))
+    : 0;
 
   return (
     <div className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800">
@@ -442,7 +588,14 @@ function TransactionRow({
             <span className="hidden truncate text-xs text-slate-400 dark:text-zinc-500 sm:inline">Ref: {tx.reference}</span>
           )}
         </div>
-        <p className="text-xs text-slate-500 dark:text-zinc-500">{formatDate(tx.date)}</p>
+        <div className="flex items-center gap-2">
+          <p className="text-xs text-slate-500 dark:text-zinc-500">{formatDate(tx.date)}</p>
+          {ageDays >= 7 && (
+            <span className="rounded-full border border-amber-200 bg-amber-50 px-1.5 text-[10px] font-medium text-amber-700">
+              {ageDays}d old
+            </span>
+          )}
+        </div>
       </div>
 
       <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium", statusInfo.color)}>
@@ -455,14 +608,24 @@ function TransactionRow({
       </span>
 
       <div className="flex shrink-0 gap-1">
-        {tx.status === "UNMATCHED" && isCredit && (
-          <Button variant="secondary" size="sm" onClick={onSuggest} loading={matching}>
-            Match
-          </Button>
+        {tx.status === "UNMATCHED" && (
+          <>
+            <Button variant="secondary" size="sm" onClick={onSuggest} loading={matching}>
+              Match
+            </Button>
+            <Button variant="secondary" size="sm" onClick={onIgnore} loading={ignoring} className="text-slate-500 hover:text-slate-700">
+              Ignore
+            </Button>
+          </>
         )}
         {tx.status === "MATCHED" && (
           <Button variant="secondary" size="sm" onClick={onUnmatch} loading={unmatching} className="text-red-600 hover:text-red-700">
             Unmatch
+          </Button>
+        )}
+        {(tx.status === "IGNORED" || tx.status === "ON_ACCOUNT") && (
+          <Button variant="secondary" size="sm" onClick={onRestore} loading={restoring}>
+            {tx.status === "ON_ACCOUNT" ? "Release" : "Restore"}
           </Button>
         )}
       </div>
@@ -474,6 +637,38 @@ function TransactionRow({
 // Match modal
 // ---------------------------------------------------------------------------
 
+function ConfidenceBadge({ confidence }: { confidence: "GREEN" | "BLUE" | null }) {
+  if (!confidence) return null;
+  if (confidence === "GREEN") {
+    return (
+      <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
+        High
+      </span>
+    );
+  }
+  return (
+    <span className="shrink-0 rounded-full border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700">
+      Possible
+    </span>
+  );
+}
+
+function ReasonChips({ reasons }: { reasons: Array<{ code: string; label: string }> }) {
+  if (reasons.length === 0) return null;
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {reasons.map((r) => (
+        <span
+          key={r.code}
+          className="rounded bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 text-[10px] text-slate-600 dark:text-zinc-400"
+        >
+          {r.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function MatchModal({
   tx,
   suggestions,
@@ -481,14 +676,25 @@ function MatchModal({
   matching,
   onClose,
   onMatchInvoice,
+  onMatchExpense,
+  parking,
+  onParkOnAccount,
 }: {
   tx: BankTransaction;
   suggestions: SuggestResult | null;
   loading: boolean;
   matching: string | null;
   onClose: () => void;
-  onMatchInvoice: (invoiceId: string) => void;
+  onMatchInvoice: (invoiceId: string, writeOffRemainder: boolean) => void;
+  onMatchExpense: (expenseId: string) => void;
+  parking: boolean;
+  onParkOnAccount: () => void;
 }) {
+  const isCredit = tx.amountPence > 0;
+  const invoices = suggestions?.invoices ?? [];
+  const expenses = suggestions?.expenses ?? [];
+  const [writeOffFor, setWriteOffFor] = useState<Record<string, boolean>>({});
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Match transaction">
       <div className="w-full max-w-lg rounded-xl bg-white dark:bg-zinc-900 shadow-2xl" onClick={(e) => e.stopPropagation()}>
@@ -505,22 +711,69 @@ function MatchModal({
         <div className="max-h-[60vh] overflow-y-auto px-5 py-4">
           {loading ? (
             <div className="flex justify-center py-8"><Spinner /></div>
-          ) : suggestions && suggestions.invoices.length > 0 ? (
+          ) : isCredit && invoices.length > 0 ? (
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">Matching invoices</p>
               <ul className="mt-2 divide-y divide-slate-100 dark:divide-zinc-800">
-                {suggestions.invoices.map((inv) => (
-                  <li key={inv.id} className="flex items-center justify-between gap-3 py-3">
+                {invoices.map((inv) => {
+                  const residual = inv.outstandingPence - tx.amountPence;
+                  const canWriteOff = tx.amountPence > 0 && residual > 0 && residual <= WRITE_OFF_TOLERANCE_PENCE;
+                  const writeOff = Boolean(writeOffFor[inv.id]);
+                  return (
+                    <li key={inv.id} className="flex items-center justify-between gap-3 py-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{inv.invoiceNumber} — {inv.title}</p>
+                          <ConfidenceBadge confidence={inv.confidence} />
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-zinc-500">
+                          {inv.clientName ?? "No client"} · {formatPenceAsGBP(inv.outstandingPence)} due of {formatPenceAsGBP(inv.grandTotalPence)}
+                        </p>
+                        <ReasonChips reasons={inv.reasons} />
+                        {canWriteOff && (
+                          <label className="flex min-h-11 cursor-pointer items-center gap-2 py-2 text-xs text-slate-600 dark:text-zinc-400 select-none">
+                            <input
+                              type="checkbox"
+                              checked={writeOff}
+                              onChange={(e) => setWriteOffFor((prev) => ({ ...prev, [inv.id]: e.target.checked }))}
+                              className="size-4 rounded border-slate-300 dark:border-zinc-700"
+                            />
+                            Write off {formatPenceAsGBP(residual)} rounding remainder
+                          </label>
+                        )}
+                      </div>
+                      <Button
+                        size="sm"
+                        loading={matching === tx.id}
+                        onClick={() => onMatchInvoice(inv.id, canWriteOff && writeOff)}
+                      >
+                        Match
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : !isCredit && expenses.length > 0 ? (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">Matching expenses</p>
+              <ul className="mt-2 divide-y divide-slate-100 dark:divide-zinc-800">
+                {expenses.map((exp) => (
+                  <li key={exp.id} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{inv.invoiceNumber} — {inv.title}</p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{exp.description}</p>
+                        <ConfidenceBadge confidence={exp.confidence} />
+                      </div>
                       <p className="text-xs text-slate-500 dark:text-zinc-500">
-                        {inv.clientName ?? "No client"} · {formatPenceAsGBP(inv.grandTotalPence)}
+                        {formatPenceAsGBP(exp.amountPence)} · {formatDate(exp.date)}
                       </p>
+                      <ReasonChips reasons={exp.reasons} />
                     </div>
                     <Button
                       size="sm"
                       loading={matching === tx.id}
-                      onClick={() => onMatchInvoice(inv.id)}
+                      onClick={() => onMatchExpense(exp.id)}
                     >
                       Match
                     </Button>
@@ -531,9 +784,24 @@ function MatchModal({
           ) : (
             <EmptyState
               icon={<Search className="size-6" />}
-              title="No matching invoices found"
-              description="No invoices match this transaction's amount within tolerance."
+              title={isCredit ? "No matching invoices found" : "No matching expenses found"}
+              description={
+                isCredit
+                  ? "No open invoices match this transaction."
+                  : "No expenses match this transaction's amount within tolerance."
+              }
             />
+          )}
+        </div>
+
+        <div className="flex items-center justify-end gap-2 border-t border-slate-200 dark:border-zinc-800 px-5 py-3">
+          <Button variant="secondary" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          {isCredit && tx.status === "UNMATCHED" && (
+            <Button variant="secondary" size="sm" onClick={onParkOnAccount} loading={parking}>
+              Receive on account
+            </Button>
           )}
         </div>
       </div>

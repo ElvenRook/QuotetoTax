@@ -209,3 +209,40 @@ Coffee,4.50`;
     expect(result.rows[1].amountPence).toBe(15000);
   });
 });
+
+describe("parseBankCsv — running balance column", () => {
+  it("parses a Balance column into balancePence", () => {
+    const csv = `Date,Description,Amount,Balance
+15/01/2026,Coffee Shop,-4.50,995.50
+16/01/2026,Client Payment,1500.00,2495.50`;
+    const result = parseBankCsv(csv);
+    expect(result.errors).toHaveLength(0);
+    expect(result.rows[0].balancePence).toBe(99_550);
+    expect(result.rows[1].balancePence).toBe(249_550);
+  });
+
+  it("keeps empty balance cells as null, never 0", () => {
+    const csv = `Date,Description,Amount,Balance
+15/01/2026,Coffee Shop,-4.50,
+16/01/2026,Client Payment,1500.00,2495.50`;
+    const result = parseBankCsv(csv);
+    expect(result.errors).toHaveLength(0);
+    expect(result.rows[0].balancePence).toBeNull();
+    expect(result.rows[1].balancePence).toBe(249_550);
+  });
+
+  it("returns null balancePence when no balance column exists", () => {
+    const csv = `Date,Description,Amount
+15/01/2026,Coffee Shop,-4.50`;
+    const result = parseBankCsv(csv);
+    expect(result.rows[0].balancePence).toBeNull();
+  });
+
+  it("recognises Running Balance / Closing Balance headers", () => {
+    const csv = `Date,Description,Amount,Running Balance
+15/01/2026,Coffee Shop,-4.50,995.50`;
+    const result = parseBankCsv(csv);
+    expect(result.errors).toHaveLength(0);
+    expect(result.rows[0].balancePence).toBe(99_550);
+  });
+});
