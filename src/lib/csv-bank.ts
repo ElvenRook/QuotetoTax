@@ -20,6 +20,7 @@ export interface BankCsvRow {
   description: string;
   amountPence: number; // positive = credit, negative = debit
   reference: string;
+  balancePence: number | null; // running balance after the row, when the statement has one
   _rowIndex: number;
 }
 
@@ -74,11 +75,16 @@ const REF_SYNONYMS = new Set([
   "transactionid", "comment",
 ]);
 
+const BALANCE_SYNONYMS = new Set([
+  "balance", "runningbalance", "balanceafter", "closingbalance",
+  "newbalance", "accountbalance", "balanceaftertransaction", "balanceaftervalue",
+]);
+
 function normaliseHeader(h: string): string {
   return h.toLowerCase().replace(/[^a-z]/g, "").trim();
 }
 
-type FieldType = "date" | "description" | "amount" | "debit" | "credit" | "reference";
+type FieldType = "date" | "description" | "amount" | "debit" | "credit" | "reference" | "balance";
 
 function classifyHeader(raw: string): FieldType | null {
   const norm = normaliseHeader(raw);
@@ -86,6 +92,7 @@ function classifyHeader(raw: string): FieldType | null {
   if (DATE_SYNONYMS.has(norm)) return "date";
   if (DESC_SYNONYMS.has(norm)) return "description";
   if (REF_SYNONYMS.has(norm)) return "reference";
+  if (BALANCE_SYNONYMS.has(norm)) return "balance";
   if (DEBIT_SYNONYMS.has(norm)) return "debit";
   if (CREDIT_SYNONYMS.has(norm)) return "credit";
   if (AMOUNT_SYNONYMS.has(norm)) return "amount";
@@ -213,7 +220,7 @@ export function parseBankCsv(text: string): BankCsvParseResult {
 
   // Classify columns
   const colMap: Record<FieldType, number[]> = {
-    date: [], description: [], amount: [], debit: [], credit: [], reference: [],
+    date: [], description: [], amount: [], debit: [], credit: [], reference: [], balance: [],
   };
 
   for (let i = 0; i < rawHeaders.length; i++) {
@@ -229,6 +236,7 @@ export function parseBankCsv(text: string): BankCsvParseResult {
   const dateCol = colMap.date[0] ?? null;
   const descCol = colMap.description[0] ?? null;
   const refCol = colMap.reference[0] ?? null;
+  const balCol = colMap.balance[0] ?? null;
   const amtCol = hasAmount ? colMap.amount[0] : null;
   const debitCol = hasDebitCredit ? colMap.debit[0] : null;
   const creditCol = hasDebitCredit ? colMap.credit[0] : null;
@@ -297,6 +305,13 @@ export function parseBankCsv(text: string): BankCsvParseResult {
       amountPence = 0;
     }
 
+    // Running balance (auxiliary: empty or invalid cells become null, never 0)
+    let balancePence: number | null = null;
+    if (balCol !== null) {
+      const balRaw = cols[balCol]?.trim() ?? "";
+      if (balRaw !== "") balancePence = parseBankAmount(balRaw);
+    }
+
     // Skip completely empty rows
     if (!date && !description && amountPence === 0) continue;
 
@@ -305,6 +320,7 @@ export function parseBankCsv(text: string): BankCsvParseResult {
       description,
       amountPence,
       reference,
+      balancePence,
       _rowIndex: rowIdx,
     });
   }

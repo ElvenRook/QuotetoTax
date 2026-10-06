@@ -41,6 +41,13 @@ const { mockDb } = vi.hoisted(() => {
       findMany: vi.fn().mockResolvedValue([]),
       delete: vi.fn().mockResolvedValue({}),
     },
+    accountCredit: {
+      create: vi.fn().mockImplementation(({ data }) =>
+        Promise.resolve({ id: "ac-1", appliedPence: BigInt(0), createdAt: new Date(), ...data }),
+      ),
+      findFirst: vi.fn().mockResolvedValue(null),
+      delete: vi.fn().mockResolvedValue({}),
+    },
     $transaction: vi.fn().mockImplementation(async (fn: (tx: typeof mockDb) => Promise<unknown>) => {
       return fn(mockDb);
     }),
@@ -71,8 +78,8 @@ vi.mock("@/lib/csv-bank", () => ({
   parseBankCsv: vi.fn().mockReturnValue({
     headers: ["Date", "Description", "Amount"],
     rows: [
-      { date: "2026-01-15", description: "Payment from Client", amountPence: 50_000, reference: "REF-001", _rowIndex: 2 },
-      { date: "2026-01-16", description: "Direct Debit", amountPence: -12_000, reference: "DD-001", _rowIndex: 3 },
+      { date: "2026-01-15", description: "Payment from Client", amountPence: 50_000, reference: "REF-001", balancePence: 100_000, _rowIndex: 2 },
+      { date: "2026-01-16", description: "Direct Debit", amountPence: -12_000, reference: "DD-001", balancePence: 88_000, _rowIndex: 3 },
     ],
     errors: [],
     hasDebitCreditColumns: false,
@@ -87,7 +94,11 @@ import {
   matchTransactionToInvoice,
   unmatchTransaction,
   suggestMatches,
-  bulkMatchByAmount,
+  bulkAcceptGreen,
+  ignoreTransaction,
+  restoreTransaction,
+  parkOnAccount,
+  getImport,
 } from "@/server/bank-import";
 
 beforeEach(() => {
@@ -116,6 +127,38 @@ describe("importCsv", () => {
     await expect(
       importCsv("owner-1", "biz-1", "bad.csv", "data"),
     ).rejects.toThrow("CSV parsing failed: File too large");
+  });
+
+  it("skips rows already imported from a previous statement", async () => {
+    mockDb.bankTransaction.findMany.mockResolvedValueOnce([
+      {
+        date: new Date("2026-01-15T00:00:00"),
+        amountPence: BigInt(50_000),
+        description: "Payment from Client",
+        reference: "REF-001",
+      },
+    ]);
+
+    const result = await importCsv("owner-1", "biz-1", "statement.csv", "ignored");
+
+    expect(result.duplicateCount).toBe(1);
+    expect(result.transactionCount).toBe(1);
+    const createManyArgs = mockDb.bankTransaction.createMany.mock.calls[0][0];
+    expect(createManyArgs.data).toHaveLength(1);
+    expect(createManyArgs.data[0].description).toBe("Direct Debit");
+  });
+
+  it("rejects a fully duplicated statement with 409", async () => {
+    mockDb.bankTransaction.findMany.mockResolvedValueOnce([
+      { date: new Date("2026-01-15T00:00:00"), amountPence: BigInt(50_000), description: "Payment from Client", reference: "REF-001" },
+      { date: new Date("2026-01-16T00:00:00"), amountPence: BigInt(-12_000), description: "Direct Debit", reference: "DD-001" },
+    ]);
+
+    await expect(
+      importCsv("owner-1", "biz-1", "statement.csv", "ignored"),
+    ).rejects.toThrow("Duplicate statement");
+    expect(mockDb.bankImport.create).not.toHaveBeenCalled();
+    expect(mockDb.bankTransaction.createMany).not.toHaveBeenCalled();
   });
 });
 
@@ -246,9 +289,12 @@ describe("matchTransactionToInvoice", () => {
       dueAt: new Date("2026-02-01"),
     });
     mockDb.business.findUnique.mockResolvedValue({ id: "biz-1", organizationId: "org-1", paymentSeq: 0 });
-    mockDb.invoicePayment.findMany.mockResolvedValueOnce([
-      { id: "pay-1", amountPence: BigInt(50_000), status: "COMPLETED" },
-    ]);
+    // 1st: overpayment guard (nothing paid yet), 2nd: status recalculation
+    mockDb.invoicePayment.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { id: "pay-1", amountPence: BigInt(50_000), status: "COMPLETED" },
+      ]);
 
     // Re-fetch after transaction
     mockDb.bankTransaction.findFirst.mockResolvedValueOnce({
@@ -272,6 +318,94 @@ describe("matchTransactionToInvoice", () => {
     expect(result.matchedInvoiceId).toBe("inv-1");
     expect(mockDb.invoicePayment.create).toHaveBeenCalled();
     expect(mockDb.invoice.update).toHaveBeenCalled();
+  });
+
+  it("creates a WRITE_OFF payment for a ≤£1 remainder when requested", async () => {
+    mockDb.bankTransaction.findFirst
+      .mockResolvedValueOnce({
+        id: "bt-1", businessId: "biz-1", status: "UNMATCHED", amountPence: BigInt(50_000),
+        bankImportId: "bi-1", date: new Date("2026-01-15"), reference: null, description: "Payment",
+      })
+      .mockResolvedValueOnce({
+        id: "bt-1", businessId: "biz-1", status: "UNMATCHED", amountPence: BigInt(50_000),
+        bankImportId: "bi-1", date: new Date("2026-01-15"), reference: null, description: "Payment",
+      })
+      .mockResolvedValueOnce({
+        id: "bt-1", businessId: "biz-1", status: "MATCHED", matchedInvoiceId: "inv-1",
+        matchedAt: new Date(), amountPence: BigInt(50_000), bankImportId: "bi-1",
+        date: new Date("2026-01-15"), reference: null, description: "Payment",
+        matchedExpenseId: null, createdAt: new Date(),
+      });
+    mockDb.invoice.findFirst.mockResolvedValueOnce({
+      id: "inv-1", businessId: "biz-1", type: "INVOICE", status: "SENT",
+      grandTotalPence: BigInt(50_050), dueAt: new Date("2026-02-01"),
+    });
+    mockDb.invoicePayment.findMany.mockResolvedValueOnce([]); // guard
+
+    const result = await matchTransactionToInvoice("owner-1", "biz-1", "bt-1", "inv-1", {
+      writeOffRemainder: true,
+    });
+
+    expect(result.status).toBe("MATCHED");
+    expect(mockDb.invoicePayment.create).toHaveBeenCalledTimes(2);
+
+    const mainPayment = mockDb.invoicePayment.create.mock.calls[0][0].data;
+    expect(mainPayment.amountPence).toBe(BigInt(50_000));
+    expect(mainPayment.method).toBe("BACS");
+
+    const writeOff = mockDb.invoicePayment.create.mock.calls[1][0].data;
+    expect(writeOff.amountPence).toBe(BigInt(50));
+    expect(writeOff.method).toBe("WRITE_OFF");
+    expect(writeOff.bankTransactionId).toBeUndefined();
+  });
+
+  it("rejects a write-off above the £1 tolerance", async () => {
+    mockDb.bankTransaction.findFirst
+      .mockResolvedValueOnce({
+        id: "bt-1", businessId: "biz-1", status: "UNMATCHED", amountPence: BigInt(50_000),
+        bankImportId: "bi-1", date: new Date("2026-01-15"), reference: null, description: "Payment",
+      })
+      .mockResolvedValueOnce({
+        id: "bt-1", businessId: "biz-1", status: "UNMATCHED", amountPence: BigInt(50_000),
+        bankImportId: "bi-1", date: new Date("2026-01-15"), reference: null, description: "Payment",
+      });
+    mockDb.invoice.findFirst.mockResolvedValueOnce({
+      id: "inv-1", businessId: "biz-1", type: "INVOICE", status: "SENT",
+      grandTotalPence: BigInt(50_500), dueAt: new Date("2026-02-01"),
+    });
+    mockDb.invoicePayment.findMany.mockResolvedValueOnce([]); // guard
+
+    await expect(
+      matchTransactionToInvoice("owner-1", "biz-1", "bt-1", "inv-1", { writeOffRemainder: true }),
+    ).rejects.toThrow("exceeds the £1.00 write-off tolerance");
+  });
+
+  it("creates a single payment when write-off is not requested", async () => {
+    mockDb.bankTransaction.findFirst
+      .mockResolvedValueOnce({
+        id: "bt-1", businessId: "biz-1", status: "UNMATCHED", amountPence: BigInt(50_000),
+        bankImportId: "bi-1", date: new Date("2026-01-15"), reference: null, description: "Payment",
+      })
+      .mockResolvedValueOnce({
+        id: "bt-1", businessId: "biz-1", status: "UNMATCHED", amountPence: BigInt(50_000),
+        bankImportId: "bi-1", date: new Date("2026-01-15"), reference: null, description: "Payment",
+      })
+      .mockResolvedValueOnce({
+        id: "bt-1", businessId: "biz-1", status: "MATCHED", matchedInvoiceId: "inv-1",
+        matchedAt: new Date(), amountPence: BigInt(50_000), bankImportId: "bi-1",
+        date: new Date("2026-01-15"), reference: null, description: "Payment",
+        matchedExpenseId: null, createdAt: new Date(),
+      });
+    mockDb.invoice.findFirst.mockResolvedValueOnce({
+      id: "inv-1", businessId: "biz-1", type: "INVOICE", status: "SENT",
+      grandTotalPence: BigInt(50_050), dueAt: new Date("2026-02-01"),
+    });
+    mockDb.invoicePayment.findMany.mockResolvedValueOnce([]); // guard
+
+    const result = await matchTransactionToInvoice("owner-1", "biz-1", "bt-1", "inv-1");
+
+    expect(result.status).toBe("MATCHED");
+    expect(mockDb.invoicePayment.create).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -353,7 +487,6 @@ describe("unmatchTransaction", () => {
     expect(mockDb.invoice.update).toHaveBeenCalled();
   });
 });
-
 describe("suggestMatches", () => {
   it("returns 404 when transaction not found", async () => {
     mockDb.bankTransaction.findFirst.mockResolvedValueOnce(null);
@@ -363,14 +496,16 @@ describe("suggestMatches", () => {
     ).rejects.toThrow("Bank transaction not found");
   });
 
-  it("finds invoices within tolerance (5% or £1 min)", async () => {
-    const amount = 50_000; // £500
-    const tolerance = Math.max(amount * 0.05, 100); // £25
-
+  it("ranks a unique exact-amount invoice as GREEN with reasons", async () => {
     mockDb.bankTransaction.findFirst.mockResolvedValueOnce({
       id: "bt-1",
       businessId: "biz-1",
-      amountPence: BigInt(amount),
+      status: "UNMATCHED",
+      bankImportId: "bi-1",
+      amountPence: BigInt(50_000),
+      date: new Date("2026-01-15"),
+      reference: null,
+      description: "Payment from Acme",
     });
 
     mockDb.invoice.findMany.mockResolvedValueOnce([
@@ -379,22 +514,70 @@ describe("suggestMatches", () => {
         invoiceNumber: "INV-00001-2026",
         title: "Plumbing work",
         grandTotalPence: BigInt(50_000),
+        issuedAt: new Date("2026-01-10"),
+        dueAt: new Date("2026-02-01"),
+        billToName: null,
         client: { name: "Acme Ltd" },
+        payments: [],
       },
     ]);
-    mockDb.businessExpense.findMany.mockResolvedValueOnce([]);
 
     const result = await suggestMatches("owner-1", "biz-1", "bt-1");
 
-    expect(result.invoices.length).toBe(1);
-    expect(result.invoices[0].id).toBe("inv-1");
-    expect(result.invoices[0].grandTotalPence).toBe(50_000);
-    expect(result.invoices[0].clientName).toBe("Acme Ltd");
+    expect(result.invoices).toHaveLength(1);
+    expect(result.expenses).toEqual([]);
+    const inv = result.invoices[0];
+    expect(inv.id).toBe("inv-1");
+    expect(inv.outstandingPence).toBe(50_000);
+    expect(inv.clientName).toBe("Acme Ltd");
+    expect(inv.confidence).toBe("GREEN");
+    expect(inv.reasons.some((r) => r.code === "AMOUNT_EXACT")).toBe(true);
+    expect(inv.reasons.some((r) => r.code === "DATE_WINDOW")).toBe(true);
 
-    // Verify tolerance range was used
+    // Candidates are loaded open-status-only; the amount window is applied
+    // by the scoring engine, not by a server-side filter.
     const call = mockDb.invoice.findMany.mock.calls[0][0];
-    expect(call.where.grandTotalPence.gte).toBe(BigInt(amount - tolerance));
-    expect(call.where.grandTotalPence.lte).toBe(BigInt(amount + tolerance));
+    expect(call.where.status.in).toEqual(["SENT", "PARTIAL", "OVERDUE"]);
+    expect(call.where.grandTotalPence).toBeUndefined();
+    expect(mockDb.businessExpense.findMany).not.toHaveBeenCalled();
+  });
+
+  it("scores debits against expenses and never queries invoices", async () => {
+    mockDb.bankTransaction.findFirst.mockResolvedValueOnce({
+      id: "bt-1",
+      businessId: "biz-1",
+      status: "UNMATCHED",
+      bankImportId: "bi-1",
+      amountPence: BigInt(-12_000),
+      date: new Date("2026-01-15"),
+      reference: null,
+      description: "B&Q TOOLS STORE 1234",
+    });
+
+    mockDb.businessExpense.findMany.mockResolvedValueOnce([
+      {
+        id: "exp-1",
+        description: "B&Q tools",
+        amountPence: BigInt(12_000),
+        date: new Date("2026-01-14"),
+      },
+    ]);
+
+    const result = await suggestMatches("owner-1", "biz-1", "bt-1");
+
+    expect(result.invoices).toEqual([]);
+    expect(result.expenses).toHaveLength(1);
+    const exp = result.expenses[0];
+    expect(exp.id).toBe("exp-1");
+    expect(exp.confidence).toBe("GREEN");
+    expect(exp.reasons.some((r) => r.code === "AMOUNT_EXACT")).toBe(true);
+    expect(exp.reasons.some((r) => r.code === "DESC_OVERLAP")).toBe(true);
+    expect(mockDb.invoice.findMany).not.toHaveBeenCalled();
+
+    // ±5% window with a £1 minimum floor
+    const call = mockDb.businessExpense.findMany.mock.calls[0][0];
+    expect(call.where.amountPence.gte).toBe(BigInt(11_400));
+    expect(call.where.amountPence.lte).toBe(BigInt(12_600));
   });
 
   it("uses £1 minimum tolerance for small amounts", async () => {
@@ -404,37 +587,98 @@ describe("suggestMatches", () => {
     mockDb.bankTransaction.findFirst.mockResolvedValueOnce({
       id: "bt-1",
       businessId: "biz-1",
-      amountPence: BigInt(amount),
+      status: "UNMATCHED",
+      bankImportId: "bi-1",
+      amountPence: BigInt(-amount),
+      date: new Date("2026-01-15"),
+      reference: null,
+      description: "Coffee",
     });
-    mockDb.invoice.findMany.mockResolvedValueOnce([]);
     mockDb.businessExpense.findMany.mockResolvedValueOnce([]);
 
-    await suggestMatches("owner-1", "biz-1", "bt-1");
+    const result = await suggestMatches("owner-1", "biz-1", "bt-1");
 
-    const call = mockDb.invoice.findMany.mock.calls[0][0];
-    expect(call.where.grandTotalPence.gte).toBe(BigInt(amount - tolerance));
-    expect(call.where.grandTotalPence.lte).toBe(BigInt(amount + tolerance));
+    expect(result.expenses).toEqual([]);
+    const call = mockDb.businessExpense.findMany.mock.calls[0][0];
+    expect(call.where.amountPence.gte).toBe(BigInt(Math.max(amount - tolerance, 0)));
+    expect(call.where.amountPence.lte).toBe(BigInt(amount + tolerance));
+  });
+
+  it("returns an empty result for zero-amount transactions", async () => {
+    mockDb.bankTransaction.findFirst.mockResolvedValueOnce({
+      id: "bt-1",
+      businessId: "biz-1",
+      status: "UNMATCHED",
+      bankImportId: "bi-1",
+      amountPence: BigInt(0),
+      date: new Date("2026-01-15"),
+      reference: null,
+      description: "",
+    });
+
+    const result = await suggestMatches("owner-1", "biz-1", "bt-1");
+
+    expect(result).toEqual({ invoices: [], expenses: [] });
+    expect(mockDb.invoice.findMany).not.toHaveBeenCalled();
+    expect(mockDb.businessExpense.findMany).not.toHaveBeenCalled();
   });
 });
 
-describe("bulkMatchByAmount", () => {
-  it("skips non-positive amounts", async () => {
+describe("bulkAcceptGreen", () => {
+  const creditTx = {
+    id: "bt-1",
+    businessId: "biz-1",
+    status: "UNMATCHED",
+    bankImportId: "bi-1",
+    amountPence: BigInt(50_000),
+    date: new Date("2026-01-15"),
+    reference: null,
+    description: "Payment",
+  };
+
+  it("skips debits with no matching expenses", async () => {
     mockDb.bankTransaction.findMany.mockResolvedValueOnce([
-      { id: "bt-1", amountPence: BigInt(-500), status: "UNMATCHED", businessId: "biz-1", bankImportId: "bi-1" },
+      { ...creditTx, id: "bt-9", amountPence: BigInt(-500), description: "Direct Debit" },
     ]);
+    mockDb.invoice.findMany.mockResolvedValueOnce([]);
+    mockDb.businessExpense.findMany.mockResolvedValueOnce([]);
 
-    const result = await bulkMatchByAmount("owner-1", "biz-1");
+    const result = await bulkAcceptGreen("owner-1", "biz-1");
 
-    expect(result.matched).toBe(0);
-    expect(result.skipped).toBe(1);
-    expect(mockDb.invoice.findFirst).not.toHaveBeenCalled();
+    expect(result).toEqual({ matched: 0, suggested: 0, skipped: 1 });
+    expect(mockDb.invoice.findMany).toHaveBeenCalledTimes(1);
+    expect(mockDb.businessExpense.findMany).toHaveBeenCalledTimes(1);
+    expect(mockDb.invoicePayment.create).not.toHaveBeenCalled();
   });
 
-  it("matches transactions with exact invoice amount", async () => {
-    mockDb.bankTransaction.findMany.mockResolvedValueOnce([
-      { id: "bt-1", amountPence: BigInt(50_000), status: "UNMATCHED", businessId: "biz-1", bankImportId: "bi-1", date: new Date("2026-01-15"), reference: null, description: "Payment" },
+  it("accepts a GREEN credit end-to-end", async () => {
+    mockDb.bankTransaction.findMany.mockResolvedValueOnce([creditTx]);
+    mockDb.invoice.findMany.mockResolvedValueOnce([
+      {
+        id: "inv-1",
+        invoiceNumber: "INV-00001-2026",
+        title: "Plumbing work",
+        grandTotalPence: BigInt(50_000),
+        issuedAt: new Date("2026-01-10"),
+        dueAt: new Date("2026-02-01"),
+        billToName: null,
+        client: null,
+        payments: [],
+      },
     ]);
-    // 1st call: bulkMatchByAmount finds exact invoice match
+
+    // matchTransactionToInvoice: outer check → in-tx re-read → re-fetch
+    mockDb.bankTransaction.findFirst
+      .mockResolvedValueOnce({ ...creditTx })
+      .mockResolvedValueOnce({ ...creditTx })
+      .mockResolvedValueOnce({
+        ...creditTx,
+        status: "MATCHED",
+        matchedInvoiceId: "inv-1",
+        matchedAt: new Date(),
+        matchedExpenseId: null,
+        createdAt: new Date(),
+      });
     mockDb.invoice.findFirst.mockResolvedValueOnce({
       id: "inv-1",
       businessId: "biz-1",
@@ -443,54 +687,365 @@ describe("bulkMatchByAmount", () => {
       grandTotalPence: BigInt(50_000),
       dueAt: new Date("2026-02-01"),
     });
+    // guard (empty) then status recalculation (payment just created)
+    mockDb.invoicePayment.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { id: "pay-1", amountPence: BigInt(50_000), status: "COMPLETED" },
+      ]);
 
-    // matchTransactionToInvoice calls:
-    // 1. bankTransaction.findFirst (outer check)
-    mockDb.bankTransaction.findFirst
-      .mockResolvedValueOnce({
-        id: "bt-1", businessId: "biz-1", status: "UNMATCHED", amountPence: BigInt(50_000),
-        bankImportId: "bi-1", date: new Date("2026-01-15"), reference: null, description: "Payment",
-      });
-    // 2. bankTransaction.findFirst (inside tx re-read)
-    mockDb.bankTransaction.findFirst
-      .mockResolvedValueOnce({
-        id: "bt-1", status: "UNMATCHED", amountPence: BigInt(50_000),
-        bankImportId: "bi-1", date: new Date("2026-01-15"), reference: null, description: "Payment",
-      });
-    // 3. invoice.findFirst (inside tx) — 2nd call
-    mockDb.invoice.findFirst
-      .mockResolvedValueOnce({
-        id: "inv-1", businessId: "biz-1", type: "INVOICE", status: "SENT",
-        grandTotalPence: BigInt(50_000), dueAt: new Date("2026-02-01"),
-      });
-    mockDb.business.findFirst.mockResolvedValue({ id: "biz-1", organizationId: "org-1", paymentSeq: 0 });
-    mockDb.invoicePayment.findMany.mockResolvedValueOnce([
-      { id: "pay-1", amountPence: BigInt(50_000), status: "COMPLETED" },
-    ]);
+    const result = await bulkAcceptGreen("owner-1", "biz-1");
 
-    // Re-fetch after match
-    mockDb.bankTransaction.findFirst.mockResolvedValueOnce({
-      id: "bt-1", businessId: "biz-1", status: "MATCHED", matchedInvoiceId: "inv-1",
-      matchedAt: new Date(), amountPence: BigInt(50_000), bankImportId: "bi-1",
-      date: new Date("2026-01-15"), description: "Payment", reference: null,
-      matchedExpenseId: null, createdAt: new Date(),
-    });
-
-    const result = await bulkMatchByAmount("owner-1", "biz-1");
-
-    expect(result.matched).toBe(1);
-    expect(result.skipped).toBe(0);
+    expect(result).toEqual({ matched: 1, suggested: 0, skipped: 0 });
+    expect(mockDb.invoicePayment.create).toHaveBeenCalledTimes(1);
+    expect(mockDb.invoice.update).toHaveBeenCalled();
   });
 
-  it("skips when no exact invoice match found", async () => {
-    mockDb.bankTransaction.findMany.mockResolvedValueOnce([
-      { id: "bt-1", amountPence: BigInt(50_000), status: "UNMATCHED", businessId: "biz-1", bankImportId: "bi-1", date: new Date(), reference: null, description: "Payment" },
+  it("leaves near-miss (BLUE) candidates for review instead of matching", async () => {
+    mockDb.bankTransaction.findMany.mockResolvedValueOnce([creditTx]);
+    mockDb.invoice.findMany.mockResolvedValueOnce([
+      {
+        id: "inv-1",
+        invoiceNumber: "INV-00001-2026",
+        title: "Plumbing work",
+        grandTotalPence: BigInt(50_100), // £1 short of the payment — close, not exact
+        issuedAt: new Date("2026-01-10"),
+        dueAt: new Date("2026-02-01"),
+        billToName: null,
+        client: null,
+        payments: [],
+      },
     ]);
-    mockDb.invoice.findFirst.mockResolvedValueOnce(null);
 
-    const result = await bulkMatchByAmount("owner-1", "biz-1");
+    const result = await bulkAcceptGreen("owner-1", "biz-1");
 
-    expect(result.matched).toBe(0);
-    expect(result.skipped).toBe(1);
+    expect(result).toEqual({ matched: 0, suggested: 1, skipped: 0 });
+    expect(mockDb.invoicePayment.create).not.toHaveBeenCalled();
+    expect(mockDb.bankTransaction.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("skips credits with no open-invoice candidates", async () => {
+    mockDb.bankTransaction.findMany.mockResolvedValueOnce([creditTx]);
+    mockDb.invoice.findMany.mockResolvedValueOnce([]);
+
+    const result = await bulkAcceptGreen("owner-1", "biz-1");
+
+    expect(result).toEqual({ matched: 0, suggested: 0, skipped: 1 });
+    expect(mockDb.businessExpense.findMany).not.toHaveBeenCalled();
+  });
+
+  it("returns zeros when there is nothing unmatched", async () => {
+    mockDb.bankTransaction.findMany.mockResolvedValueOnce([]);
+
+    const result = await bulkAcceptGreen("owner-1", "biz-1");
+
+    expect(result).toEqual({ matched: 0, suggested: 0, skipped: 0 });
+    expect(mockDb.invoice.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("ignoreTransaction", () => {
+  const baseTx = {
+    id: "bt-1",
+    businessId: "biz-1",
+    bankImportId: "bi-1",
+    date: new Date("2026-01-15"),
+    description: "Bank fee",
+    amountPence: BigInt(-500),
+    reference: null,
+    matchedExpenseId: null,
+    matchedInvoiceId: null,
+    matchedAt: null,
+    createdAt: new Date(),
+  };
+
+  it("returns 404 when transaction not found", async () => {
+    mockDb.bankTransaction.findFirst.mockResolvedValueOnce(null);
+
+    await expect(ignoreTransaction("owner-1", "biz-1", "bt-999")).rejects.toThrow("Bank transaction not found");
+  });
+
+  it("rejects matched transactions", async () => {
+    mockDb.bankTransaction.findFirst.mockResolvedValueOnce({ ...baseTx, status: "MATCHED" });
+
+    await expect(ignoreTransaction("owner-1", "biz-1", "bt-1")).rejects.toThrow("Only unmatched transactions can be ignored");
+  });
+
+  it("rejects already-ignored transactions", async () => {
+    mockDb.bankTransaction.findFirst.mockResolvedValueOnce({ ...baseTx, status: "IGNORED" });
+
+    await expect(ignoreTransaction("owner-1", "biz-1", "bt-1")).rejects.toThrow("Transaction is already ignored");
+  });
+
+  it("sets status to IGNORED", async () => {
+    mockDb.bankTransaction.findFirst
+      .mockResolvedValueOnce({ ...baseTx, status: "UNMATCHED" })
+      .mockResolvedValueOnce({ ...baseTx, status: "IGNORED" });
+    mockDb.bankTransaction.update.mockResolvedValueOnce({ ...baseTx, status: "IGNORED" });
+
+    const result = await ignoreTransaction("owner-1", "biz-1", "bt-1");
+
+    expect(result.status).toBe("IGNORED");
+    expect(mockDb.bankTransaction.update).toHaveBeenCalledWith({
+      where: { id: "bt-1" },
+      data: { status: "IGNORED" },
+    });
+  });
+});
+
+describe("restoreTransaction", () => {
+  const baseTx = {
+    id: "bt-1",
+    businessId: "biz-1",
+    bankImportId: "bi-1",
+    date: new Date("2026-01-15"),
+    description: "Bank fee",
+    amountPence: BigInt(-500),
+    reference: null,
+    matchedExpenseId: null,
+    matchedInvoiceId: null,
+    matchedAt: null,
+    createdAt: new Date(),
+  };
+
+  it("rejects transactions that are not ignored or on-account", async () => {
+    mockDb.bankTransaction.findFirst.mockResolvedValueOnce({ ...baseTx, status: "UNMATCHED" });
+
+    await expect(restoreTransaction("owner-1", "biz-1", "bt-1")).rejects.toThrow("Only ignored or on-account transactions can be restored");
+  });
+
+  it("returns status to UNMATCHED", async () => {
+    mockDb.bankTransaction.findFirst
+      .mockResolvedValueOnce({ ...baseTx, status: "IGNORED" })
+      .mockResolvedValueOnce({ ...baseTx, status: "UNMATCHED" });
+    mockDb.bankTransaction.update.mockResolvedValueOnce({ ...baseTx, status: "UNMATCHED" });
+
+    const result = await restoreTransaction("owner-1", "biz-1", "bt-1");
+
+    expect(result.status).toBe("UNMATCHED");
+    expect(mockDb.bankTransaction.update).toHaveBeenCalledWith({
+      where: { id: "bt-1" },
+      data: { status: "UNMATCHED" },
+    });
+  });
+
+  it("releases an on-account credit back to UNMATCHED", async () => {
+    mockDb.bankTransaction.findFirst
+      .mockResolvedValueOnce({ ...baseTx, status: "ON_ACCOUNT" })
+      .mockResolvedValueOnce({ ...baseTx, status: "UNMATCHED" });
+    mockDb.accountCredit.findFirst.mockResolvedValueOnce({ id: "ac-1", appliedPence: BigInt(0) });
+
+    const result = await restoreTransaction("owner-1", "biz-1", "bt-1");
+
+    expect(result.status).toBe("UNMATCHED");
+    expect(mockDb.accountCredit.delete).toHaveBeenCalledWith({ where: { id: "ac-1" } });
+    expect(mockDb.bankTransaction.update).toHaveBeenCalledWith({
+      where: { id: "bt-1" },
+      data: { status: "UNMATCHED" },
+    });
+  });
+
+  it("rejects releasing a credit that has been applied to invoices", async () => {
+    mockDb.bankTransaction.findFirst.mockResolvedValueOnce({ ...baseTx, status: "ON_ACCOUNT" });
+    mockDb.accountCredit.findFirst.mockResolvedValueOnce({ id: "ac-1", appliedPence: BigInt(500) });
+
+    await expect(restoreTransaction("owner-1", "biz-1", "bt-1")).rejects.toThrow(
+      "already been applied to invoices",
+    );
+  });
+});
+
+describe("parkOnAccount", () => {
+  const creditTx = {
+    id: "bt-1",
+    businessId: "biz-1",
+    bankImportId: "bi-1",
+    date: new Date("2026-01-15"),
+    description: "Deposit from customer",
+    amountPence: BigInt(50_000),
+    reference: null,
+    matchedExpenseId: null,
+    matchedInvoiceId: null,
+    matchedAt: null,
+    createdAt: new Date(),
+  };
+
+  it("creates an OPEN AccountCredit and marks the transaction ON_ACCOUNT", async () => {
+    mockDb.bankTransaction.findFirst
+      .mockResolvedValueOnce({ ...creditTx, status: "UNMATCHED" })
+      .mockResolvedValueOnce({ ...creditTx, status: "ON_ACCOUNT" });
+
+    const result = await parkOnAccount("owner-1", "biz-1", "bt-1");
+
+    expect(result.status).toBe("ON_ACCOUNT");
+    expect(mockDb.accountCredit.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        businessId: "biz-1",
+        organizationId: "org-1",
+        amountPence: BigInt(50_000),
+        bankTransactionId: "bt-1",
+        status: "OPEN",
+      }),
+    });
+    expect(mockDb.bankTransaction.update).toHaveBeenCalledWith({
+      where: { id: "bt-1" },
+      data: { status: "ON_ACCOUNT" },
+    });
+  });
+
+  it("rejects outgoing debits", async () => {
+    mockDb.bankTransaction.findFirst.mockResolvedValueOnce({ ...creditTx, amountPence: BigInt(-500), status: "UNMATCHED" });
+
+    await expect(parkOnAccount("owner-1", "biz-1", "bt-1")).rejects.toThrow(
+      "Only incoming credits can be put on account",
+    );
+    expect(mockDb.accountCredit.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects transactions that are already on account", async () => {
+    mockDb.bankTransaction.findFirst.mockResolvedValueOnce({ ...creditTx, status: "ON_ACCOUNT" });
+
+    await expect(parkOnAccount("owner-1", "biz-1", "bt-1")).rejects.toThrow(
+      "Transaction is already on account",
+    );
+  });
+
+  it("rejects matched transactions", async () => {
+    mockDb.bankTransaction.findFirst.mockResolvedValueOnce({ ...creditTx, status: "MATCHED" });
+
+    await expect(parkOnAccount("owner-1", "biz-1", "bt-1")).rejects.toThrow(
+      "Only unmatched transactions can be put on account",
+    );
+  });
+});
+
+describe("getImport summary (tie-out + aging)", () => {
+  const tx = (over: Record<string, unknown>) => ({
+    id: "t-x",
+    bankImportId: "bi-1",
+    description: "line",
+    reference: null,
+    matchedExpenseId: null,
+    matchedInvoiceId: null,
+    matchedAt: null,
+    createdAt: new Date(),
+    ...over,
+  });
+
+  it("computes totals, tie-out and aging buckets", async () => {
+    mockDb.bankImport.findFirst.mockResolvedValueOnce({
+      id: "bi-1",
+      businessId: "biz-1",
+      originalFilename: "statement.csv",
+      transactionCount: 3,
+      matchedCount: 1,
+      createdAt: new Date(),
+      transactions: [
+        tx({
+          id: "t1",
+          date: new Date("2026-01-15"),
+          amountPence: BigInt(50_000),
+          status: "MATCHED",
+          balanceAfterPence: BigInt(150_000),
+        }),
+        tx({
+          id: "t2",
+          date: new Date(Date.now() - 100 * 86_400_000),
+          amountPence: BigInt(-20_000),
+          status: "UNMATCHED",
+          balanceAfterPence: BigInt(130_000),
+        }),
+        tx({
+          id: "t3",
+          date: new Date("2026-01-16"),
+          amountPence: BigInt(-10_000),
+          status: "IGNORED",
+          balanceAfterPence: BigInt(120_000),
+        }),
+      ],
+    });
+
+    const result = await getImport("owner-1", "biz-1", "bi-1");
+
+    expect(result.summary.totalInPence).toBe(50_000);
+    expect(result.summary.totalOutPence).toBe(30_000);
+    expect(result.summary.netPence).toBe(20_000);
+    expect(result.summary.unmatchedCount).toBe(1);
+
+    // opening 100_000 + net 20_000 = closing 120_000 → ties out
+    expect(result.summary.tieOut).toEqual({
+      hasBalances: true,
+      openingBalancePence: 100_000,
+      closingBalancePence: 120_000,
+      deltaPence: 0,
+    });
+
+    // Only the UNMATCHED row counts; it is 100 days old → 60d+ bucket
+    expect(result.summary.aging).toEqual({ d0_7: 0, d8_30: 0, d31_60: 0, d60_plus: 1 });
+
+    // balance flows through the serializer
+    expect(result.transactions[0].balanceAfterPence).toBe(150_000);
+  });
+
+  it("reports a nonzero delta when statement balances do not tie out", async () => {
+    mockDb.bankImport.findFirst.mockResolvedValueOnce({
+      id: "bi-1",
+      businessId: "biz-1",
+      originalFilename: "statement.csv",
+      transactionCount: 2,
+      matchedCount: 0,
+      createdAt: new Date(),
+      transactions: [
+        tx({
+          id: "t1",
+          date: new Date("2026-01-15"),
+          amountPence: BigInt(50_000),
+          status: "UNMATCHED",
+          balanceAfterPence: BigInt(150_000),
+        }),
+        tx({
+          id: "t2",
+          date: new Date("2026-01-16"),
+          amountPence: BigInt(-10_000),
+          status: "UNMATCHED",
+          balanceAfterPence: BigInt(115_000), // should be 140_000 → gap of 25_000
+        }),
+      ],
+    });
+
+    const result = await getImport("owner-1", "biz-1", "bi-1");
+
+    expect(result.summary.tieOut.deltaPence).toBe(-25_000);
+    expect(result.summary.tieOut.hasBalances).toBe(true);
+  });
+
+  it("marks tie-out as unavailable when no balance column exists", async () => {
+    mockDb.bankImport.findFirst.mockResolvedValueOnce({
+      id: "bi-1",
+      businessId: "biz-1",
+      originalFilename: "statement.csv",
+      transactionCount: 1,
+      matchedCount: 0,
+      createdAt: new Date(),
+      transactions: [
+        tx({
+          id: "t1",
+          date: new Date("2026-01-15"),
+          amountPence: BigInt(50_000),
+          status: "UNMATCHED",
+          balanceAfterPence: null,
+        }),
+      ],
+    });
+
+    const result = await getImport("owner-1", "biz-1", "bi-1");
+
+    expect(result.summary.tieOut).toEqual({
+      hasBalances: false,
+      openingBalancePence: null,
+      closingBalancePence: null,
+      deltaPence: null,
+    });
+    expect(result.summary.totalInPence).toBe(50_000);
   });
 });

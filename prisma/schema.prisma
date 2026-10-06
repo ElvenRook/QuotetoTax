@@ -434,6 +434,7 @@ model Organization {
   receipts                 Receipt[]
   bankImports              BankImport[]
   bankTransactions         BankTransaction[]
+  accountCredits           AccountCredit[]
   clientCustomFields       ClientCustomField[]
   members                  Member[]
   invitations              Invitation[]
@@ -508,6 +509,7 @@ model Business {
   invoicePayments          InvoicePayment[]
   bankImports              BankImport[]
   bankTransactions         BankTransaction[]
+  accountCredits           AccountCredit[]
   taxAdjustments           TaxAdjustment[]
   employments              EmploymentIncome[]
   savingsIncomes           SavingsIncome[]
@@ -1138,6 +1140,12 @@ model InvoicePayment {
   // Stripe payment tracking (set when payment originates from Stripe Checkout)
   stripeSessionId       String? // checkout session ID (cs_xxx)
   stripePaymentIntentId String? // payment intent ID (pi_xxx)
+
+  // Bank reconciliation: direct link to the bank transaction this payment
+  // was created from (match path). Null for manually-recorded/Stripe payments.
+  // On BankTransaction delete the link clears but the payment survives.
+  bankTransactionId String?   @unique
+  bankTransaction   BankTransaction? @relation(fields: [bankTransactionId], references: [id], onDelete: SetNull)
 
   @@unique([stripePaymentIntentId])
   @@index([businessId])
@@ -2373,7 +2381,8 @@ model BankTransaction {
   description      String
   amountPence      BigInt // positive = credit (money in), negative = debit (money out)
   reference        String?
-  status           String           @default("UNMATCHED") // UNMATCHED | MATCHED | IGNORED
+  balanceAfterPence BigInt? // statement running balance after this line, when the CSV provides one
+  status           String           @default("UNMATCHED") // UNMATCHED | MATCHED | IGNORED | ON_ACCOUNT
   matchedExpenseId String?
   matchedExpense   BusinessExpense? @relation(fields: [matchedExpenseId], references: [id], onDelete: SetNull)
   matchedInvoiceId String?
@@ -2381,11 +2390,38 @@ model BankTransaction {
   matchedAt        DateTime?
   createdAt        DateTime         @default(now())
 
+  invoicePayment InvoicePayment?
+  accountCredit  AccountCredit?
+
   @@index([businessId, status])
   @@index([businessId, date])
   @@index([bankImportId])
   @@index([matchedExpenseId])
   @@index([matchedInvoiceId])
+  @@index([organizationId])
+}
+
+// ---------------------------------------------------------------------------
+// Account credits — money received with no matching invoice, held "on account"
+// until applied to one. Created from an ON_ACCOUNT bank transaction.
+// ---------------------------------------------------------------------------
+
+model AccountCredit {
+  id                String         @id @default(cuid())
+  businessId        String
+  business          Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId    String? // nullable: solo businesses have no organization
+  organization      Organization?  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  amountPence       BigInt // original credit granted
+  appliedPence      BigInt         @default(0) // portion applied to invoices so far
+  bankTransactionId String?        @unique // provenance: the bank row that created this credit
+  bankTransaction   BankTransaction? @relation(fields: [bankTransactionId], references: [id], onDelete: SetNull)
+  status            String         @default("OPEN") // OPEN | CLOSED
+  notes             String?
+  createdAt         DateTime       @default(now())
+  closedAt          DateTime?
+
+  @@index([businessId, status])
   @@index([organizationId])
 }
 
