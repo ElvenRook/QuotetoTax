@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import OnboardingPage from "@/app/onboarding/page";
+import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
 import { clientApi } from "@/lib/client-api";
 
 const router = { push: vi.fn(), refresh: vi.fn() };
@@ -24,7 +24,7 @@ beforeEach(() => {
 describe("OnboardingPage wizard", () => {
   it("shows the welcome splash first, then the business-details form", async () => {
     const user = userEvent.setup();
-    render(<OnboardingPage />);
+    render(<OnboardingWizard />);
 
     expect(screen.getByRole("heading", { name: "Welcome to QuotetoTax" })).toBeTruthy();
     expect(screen.queryByLabelText("Business name")).toBeNull();
@@ -35,7 +35,7 @@ describe("OnboardingPage wizard", () => {
   });
 
   it("links to the getting started guide from the welcome splash", () => {
-    render(<OnboardingPage />);
+    render(<OnboardingWizard />);
 
     const link = screen.getByRole("link", { name: /Read the getting started guide/ });
     expect(link.getAttribute("href")).toBe("/help/getting-started");
@@ -45,7 +45,7 @@ describe("OnboardingPage wizard", () => {
     const user = userEvent.setup();
     vi.mocked(clientApi).mockResolvedValue({ ok: true, data: {} } as never);
 
-    render(<OnboardingPage />);
+    render(<OnboardingWizard />);
     await user.click(screen.getByRole("button", { name: /Get started/ }));
 
     await user.type(screen.getByLabelText("Business name"), "ACME Electrical Ltd");
@@ -66,7 +66,7 @@ describe("OnboardingPage wizard", () => {
     const user = userEvent.setup();
     vi.mocked(clientApi).mockResolvedValue({ ok: true, data: {} } as never);
 
-    render(<OnboardingPage />);
+    render(<OnboardingWizard />);
     await user.click(screen.getByRole("button", { name: /Get started/ }));
     await user.type(screen.getByLabelText("Business name"), "ACME Electrical Ltd");
     await user.click(screen.getByRole("button", { name: "Create business" }));
@@ -85,7 +85,7 @@ describe("OnboardingPage wizard", () => {
     const user = userEvent.setup();
     vi.mocked(clientApi).mockResolvedValue({ ok: true, data: {} } as never);
 
-    render(<OnboardingPage />);
+    render(<OnboardingWizard />);
     await user.click(screen.getByRole("button", { name: /Get started/ }));
     await user.type(screen.getByLabelText("Business name"), "ACME Electrical Ltd");
     await user.click(screen.getByRole("button", { name: "Create business" }));
@@ -100,7 +100,7 @@ describe("OnboardingPage wizard", () => {
     const user = userEvent.setup();
     vi.mocked(clientApi).mockResolvedValue({ ok: true, data: {} } as never);
 
-    render(<OnboardingPage />);
+    render(<OnboardingWizard />);
     await user.click(screen.getByRole("button", { name: /Get started/ }));
     await user.type(screen.getByLabelText("Business name"), "ACME Electrical Ltd");
     await user.click(screen.getByRole("button", { name: "Create business" }));
@@ -112,9 +112,39 @@ describe("OnboardingPage wizard", () => {
 
   it("back button returns to the splash", async () => {
     const user = userEvent.setup();
-    render(<OnboardingPage />);
+    render(<OnboardingWizard />);
     await user.click(screen.getByRole("button", { name: /Get started/ }));
     await user.click(screen.getByRole("button", { name: /Back/ }));
     expect(screen.getByRole("heading", { name: "Welcome to QuotetoTax" })).toBeTruthy();
+  });
+
+  it("resumes at Connect tools when the business already exists", () => {
+    render(<OnboardingWizard hasBusiness />);
+
+    expect(screen.getByRole("heading", { name: "Connect your tools" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Welcome to QuotetoTax" })).toBeNull();
+    expect(screen.queryByLabelText("Business name")).toBeNull();
+  });
+
+  it("does not offer Back to business details on a resumed run", async () => {
+    const user = userEvent.setup();
+    render(<OnboardingWizard hasBusiness />);
+
+    expect(screen.queryByRole("button", { name: /Back/ })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Import your data" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Back/ })).toBeTruthy();
+  });
+
+  it("a resumed run can skip straight to the dashboard", async () => {
+    const user = userEvent.setup();
+    vi.mocked(clientApi).mockResolvedValue({ ok: true, data: {} } as never);
+
+    render(<OnboardingWizard hasBusiness />);
+    await user.click(screen.getByRole("button", { name: "Skip to Dashboard" }));
+
+    expect(router.push).toHaveBeenCalledWith("/dashboard");
+    expect(clientApi).not.toHaveBeenCalledWith("/api/onboarding/setup", expect.anything());
   });
 });
