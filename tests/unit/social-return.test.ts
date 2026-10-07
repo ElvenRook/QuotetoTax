@@ -33,6 +33,13 @@ describe("GET /api/auth/social-return — session-cookie normalizer", () => {
     expect(res.headers.get("set-cookie")).toBeNull();
   });
 
+  it("builds the redirect from APP_URL, never from the incoming request URL", async () => {
+    const signedOut = await GET(req());
+    const signedIn = await GET(req("qtt.session_token=signed.value.here"));
+    expect(signedOut.headers.get("location")).not.toContain("example.test");
+    expect(signedIn.headers.get("location")).not.toContain("example.test");
+  });
+
   it("re-emits the session cookie verbatim but without a lifetime (browser-session cookie)", async () => {
     const res = await GET(req("qtt.session_token=signed.value.here"));
     expect(res.headers.get("location")).toContain("/dashboard");

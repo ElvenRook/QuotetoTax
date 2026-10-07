@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { env } from "@/lib/env";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,10 +41,10 @@ export async function GET(req: NextRequest) {
     .find((c) => c.name.endsWith("qtt.session_token"));
 
   if (!sessionCookie) {
-    return NextResponse.redirect(new URL("/auth/signin", req.url));
+    return NextResponse.redirect(new URL("/auth/signin", env.appUrl));
   }
 
-  const res = NextResponse.redirect(new URL(next, req.url));
+  const res = NextResponse.redirect(new URL(next, env.appUrl));
   res.cookies.set(sessionCookie.name, sessionCookie.value, {
     path: "/",
     httpOnly: true,
