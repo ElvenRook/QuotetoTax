@@ -117,6 +117,9 @@ jobs:
     # by event — human PRs run chromium + iphone-15 (two engines), dependabot
     # PRs run chromium only, docs-only PRs skip the run entirely (the script's
     # else-branch keeps a full 6-project sweep should a push trigger ever return).
+    # A fourth tier skips the run when the diff touches only paths no browser
+    # can reach (scripts/, .github/, prisma/migrations/, src/app/api/); pages,
+    # components, proxy, env, tests and package.json keep the default tier.
     # Tiers are step-level `if`s on purpose: matrix jobs would rename the check
     # and break the branch ruleset.
     timeout-minutes: 60
@@ -155,11 +158,19 @@ jobs:
           projects=""
           browsers=""
           if [ "$EVENT" = "pull_request" ]; then
+            changed="$(git diff --name-only "origin/$BASE_REF...HEAD")"
+            # Anything outside docs/ still deserves the checks job's tests…
+            non_docs_changed="$(printf '%s\n' "$changed" | grep -vE '^(docs/|[^/]+\.md$)' || true)"
+            # …and anything outside the non-UI list still deserves a browser run.
+            non_ui_changed="$(printf '%s\n' "$changed" | grep -vE '^(scripts/|\.github/|prisma/migrations/|src/app/api/|docs/|[^/]+\.md$)' || true)"
             if [ "$ACTOR" = "dependabot[bot]" ]; then
               projects="--project=chromium"
               browsers="chromium"
-            elif [ -z "$(git diff --name-only "origin/$BASE_REF...HEAD" | grep -vE '^(docs/|[^/]+\.md$)' || true)" ]; then
+            elif [ -z "$non_docs_changed" ]; then
               # docs/** and root *.md changes only — green check, no browser run
+              run_tests=false
+            elif [ -z "$non_ui_changed" ]; then
+              # tooling / API-only / migration-only PRs — green check, no browser run
               run_tests=false
             else
               projects="--project=chromium --project=iphone-15"
