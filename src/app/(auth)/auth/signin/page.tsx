@@ -64,6 +64,28 @@ function SignInForm() {
     };
   }, [signedOut, router]);
 
+  // Already signed in (bookmarked /auth/signin, restored tab, or a second
+  // login attempt): send the user where they were headed instead of showing
+  // the form again. The proxy deliberately keeps /auth/signin reachable for
+  // signed-in users, so this redirect has to live at page level.
+  useEffect(() => {
+    let cancelled = false;
+    void authClient
+      .getSession()
+      .then((res) => {
+        if (cancelled) return;
+        // ?signedOut=1 is an explicit sign-out — stay on the form so the
+        // autofill-clearing effect above can do its job.
+        if (res.data?.session && !signedOut) router.replace(next);
+      })
+      .catch(() => {
+        // Session check failed (e.g. DB down) — just show the form.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [next, router, signedOut]);
+
   function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
