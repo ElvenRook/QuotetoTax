@@ -6,10 +6,17 @@ import { join } from "node:path";
 import httpProxy from "http-proxy";
 
 // ---------------------------------------------------------------------------
-// Load .env if present (tsx doesn't auto-load it)
+// Load env files if present (tsx doesn't auto-load them).
+//
+// Next's @next/env never overwrites a key that is already in process.env, so
+// whatever this preload sets wins over every .env* file Next would read later.
+// Load in Next's own precedence order — highest first, first key wins — or a
+// local override like APP_URL=http://localhost:3000 is silently shadowed by
+// .env's production value and Google OAuth sends its callback to prod.
 // ---------------------------------------------------------------------------
-const envPath = join(import.meta.dirname ?? process.cwd(), "..", ".env");
-if (existsSync(envPath)) {
+function loadEnvFile(fileName: string): void {
+  const envPath = join(import.meta.dirname ?? process.cwd(), "..", fileName);
+  if (!existsSync(envPath)) return;
   for (const line of readFileSync(envPath, "utf-8").split("\n")) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#")) continue;
@@ -19,6 +26,11 @@ if (existsSync(envPath)) {
     const val = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
     if (!(key in process.env)) process.env[key] = val;
   }
+}
+
+// Same order as @next/env's loadEnvConfig, highest precedence first.
+for (const fileName of [".env.development.local", ".env.local", ".env.development", ".env"]) {
+  loadEnvFile(fileName);
 }
 
 const PORT = 3000;

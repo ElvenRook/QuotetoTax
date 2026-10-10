@@ -61,6 +61,10 @@ Attachments are stored in the `STORAGE_DIR` directory (default: `./data/attachme
 - Files served with `X-Content-Type-Options: nosniff` and private cache headers
 - Path traversal protection via random server-generated filenames
 
+**Backups:**
+- Database: `npm run db:backup` runs `pg_dump -Fc` of the local PostgreSQL database into `backups/backup-<stamp>/qtt_dev.dump` (keeps the 14 most recent) plus the attachment-file zip below; restore with `npm run db:restore [dump-or-dir]` (drops and recreates the `public` schema first — stop the dev server so no connection blocks it).
+- Files: `npm run files:backup` zips `STORAGE_DIR` into `backups/files-<stamp>.zip` (keeps the 14 most recent); it also runs automatically as part of `npm run db:backup`. Restore with `npm run files:restore` (the current directory is moved aside to `<STORAGE_DIR>.pre-restore-<stamp>`, never deleted).
+
 **Future enhancement:**
 - Migrate to S3-compatible object storage with server-side encryption (SSE)
 - See SOC 2 roadmap Tier 1, Item 1 for implementation details
