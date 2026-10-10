@@ -1,4 +1,0 @@
-[deploy]
-startCommand = "sh -c 'export DATABASE_URL_DIRECT=\"${DATABASE_URL_DIRECT:-$(echo \"$DATABASE_URL\" | sed \"s/-pooler\\././\")}\" && npx prisma migrate deploy && exec next start -p $PORT'"
-healthcheckPath = "/api/health"
-healthcheckTimeout = 600
