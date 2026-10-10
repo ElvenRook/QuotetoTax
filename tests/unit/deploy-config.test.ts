@@ -1,20 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(__dirname, "../..");
 
-describe("D-02 deploy config", () => {
-  it("railway.toml blocks boot on failed migrate deploy (&&, not ;)", () => {
-    const toml = readFileSync(path.join(root, "railway.toml"), "utf-8");
-    expect(toml).toContain("migrate deploy &&");
-    expect(toml).not.toMatch(/migrate deploy;/);
-  });
-
-  it("railway.toml derives DATABASE_URL_DIRECT from the pooled URL as a fallback", () => {
-    const toml = readFileSync(path.join(root, "railway.toml"), "utf-8");
-    expect(toml).toContain("DATABASE_URL_DIRECT");
-    expect(toml).toContain("-pooler");
+describe("local-only deploy config", () => {
+  it("cloud deploy scaffolding stays removed (railway.toml, deploy-note.md, .github)", () => {
+    expect(existsSync(path.join(root, "railway.toml"))).toBe(false);
+    expect(existsSync(path.join(root, "deploy-note.md"))).toBe(false);
+    expect(existsSync(path.join(root, ".github"))).toBe(false);
   });
 
   it("prisma/schema.prisma declares directUrl = env(\"DATABASE_URL_DIRECT\")", () => {

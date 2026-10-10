@@ -20,6 +20,8 @@
 | DB seed | `npm run db:seed` |
 | DB backup | `npm run db:backup` |
 | DB restore | `npm run db:restore` |
+| Files backup | `npm run files:backup` (also runs inside `db:backup`) |
+| Files restore | `npm run files:restore` |
 | DB check drift | `npm run db:check-drift` |
 | DB backfill bill-to | `npm run db:backfill-bill-to` |
 | DB backfill team count | `npm run db:backfill-team-count` |
@@ -37,10 +39,10 @@
 ## Architecture Notes
 
 - **Framework:** Next.js 16 (App Router, Turbopack), React 19, TypeScript strict
-- **Node.js:** 20+ required (CI uses 24)
+- **Node.js:** 20+ required
 - **Route protection + CSP live in `src/proxy.ts`** — Next 16 renamed middleware → proxy; there is **no** `src/middleware.ts`
 - **Auth:** Better Auth + Prisma adapter, cookie prefix `qtt`, session policy = 2h idle timeout + 12h absolute lifetime + browser-session cookies (closing the browser signs out; `SESSION_IDLE_TIMEOUT`/`SESSION_MAX_AGE`, no sliding refresh), 2FA plugin, rate limit 100 req/min; min password 12 chars; password reset silently can't send unless `EMAIL_*` is configured
-- **Database:** Prisma + PostgreSQL via `DATABASE_URL` (Neon/Railway-ready). Schema provider is `postgresql` — `file:` (SQLite) URLs are rejected with P1012
+- **Database:** PostgreSQL 17 **running locally** (winget install; Windows service `postgresql-x64-17`, port 5432, database `qtt_dev` — see `.env`). `DATABASE_URL`, `DATABASE_URL_DIRECT` and `TEST_DATABASE_URL` all point at it (no pooling layer, so they are identical). Schema provider is `postgresql` — `file:` (SQLite) URLs are rejected with P1012
 - **Styling:** Tailwind CSS v4, `@tailwindcss/postcss`
 - **PDF:** `@react-pdf/renderer`; **Email:** nodemailer (SMTP, any provider) or Resend HTTP API via `EMAIL_PROVIDER` (`e2e` = test-only stub, never sends) — see `docs/email.md`
 - **Error tracking:** optional Sentry-compatible (GlitchTip/Sentry) via `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN`; `src/server/error-reporting.ts`
@@ -54,28 +56,17 @@
 
 ---
 
-## Git Workflow (main is protected — always use a PR)
+## Git Workflow
 
-`main` is guarded by a **repository ruleset**: changes only land via pull requests, and merging requires all four checks green — `lint · typecheck · test · audit`, `e2e · cross-browser`, `Secret scan (gitleaks)`, `Dependency audit (npm audit)` (strict: branch must be up to date). Direct pushes, force-pushes and branch deletion are rejected server-side. A local `pre-push` hook refuses `main` pushes too — **enable it once per clone:**
+Development is **local-only**: no CI, no auto-deploys, no branch protection. `main` accepts direct pushes (the former PR-only ruleset, required status checks, GitHub workflows and `.githooks` pre-push hook were removed when the project moved off cloud hosting).
 
-```
-git config core.hooksPath .githooks
-```
+**Flow:**
 
-**Flow (humans and agents alike):**
+1. Run the local gates before pushing: `npm run lint && npm run typecheck && npm run test` (all against local PostgreSQL — the full suite takes ~30 s).
+2. Commit with a conventional message (`fix(security): …`, `feat(x): …`, `chore: …`).
+3. Push: `git push` (directly to `main`).
 
-1. Branch from `main`: `git switch -c <type>/<short-name>` — types: `fix/`, `feat/`, `chore/`, `docs/`, `audit/`
-2. Commit normally (conventional commits; multiple commits per PR are fine — they squash)
-3. Push + open: `git push -u origin <branch>` then `gh pr create --title "…" --body "…"`
-4. If GitHub shows the branch is behind: `gh pr update-branch <branch>` (strict required checks force this)
-5. Merge: `gh pr merge --auto --squash <branch>` — auto-merges the moment all required checks pass; branch auto-deletes
-6. Railway deploys `main` automatically after the merge — so **every deploy is CI-green**
-
-**Rules:**
-- **Never push to `main` directly, and never force-push anything.** The only merge method is squash (repo setting).
-- Squash title = PR title, so make the PR title a proper conventional commit (`fix(security): …`, `feat(x): …`) — it becomes the `main` commit, with the PR number appended (`… (#42)`).
-- Dependabot patch/minor PRs auto-squash on green (`.github/workflows/dependabot-auto-merge.yml`); **major bumps are reviewed and merged manually.**
-- Run your local gates (`npm run lint && npm run typecheck && npm run test`) before opening a PR — CI takes ~20–40 min (e2e included), local takes ~1 min.
+Branches + PRs are still fine for larger changes — they just aren't required, and no checks run on them.
 
 ---
 
@@ -130,7 +121,7 @@ No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to 
 - **Required:** `BETTER_AUTH_SECRET` (generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`; `assertEnvOk()` throws at import in `src/server/auth.ts` if missing)
 - **Optional:**
   - `DATABASE_URL` (required `postgres://` URL — see `.env.example`; `file:` SQLite URLs fail with P1012)
-  - `DATABASE_URL_DIRECT` (required for migrate/db-push — non-`-pooler` host; the Prisma datasource declares `directUrl = env("DATABASE_URL_DIRECT")`. Derive by stripping `-pooler.` from `DATABASE_URL`. Local `.env`, CI, tests, e2e, and the Railway boot command all provision it — see §8 D-02)
+  - `DATABASE_URL_DIRECT` (required for migrate/db-push — the Prisma datasource declares `directUrl = env("DATABASE_URL_DIRECT")`. Locally it is identical to `DATABASE_URL`; if the app is ever pointed at a pooled managed Postgres again, derive it by stripping `-pooler.` from `DATABASE_URL`)
   - `APP_URL` (canonical public URL)
   - `STORAGE_DIR` (attachment uploads, defaults to `./data/attachments`)
   - `OPENAI_API_KEY` / `OPENAI_BASE_URL` / `AI_MODEL` (any OpenAI-compatible API — Groq works; app works fully without keys)
@@ -173,7 +164,7 @@ What rotating the secret DOES break — check both before rotating in production
 2. **Quote numbering:** `Business.quoteSeq` + `BusinessSettings.quoteNumberFormat` (default `QT-{SEQ:5}-{YYYY}`); invoices use `invoiceSeq` + `invoiceNumberFormat` (default `INV-{SEQ:5}-{YYYY}`)
 3. **Prisma client singleton** in `src/server/db.ts` — reuse across hot reloads
 4. **Better Auth tables** must keep exact names/shapes for Prisma adapter (see schema comments). **Account model requires `issuer` column** (Better Auth 1.7+); for credential accounts, `accountId` must equal `userId` (not email)
-5. **`db:migrate` vs `db:push`** — `db:migrate` creates a versioned migration and applies it (use this for committed changes); `db:push` pushes the schema directly without a migration (dev-only convenience, never use in CI). **History shape (since 2026-09-24, §8 D-01):** `prisma/migrations/` is a single PostgreSQL baseline (`20260812122210_init`, regenerated `--from-empty --to-schema-datamodel`) plus hand-written PG migrations — the old 55 SQLite-dialect folders were removed. `migrate dev` / `migrate deploy` replay cleanly on Postgres. To add a migration when `migrate dev` can't run: `npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script` → save under `prisma/migrations/<id>_<name>/migration.sql` → `npx prisma migrate deploy` → `npx prisma generate`. Schema truth = `schema.prisma` (+ `db push` for throwaway test schemas); `db:check-drift` is a *ledger* check only. The datasource declares `directUrl = env("DATABASE_URL_DIRECT")` (§8 D-02) — every environment that runs migrate/db-push must provide it (local `.env`, CI derives it, Railway boot-exports it from `DATABASE_URL` when unset).
+5. **`db:migrate` vs `db:push`** — `db:migrate` creates a versioned migration and applies it (use this for committed changes); `db:push` pushes the schema directly without a migration (dev-only convenience, never use in CI). **History shape (since 2026-09-24, §8 D-01):** `prisma/migrations/` is a single PostgreSQL baseline (`20260812122210_init`, regenerated `--from-empty --to-schema-datamodel`) plus hand-written PG migrations — the old 55 SQLite-dialect folders were removed. `migrate dev` / `migrate deploy` replay cleanly on Postgres. To add a migration when `migrate dev` can't run: `npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script` → save under `prisma/migrations/<id>_<name>/migration.sql` → `npx prisma migrate deploy` → `npx prisma generate`. Schema truth = `schema.prisma` (+ `db push` for throwaway test schemas); `db:check-drift` is a *ledger* check only. The datasource declares `directUrl = env("DATABASE_URL_DIRECT")` (§8 D-02) — provide it in `.env` (identical to `DATABASE_URL` locally).
 6. **`overrides`** in `package.json` pins `deepmerge-ts` to avoid duplicate TypeScript dependency issues; **`allowScripts`** enables `prisma`/`esbuild`/`@sentry/cli` postinstall scripts
 
 ---
@@ -184,11 +175,11 @@ What rotating the secret DOES break — check both before rotating in production
 - Test timeout: 30s, hook timeout: 60s
 - Calculation tests in `tests/unit/calc.test.ts` use hand-computed reference values
 - Run single test file: `npx vitest run tests/unit/calc.test.ts`
-- **Tenant isolation:** `tests/integration/isolation.test.ts` proves one tenant can never read/write another's rows. All 9 DB-backed suites call `createPgTestDb()` from `tests/helpers/test-db.ts` at the top of the file **before** any app import — it points `DATABASE_URL` at a unique `?schema=qtt_t_*` on the **direct** (non-`-pooler`) Postgres endpoint and falls back `BETTER_AUTH_SECRET` if unset — so suite imports must stay dynamic. Schema is pushed in `beforeAll` (`testDb.setup()`) and dropped in `afterAll` (`testDb.teardown()`); never point a suite at the shared `public` schema. Any new DAO that takes an ID from a request must follow the `findFirst({ id, businessId }) → 404` convention — the suite is the regression guard. **Why direct:** Neon's pooler leaks session `search_path` across clients, which sends parallel `prisma db push` DDL into the wrong schema
+- **Tenant isolation:** `tests/integration/isolation.test.ts` proves one tenant can never read/write another's rows. All 9 DB-backed suites call `createPgTestDb()` from `tests/helpers/test-db.ts` at the top of the file **before** any app import — it points `DATABASE_URL` at a unique `?schema=qtt_t_*` on `TEST_DATABASE_URL` (the local server) and falls back `BETTER_AUTH_SECRET` if unset — so suite imports must stay dynamic. Schema is pushed in `beforeAll` (`testDb.setup()`) and dropped in `afterAll` (`testDb.teardown()`); never point a suite at the shared `public` schema. Any new DAO that takes an ID from a request must follow the `findFirst({ id, businessId }) → 404` convention — the suite is the regression guard.
 - Current suite: 1697 tests across 132 files (all pass, verified Sep 2026) — `npm run test` requires a `DATABASE_URL` (postgres); the 9 DB-backed suites each push their own throwaway schema and are the slow part
-- **Mobile device compatibility:** `tests/unit/mobile-compat.test.tsx` locks the mobile conventions — viewport meta (`viewportFit: "cover"`), app-shell safe-area/bottom-tab/content-clearance classes, ≥44px icon targets, `inputMode`/`type="tel"` keypads, and the no-HTML-tables rule (two legacy grids are whitelisted). It ships inside `npm run test`, so **every PR gate (features, updates, security, audit) runs it in parallel with the e2e mobile projects** (pixel-7/galaxy-s8/iphone-15); run it alone with `npm run test:mobile`. Keep it green on any main-app change — jsdom can't measure layout, so the suite asserts the exact classes that implement the behaviour and fails loudly if a refactor drops them. Full responsive sweep (375/390/768 × every main screen — horizontal overflow, ≥44px tap targets, shell safe areas): `npx playwright test responsive-audit --project=chromium` — local-only (skipped in CI), screenshots land in `test-results/responsive-audit/`.
+- **Mobile device compatibility:** `tests/unit/mobile-compat.test.tsx` locks the mobile conventions — viewport meta (`viewportFit: "cover"`), app-shell safe-area/bottom-tab/content-clearance classes, ≥44px icon targets, `inputMode`/`type="tel"` keypads, and the no-HTML-tables rule (two legacy grids are whitelisted). It ships inside `npm run test`, so **every gate run (`lint · typecheck · test`) exercises it in parallel with the e2e mobile projects** (pixel-7/galaxy-s8/iphone-15); run it alone with `npm run test:mobile`. Keep it green on any main-app change — jsdom can't measure layout, so the suite asserts the exact classes that implement the behaviour and fails loudly if a refactor drops them. Full responsive sweep (375/390/768 × every main screen — horizontal overflow, ≥44px tap targets, shell safe areas): `npx playwright test responsive-audit --project=chromium` — screenshots land in `test-results/responsive-audit/`.
 - **E2E (Playwright, cross-browser):** `npm run test:e2e` = `scripts/e2e-setup.ps1` (prisma db push + seed against `DATABASE_URL`, force-refreshing the owner password hash to the documented seed constant so Playwright can always sign in) + run tests across 11 spec files and 6 browser projects (chromium/firefox/webkit/pixel-7/galaxy-s8/iphone-15) on port 3100. Requires `DATABASE_URL` (postgres; the `-pooler` host is stripped automatically). The webServer sets `EMAIL_PROVIDER=e2e` — an in-process stub so signup/resend flows see email as configured while nothing is ever sent. E2E dev server builds into `.next-e2e` (`NEXT_E2E_DIST=1`) so it coexists with the :3000 dev server. See `docs/playbook/cross-browser.md`. **Critical test rules:** every navigation must use `gotoStable()` and every fill `fillStable()` from `tests/e2e/helpers.ts` (hydration races on slow engines otherwise); never raw `page.goto`/`fill`. New tests must follow the per-test `x-forwarded-for` isolation and the 44px tap-target check on mobile projects. **Implement E2E testing after each phase** — fix each error before moving on.
-- **Backups:** `npm run db:backup` = Neon-safe snapshot of whatever `DATABASE_URL` points at (`scripts/backup-neon.ps1` when postgres); `npm run db:backup:local` = local `prisma/dev.db` snapshot → `backups/` (keeps 14 most recent per `scripts/backup-db.ps1`); CI runs `npm run lint · typecheck · test · audit` before E2E
+- **Backups:** `npm run db:backup` = `pg_dump -Fc` of the local database to `backups/backup-<stamp>/qtt_dev.dump` (keeps 14 most recent per `scripts/backup-pg.ps1`) **plus an attachment-file zip** (`scripts/backup-files.ps1` → `backups/files-*.zip`, keeps 14; file-backup failure only warns, the dump still counts); `npm run db:restore [dump-or-dir]` = drop/recreate the `public` schema and `pg_restore` the newest (or given) dump — **stop the dev server first**, active connections block the drop; standalone: `npm run files:backup` / `npm run files:restore` (restore moves the current dir aside to `*.pre-restore-<stamp>`, never deletes). Both file and DB backups cover this machine's `STORAGE_DIR` — run them regularly if you care about the data
 
 ---
 
@@ -241,7 +232,7 @@ What rotating the secret DOES break — check both before rotating in production
 
 ## Adding Features
 
-1. **Database changes:** Edit `prisma/schema.prisma` → `npm run db:migrate` → `npx prisma generate` (CI runs both; the client must be regenerated after schema changes)
+1. **Database changes:** Edit `prisma/schema.prisma` → `npm run db:migrate` → `npx prisma generate` (the client must be regenerated after schema changes)
 2. **Server logic:** Add to `src/server/` (route handlers in `src/app/api/`)
 3. **Components:** Use `@/components/ui/` primitives (`Button`, `Field`, `inputs`, `display`)
 4. **Calculations:** Extend `src/lib/calc/` — keep integer math, add tests

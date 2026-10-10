@@ -39,7 +39,7 @@ Stop wrestling with spreadsheets, chasing late payments, and guessing at job cos
 | Framework | Next.js 16 (App Router, Turbopack) |
 | UI | React 19, Tailwind CSS v4, lucide-react icons |
 | Auth | Better Auth with Prisma adapter — 2h idle / 12h absolute session timeouts, session cookies, 2FA, Google OAuth, optional Turnstile |
-| Database | Prisma + PostgreSQL (Neon — dev and prod via `DATABASE_URL`) |
+| Database | Prisma + PostgreSQL 17 (local — `localhost:5432/qtt_dev`, see `.env`) |
 | PDF | `@react-pdf/renderer` — branded quotation & invoice PDFs |
 | Email | nodemailer (SMTP) or Resend HTTP API via `EMAIL_PROVIDER` |
 | Payments | Stripe Connect integration |
@@ -119,6 +119,7 @@ A health probe is available at `/api/health` (unauthenticated, returns 200 with 
 | DB migrate | `npm run db:migrate` |
 | DB seed | `npm run db:seed` |
 | DB backup | `npm run db:backup` |
+| File backup | `npm run files:backup` |
 | Security audit | `npm run security:full` |
 
 ---

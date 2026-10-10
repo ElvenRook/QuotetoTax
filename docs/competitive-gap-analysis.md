@@ -1,294 +1,163 @@
-# Quotation Master — Competitive Gap Analysis
+# QuotetoTax — Competitive Gap Analysis
 
-**Date:** September 2026
-**Status:** Strategic planning document
+**Date:** October 2026 (supersedes September 2026 edition)
+**Status:** Strategic planning document — source of truth for `docs/roadmap.md`
+**Method:** Feature inventory verified against the codebase (`src/`, `prisma/`, `tests/`) plus fresh competitor research from vendor pricing/feature pages and independent review sites, October 2026.
 
 ---
 
 ## Executive Summary
 
-Quotation Master (QM) is a full-lifecycle business management platform for UK trade and service businesses. After upgrading the app with AI generation, self-assessment, CIS/VAT compliance, and a comprehensive test suite, the competitive position is strong on **depth** (UK-specific features, security, accuracy) but has gaps in **breadth** (multi-user, scheduling, integrations) that competitors offer. This document maps those gaps and proposes a prioritised roadmap.
+QuotetoTax (QM) is a full-lifecycle business management platform for UK trade businesses. The September 2026 analysis identified eight critical/medium gaps; **six are now built** (multi-user teams, dispatch board, client portal, Stripe payments, purchase orders/suppliers, compliance certificates — plus time tracking with GPS and share-link e-signature acceptance).
+
+QM now occupies the **top-right quadrant** of depth × breadth: it pairs the UK-specific tax/compliance moat with the operational breadth trades expect. Two table-stakes gaps remain open: **accounting push sync** (Xero/QuickBooks are import-only) and **automated SMS chasers** (transport is built but never wired — email chasers already work). The closest direct competitor is **Powered Now**, which shipped the most in 2026 (HMRC MTD Income Tax submission, portal, AI receipt capture); **Jobber** still owns client-facing automation.
+
+All five top competitors now ship AI — the September claim that "nobody has AI" is withdrawn. QM's differentiator is **AI that works without API keys** (deterministic offline fallback), which none of them match.
 
 ---
 
 ## Competitive Landscape
 
-### Top UK Trade Software Competitors
+### Top UK Trade Software Competitors (Oct 2026)
 
-| Software | Target Market | Starting Price (2026) |
-|---|---|---|
-| **Tradify** | Electricians, plumbers, HVAC — UK/AU/NZ | £35–44/user/month |
-| **Jobber** | Residential/light commercial service teams — global | $29–529/month (tiered) |
-| **Powered Now** | UK sole traders, gas engineers, electricians | £28–40/user/month |
-| **Commusoft** | Commercial plumbing/HVAC — UK | £55–105/user/month (3-user min) |
-| **Buildxact** | Residential builders/renovators — global | £119–209/month (unlimited users) |
-| **RenoCalc** | Renovation builders — UK | Pay-per-quote (from £9.99) |
-| **PricingPro** | Contractors needing live UK prices | Subscription |
-| **ServiceM8** | iOS-first field service — UK/AU | From ~£25/month + per-job |
+| Software | Target Market | Pricing (2026) | Key 2026 moves |
+|---|---|---|---|
+| **Tradify** | Electricians, plumbers, HVAC — UK/AU/NZ | £34 (Lite) / £37 (Pro) / £44 (Plus) per user/mo | Compliance certificates (~35 types, Pro+ only), AI SmartRead/SmartWrite (Plus only), service reminders |
+| **Jobber** | Residential/light commercial service teams — global | From $29/mo up to $699/mo (USD only; 5–15 users incl., +$29/user) | Jobber Copilot on every plan, AI Receptionist add-on, Pipeline/Marketing Suite, deeper Client Hub |
+| **Powered Now** | UK sole traders, gas engineers, electricians | £28 (1 user) / £32 per user (Pro) / £40 per user (Premium) | HMRC-recognised MTD Income Tax submission, customer portal, drag-drop scheduling, auto chasers, AI receipt scanner, 80+ certificates, offline |
+| **Commusoft** | Commercial plumbing/HVAC — UK | £59+/user/mo, 12-month contracts | AI:den+ copilot, Analytics suite, on-site Variations & Defects, fleet/stock/PPM depth |
+| **Buildxact** | Residential builders/renovators — global | Free "Go" tier; $199 / $399 / $599 per mo (annual −15%) | AI "Blu" suite (takeoff assistant, estimate generator), free entry tier, client portal + selections |
+| *RenoCalc* | Renovation builders — UK | Pay-per-quote (from £9.99) | Niche measuring/estimating only |
+| *ServiceM8* | iOS-first field service — UK/AU | From ~£25/mo + per-job | Offline-first mobile; narrow back office |
 
 ### Head-to-Head Feature Comparison
 
 | Feature | **QM** | **Tradify** | **Jobber** | **Powered Now** | **Commusoft** | **Buildxact** |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Pricing model | Free (self-hosted) | £35-44/user/mo | $29-529/mo | £28-40/user/mo | £55-105/user/mo | £119-209/mo |
-| Quoting wizard | ✅ Advanced (5-step) | ✅ Basic | ✅ Basic | ✅ Basic | ✅ Basic | ✅ Advanced (takeoff) |
-| Invoicing + recurring | ✅ Full | ✅ Full | ✅ Full | ✅ Full | ✅ Full | ✅ Full |
-| AI content generation | ✅ 11 action types | ❌ | ❌ | ❌ | ❌ | ⚠️ Basic |
-| Offline AI | ✅ Deterministic | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Self-assessment (SA103/SA100) | ✅ Full engine | ❌ | ❌ | ❌ | ❌ | ❌ |
-| CIS compliance | ✅ Native | ⚠️ Partial | ❌ | ✅ Native | ⚠️ Partial | ❌ |
-| VAT management | ✅ Full + mixed-rate | ✅ Basic | ⚠️ Basic | ✅ MTD | ✅ | ⚠️ Basic |
-| HMRC MTD bridging | ✅ Built-in | ❌ | ❌ | ✅ | ❌ | ❌ |
-| Mileage (HMRC AMAP) | ✅ Full | ❌ | ⚠️ Basic | ❌ | ❌ | ❌ |
-| Expense tracking | ✅ Full + categories | ⚠️ Basic | ⚠️ Basic | ✅ | ⚠️ Basic | ✅ Cost tracking |
-| Job costing | ✅ Full | ⚠️ Basic | ✅ | ⚠️ Basic | ✅ | ✅ Advanced |
-| Asset register | ✅ With depreciation | ❌ | ❌ | ❌ | ✅ | ❌ |
-| E-signatures | ✅ Native | ❌ | ⚠️ Hub | ✅ | ❌ | ✅ |
-| PDF generation | ✅ Branded A4 | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Share links (WhatsApp) | ✅ 30-day URLs | ⚠️ Payment | ✅ Hub | ⚠️ | ✅ Portal | ❌ |
+| Pricing model | Free (self-hosted) | £34-44/user/mo | $29-699/mo | £28-40/user/mo | £59+/user/mo | Free–$599/mo |
+| Quoting wizard | ✅ Advanced (5-step) | ✅ | ✅ | ✅ | ✅ | ✅ Takeoff |
+| Invoicing + recurring | ✅ Full | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Multi-user / team + RBAC** | ✅ 6 presets, invitations, orgs | ✅ Per-user | ✅ Tiered | ✅ Per-user | ✅ Contracted | ✅ Unlimited |
+| **Dispatch / drag-drop board** | ✅ dnd-kit board | ✅ | ✅ Best-in-class | ✅ Premium | ✅ | ✅ |
+| **Client portal** | 🟡 View + pay (accept via share link) | ❌ | ✅ Client Hub | ✅ Premium | ✅ | ✅ |
+| **Online payments** | ✅ Stripe card/BACS/bank | ✅ | ✅ | ✅ SumUp | ✅ | ✅ |
+| AI content generation | ✅ 11 actions + 3 specialist | ✅ Plus only | ✅ Copilot (all plans) | ✅ Receipt/voice | ✅ AI:den+ | ✅ Blu |
+| Offline AI fallback (no keys) | ✅ Deterministic | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Self-assessment (SA103/SA100 engine) | ✅ Full engine + tax pack | ❌ | ❌ | 🟡 MTD submission only | ❌ | ❌ |
+| CIS compliance | ✅ Native | ⚠️ Via Xero | ❌ | ✅ Native | ⚠️ | ❌ |
+| VAT + MTD bridging | ✅ | ❌ | ⚠️ | ✅ MTD | ⚠️ | ⚠️ |
+| Compliance certificates | ✅ ~30 types, all tiers | 🟡 Pro+ only | ❌ | 🟡 80+ from Professional | ⚠️ Gas Safe/MCS | ❌ |
+| Purchase orders + suppliers | ✅ Full | 🟡 Plus | ❌ | ⚠️ | ✅ | ✅ |
+| Time tracking + GPS | ✅ Timer, timesheets, GPS logs, export | ✅ | ✅ Live GPS | ✅ | ✅ Fleet+ | ❌ |
+| Quote e-signature acceptance | ✅ Share links + audit trail | ❌ | ⚠️ Hub | ✅ | ❌ | ✅ |
 | Credit notes | ✅ Full lifecycle | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Email (SMTP + Resend) | ✅ Dual transport | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Receipt OCR | ✅ Built-in | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Bank reconciliation | ✅ CSV import | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Tax pack export | ✅ IRIS + Sage + CSV | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Calendar + scheduling | ✅ Google sync | ✅ | ✅ Advanced | ✅ | ✅ | ✅ |
-| Multi-user/team | Single-owner only | ✅ Per-user | ✅ Tiered | ✅ Per-user | ✅ 3+ users | ✅ Unlimited |
-| Mobile responsive | ✅ Full (bottom nav) | ✅ | ✅ | ✅ Mobile-first | ✅ | ✅ Onsite app |
-| 2FA | ✅ TOTP + backup | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Behavioural security | ✅ Adaptive guard | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Tenant isolation | ✅ Proven (590 tests) | N/A (SaaS) | N/A (SaaS) | N/A (SaaS) | N/A (SaaS) | N/A (SaaS) |
-| GDPR (erasure + SAR) | ✅ Automated | ⚠️ Manual | ⚠️ Manual | ⚠️ | ⚠️ | ⚠️ |
-| Dark mode | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Kanban board | ✅ Quote DnD | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Test suite | ✅ 590 tests | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Automated email chasers | ✅ Pre-due + overdue sweeps | ✅ Pro | ✅ Core | ✅ Premium | ✅ | ✅ |
+| **Automated SMS chasers** | ❌ Transport built, unwired | ✅ Pro | ✅ | ✅ Premium | ✅ SMS+ | ❌ |
+| Accounting sync | 🟡 Import only (Xero/QBO/FreeAgent) | ✅ Two-way push | ⚠️ QBO only | 🟡 New | ✅ Push | ⚠️ |
+| Receipt OCR | ✅ | ❌ | ❌ | ✅ Premium | ❌ | ❌ |
+| Bank reconciliation (CSV) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Tax pack export (IRIS/Sage) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Floor plan takeoff | ✅ AI room detect | ❌ | ❌ | ❌ | ❌ | ✅ Blu |
+| 2FA + behavioural guard | ✅ TOTP + guard + Turnstile | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Tenant isolation (proven) | ✅ Dedicated integration suite | N/A | N/A | N/A | N/A | N/A |
+| GDPR automation (erasure/SAR/purge) | ✅ | ⚠️ | ⚠️ | ⚠️ | ⚠️ | ⚠️ |
+| Dark mode / quote kanban | ✅ / ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Offline field mode (PWA) | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ |
 
 ---
 
 ## Where QM Wins (Competitive Advantages)
 
-### 1. Zero Cost / Self-Hosted
-Every competitor charges £28–209+/user/month. QM is free. For a 5-person team on Tradify Pro, that's ~£2,200/year saved. On Commusoft, it's ~£4,500/year.
-
-### 2. UK-Native Tax Engine
-Full SA103/SA100 self-assessment, CIS deductions, VAT computation with mixed-rate support, HMRC MTD bridging — all built-in. No competitor offers this breadth. Most outsource tax to Xero/QuickBooks.
-
-### 3. AI That Works Without API Keys
-11 AI action types (generateQuote, suggestLineItems, improveDescription, draftScope, draftSchedule, draftMethodStatement, draftRiskAssessment, draftSpec, draftInvoice, draftChaser, summarizeReceivables) with a deterministic offline fallback. No competitor has this.
-
-### 4. Zero-Float Money
-All monetary values are integer pence (`BigInt` in DB) and percentages are basis points. No floating-point rounding errors anywhere in the calculation chain. Competitors typically use floats.
-
-### 5. GDPR by Design
-Automated purge (6-year HMRC retention on invoices, 12-month window on rejected quotes), Art. 17 erasure that respects statutory overrides, Art. 15 SAR export. Competitors rely on privacy policy pages.
-
-### 6. E-Signatures Built-In
-Customers accept quotations with a typed name e-signature, generating a signed PDF with audit trail (IP, browser, timestamp). No third-party service needed. Most competitors lack this entirely.
-
-### 7. Comprehensive Security
-TOTP 2FA with backup codes, adaptive behavioural guard (escalation ladder: observe → throttle → temp ban), per-request CSP with nonces, proven tenant isolation (590 tests). Unique in this price bracket.
-
-### 8. Tax Pack for Accountants
-IRIS-compatible, Sage-compatible, and generic CSV exports in a ZIP archive. Bridges the gap between the business owner's data and their accountant's submission tools. Nobody else offers this.
+1. **Zero cost / self-hosted.** Every competitor charges £28–44+ per user per month. A 5-person team on Tradify Pro ≈ £2,200/yr; on Commusoft ≈ £4,500/yr. Competitor prices *rose* through 2026 while QM stayed free.
+2. **UK-native tax engine.** SA103/SA100 calculation engine, CIS deductions, mixed-rate VAT, HMRC MTD bridging, mileage at HMRC AMAP rates. Powered Now now matches on MTD *submission*, but nobody matches the combined engine + accountant export.
+3. **AI that works without API keys.** 11 core actions + 3 specialist endpoints (floor-plan detect, receipt OCR, trade items) with a deterministic offline fallback — every rival's AI requires their cloud. Privacy mode blocks vision endpoints entirely.
+4. **Zero-float money.** Integer pence (`BigInt`) throughout, basis points for percentages. No floating-point rounding anywhere in the calculation chain.
+5. **GDPR by design.** Automated retention purge (6-year invoices, 12-month rejected quotes), Art. 17 erasure with statutory overrides, Art. 15 SAR export.
+6. **E-signatures built in.** Typed-name acceptance on share links with audit trail (IP, UA, timestamp), signed-PDF email to both parties — no third-party signing service.
+7. **Comprehensive security.** TOTP 2FA + backup codes, adaptive behavioural guard, per-request nonce CSP, Turnstile, proven tenant-isolation integration suite.
+8. **Tax pack for accountants.** IRIS + Sage + CSV export in a ZIP. Bridges business data to accountant submission tools — nobody else offers this.
+9. **Certificates at every tier.** ~30 types (CP12, CP14, EICR, F-Gas, MCS, EPC…) included free; Tradify gates theirs behind Pro, Powered Now behind Professional.
 
 ---
 
-## Critical Gaps (What Competitors Have That QM Doesn't)
+## Verified Gap Register (Oct 2026)
 
-### 🔴 HIGH PRIORITY
+Evidence-verified against the codebase. Ordered by priority: competitor impact × implementation cost.
 
-#### 1. Multi-User / Team Support
-- **Gap:** QM is single-owner only. Every competitor supports teams.
-- **Who has it:** Tradify (per-user), Jobber (tiered), Commusoft (3+ users), Powered Now (per-user), Buildxact (unlimited).
-- **Impact:** Blocks adoption by any business with more than one person. This is the #1 reason businesses outgrow QM.
-- **What's needed:** User roles (owner, admin, engineer), per-user permissions, team scheduling, shared job access, invite flow.
+### 🔴 P0 — Table stakes, cheap
 
-#### 2. Scheduling + Dispatch Board
-- **Gap:** QM has a basic calendar but no drag-and-drop scheduling, engineer assignment, or real-time dispatch.
-- **Who has it:** Jobber (best-in-class), Tradify, Commusoft, Powered Now.
-- **Impact:** Field teams need to assign jobs to engineers, track status, and handle last-minute changes. Without this, QM is a back-office tool, not a field tool.
-- **What's needed:** Drag-and-drop schedule board, engineer assignment, time slots, status tracking (en route → on-site → completed), calendar view per engineer.
-
-#### 3. Client Self-Service Portal
-- **Gap:** QM has share links (30-day capability URLs) but no persistent client login.
-- **Who has it:** Jobber ("Client Hub"), Commusoft (customer portal).
-- **Impact:** Customers want to see all their quotes, invoices, and job history in one place without asking for new links. A portal also enables online payments.
-- **What's needed:** Client login, quote/invoice history, job status, payment capability, document download.
-
-### 🟡 MEDIUM PRIORITY
-
-#### 4. Purchase Orders / Supplier Management
-- **Gap:** No PO creation, supplier costing, or material ordering.
-- **Who has it:** Tradify Plus, Commusoft, Buildxact.
-- **Impact:** Tradespeople need to order materials for jobs and track costs against estimates.
-- **What's needed:** PO creation linked to jobs, supplier database, material cost tracking, PO-to-invoice matching.
-
-#### 5. Gas Safe / EICR Certificate Generation
-- **Gap:** No native compliance document generation.
-- **Who has it:** Powered Now (Gas Safe CP12, CP14, EICR), Commusoft (Gas Safe templates).
-- **Impact:** Gas engineers and electricians legally must produce these certificates. Without native support, they need separate software.
-- **What's needed:** Certificate templates for Gas Safe (CP12, CP14), Electrical (EICR, Minor Works), tied to job data.
-
-#### 6. Xero / QuickBooks Integration
-- **Gap:** No live accounting sync. Tax pack export is one-way.
-- **Who has it:** Tradify (best Xero sync), Jobber (Xero + QBO), Commusoft.
-- **Impact:** Accountants insist on Xero. Without sync, users manually re-enter data.
-- **What's needed:** Invoice sync (push QM invoices to Xero/QBO), client sync, possibly expense sync.
-
-#### 7. GPS Tracking / Time Tracking
-- **Gap:** No live timer, timesheets, or GPS check-in/out.
-- **Who has it:** Tradify, Jobber, Commusoft.
-- **Impact:** Businesses with field teams need to track hours for payroll and job costing. GPS confirms attendance.
-- **What's needed:** Mobile timer (start/stop), timesheet entries per job, GPS check-in, daily/weekly summary.
-
-### 🟢 LOW PRIORITY
-
-#### 8. Online Payment Gateway (Stripe)
-- **Gap:** Bank details on invoices but no card payment collection.
-- **Who has it:** Jobber, Tradify, Powered Now.
-- **Impact:** Customers want to pay immediately. Card payments reduce average days-to-pay.
-- **What's needed:** Stripe integration, payment links on invoices, auto-reconciliation on payment.
-
-#### 9. SMS Notifications
-- **Gap:** No text message reminders.
-- **Who has it:** Tradify, Jobber, Powered Now (all via Twilio or similar).
-- **Impact:** Email reminders get missed. SMS has 98% open rates.
-- **What's needed:** Twilio integration, appointment reminders, payment reminders.
-
-#### 10. Floor Plan Measurement / Takeoff
-- **Gap:** No drawing upload or quantity measurement.
-- **Who has it:** RenoCalc, Buildxact, EstimatorXpress, PricingPro.
-- **Impact:** Renovation builders need to measure from floor plans. Niche but high-value for builders.
-- **What's needed:** PDF/image upload, room detection (AI), area/volume calculation, trade-specific output.
-
----
-
-## Proposed Roadmap
-
-### Phase 1: Multi-User + Scheduling (Target: Q4 2026)
-
-**Goal:** Unlock team adoption — the biggest market expansion.
-
-| # | Feature | Effort | Impact |
+| # | Gap | Evidence | Who has it |
 |---|---|---|---|
-| 1.1 | User roles & permissions (owner, admin, engineer) | High | 🔴 |
-| 1.2 | Team invitation flow | Medium | 🔴 |
-| 1.3 | Scheduling board (drag-and-drop, engineer assignment) | High | 🔴 |
-| 1.4 | Time tracking (mobile timer + timesheets) | Medium | 🟡 |
-| 1.5 | Schedule-per-engineer views | Low | 🟡 |
+| 1 | **Automated SMS chasers** | `sendPaymentReminderSms` (`src/server/sms-senders.ts:165`) has **zero callers**; `sweepReminders` sends email only | Tradify Pro, Jobber, Powered Now Premium, Commusoft |
+| 2 | **Scheduled quote follow-ups** | Manual follow-up exists (`email-senders.ts`); sweeps cover invoices only — a SENT quote never chases itself | Jobber (killer feature), Tradify |
+| 3 | **Portal accept/decline + PDF** | Portal quote page says "View and accept" but has no action (`src/app/portal/quotes/[id]/page.tsx`); acceptance only on share links | Jobber Client Hub, Commusoft, PN Premium |
 
-**Testing:** Add unit tests for role permissions, scheduling logic, and time calculation. E2E tests for invite flow and schedule board.
+### 🟡 P1 — Table stakes, medium
 
----
-
-### Phase 2: Client Portal + Payments (Target: Q1 2027)
-
-**Goal:** Give customers a persistent place to interact with the business.
-
-| # | Feature | Effort | Impact |
+| # | Gap | Evidence | Who has it |
 |---|---|---|---|
-| 2.1 | Client portal (login, quote/invoice history, job status) | High | 🟡 |
-| 2.2 | Stripe payment gateway integration | Medium | 🟢 |
-| 2.3 | Payment links on invoices + auto-reconciliation | Medium | 🟢 |
-| 2.4 | Online quote acceptance (portal-based, not just share links) | Medium | 🟡 |
+| 4 | **Xero push sync** | OAuth import exists; no push module, no sync-status UI (roadmap 4.4 open) | Tradify (best-in-class), Commusoft |
+| 5 | **QuickBooks push sync** | Same shape as Xero (roadmap 4.5 open) | Jobber (QBO only), Tradify, PN |
 
-**Testing:** E2E tests for client portal flow, payment simulation, acceptance workflow.
+### 🟢 P2 — Differentiators, larger
 
----
-
-### Phase 3: UK Compliance + Integrations (Target: Q2 2027)
-
-**Goal:** Deepen UK-specific moat and reduce friction with accountant tools.
-
-| # | Feature | Effort | Impact |
+| # | Gap | Evidence | Who has it |
 |---|---|---|---|
-| 3.1 | Gas Safe / EICR certificate templates | Medium | 🟡 |
-| 3.2 | Xero invoice sync | Medium | 🟡 |
-| 3.3 | QuickBooks invoice sync | Medium | 🟡 |
-| 3.4 | Purchase orders + supplier database | Medium | 🟡 |
-| 3.5 | SMS reminders (Twilio) | Low | 🟢 |
+| 6 | **Geofence auto check-in** | Timer + GPS logs built; no geofence | Jobber, Commusoft Fleet+, PN staff location |
+| 7 | **Appointment/dispatch SMS** | Dispatch board built; customers get no notifications | Jobber, PN |
+| 8 | **Offline field mode (PWA)** | Cloud-only (`tests/unit/offline.test.ts` covers offline *AI*, not PWA) | PN, Commusoft |
+| 9 | **Two-way SMS / in-app chat** | One-way manual send only | Jobber, Commusoft SMS+ |
+| 10 | **Google Calendar / Sheets sync** | No `googleapis` calendar module, no Sheets export | GAPROADMAP Phase 10, never built |
 
-**Testing:** Unit tests for certificate data extraction, sync conflict resolution, PO calculations.
+### ⚪ Backlog (P3)
 
----
-
-### Phase 4: Advanced Features (Target: Q3 2027)
-
-**Goal:** Differentiate further and serve niche markets.
-
-| # | Feature | Effort | Impact |
-|---|---|---|---|
-| 4.1 | Floor plan takeoff (AI-assisted) | High | 🟢 Niche |
-| 4.2 | Live supplier pricing feeds | High | 🟢 Niche |
-| 4.3 | Multi-currency support | Medium | 🟢 |
-| 4.4 | Custom report builder | Medium | 🟢 |
-| 4.5 | API for third-party integrations | Medium | 🟢 |
-
----
-
-## Unique Selling Propositions (Marketing)
-
-These are features **no competitor offers** — lead with them in marketing:
-
-| USP | Competitor Status |
-|---|---|
-| Free forever (self-hosted) | Nobody else is free |
-| AI that works without API keys | Nobody has offline AI |
-| Full self-assessment engine | Nobody includes SA103/SA100 in quoting software |
-| Integer money (zero-float) | Nobody else uses BigInt pence throughout |
-| GDPR by design (automated purge, SAR) | Nobody else automates this |
-| E-signatures built-in | Most lack it |
-| Tax pack for accountants (IRIS/Sage) | Unique — bridges business-to-accountant gap |
-| 590 tests + tenant isolation | Unheard of in this market segment |
-| 2FA + behavioural security guard | Unique in this price bracket |
+- API docs + developer portal (REST API + webhooks shipped; docs open — roadmap 7.4 remainder)
+- AI receptionist / voice (Jobber, Powered Now add-ons — new category, validate demand first)
+- Live supplier pricing feeds, multi-currency, custom report builder
+- Tech debt: Redis/KV rate limiting, OpenAPI spec, WCAG 2.2 AA audit
 
 ---
 
 ## Market Positioning
 
 ```
-                    DEPTH OF UK FEATURES
-                    Low ◄─────────────────► High
-                    │                        │
-          Low ◄─────┼────────────────────────┼─────► High
-                    │                        │
-    BREADTH OF      │  ServiceM8             │  QM (post-Phase 2)
-    FEATURES        │  YourTradebase         │
-                    │                        │
-                    │  Powered Now           │  Tradify
-                    │                        │  Jobber
-                    │                        │  Commusoft
-                    │                        │  Buildxact
-                    │                        │
+                  UK DEPTH (tax / CIS / certificates)
+                  Low ──────────────────────────► High
+             ┌──────────────────────────────────────┐
+   High ─────│  Jobber            ★ QM              │
+             │  Buildxact         Powered Now       │
+BREADTH      │  Commusoft         Tradify           │
+   Low ──────│                                        │
+             └──────────────────────────────────────┘
 ```
 
-**Current QM position:** High depth, low breadth (single-user only).
-**Target QM position (post-Phase 2):** High depth AND high breadth — the most complete free UK trade platform.
+**Current position:** high depth AND high breadth. The two P0/P1 gaps (SMS chasers, push sync) are the difference between *matching* the quadrant leaders and *leading* it.
+
+**Closest rivals:** Powered Now (UK, MTD, CIS, certificates, offline — moved fastest in 2026); Jobber (client automation, AI breadth — but USD-only, no UK tax depth).
 
 ---
 
-## Key Metrics to Track
+## Key Metrics
 
-| Metric | Current | Target (12 months) |
-|---|---|---|
-| Supported team sizes | 1 (sole trader) | 1–10+ users |
-| AI action types | 11 | 15+ |
-| Test count | 590 | 700+ |
-| Time to first quote (new user) | Unknown | < 10 minutes |
-| Accountant integrations | IRIS + Sage CSV | + Xero sync + QBO sync |
-| Payment methods | Bank transfer only | + Card (Stripe) + Online |
+| Metric | Sept 2026 claim | Oct 2026 actual | 12-month target |
+|---|---|---|---|
+| Team support | Single-owner | 6 RBAC presets, invitations, orgs, team switch | + per-team reporting |
+| Unit test files | 49 files / 590 tests | 139 files (baseline 1,697 tests) | 150+ files |
+| E2E specs | 11 specs | 13 specs × 6 browser projects | 16+ specs |
+| AI actions | 11 | 11 + 3 specialist | 15+ |
+| Payments | Bank transfer only | Stripe card/BACS/bank + platform Connect | — |
+| Accountant integrations | IRIS + Sage CSV | + Xero/QBO/FreeAgent import | + Xero/QBO **push** |
+| Certificates | None | ~30 types | 80+ types |
 
 ---
 
 ## Decision Points
 
-1. **Multi-user pricing model:** Keep free forever and add team features, or introduce a freemium tier? The competitive advantage is "free" — losing that changes the value proposition.
-
-2. **Client portal scope:** Persistent login (full portal) or keep share links and enhance them? Full portal is more work but more competitive.
-
-3. **Supplier integrations:** Build native Jewson/Travis Perkins feeds or support manual entry? Native feeds are high-effort but differentiate strongly.
-
-4. **Mobile app:** PWA vs native (React Native / Expo)? Current responsive web works well — is a native app worth the maintenance cost?
+1. **SMS cost model:** SMS charges land on the platform, not the self-hoster. Gate SMS chasers behind an explicit per-business opt-in (default off) and document Twilio cost expectations. [Decided: opt-in, default off — see `docs/roadmap.md` Phase A]
+2. **Push sync direction:** one-way (QM → Xero/QBO) only; Xero/QBO remain the source of truth for accounting. [Decided: one-way push]
+3. **Offline PWA scope:** read-only cache vs full write queue. [Open — Phase D]
+4. **Mobile app:** PWA (Phase D) vs native React Native/Expo. [Open — revisit after PWA]
 
 ---
 
-*Document generated from competitive research conducted September 2026. Competitor pricing and features verified from vendor websites and independent review sites.*
+*Compiled October 2026 from codebase verification and competitor research. Supersedes the September 2026 edition; implementation phases live in `docs/roadmap.md`.*

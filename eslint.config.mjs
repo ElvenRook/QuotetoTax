@@ -1,10 +1,19 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import reactHooks from "eslint-plugin-react-hooks";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    // eslint-config-next's file pattern lists `cts` but omits `cjs`, while
+    // ESLint's default discovery still lints `**/*.cjs` — without this, any
+    // .cjs file trips "could not find plugin react-hooks" (our rule overrides
+    // below apply to every file, but the plugin was never registered for it).
+    files: ["**/*.cjs"],
+    plugins: { "react-hooks": reactHooks },
+  },
   {
     rules: {
       // Next.js route handlers commonly receive an unused request/params arg.
