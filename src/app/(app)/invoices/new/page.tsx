@@ -8,8 +8,8 @@ import { JobSsotNote } from "@/components/invoices/JobSsotNote";
 export const metadata: Metadata = { title: "New invoice" };
 
 export default async function NewInvoicePage() {
-  const { session } = await requireBusiness();
-  const accepted = await listAcceptedQuotations(session.user.id);
+  const { business } = await requireBusiness();
+  const accepted = await listAcceptedQuotations(business.id);
 
   return (
     <div>

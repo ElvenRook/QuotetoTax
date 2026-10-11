@@ -80,6 +80,11 @@ const eslintConfig = defineConfig([
     // the HTML reporter; never present in CI's clean checkout):
     "playwright-report/**",
     "test-results/**",
+    // QA harness scripts (Node/Playwright tooling, not app code):
+    "qa/**",
+    "qa-*.cjs",
+    "qa-*.mjs",
+    "dbg-*.mjs",
   ]),
 ]);
 

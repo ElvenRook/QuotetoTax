@@ -35,7 +35,7 @@ const STEPS = [
   { key: "review", label: "Review" },
 ] as const;
 
-export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30, priceFluctuationThresholdBp: _priceFluctuationThresholdBp = 500 }: { initial?: QuoteDto; initialClientId?: string; priceFixPeriodDays?: number; priceFluctuationThresholdBp?: number }) {
+export function QuoteEditor({ initial, initialClientId, isNewSession, priceFixPeriodDays = 30, priceFluctuationThresholdBp: _priceFluctuationThresholdBp = 500 }: { initial?: QuoteDto; initialClientId?: string; isNewSession?: boolean; priceFixPeriodDays?: number; priceFluctuationThresholdBp?: number }) {
   const router = useRouter();
   const pathname = usePathname();
   const toast = useToast();
@@ -46,7 +46,9 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
   const [navGraceOver, setNavGraceOver] = useState(false);
   // New quotes (created this session) enforce the mandatory details gate;
   // existing quotes opened from the list can navigate freely.
-  const startedNew = useRef(!initial).current;
+  // isNewSession is set by the edit page when the URL carries ?new=1
+  // (set by the create→edit router.replace), so the gate survives the remount.
+  const startedNew = useRef(!initial || isNewSession).current;
   const [step, setStep] = useState<number>(0);
   const [saveState, setSaveState] = useState<SaveState>(initial ? "idle" : "dirty");
   const [scopeCreepWarning, setScopeCreepWarning] = useState<string | null>(null);
@@ -254,7 +256,7 @@ export function QuoteEditor({ initial, initialClientId, priceFixPeriodDays = 30,
         // in tests) the editor still shows the draft instead of an error UI.
         setQuote(quote);
         setSaveState("idle");
-        router.replace(`/quotations/${quote.id}`);
+        router.replace(`/quotations/${quote.id}?new=1`);
       } catch (e) {
         if (cancelled) return;
         toast.error(errorMessage(e, "Could not start a quotation"));

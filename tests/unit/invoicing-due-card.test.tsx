@@ -44,14 +44,19 @@ describe("InvoicingDueCard", () => {
     expect(screen.getAllByRole("button", { name: /Create invoice/ })).toHaveLength(2);
   });
 
-  it("creates the invoice from the quote and reports success", async () => {
+  it("creates a job from the quote then invoices the job, and reports success", async () => {
     const user = userEvent.setup();
     const onInvoiced = vi.fn();
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-      expect(String(url)).toBe("/api/invoices");
-      expect(init?.method).toBe("POST");
-      expect(JSON.parse(String(init?.body))).toEqual({ sourceQuotationId: "q1" });
-      return jsonEnvelope({ invoice: { id: "inv-1" } });
+      if (String(url) === "/api/quotations/q1/accept-to-job") {
+        expect(init?.method).toBe("POST");
+        return jsonEnvelope({ job: { id: "job-1" } });
+      }
+      if (String(url) === "/api/jobs/job-1/create-invoice") {
+        expect(init?.method).toBe("POST");
+        return jsonEnvelope({ invoiceId: "inv-1", invoiceNumber: "INV-00001-2026" });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -60,6 +65,7 @@ describe("InvoicingDueCard", () => {
     await user.click(screen.getByRole("button", { name: /Create invoice/ }));
     await waitFor(() => expect(onInvoiced).toHaveBeenCalledWith("q1"));
     expect(screen.getByRole("button", { name: /Invoice created/ })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("shows an error and leaves the row actionable when creation fails", async () => {

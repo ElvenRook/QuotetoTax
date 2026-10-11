@@ -37,10 +37,15 @@ export function InvoicingDueCard({
     setBusyId(item.quoteId);
     setError(null);
     try {
-      await clientApi("/api/invoices", {
+      // One-click quote → job → invoice: auto-create a job, then invoice from it
+      // so the invoice always reflects the job's cost data.
+      const jobData = await clientApi<{ job: { id: string } }>(`/api/quotations/${item.quoteId}/accept-to-job`, {
+        method: "POST",
+      });
+      await clientApi(`/api/jobs/${jobData.job.id}/create-invoice`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sourceQuotationId: item.quoteId }),
+        body: JSON.stringify({}),
       });
       setCreatedId(item.quoteId);
       onInvoiced?.(item.quoteId);
@@ -62,7 +67,7 @@ export function InvoicingDueCard({
         </div>
 
         <p className="mt-2 text-xs text-slate-500">
-          Got costs to add? Accept it to a job first and invoice from there - otherwise the total is only the quoted price.
+          Creates a job from the quotation, then generates the invoice from the job. You can add extra costs before sending.
         </p>
 
         {error ? (

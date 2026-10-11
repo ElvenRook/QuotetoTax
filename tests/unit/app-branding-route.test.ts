@@ -70,6 +70,17 @@ describe("app branding logo API", () => {
     expect(mocks.requireApiUser).not.toHaveBeenCalled();
   });
 
+  it("returns a fallback SVG when no logo is configured (no 404)", async () => {
+    mocks.getAppBrandingLogo.mockResolvedValue(null);
+
+    const response = await GET();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/svg+xml");
+    const body = await response.text();
+    expect(body).toContain("<svg");
+  });
+
   it("rejects uploads from authenticated users outside the allowlist", async () => {
     mocks.requireApiUser.mockResolvedValue({ user: { id: "tenant-user" } });
 

@@ -42,23 +42,34 @@ export function NewInvoice({ acceptedQuotations }: { acceptedQuotations: Accepte
     setError(null);
     setFieldErr(null);
     try {
-      const payload: Record<string, unknown> = {
-        paymentDueDays: Number(paymentDueDays) || 30,
-        title: title || undefined,
-      };
       if (mode === "quote") {
-        payload.sourceQuotationId = quoteId;
+        // One-click quote → job → invoice: auto-create a job from the accepted
+        // quote (copies line items as initial costs), then invoice from the job.
+        // This guarantees the invoice reflects the job's cost data, and the job
+        // stays available for tracking extra costs, variations and profitability.
+        const jobData = await clientApi<{ job: { id: string } }>(`/api/quotations/${quoteId}/accept-to-job`, {
+          method: "POST",
+        });
+        const invData = await clientApi<{ invoiceId: string }>(`/api/jobs/${jobData.job.id}/create-invoice`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paymentDueDays: Number(paymentDueDays) || 30 }),
+        });
+        router.push(`/invoices/${invData.invoiceId}`);
       } else {
-        payload.clientId = client?.id ?? null;
-        payload.clientIsBusiness = clientIsBusiness === "business";
-        payload.isCisReverseCharge = isCisReverseCharge;
+        const data = await clientApi<{ invoice?: { id: string } }>("/api/invoices", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            clientId: client?.id ?? null,
+            clientIsBusiness: clientIsBusiness === "business",
+            isCisReverseCharge,
+            paymentDueDays: Number(paymentDueDays) || 30,
+            title: title || undefined,
+          }),
+        });
+        router.push(`/invoices/${data?.invoice?.id}`);
       }
-      const data = await clientApi<{ invoice?: { id: string } }>("/api/invoices", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      router.push(`/invoices/${data?.invoice?.id}`);
       router.refresh();
     } catch (e) {
       const fe = fieldErrors(e);
@@ -109,10 +120,7 @@ export function NewInvoice({ acceptedQuotations }: { acceptedQuotations: Accepte
                       {selectedQuote.client ? selectedQuote.client : "No client"} · total {formatPenceAsGBP(selectedQuote.grandTotalPence ?? 0)}
                     </p>
                     <p className="mt-2 text-xs text-slate-500">
-                      The invoice copies the accepted lines, VAT rate, CIS flag and client - then you review before sending.
-                    </p>
-                    <p className="mt-1 text-xs text-primary-700">
-                      If this work will have extra costs, accept the quotation to a job first and invoice from the job - otherwise those costs never reach this invoice.
+                      This creates a job from the quotation, then generates the invoice from the job. You can add extra costs to the job before sending the invoice.
                     </p>
                   </div>
                 ) : null}

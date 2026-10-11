@@ -12,8 +12,9 @@ import { getBusinessWithSettings } from "@/server/businesses";
 
 export const metadata: Metadata = { title: "Edit quotation" };
 
-export default async function EditQuotationPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EditQuotationPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string }> }) {
   const { id } = await params;
+  const { new: isNew } = await searchParams;
   const { session, business } = await requireBusiness();
   const [quote, businessSettings] = await Promise.all([
     getQuoteForOwner(session.user.id, business.id, id).catch((e) => {
@@ -52,6 +53,7 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
       <Card className="mt-6 p-4 sm:p-6">
         <QuoteEditor
           initial={quote}
+          isNewSession={isNew === "1"}
           priceFixPeriodDays={businessSettings?.settings?.priceFixPeriodDays ?? 30}
           priceFluctuationThresholdBp={businessSettings?.settings?.priceFluctuationThresholdBp ?? 500}
         />

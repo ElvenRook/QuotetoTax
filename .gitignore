@@ -15,6 +15,12 @@
 /test-results/
 /playwright-report/
 
+# QA harness artifacts and debug scripts (suites + lib.mjs are tracked)
+/qa-artifacts/
+/qa-*.log
+/qa-smoke.cjs
+/qa/dbg-*.mjs
+
 # test scripts (ad-hoc, not for CI)
 /test-*.mjs
 /test-*.ps1
