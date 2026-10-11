@@ -1,4 +1,4 @@
-// READ-ONLY pre-cleanup inspection (plan-2026-09-23 step 7.2).
+// READ-ONLY pre-cleanup inspection (companion to cleanup-test-users.ts).
 // Lists candidate test users + related auth rows and proves they carry no
 // business/quote/invoice data. Never mutates anything.
 import { PrismaClient } from "@prisma/client";

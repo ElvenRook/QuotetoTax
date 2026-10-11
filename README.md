@@ -9,7 +9,7 @@ Stop wrestling with spreadsheets, chasing late payments, and guessing at job cos
 ## Why QuotetoTax?
 
 - **Built for the UK** — VAT, CIS, statutory late-payment interest, and GB phone formatting baked in. No bolt-ons, no plugins, no workarounds.
-- **Quote to cash in minutes** — a guided 5-step wizard takes you from job details to a branded PDF quote. Accept it, and it converts straight into a fully itemised invoice.
+- **Quote to cash in minutes** — a guided 5-step wizard takes you from job details to a branded PDF quote. Accept it, and it becomes a job you can invoice straight from — costs and revenue stay linked.
 - **AI that helps, not hallucinates** — draft descriptions, line items, risk assessments, and trade-specific spec sheets with AI. Every suggestion is review-gated: you confirm before it touches a total or gets sent to a client.
 - **Works on the job site** — responsive design with 44px touch targets, iOS safe-area support, and a bottom tab bar. Works great on a phone in your pocket or a tablet on a workbench.
 - **Self-hosted and private** — your data stays on your machine or your server. No SaaS vendor has access to your clients, quotes, or finances.
@@ -21,7 +21,7 @@ Stop wrestling with spreadsheets, chasing late payments, and guessing at job cos
 | Category | What you get |
 |----------|--------------|
 | **Quoting** | 5-step wizard, line items (materials, labour, other), per-line markups, labour hours × rate, AI assistant for descriptions & spec sheets, branded PDF export, email sending |
-| **Invoicing** | Convert quotes to invoices, VAT & CIS reverse-charge, statutory late-interest calculation, partial payments, revision history, credit notes |
+| **Invoicing** | Convert accepted quotes to jobs, then invoice from the job (one-click), VAT & CIS reverse-charge, statutory late-interest calculation, partial payments, revision history, credit notes |
 | **Clients** | Search, add, manage, link straight into a new quote; CSV/paste import with column mapping; client self-service portal |
 | **Job Costing** | Track materials, labour, subcontractors, and other costs per job; cost breakdown charts; revenue vs cost comparison |
 | **Dashboard** | Active/total/accepted quote value, quarterly takings, top payers, payment methods, outstanding & overdue receivables |
@@ -94,7 +94,7 @@ Open **http://localhost:3000** and sign in with `owner@example.com` / `Passw0rd!
 
 ## Deploying to Production
 
-Quotation Master is a standard Next.js app — `npm run build` then `npm run start` behind a reverse proxy. For production:
+QuotetoTax is a standard Next.js app — `npm run build` then `npm run start` behind a reverse proxy. For production:
 
 - Set `DATABASE_URL` to a PostgreSQL connection string
 - Set `APP_URL` to your public URL
@@ -152,7 +152,7 @@ src/
 ## Testing
 
 ```bash
-npm run test          # 1300+ unit & integration tests
+npm run test          # 2051 unit & integration tests
 npm run test:e2e      # cross-browser E2E (Chrome, Firefox, Safari, Android, iOS)
 ```
 

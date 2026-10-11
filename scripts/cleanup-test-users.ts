@@ -1,4 +1,4 @@
-// Targeted test-account cleanup (plan-2026-09-23 step 7.4).
+// Targeted test-account cleanup (2026-09-23 test-account purge).
 // Deletes ONLY the user-confirmed no-data test accounts: user + account +
 // session + verification rows. Never touches protected accounts, never
 // deletes business/quote/invoice data (safety re-check aborts if any exists).
