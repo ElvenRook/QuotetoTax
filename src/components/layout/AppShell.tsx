@@ -165,6 +165,7 @@ export function AppShell({
               onClick={() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))}
               className="flex h-9 items-center gap-2 text-sm text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
               type="button"
+              aria-label="Command palette (Ctrl+K)"
               title="Command palette (Ctrl+K)"
             >
               <Search className="size-4" aria-hidden /> <kbd className="hidden rounded border border-slate-200 px-1 py-0.5 text-[10px] font-medium text-text-muted dark:border-zinc-700 dark:text-zinc-400 lg:inline">Ctrl K</kbd>
