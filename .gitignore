@@ -101,3 +101,6 @@ next-env.d.ts
 # database backups
 /backups/
 .neon
+
+# impeccable live-mode runtime state (design.json is tracked)
+/.impeccable/live/

@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-12T18:30:00.000Z",
+  "title": "Design System: QuotetoTax",
+  "extensions": {
+    "colorMeta": {
+      "primary-50": { "role": "primary", "displayName": "Trust Blue 50", "canonical": "#eff6ff", "tonalRamp": ["#1e3a8a", "#1e40af", "#1d4ed8", "#2563eb", "#3b82f6", "#bfdbfe", "#dbeafe", "#eff6ff"] },
+      "primary-100": { "role": "primary", "displayName": "Trust Blue 100", "canonical": "#dbeafe", "tonalRamp": ["#1e3a8a", "#1e40af", "#1d4ed8", "#2563eb", "#3b82f6", "#bfdbfe", "#dbeafe", "#eff6ff"] },
+      "primary-200": { "role": "primary", "displayName": "Trust Blue 200 (disabled wash)", "canonical": "#bfdbfe", "tonalRamp": ["#1e3a8a", "#1e40af", "#1d4ed8", "#2563eb", "#3b82f6", "#bfdbfe", "#dbeafe", "#eff6ff"] },
+      "primary-500": { "role": "primary", "displayName": "Trust Blue 500 (dark-theme live)", "canonical": "#3b82f6", "tonalRamp": ["#1e3a8a", "#1e40af", "#1d4ed8", "#2563eb", "#3b82f6", "#bfdbfe", "#dbeafe", "#eff6ff"] },
+      "primary-600": { "role": "primary", "displayName": "Trust Blue — focus & commitment", "canonical": "#2563eb", "tonalRamp": ["#1e3a8a", "#1e40af", "#1d4ed8", "#2563eb", "#3b82f6", "#bfdbfe", "#dbeafe", "#eff6ff"] },
+      "primary-700": { "role": "primary", "displayName": "Trust Blue — action rest", "canonical": "#1d4ed8", "tonalRamp": ["#1e3a8a", "#1e40af", "#1d4ed8", "#2563eb", "#3b82f6", "#bfdbfe", "#dbeafe", "#eff6ff"] },
+      "primary-800": { "role": "primary", "displayName": "Trust Blue — action hover", "canonical": "#1e40af", "tonalRamp": ["#1e3a8a", "#1e40af", "#1d4ed8", "#2563eb", "#3b82f6", "#bfdbfe", "#dbeafe", "#eff6ff"] },
+      "primary-900": { "role": "primary", "displayName": "Trust Blue — action active", "canonical": "#1e3a8a", "tonalRamp": ["#1e3a8a", "#1e40af", "#1d4ed8", "#2563eb", "#3b82f6", "#bfdbfe", "#dbeafe", "#eff6ff"] },
+      "background": { "role": "neutral", "displayName": "Paper White (body)", "canonical": "#ffffff", "tonalRamp": ["#0f172a", "#334155", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f1f5f9", "#ffffff"] },
+      "foreground": { "role": "neutral", "displayName": "Ink", "canonical": "#0f172a", "tonalRamp": ["#0f172a", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f8fafc"] },
+      "surface": { "role": "neutral", "displayName": "Paper White (card face)", "canonical": "#ffffff", "tonalRamp": ["#0f172a", "#334155", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f1f5f9", "#ffffff"] },
+      "surface-muted": { "role": "neutral", "displayName": "Slate Field (app canvas)", "canonical": "#f8fafc", "tonalRamp": ["#0f172a", "#334155", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f1f5f9", "#f8fafc"] },
+      "border-muted": { "role": "neutral", "displayName": "Hairline Slate", "canonical": "#e2e8f0", "tonalRamp": ["#0f172a", "#334155", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f1f5f9", "#f8fafc"] },
+      "text-muted": { "role": "neutral", "displayName": "Working Grey", "canonical": "#64748b", "tonalRamp": ["#0f172a", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f8fafc"] },
+      "text-faint": { "role": "neutral", "displayName": "Faint Grey", "canonical": "#94a3b8", "tonalRamp": ["#0f172a", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f8fafc"] },
+      "success": { "role": "success", "displayName": "Job Green", "canonical": "#16a34a", "tonalRamp": ["#14532d", "#166534", "#15803d", "#16a34a", "#22c55e", "#4ade80", "#86efac", "#dcfce7"] },
+      "warning": { "role": "warning", "displayName": "Caution Amber", "canonical": "#d97706", "tonalRamp": ["#78350f", "#92400e", "#b45309", "#d97706", "#f59e0b", "#fbbf24", "#fcd34d", "#fef3c7"] },
+      "danger": { "role": "danger", "displayName": "Stop Red", "canonical": "#dc2626", "tonalRamp": ["#7f1d1d", "#991b1b", "#b91c1c", "#dc2626", "#ef4444", "#f87171", "#fca5a5", "#fee2e2"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Dashboard money figures — the numbers the owner came to see (30px/700, tracking-tight)." },
+      "headline": { "displayName": "Headline", "purpose": "Page titles in PageHeader (24px desktop / 20px base, semibold)." },
+      "title": { "displayName": "Title", "purpose": "Card and section headings, dialog titles (16px semibold)." },
+      "body": { "displayName": "Body", "purpose": "Content, form values, list rows (16px); secondary descriptions step to 14px Working Grey." },
+      "label": { "displayName": "Label", "purpose": "Buttons, nav items, field labels (14px medium); badges step to 12px." },
+      "mono": { "displayName": "Mono", "purpose": "Keyboard shortcut chips (kbd) and technical values — Geist Mono." }
+    },
+    "shadows": [
+      { "name": "seat", "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)", "purpose": "Resting state for cards, inputs, primary buttons (Tailwind shadow-sm)." },
+      { "name": "response", "value": "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)", "purpose": "Hover-lift on hoverable cards and secondary buttons (shadow-md)." },
+      { "name": "float", "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)", "purpose": "Dropdown menus and popovers (shadow-lg)." },
+      { "name": "overworld", "value": "0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)", "purpose": "Modal dialogs over the slate-900/50 scrim, command palette (shadow-xl)." }
+    ],
+    "motion": [
+      { "name": "fade-in", "value": "160ms ease-out", "purpose": "The single named animation token — micro-entrance for panels and rows (opacity 0→1, translateY 2px→0)." },
+      { "name": "state-colors", "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Default transition-colors timing for hover/focus/active color shifts." },
+      { "name": "dialog-zoom", "value": "scale(0.95) → scale(1), 150ms", "purpose": "Modal entrance (zoom-in-95) after the scrim fades in." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" },
+      { "name": "2xl", "value": "1536px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one solid-blue commit action per screen: rest → hover → press deepens Trust Blue.",
+      "html": "<button class=\"ds-btn-primary\">New quotation</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #1d4ed8; color: #ffffff; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 500; line-height: 1.4; height: 44px; padding: 0 16px; border: none; border-radius: 8px; cursor: pointer; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 150ms; } .ds-btn-primary:hover { background: #1e40af; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05), 0 4px 6px -1px rgb(0 0 0 / 0.1); } .ds-btn-primary:active { background: #1e3a8a; box-shadow: none; } .ds-btn-primary:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; border-radius: 2px; } .ds-btn-primary:disabled { background: #bfdbfe; box-shadow: none; cursor: not-allowed; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "White face with hairline stroke — the default alternative to a primary action.",
+      "html": "<button class=\"ds-btn-secondary\">Send</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #ffffff; color: #334155; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 500; height: 44px; padding: 0 16px; border: 1px solid #cbd5e1; border-radius: 8px; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-secondary:hover { background: #f8fafc; } .ds-btn-secondary:active { background: #f1f5f9; } .ds-btn-secondary:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; } .ds-btn-secondary:disabled { color: #94a3b8; cursor: not-allowed; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Transparent row/toolbar action — fills only on hover.",
+      "html": "<button class=\"ds-btn-ghost\">Duplicate</button>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: transparent; color: #475569; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 500; height: 44px; padding: 0 16px; border: none; border-radius: 8px; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms; } .ds-btn-ghost:hover { background: #f1f5f9; color: #0f172a; } .ds-btn-ghost:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; } .ds-btn-ghost:disabled { color: #94a3b8; cursor: not-allowed; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Solid Stop Red for destructive commits — void, delete, revoke.",
+      "html": "<button class=\"ds-btn-danger\">Void invoice</button>",
+      "css": ".ds-btn-danger { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #dc2626; color: #ffffff; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 500; height: 44px; padding: 0 16px; border: none; border-radius: 8px; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-danger:hover { background: #b91c1c; } .ds-btn-danger:active { background: #991b1b; } .ds-btn-danger:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; } .ds-btn-danger:disabled { background: #fecaca; cursor: not-allowed; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "44px field, hairline stroke, blue ring on focus, red on invalid.",
+      "html": "<input class=\"ds-input\" placeholder=\"Search clients…\" />",
+      "css": ".ds-input { width: 100%; box-sizing: border-box; background: #ffffff; color: #0f172a; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 16px; line-height: 1.5; min-height: 44px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); transition: border-color 150ms, box-shadow 150ms; } .ds-input::placeholder { color: #94a3b8; } .ds-input:hover { border-color: #94a3b8; } .ds-input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 2px rgb(37 99 235 / 0.2); } .ds-input:disabled { background: #f8fafc; color: #94a3b8; cursor: not-allowed; } .ds-input[aria-invalid=\"true\"] { border-color: #ef4444; } .ds-input[aria-invalid=\"true\"]:focus { box-shadow: 0 0 0 2px rgb(239 68 68 / 0.2); }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "White face on the slate canvas, hairline border, seat shadow; lifts one step on hover when hoverable.",
+      "html": "<div class=\"ds-card\">Outstanding <strong>£4,280.00</strong></div>",
+      "css": ".ds-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 14px; color: #64748b; transition: border-color 150ms, box-shadow 150ms; } .ds-card strong { display: block; margin-top: 4px; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; color: #0f172a; } .ds-card:hover, .ds-card.ds-card--hoverable:hover { border-color: #cbd5e1; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "status-badge",
+      "description": "Fully-round pill: tinted wash + matching border; OVERDUE is the one solid, inverted exception.",
+      "html": "<span class=\"ds-badge ds-badge--sent\">Sent</span> <span class=\"ds-badge ds-badge--overdue\">OVERDUE</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 12px; font-weight: 500; line-height: 1.4; white-space: nowrap; padding: 2px 10px; border-radius: 9999px; } .ds-badge--sent { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; } .ds-badge--sent:hover { background: #dbeafe; } .ds-badge--overdue { background: #dc2626; color: #ffffff; border: 1px solid #b91c1c; }"
+    },
+    {
+      "name": "Nav Item",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Sidebar link, 44px tall: rest slate, hover fill, active primary wash with deep-blue ink.",
+      "html": "<a class=\"ds-nav-item\" aria-current=\"page\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/><polyline points=\"9 22 9 12 15 12 15 22\"/></svg>Quotations</a>",
+      "css": ".ds-nav-item { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 8px; color: #475569; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 500; text-decoration: none; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms; } .ds-nav-item:hover { background: #f1f5f9; color: #0f172a; } .ds-nav-item[aria-current=\"page\"] { background: #eff6ff; color: #1e40af; } .ds-nav-item:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Site Office",
+    "overview": "QuotetoTax looks like the organised working office of a trade business: the clipboard, the job sheet, the day book — everything where a busy owner expects to find it, readable at a glance in a van, usable one-handed on a stair. The system is warm and plain-spoken in the way a good tool is: no jargon in the chrome, no ceremony in the controls, nothing that makes someone feel they need training before they can send an invoice. Warmth here comes from language and familiarity, not decoration — the interface stays quiet so the money, the dates and the next action can be loud.\n\nDensity is practical rather than tight: generous touch targets (44px minimum), hairline-bordered surfaces sitting on a soft slate canvas, one utility blue that only ever means action, and a single type family (Geist) doing all the work through weight and size. The light theme is canonical because owners send this work to customers — quotes, invoices and prints are part of what the brand looks like from the outside; dark mode exists for the owner working late, not as the identity.\n\nConfirmed rejections: accountant-speak and accounting-software conventions (PRODUCT.md's binding anti-position) and corporate banking coldness. Never both stiff and clever. The look earns trust by being legible, predictable and honest about numbers.",
+    "keyCharacteristics": [
+      "Warm, plain-spoken chrome; sentence-case copy throughout",
+      "Trust Blue reserved for action and focus — never decoration",
+      "Grounded surfaces: hairline borders at rest, elevation only on state",
+      "Touch-first geometry: 44px minimum targets, 8px interactive radius, 12px card radius",
+      "Light, send-ready output; dark mode as a working alternative, not the identity",
+      "One family (Geist) + one mono (Geist Mono) — hierarchy by weight and size, not by typeface shopping"
+    ],
+    "rules": [
+      { "name": "The Blue-Is-Action Rule", "body": "On interactive elements, Trust Blue means \"this is live\": clickable, focused, or the primary commit of the screen. Blue never appears as decoration on a control that isn't interactive, and a screen commits to at most one solid-blue primary action.", "section": "colors" },
+      { "name": "The Light-Is-For-Sending Rule", "body": "Anything a customer or HMRC will see — PDFs, emails, printed pages — renders in the light theme, always. Dark mode is an owner's-night feature; the brand's outward face is white paper.", "section": "colors" },
+      { "name": "The Sentence-Case Rule", "body": "All UI copy is sentence case (\"New quotation\", \"Part paid\"). Full caps is reserved for alarm — the OVERDUE badge earns it; nothing else may shout.", "section": "typography" },
+      { "name": "The Shell-Flip Rule", "body": "1024px is the only structural breakpoint: below it, top bar + bottom tabs; above it, sidebar + centred container. Components don't invent their own navigation breakpoints.", "section": "layout" },
+      { "name": "The Grounded-by-Default Rule", "body": "Surfaces are flat at rest — border first, faint seat shadow second. Shadow appears meaningfully only as a response to state or as overlay elevation; there are no permanently floating cards, no stacked-paper effects, no glow.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep every interactive target ≥44×44px — bump icon actions to size-11 hit areas even when the glyph is smaller.",
+      "Do rest surfaces on a hairline border + seat shadow, and reserve bigger shadows for hover and overlays only.",
+      "Do use sentence case in all UI copy; let the blue do the emphasis work instead of caps.",
+      "Do commit each screen to exactly one solid Trust Blue primary action; everything else steps down to secondary/ghost.",
+      "Do render anything customer- or HMRC-facing (PDF, email, print) in the light theme.",
+      "Do route money and percent entry through MoneyInput/PercentInput so display and normalisation stay consistent.",
+      "Do respect the safe-area insets in the mobile top bar and bottom tabs, and clear the tab bar with pb-24 on content."
+    ],
+    "donts": [
+      "Don't use Trust Blue decoratively on non-interactive elements — if it's blue, it's live.",
+      "Don't stack permanently floating cards, add ambient glows, or nest bordered boxes inside bordered boxes.",
+      "Don't set body or input text below 16px, or labels below 12px; don't use a second display typeface.",
+      "Don't put HTML tables on page — lists stay flex-based with truncation.",
+      "Don't show raw pence or un-normalised numbers to the user; format through the money layer.",
+      "Don't write accountant-speak — plain, warm, trades-native language only (binding, from PRODUCT.md).",
+      "Don't invent a new structural breakpoint or a second navigation pattern outside the shell flip."
+    ]
+  }
+}

@@ -112,6 +112,13 @@ Bottom tab nav uses `pb-[env(safe-area-inset-bottom)]`; mobile top bar uses `pt-
 Touch targets: **≥44px** (WCAG 2.5.5). Bump icon/row actions to `size-11`/`h-11`; primary buttons to `size="md"` (Button `sm` = 36px is for dense desktop only)
 No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to `grid-cols-1` at base, expand at `sm`/`md`/`lg`
 
+**Accessibility (WCAG 2.2 AA — standing definition of done, `docs/accessibility-plan.md`):**
+New/changed routes must pass an axe scan with zero `critical`/`serious` violations — `npm run test:a11y` (suite `tests/e2e/a11y.spec.ts`, tags `wcag2a`/`wcag2aa`/`wcag22aa`); add the route to that spec when adding a page
+Labels are programmatically associated (`Field` wires `htmlFor`/`aria-describedby`/`role=alert` — use it, guard `tests/unit/field-a11y.test.tsx`); icon-only controls need an `aria-label`
+Menus/custom widgets: arrow keys + Home/End, Escape closes and restores focus, dynamic `aria-expanded` (see `src/components/ui/use-dropdown-keys.ts`); dialogs trap and restore focus
+Contrast: fixed-light bgs (`bg-white`, `bg-{slate,gray,zinc}-*` etc.) do **not** flip in dark — pair text with `dark:text-*` or give the container a `dark:bg-*`; re-verify touched oklch pairs (tailwind palette extraction: `ratios.cjs` pattern in the plan)
+Never block paste or add cognitive-function tests on auth forms (3.3.7/3.3.8)
+
 **Server structure:**
 `src/server/` — server-only modules (db, auth, quotes, invoices, calendar, AI, API helpers)
 `src/lib/` — shared utilities (calc, money, validators, env, csp, client-api)
