@@ -78,7 +78,7 @@ export function DispatchCard({
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{event.title}</p>
           {event.quotationId && (
-            <p className="truncate text-xs text-slate-500 dark:text-zinc-500">Linked job</p>
+            <p className="truncate text-xs text-text-muted">Linked job</p>
           )}
         </div>
         <GripVertical className="size-4 shrink-0 text-slate-300 dark:text-zinc-600" aria-hidden />

@@ -183,19 +183,19 @@ export function TimesheetView() {
       {/* Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Card className="p-3">
-          <p className="text-xs text-slate-500">Total</p>
+          <p className="text-xs text-slate-500 dark:text-zinc-400">Total</p>
           <p className="text-lg font-bold">{formatMinutes(totalMinutes)}</p>
         </Card>
         <Card className="p-3">
-          <p className="text-xs text-slate-500 flex items-center gap-1"><Briefcase className="size-3" /> Labour</p>
+          <p className="text-xs text-slate-500 dark:text-zinc-400 flex items-center gap-1"><Briefcase className="size-3" /> Labour</p>
           <p className="text-lg font-bold text-blue-600">{formatMinutes(labourMinutes)}</p>
         </Card>
         <Card className="p-3">
-          <p className="text-xs text-slate-500 flex items-center gap-1"><Car className="size-3" /> Travel</p>
-          <p className="text-lg font-bold text-amber-600">{formatMinutes(travelMinutes)}</p>
+          <p className="text-xs text-slate-500 dark:text-zinc-400 flex items-center gap-1"><Car className="size-3" /> Travel</p>
+          <p className="text-lg font-bold text-amber-700 dark:text-amber-400">{formatMinutes(travelMinutes)}</p>
         </Card>
         <Card className="p-3">
-          <p className="text-xs text-slate-500 flex items-center gap-1"><Coffee className="size-3" /> Break</p>
+          <p className="text-xs text-slate-500 dark:text-zinc-400 flex items-center gap-1"><Coffee className="size-3" /> Break</p>
           <p className="text-lg font-bold text-slate-600">{formatMinutes(breakMinutes)}</p>
         </Card>
       </div>
@@ -210,14 +210,14 @@ export function TimesheetView() {
             return (
               <div key={entry.id} className="flex items-center gap-3 p-3">
                 <div className="size-8 rounded-full bg-slate-100 dark:bg-zinc-800 flex items-center justify-center">
-                  <Icon className="size-4 text-slate-500" />
+                  <Icon className="size-4 text-slate-500 dark:text-zinc-400" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium truncate">
                     {TYPE_LABELS[entry.type] ?? entry.type}
-                    {entry.calendarEventId && <span className="text-slate-400 ml-2">#{entry.calendarEventId.slice(0, 8)}</span>}
+                    {entry.calendarEventId && <span className="text-slate-500 dark:text-zinc-400 ml-2">#{entry.calendarEventId.slice(0, 8)}</span>}
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">
                     {formatTime(entry.startedAt)}
                     {entry.endedAt ? ` → ${formatTime(entry.endedAt)}` : " → now"}
                   </p>
@@ -226,7 +226,7 @@ export function TimesheetView() {
                   <p className="text-sm font-mono font-medium">
                     {entry.durationMinutes != null ? formatMinutes(entry.durationMinutes) : "—"}
                   </p>
-                  <p className="text-xs text-slate-400">{entry.source}</p>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">{entry.source}</p>
                 </div>
                 {entry.startLatitude != null && (
                   <div className="size-2 rounded-full bg-green-500" title="GPS captured" />

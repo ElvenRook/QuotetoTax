@@ -82,8 +82,8 @@ interface PoDetailProps {
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof FileText; next: string[] }> = {
   DRAFT: { label: "Draft", color: "bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300", icon: FileText, next: ["APPROVED", "CANCELLED"] },
   APPROVED: { label: "Approved", color: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300", icon: CheckCircle2, next: ["SENT", "CANCELLED"] },
-  SENT: { label: "Sent", color: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300", icon: Send, next: ["RECEIVED", "CANCELLED"] },
-  RECEIVED: { label: "Received", color: "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300", icon: Package, next: ["BILLED"] },
+  SENT: { label: "Sent", color: "bg-amber-100 text-amber-700 dark:text-amber-400 dark:bg-amber-900/40 dark:text-amber-300", icon: Send, next: ["RECEIVED", "CANCELLED"] },
+  RECEIVED: { label: "Received", color: "bg-green-100 text-green-700 dark:text-green-400 dark:bg-green-900/40 dark:text-green-300", icon: Package, next: ["BILLED"] },
   BILLED: { label: "Billed", color: "bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300", icon: FileText, next: [] },
   CANCELLED: { label: "Cancelled", color: "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300", icon: XCircle, next: [] },
 };
@@ -293,7 +293,7 @@ export function PoDetail({ poId }: PoDetailProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="size-6 animate-spin text-slate-400" />
+        <Loader2 className="size-6 animate-spin text-slate-500 dark:text-zinc-400" />
       </div>
     );
   }
@@ -397,7 +397,7 @@ export function PoDetail({ poId }: PoDetailProps) {
                   </span>
                   <span className={cn(
                     "ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
-                    po.invoice.status === "PAID" ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300" :
+                    po.invoice.status === "PAID" ? "bg-green-100 text-green-700 dark:text-green-400 dark:bg-green-900/40 dark:text-green-300" :
                     po.invoice.status === "VOID" ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300" :
                     "bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300"
                   )}>
@@ -449,7 +449,7 @@ export function PoDetail({ poId }: PoDetailProps) {
             />
             {invoiceLoading ? (
               <div className="flex items-center justify-center py-8">
-                <Loader2 className="size-5 animate-spin text-slate-400" />
+                <Loader2 className="size-5 animate-spin text-slate-500 dark:text-zinc-400" />
               </div>
             ) : (
               <div className="max-h-80 overflow-y-auto space-y-2">
@@ -478,7 +478,7 @@ export function PoDetail({ poId }: PoDetailProps) {
                         {inv.issuedAt && <span>· {new Date(inv.issuedAt).toLocaleDateString("en-GB")}</span>}
                         <span className={cn(
                           "ml-auto inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium",
-                          inv.status === "PAID" ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300" :
+                          inv.status === "PAID" ? "bg-green-100 text-green-700 dark:text-green-400 dark:bg-green-900/40 dark:text-green-300" :
                           "bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300"
                         )}>
                           {inv.status}
@@ -506,7 +506,7 @@ export function PoDetail({ poId }: PoDetailProps) {
                 <select
                   value={form.supplierId ?? ""}
                   onChange={(e) => setForm(prev => ({ ...prev, supplierId: e.target.value || null }))}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800"
+                  className="w-full rounded-lg border border-slate-500 px-3 py-2 text-sm dark:border-zinc-500 dark:bg-zinc-800"
                 >
                   <option value="">No supplier</option>
                   {suppliers.map(s => (
@@ -689,7 +689,7 @@ export function PoDetail({ poId }: PoDetailProps) {
               value={form.notes ?? ""}
               onChange={(e) => setForm(prev => ({ ...prev, notes: e.target.value || null }))}
               rows={3}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800"
+              className="w-full rounded-lg border border-slate-500 px-3 py-2 text-sm dark:border-zinc-500 dark:bg-zinc-800"
             />
           ) : (
             <p className="text-sm text-slate-700 dark:text-zinc-300 whitespace-pre-wrap">{po.notes}</p>
@@ -704,7 +704,7 @@ export function PoDetail({ poId }: PoDetailProps) {
           <div className="space-y-3">
             {activities.map(act => (
               <div key={act.id} className="flex items-start gap-3 text-sm">
-                <Clock className="mt-0.5 size-4 shrink-0 text-slate-400" />
+                <Clock className="mt-0.5 size-4 shrink-0 text-slate-500 dark:text-zinc-400" />
                 <div className="min-w-0 flex-1">
                   <p className="text-slate-700 dark:text-zinc-300">{act.details ?? act.action}</p>
                   <p className="text-xs text-slate-500 dark:text-zinc-400">

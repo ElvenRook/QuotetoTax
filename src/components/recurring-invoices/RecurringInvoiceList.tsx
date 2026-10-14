@@ -86,15 +86,15 @@ export function RecurringInvoiceListPage() {
                   <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">
                     {item.title}
                     {item.client?.companyName || item.client?.name ? (
-                      <span className="font-normal text-slate-500 dark:text-zinc-500"> — {item.client?.companyName || item.client?.name}</span>
+                      <span className="font-normal text-text-muted"> — {item.client?.companyName || item.client?.name}</span>
                     ) : null}
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-zinc-500">
+                  <p className="text-xs text-text-muted">
                     {FREQ_LABELS[item.frequency]}
                     {` · ${item.generatedCount} generated`}
                   </p>
                 </div>
-                <span className="text-xs text-slate-500 dark:text-zinc-500">{formatDate(item.nextRunAt)}</span>
+                <span className="text-xs text-text-muted">{formatDate(item.nextRunAt)}</span>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_STYLES[item.status]}`}>
                   {item.status}
                 </span>

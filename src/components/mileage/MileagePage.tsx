@@ -159,15 +159,15 @@ export function MileagePage() {
       {summary && (
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Total miles</p>
+            <p className="text-xs font-medium text-text-muted">Total miles</p>
             <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{summary.totalMiles.toFixed(1)}</p>
           </Card>
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Total claimed</p>
+            <p className="text-xs font-medium text-text-muted">Total claimed</p>
             <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(summary.totalAmountPence)}</p>
           </Card>
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">HMRC rate</p>
+            <p className="text-xs font-medium text-text-muted">HMRC rate</p>
             <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">
               {Object.entries(summary.byVehicleType).length > 0
                 ? Object.entries(summary.byVehicleType)
@@ -198,7 +198,7 @@ export function MileagePage() {
         </Field>
         <Field label="Search" htmlFor="filterSearch">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" aria-hidden />
+            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted" aria-hidden />
             <Input
               id="filterSearch"
               placeholder="Filter by route or purpose…"
@@ -233,7 +233,7 @@ export function MileagePage() {
                     <p className="truncate text-sm font-medium text-slate-800 dark:text-zinc-200">
                       {log.fromAddress} → {log.toAddress}
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-zinc-500">
+                    <p className="text-xs text-text-muted">
                       {new Date(log.date).toLocaleDateString("en-GB")} · {log.purpose} · {VEHICLE_LABELS[log.vehicleType] ?? log.vehicleType}
                     </p>
                   </div>
@@ -241,7 +241,7 @@ export function MileagePage() {
                     <p className="whitespace-nowrap text-sm font-medium text-slate-900 dark:text-zinc-100">
                       {log.distanceMiles.toFixed(1)} mi
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-zinc-500">
+                    <p className="text-xs text-text-muted">
                       {formatPenceAsGBP(log.amountPence)} ({(log.ratePerMilePence / 100).toFixed(0)}p/mi)
                     </p>
                   </div>
@@ -249,7 +249,7 @@ export function MileagePage() {
                     <button
                       type="button"
                       onClick={() => setEditingLog(log)}
-                      className="flex size-11 items-center justify-center rounded-lg text-slate-400 dark:text-zinc-500 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-700 dark:hover:text-zinc-300"
+                      className="flex size-11 items-center justify-center rounded-lg text-text-muted hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-700 dark:hover:text-zinc-300"
                       aria-label={`Edit journey to ${log.toAddress}`}
                     >
                       <Pencil className="size-4" />
@@ -257,7 +257,7 @@ export function MileagePage() {
                     <button
                       type="button"
                       onClick={() => void handleDelete(log)}
-                      className="flex size-11 items-center justify-center rounded-lg text-slate-400 dark:text-zinc-500 hover:bg-red-50 hover:text-red-600"
+                      className="flex size-11 items-center justify-center rounded-lg text-text-muted hover:bg-red-50 hover:text-red-600"
                       aria-label={`Delete journey to ${log.toAddress}`}
                     >
                       <Trash2 className="size-4" />

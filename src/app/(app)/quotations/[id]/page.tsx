@@ -32,15 +32,15 @@ export default async function EditQuotationPage({ params, searchParams }: { para
 
   return (
     <div>
-      <Link href="/quotations" className="mb-3 inline-flex h-11 items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-900">
+      <Link href="/quotations" className="mb-3 inline-flex h-11 items-center gap-1.5 text-sm font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100">
         <ArrowLeft className="size-4" aria-hidden /> Back to quotations
       </Link>
       <div className="flex flex-wrap items-start justify-between gap-3 print-hidden">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">{quote.title || "Quotation"}</h1>
-          <p className="mt-1 text-sm text-slate-500">{quote.quoteNumber} · Revision {quote.revision}</p>
+          <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100 sm:text-2xl">{quote.title || "Quotation"}</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">{quote.quoteNumber} · Revision {quote.revision}</p>
           {sourceQuoteNumber ? (
-            <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-400">
+            <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-500 dark:text-zinc-400">
               <RefreshCw className="size-3" aria-hidden /> Re-quote of {sourceQuoteNumber}
             </p>
           ) : null}

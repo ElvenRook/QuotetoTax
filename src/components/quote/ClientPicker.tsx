@@ -5,6 +5,7 @@ import { Search, Plus, User, Check, X, Phone } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
 import { Spinner } from "@/components/ui/display";
+import { FieldContext, useFieldContext } from "@/components/ui/Field";
 import { clientApi } from "@/lib/client-api";
 
 export interface PickableClient {
@@ -43,6 +44,14 @@ const [adding, setAdding] = useState(false);
   const [savingPhone, setSavingPhone] = useState(false);
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(null);
+  // The enclosing Field's label targets this picker's trigger; internal inputs
+  // (search/phone/add-client) opt out via the null provider below so they never
+  // steal the Field's control id.
+  const field = useFieldContext();
+  const fieldAria = {
+    id: field?.controlId,
+    "aria-describedby": [field?.hintId, field?.errorId].filter(Boolean).join(" ") || undefined,
+  };
 
   function search(query: string) {
     setQ(query);
@@ -118,16 +127,17 @@ async function addClient(e: React.FormEvent) {
   }
 
   return (
+    <FieldContext.Provider value={null}>
     <div>
 {value ? (
         <div className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <User className="size-4 shrink-0 text-slate-400" aria-hidden />
+              <User className="size-4 shrink-0 text-slate-500 dark:text-zinc-400" aria-hidden />
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-slate-800">{value.name}</p>
+                <p className="truncate text-sm font-medium text-slate-800 dark:text-zinc-200">{value.name}</p>
                 {(value.companyName || value.email) && (
-                  <p className="truncate text-xs text-slate-500">
+                  <p className="truncate text-xs text-slate-500 dark:text-zinc-400">
                     {value.companyName ? `${value.companyName}${value.email ? " · " : ""}` : ""}
                     {value.email}
                   </p>
@@ -137,15 +147,16 @@ async function addClient(e: React.FormEvent) {
             <button
               type="button"
               onClick={() => { onClear(); setOpen(true); }}
-              className="flex size-11 items-center justify-center rounded text-slate-500 hover:bg-slate-200"
+              className="flex size-11 items-center justify-center rounded text-slate-500 dark:text-zinc-400 hover:bg-slate-200"
               aria-label="Change client"
+              {...fieldAria}
             >
               <X className="size-4" aria-hidden />
             </button>
           </div>
           {value.phone ? (
             <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-600">
-              <Phone className="size-3.5 shrink-0 text-slate-400" aria-hidden /> {value.phone}
+              <Phone className="size-3.5 shrink-0 text-slate-500 dark:text-zinc-400" aria-hidden /> {value.phone}
             </p>
           ) : (
             <form onSubmit={savePhone} className="mt-2">
@@ -162,7 +173,7 @@ async function addClient(e: React.FormEvent) {
                   Save
                 </Button>
               </div>
-              {phoneError ? <p className="mt-1.5 text-xs text-red-600">{phoneError}</p> : null}
+              {phoneError ? <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">{phoneError}</p> : null}
             </form>
           )}
         </div>
@@ -172,8 +183,9 @@ async function addClient(e: React.FormEvent) {
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           className="flex h-11 w-full items-center justify-start gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 text-sm text-slate-600 hover:border-primary-600 hover:text-primary-700"
+          {...fieldAria}
         >
-          <Search className="size-4 text-slate-400" aria-hidden />
+          <Search className="size-4 text-slate-500 dark:text-zinc-400" aria-hidden />
           {open ? "Search for a client, or add one below…" : "Select a client"}
         </button>
       )}
@@ -181,7 +193,7 @@ async function addClient(e: React.FormEvent) {
       {open && (
         <div className="mt-3 space-y-3" data-testid="client-picker-open">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500 dark:text-zinc-400" aria-hidden />
             <Input aria-label="Search clients" placeholder="Search name, company or email…" value={q} onChange={(e) => search(e.target.value)} className="pl-9" autoFocus />
           </div>
 
@@ -202,38 +214,38 @@ async function addClient(e: React.FormEvent) {
                     }}
                     className="flex w-full items-center gap-2 px-3 py-3 text-left hover:bg-slate-50"
                   >
-                    <User className="size-4 shrink-0 text-slate-400" aria-hidden />
+                    <User className="size-4 shrink-0 text-slate-500 dark:text-zinc-400" aria-hidden />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm text-slate-800">{c.name}</span>
+                      <span className="block truncate text-sm text-slate-800 dark:text-zinc-200">{c.name}</span>
                       {c.companyName || c.email ? (
-                        <span className="block truncate text-xs text-slate-500">
+                        <span className="block truncate text-xs text-slate-500 dark:text-zinc-400">
                           {c.companyName ? `${c.companyName} · ` : ""}
                           {c.email ?? ""}
                         </span>
                       ) : null}
                     </span>
-                    <Check className="size-4 text-primary-700" aria-hidden />
+                    <Check className="size-4 text-primary-700 dark:text-primary-400" aria-hidden />
                   </button>
                 </li>
               ))}
             </ul>
           ) : q.trim() && results && results.length === 0 && !searching ? (
             searchError ? (
-              <p role="alert" className="text-sm text-red-600">{searchError}</p>
+              <p role="alert" className="text-sm text-red-600 dark:text-red-400">{searchError}</p>
             ) : (
-              <p className="text-sm text-slate-500">No clients found. Try a different search, or add a new client below.</p>
+              <p className="text-sm text-slate-500 dark:text-zinc-400">No clients found. Try a different search, or add a new client below.</p>
             )
           ) : null}
 
           {adding ? (
             <form onSubmit={addClient} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-              <p className="mb-2 text-xs font-medium text-slate-500">Add a new client quickly</p>
+              <p className="mb-2 text-xs font-medium text-slate-500 dark:text-zinc-400">Add a new client quickly</p>
 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Input aria-label="Client name" placeholder="Full name" value={newName} onChange={(e) => setNewName(e.target.value)} />
                 <Input aria-label="Client email" type="email" placeholder="Email (optional)" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
                 <Input aria-label="Client phone" type="tel" placeholder="Phone (optional, for WhatsApp)" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} className="sm:col-span-2" />
               </div>
-              {error ? <p className="mt-2 text-xs text-red-600">{error}</p> : null}
+              {error ? <p className="mt-2 text-xs text-red-600 dark:text-red-400">{error}</p> : null}
               <div className="mt-2 flex gap-2">
                 <Button type="submit" size="md">
                   Add and select
@@ -244,13 +256,14 @@ async function addClient(e: React.FormEvent) {
               </div>
             </form>
           ) : (
-            <button type="button" onClick={() => setAdding(true)} className="flex items-center gap-2 text-sm font-medium text-primary-700 hover:underline">
+            <button type="button" onClick={() => setAdding(true)} className="flex items-center gap-2 text-sm font-medium text-primary-700 dark:text-primary-400 hover:underline">
               <Plus className="size-4" aria-hidden /> Add a new client
             </button>
           )}
         </div>
       )}
     </div>
+    </FieldContext.Provider>
   );
 });
 

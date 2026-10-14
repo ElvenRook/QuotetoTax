@@ -402,8 +402,8 @@ export function QuoteEditor({ initial, initialClientId, isNewSession, priceFixPe
       <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
         {creating || awaitingNavigation ? (
           <>
-            <Loader2 className="size-8 animate-spin text-slate-400" aria-hidden />
-            <p className="text-sm text-slate-500">Preparing your quotation…</p>
+            <Loader2 className="size-8 animate-spin text-slate-500 dark:text-zinc-400" aria-hidden />
+            <p className="text-sm text-slate-500 dark:text-zinc-400">Preparing your quotation…</p>
           </>
         ) : (
           <>
@@ -441,7 +441,7 @@ export function QuoteEditor({ initial, initialClientId, isNewSession, priceFixPe
             aria-current={i === step ? "step" : undefined}
             className={cn(
               "flex min-h-11 items-center whitespace-nowrap rounded-full px-3 py-2 text-sm font-medium transition-colors",
-              i === step ? "bg-primary-700 text-white" : "text-slate-600 hover:bg-slate-100",
+              i === step ? "bg-primary-700 text-white" : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800",
             )}
           >
             {i + 1}. {s.label}
@@ -449,17 +449,17 @@ export function QuoteEditor({ initial, initialClientId, isNewSession, priceFixPe
         ))}
       </nav>
 
-      <div className="sticky top-16 z-20 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-sm backdrop-blur">
+      <div className="sticky top-16 z-20 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95">
         <div className="flex items-center justify-between gap-3">
-          <div className="text-xs text-slate-500">
+          <div className="text-xs text-slate-500 dark:text-zinc-400">
             Step {step + 1} of {STEPS.length} · {confirmedItems.length} confirmed item{confirmedItems.length === 1 ? "" : "s"}
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-xs text-slate-500">Total</span>
-            <span className="text-lg font-semibold text-slate-900">{formatPenceAsGBP(breakdown.grandTotalPence)}</span>
+            <span className="text-xs text-slate-500 dark:text-zinc-400">Total</span>
+            <span className="text-lg font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(breakdown.grandTotalPence)}</span>
           </div>
         </div>
-        <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-100">
+        <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-100 dark:bg-zinc-800">
           <div
             className="h-1 rounded-full bg-primary-600 transition-all"
             style={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
@@ -493,7 +493,7 @@ export function QuoteEditor({ initial, initialClientId, isNewSession, priceFixPe
             </div>
             <div>
               <SectionLabel>Trade spec sheet</SectionLabel>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
                 Pick a trade and let AI draft the measurements that matter for this job (e.g. roof area, circuits, rooms).
                 These are notes to guide pricing — they never change the totals.
               </p>
@@ -504,7 +504,7 @@ export function QuoteEditor({ initial, initialClientId, isNewSession, priceFixPe
             {quote.id ? (
               <div>
                 <SectionLabel>Site photos</SectionLabel>
-                <p className="mt-1 text-sm text-slate-500">
+                <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
                   Attach photos from the site visit (e.g. existing conditions, floor plans, access points).
                 </p>
                 <div className="mt-2">
@@ -549,7 +549,7 @@ export function QuoteEditor({ initial, initialClientId, isNewSession, priceFixPe
         {step === 2 && (
           <section data-step="items">
             <SectionLabel>Line items</SectionLabel>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
               Add materials, labour and other costs. Labour is charged at hours × rate; everything else at quantity × unit cost.
             </p>
             <div className="mt-3">
@@ -561,7 +561,7 @@ export function QuoteEditor({ initial, initialClientId, isNewSession, priceFixPe
         {step === 3 && (
           <section data-step="costing">
             <SectionLabel>Markups & pricing</SectionLabel>
-            <p className="mt-1 text-sm text-slate-500">Totals recompute automatically. All values are applied in pence/basis points.</p>
+            <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">Totals recompute automatically. All values are applied in pence/basis points.</p>
             <div className="mt-3">
               <CostingPanel quote={quote} onPatch={patch} />
             </div>
@@ -571,7 +571,7 @@ export function QuoteEditor({ initial, initialClientId, isNewSession, priceFixPe
         {step === 4 && (
           <section data-step="ai">
             <SectionLabel>AI assistant</SectionLabel>
-            <p className="mt-1 text-sm text-slate-500">Use AI to draft content for this quotation. You review and confirm everything before it counts.</p>
+            <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">Use AI to draft content for this quotation. You review and confirm everything before it counts.</p>
             <div className="mt-3">
               <AiPanel quote={quote} onPatch={patch} />
             </div>
@@ -592,11 +592,11 @@ export function QuoteEditor({ initial, initialClientId, isNewSession, priceFixPe
             <AiReviewBanner warningsJson={quote.aiWarningsJson} onReview={markAiReviewed} />
             <EmailSendPanel quote={quote} aiPending={Boolean(quote.aiWarningsJson)} />
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
                 Finalising locks the current revision. Editing after finalising creates a new revision.
               </p>
               {!finaliseReady ? (
-                <p className="text-xs font-medium text-amber-700" data-testid="finalise-reason">
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-400" data-testid="finalise-reason">
                   To finalise, add: {missingForFinalise.join(", ")}.
                 </p>
               ) : null}
@@ -626,7 +626,7 @@ export function QuoteEditor({ initial, initialClientId, isNewSession, priceFixPe
             Continue
           </Button>
         ) : (
-          <span className="text-xs text-slate-400">{stepLabel(step)}</span>
+          <span className="text-xs text-slate-500 dark:text-zinc-400">{stepLabel(step)}</span>
         )}
       </div>
     </div>
@@ -636,10 +636,10 @@ export function QuoteEditor({ initial, initialClientId, isNewSession, priceFixPe
 function EditorHeader({ quote, saveState }: { quote: QuoteDto; saveState: SaveState }) {
   const saveCopy: Record<SaveState, { text: string; className: string }> = {
     idle: { text: "", className: "" },
-    dirty: { text: "Unsaved changes", className: "text-amber-600" },
-    saving: { text: "Saving…", className: "text-slate-500" },
-    saved: { text: "All changes saved", className: "text-green-600" },
-    error: { text: "Save failed", className: "text-red-600" },
+    dirty: { text: "Unsaved changes", className: "text-amber-700 dark:text-amber-400" },
+    saving: { text: "Saving…", className: "text-slate-500 dark:text-zinc-400" },
+    saved: { text: "All changes saved", className: "text-green-700 dark:text-green-400" },
+    error: { text: "Save failed", className: "text-red-600 dark:text-red-400" },
   };
   const s = saveCopy[saveState];
   return (
@@ -649,7 +649,7 @@ function EditorHeader({ quote, saveState }: { quote: QuoteDto; saveState: SaveSt
           <h1 className="text-lg font-semibold text-slate-900">{quote.title || "Untitled quotation"}</h1>
           <StatusBadge status={quote.status} />
         </div>
-        <p className="mt-0.5 text-sm text-slate-500">
+        <p className="mt-0.5 text-sm text-slate-500 dark:text-zinc-400">
           {quote.quoteNumber} · Revision {quote.revision}
         </p>
         <UserAttribution
@@ -670,14 +670,14 @@ function EditorHeader({ quote, saveState }: { quote: QuoteDto; saveState: SaveSt
 }
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{children}</h2>;
+  return <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">{children}</h2>;
 }
 
 function CheckRow({ ok, label }: { ok: boolean; label: string }) {
   return (
     <li className="flex items-center gap-2">
-      {ok ? <Check className="size-4 text-green-600" aria-hidden /> : <AlertTriangle className="size-4 text-amber-500" aria-hidden />}
-      <span className={ok ? "text-slate-700" : "text-slate-400"}>{label}</span>
+      {ok ? <Check className="size-4 text-green-700 dark:text-green-400" aria-hidden /> : <AlertTriangle className="size-4 text-amber-500" aria-hidden />}
+      <span className={ok ? "text-slate-700 dark:text-zinc-300" : "text-slate-500 dark:text-zinc-400"}>{label}</span>
     </li>
   );
 }

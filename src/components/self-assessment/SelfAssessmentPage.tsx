@@ -155,11 +155,11 @@ export function SelfAssessmentPage() {
       <Card className="p-4">
         <div className="flex flex-wrap items-center gap-4">
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-slate-500 dark:text-zinc-500">Tax Year</span>
+            <span className="text-xs font-medium text-text-muted">Tax Year</span>
             <select
               value={taxYear}
               onChange={(e) => setTaxYear(Number(e.target.value))}
-              className="h-11 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 text-sm text-slate-900 dark:text-zinc-100 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="h-11 rounded-lg border border-slate-500 dark:border-zinc-500 bg-white dark:bg-zinc-900 px-3 text-sm text-slate-900 dark:text-zinc-100 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
             >
               {taxYearOptions().map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -170,21 +170,21 @@ export function SelfAssessmentPage() {
           </label>
           <label className="flex flex-col gap-1">
             <div className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-slate-500 dark:text-zinc-500">Accounting</span>
+              <span className="text-xs font-medium text-text-muted">Accounting</span>
               <span title="Cash basis: record income when received, expenses when paid. Most sole traders use this. Accruals basis: record income when invoiced and expenses when incurred, regardless of when cash moves.">
-                <Info className="size-3.5 text-slate-400" />
+                <Info className="size-3.5 text-slate-500 dark:text-zinc-400" />
               </span>
             </div>
             <select
               value={accountingMethod}
               onChange={(e) => setAccountingMethod(e.target.value as "cash" | "accruals")}
-              className="h-11 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 text-sm text-slate-900 dark:text-zinc-100 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="h-11 rounded-lg border border-slate-500 dark:border-zinc-500 bg-white dark:bg-zinc-900 px-3 text-sm text-slate-900 dark:text-zinc-100 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
             >
               <option value="cash">Cash basis</option>
               <option value="accruals">Accruals basis</option>
             </select>
           </label>
-          <p className="text-[10px] text-slate-400 max-w-xs">
+          <p className="text-[10px] text-slate-500 dark:text-zinc-400 max-w-xs">
             {accountingMethod === "cash"
               ? "Cash basis: income counted when received, expenses when paid. Simpler — most sole traders use this."
               : "Accruals: income counted when invoiced, expenses when incurred. More complex — may be needed if turnover exceeds £150k."}

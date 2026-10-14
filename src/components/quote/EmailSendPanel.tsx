@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Send, MailCheck, ShieldAlert, MessageCircle, Link2, Check, MessageSquare } from "lucide-react";
 import type { QuoteDto } from "@/server/quotations";
 import { Button } from "@/components/ui/Button";
@@ -12,6 +12,9 @@ import { toE164 } from "@/lib/phone";
 import { shareText } from "@/lib/email-templates";
 
 export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; aiPending?: boolean }) {
+  const toId = useId();
+  const subjectId = useId();
+  const messageId = useId();
   const [to, setTo] = useState(quote.client?.email ?? "");
   const [subject, setSubject] = useState(`Your quotation ${quote.quoteNumber}`);
   const [message, setMessage] = useState("");
@@ -137,10 +140,10 @@ export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; 
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
-      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-zinc-200">
         <MailCheck className="size-4 text-primary-600" aria-hidden /> Send to client
       </h3>
-      <p className="mt-1 text-xs text-slate-500">
+      <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
         Email sends the quotation as a PDF. WhatsApp and SMS share a secure link that stays live for 30 days.
       </p>
 
@@ -159,28 +162,31 @@ export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; 
       ) : null}
 
       <div className="mt-3 space-y-3">
-        <Field label="To (recipient)">
+        <Field label="To (recipient)" htmlFor={toId}>
           <input
+            id={toId}
             type="email"
             value={to}
             onChange={(e) => setTo(e.target.value)}
             placeholder="client@example.com"
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+            className="w-full rounded-md border border-slate-500 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
           />
         </Field>
-        <Field label="Subject">
+        <Field label="Subject" htmlFor={subjectId}>
           <input
+            id={subjectId}
             type="text"
             value={subject}
             onChange={(e) => {
               markSubjectTouched();
               setSubject(e.target.value);
             }}
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+            className="w-full rounded-md border border-slate-500 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
           />
         </Field>
-        <Field label="Message (optional)">
+        <Field label="Message (optional)" htmlFor={messageId}>
           <textarea
+            id={messageId}
             value={message}
             onChange={(e) => {
               markMessageTouched();
@@ -188,7 +194,7 @@ export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; 
             }}
             rows={4}
             placeholder="Dear client, please find our quotation attached…"
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+            className="w-full rounded-md border border-slate-500 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
           />
         </Field>
         <div className="flex flex-wrap items-center gap-2">
@@ -237,12 +243,12 @@ export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; 
             {copied ? "Copied" : "Copy link"}
           </Button>
         </div>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-500 dark:text-zinc-400">
           WhatsApp and share links are private — each link has a unique token, is valid for 30 days, and can be
           regenerated any time.
         </p>
         {aiPending ? (
-          <p className="flex items-center gap-1.5 text-xs text-amber-700">
+          <p className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
             <ShieldAlert className="size-3.5 shrink-0" aria-hidden />
             Review the AI-drafted content above before sending.
           </p>

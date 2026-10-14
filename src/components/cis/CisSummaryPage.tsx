@@ -94,15 +94,15 @@ export function CisSummaryPage() {
       {summary && (
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Total deductions</p>
+            <p className="text-xs font-medium text-text-muted">Total deductions</p>
             <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(summary.totalDeductionsPence)}</p>
           </Card>
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Number of deductions</p>
+            <p className="text-xs font-medium text-text-muted">Number of deductions</p>
             <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{summary.totalDeductionsCount}</p>
           </Card>
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">By rate</p>
+            <p className="text-xs font-medium text-text-muted">By rate</p>
             <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">
               {Object.keys(summary.byRate).length > 0
                 ? Object.entries(summary.byRate)
@@ -147,7 +147,7 @@ export function CisSummaryPage() {
                     <p className="truncate text-sm font-medium text-slate-800 dark:text-zinc-200">
                       Invoice deduction
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-zinc-500">
+                    <p className="text-xs text-text-muted">
                       {new Date(d.deductionDate).toLocaleDateString("en-GB")} · {(d.rate / 100).toFixed(1)}% rate
                       {d.notes ? ` · ${d.notes}` : ""}
                     </p>

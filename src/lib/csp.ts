@@ -19,10 +19,12 @@ export type CspOptions = {
  */
 export function buildCsp({ nonce, isDev = false, sentryDsn }: CspOptions): string {
   const scriptSrc = isDev
-    ? "'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://js.stripe.com"
+    ? "'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://js.stripe.com http://localhost:8400"
     : `'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com https://js.stripe.com`;
 
   const connectSrc = ["'self'", "https://challenges.cloudflare.com", "https://api.stripe.com", "https://*.stripe.com"];
+  // Dev-only allowance so impeccable live mode can load (never in production).
+  if (isDev) connectSrc.push("http://localhost:8400");
   const clientSentryDsn = sentryDsn?.trim();
   if (clientSentryDsn) {
     try {

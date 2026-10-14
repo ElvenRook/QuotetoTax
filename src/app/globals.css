@@ -27,6 +27,8 @@
   --color-primary-50: var(--color-primary-50-base);
   --color-primary-100: var(--color-primary-100-base);
   --color-primary-200: var(--color-primary-200-base);
+  --color-primary-300: var(--color-primary-300-base);
+  --color-primary-400: var(--color-primary-400-base);
   --color-primary-500: var(--color-primary-500-base);
   --color-primary-600: var(--color-primary-600-base);
   --color-primary-700: var(--color-primary-700-base);
@@ -56,6 +58,8 @@
   --color-primary-50-base: #eff6ff;
   --color-primary-100-base: #dbeafe;
   --color-primary-200-base: #bfdbfe;
+  --color-primary-300-base: #93c5fd;
+  --color-primary-400-base: #60a5fa;
   --color-primary-500-base: #3b82f6;
   --color-primary-600-base: #2563eb;
   --color-primary-700-base: #1d4ed8;
@@ -68,8 +72,8 @@
   --color-text-muted-base: #64748b;
   --color-text-faint-base: #94a3b8;
 
-  --color-success-base: #16a34a;
-  --color-warning-base: #d97706;
+  --color-success-base: #15803d;
+  --color-warning-base: #b45309;
   --color-danger-base: #dc2626;
 }
 
@@ -81,6 +85,8 @@
   --color-primary-50-base: #172554;
   --color-primary-100-base: #1e3a5f;
   --color-primary-200-base: #1e40af;
+  --color-primary-300-base: #93c5fd;
+  --color-primary-400-base: #60a5fa;
   --color-primary-500-base: #60a5fa;
   --color-primary-600-base: #3b82f6;
   --color-primary-700-base: #2563eb;
@@ -127,6 +133,15 @@ body {
   border-radius: 2px;
 }
 
+/* 2.4.11 Focus Not Obscured: leave clearance when the browser scrolls a
+   focused element into view, so the sticky mobile top bar and bottom tab
+   nav never cover it. :where() keeps specificity at zero so Tailwind
+   scroll-margin utilities can still override. */
+:where(a, button, input, select, textarea, summary, [tabindex]):not([tabindex="-1"]) {
+  scroll-margin-top: 4.5rem;
+  scroll-margin-bottom: calc(5rem + env(safe-area-inset-bottom));
+}
+
 @media print {
   .print-hidden {
     display: none !important;
@@ -148,15 +163,19 @@ kbd {
   color: var(--color-text-muted);
 }
 
-/* A11y helper */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
+/* `.sr-only` / `focus:not-sr-only` come from Tailwind's own utilities.
+   Do not re-declare `.sr-only` here: this file is unlayered, so a custom copy
+   would outrank the layered `focus:not-sr-only` and break skip links. */
+
+/* Respect prefers-reduced-motion: collapse animations/transitions to a frame.
+   Focus indicators (:focus-visible above) are untouched. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -101,16 +101,17 @@ export function TimeTrackingSettingsComponent() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium">Break Tracking</p>
-              <p className="text-xs text-slate-500">Track breaks as separate unpaid entries</p>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">Track breaks as separate unpaid entries</p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={settings.breakTracking}
+              aria-label="Break Tracking"
               onClick={() => update({ breakTracking: !settings.breakTracking })}
               disabled={saving}
               className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                settings.breakTracking ? "bg-primary-600" : "bg-slate-300 dark:bg-zinc-600"
+                settings.breakTracking ? "bg-primary-600" : "bg-slate-500 dark:bg-zinc-500"
               }`}
             >
               <span
@@ -134,10 +135,10 @@ export function TimeTrackingSettingsComponent() {
         {!settings.gdprConsentAt && settings.gpsEnabled && (
           <div className="mb-4 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
             <div className="flex items-start gap-2">
-              <Shield className="size-5 text-amber-600 mt-0.5" />
+              <Shield className="size-5 text-amber-700 dark:text-amber-400 mt-0.5" />
               <div className="text-sm">
                 <p className="font-medium text-amber-800 dark:text-amber-200">GDPR Notice</p>
-                <p className="text-amber-700 dark:text-amber-300 mt-1">
+                <p className="text-amber-700 dark:text-amber-400 dark:text-amber-300 mt-1">
                   GPS location is captured only during active timers for time tracking purposes.
                   Location data is stored for 30 days and then deleted. Time entries are retained
                   for 6 years for HMRC compliance. Employees can view and request deletion of their
@@ -161,16 +162,17 @@ export function TimeTrackingSettingsComponent() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium">Enable GPS Tracking</p>
-              <p className="text-xs text-slate-500">Capture location on timer start/stop</p>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">Capture location on timer start/stop</p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={settings.gpsEnabled}
+              aria-label="Enable GPS Tracking"
               onClick={() => update({ gpsEnabled: !settings.gpsEnabled })}
               disabled={saving}
               className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                settings.gpsEnabled ? "bg-primary-600" : "bg-slate-300 dark:bg-zinc-600"
+                settings.gpsEnabled ? "bg-primary-600" : "bg-slate-500 dark:bg-zinc-500"
               }`}
             >
               <span
@@ -189,10 +191,11 @@ export function TimeTrackingSettingsComponent() {
                   type="button"
                   role="switch"
                   aria-checked={settings.gpsOnClockIn}
+                  aria-label="Capture on clock in"
                   onClick={() => update({ gpsOnClockIn: !settings.gpsOnClockIn })}
                   disabled={saving}
                   className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                    settings.gpsOnClockIn ? "bg-primary-600" : "bg-slate-300 dark:bg-zinc-600"
+                    settings.gpsOnClockIn ? "bg-primary-600" : "bg-slate-500 dark:bg-zinc-500"
                   }`}
                 >
                   <span
@@ -208,10 +211,11 @@ export function TimeTrackingSettingsComponent() {
                   type="button"
                   role="switch"
                   aria-checked={settings.gpsOnClockOut}
+                  aria-label="Capture on clock out"
                   onClick={() => update({ gpsOnClockOut: !settings.gpsOnClockOut })}
                   disabled={saving}
                   className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                    settings.gpsOnClockOut ? "bg-primary-600" : "bg-slate-300 dark:bg-zinc-600"
+                    settings.gpsOnClockOut ? "bg-primary-600" : "bg-slate-500 dark:bg-zinc-500"
                   }`}
                 >
                   <span
@@ -227,10 +231,11 @@ export function TimeTrackingSettingsComponent() {
                   type="button"
                   role="switch"
                   aria-checked={settings.gpsOnStatusChange}
+                  aria-label="Capture on status change"
                   onClick={() => update({ gpsOnStatusChange: !settings.gpsOnStatusChange })}
                   disabled={saving}
                   className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                    settings.gpsOnStatusChange ? "bg-primary-600" : "bg-slate-300 dark:bg-zinc-600"
+                    settings.gpsOnStatusChange ? "bg-primary-600" : "bg-slate-500 dark:bg-zinc-500"
                   }`}
                 >
                   <span
@@ -248,22 +253,23 @@ export function TimeTrackingSettingsComponent() {
       {/* Offline */}
       <Card className="p-4">
         <div className="flex items-center gap-2 mb-4">
-          {settings.offlineEnabled ? <Wifi className="size-5 text-primary-600" /> : <WifiOff className="size-5 text-slate-400" />}
+          {settings.offlineEnabled ? <Wifi className="size-5 text-primary-600" /> : <WifiOff className="size-5 text-slate-500 dark:text-zinc-400" />}
           <h3 className="font-semibold">Offline Support</h3>
         </div>
         <div className="flex items-center justify-between">
           <div>
             <p className="text-sm font-medium">Enable Offline Mode</p>
-            <p className="text-xs text-slate-500">Queue time entries when offline, sync when reconnected</p>
+            <p className="text-xs text-slate-500 dark:text-zinc-400">Queue time entries when offline, sync when reconnected</p>
           </div>
           <button
             type="button"
             role="switch"
             aria-checked={settings.offlineEnabled}
+            aria-label="Enable Offline Mode"
             onClick={() => update({ offlineEnabled: !settings.offlineEnabled })}
             disabled={saving}
             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-              settings.offlineEnabled ? "bg-primary-600" : "bg-slate-300 dark:bg-zinc-600"
+              settings.offlineEnabled ? "bg-primary-600" : "bg-slate-500 dark:bg-zinc-500"
             }`}
           >
             <span
@@ -278,7 +284,7 @@ export function TimeTrackingSettingsComponent() {
       {/* Labour Rate */}
       <Card className="p-4">
         <h3 className="font-semibold mb-3">Default Labour Rate</h3>
-        <p className="text-xs text-slate-500 mb-3">
+        <p className="text-xs text-slate-500 dark:text-zinc-400 mb-3">
           Fallback rate when not specified on the quotation. Leave empty to use the global default.
         </p>
         <Field label="Rate per hour (£)">

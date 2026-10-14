@@ -216,7 +216,7 @@ export const STATUS_LABELS: Record<CertificateStatus, string> = {
 export const STATUS_COLORS: Record<CertificateStatus, string> = {
   DRAFT: "bg-gray-100 text-gray-700",
   COMPLETED: "bg-emerald-100 text-emerald-700",
-  ARCHIVED: "bg-slate-100 text-slate-500",
+  ARCHIVED: "bg-slate-100 text-slate-600",
 };
 
 // ---------------------------------------------------------------------------

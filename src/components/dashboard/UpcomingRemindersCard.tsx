@@ -39,8 +39,8 @@ export function UpcomingRemindersCard({ className }: { className?: string }) {
   return (
     <Card className={cn("p-4 sm:p-5", className)}>
       <div className="flex items-center gap-2">
-        <Bell className="size-4 text-amber-600" aria-hidden />
-        <h2 className="text-sm font-semibold text-slate-800">Upcoming Payment Reminders</h2>
+        <Bell className="size-4 text-amber-700 dark:text-amber-400" aria-hidden />
+        <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Upcoming Payment Reminders</h2>
       </div>
       <div className="mt-3 divide-y divide-slate-100">
         {reminders.map((r) => (
@@ -53,22 +53,22 @@ export function UpcomingRemindersCard({ className }: { className?: string }) {
               <p className="truncate text-sm font-medium text-slate-900">
                 {r.invoiceTitle || r.invoiceNumber}
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
                 {r.clientName ?? "No client"} · {formatPenceAsGBP(r.grandTotalPence)}
               </p>
             </div>
             <div className="text-right shrink-0">
               {r.isOverdue ? (
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-red-600">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-red-600 dark:text-red-400">
                   <AlertTriangle className="size-3" aria-hidden />
                   Overdue
                 </span>
               ) : (
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-slate-500 dark:text-zinc-400">
                   Next: {formatDate(r.nextSendAt)}
                 </span>
               )}
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
                 {r.sentCount}/{r.maxReminders} sent
               </p>
             </div>

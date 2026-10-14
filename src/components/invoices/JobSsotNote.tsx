@@ -28,8 +28,8 @@ export function JobSsotNote({ className }: { className?: string }) {
         <div className="flex min-w-0 items-start gap-2">
           <Briefcase className="mt-0.5 size-5 shrink-0 text-primary-600" aria-hidden />
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-primary-800">Invoice from the Jobs section</h2>
-            <p className="mt-1 text-xs leading-relaxed text-primary-700">
+            <h2 className="text-sm font-semibold text-primary-800 dark:text-primary-300">Invoice from the Jobs section</h2>
+            <p className="mt-1 text-xs leading-relaxed text-primary-700 dark:text-primary-400">
               Jobs are where you add costs - labour, materials, purchase orders - so the invoice created there is
               the real total. Invoicing a quotation directly skips any costs you add later.
             </p>
@@ -38,7 +38,7 @@ export function JobSsotNote({ className }: { className?: string }) {
         <div className="flex shrink-0 items-center gap-1">
           <Link
             href="/jobs"
-            className="inline-flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary-700 hover:bg-primary-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+            className="inline-flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary-700 dark:text-primary-300 hover:bg-primary-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
           >
             Go to Jobs
             <ArrowRight className="size-4" aria-hidden />

@@ -85,7 +85,7 @@ export default async function PortalDashboardPage() {
         <section>
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-gray-900">Active Quotations</h2>
-            <Link href="/portal/quotes" className="text-sm font-medium text-emerald-600 hover:text-emerald-700">
+            <Link href="/portal/quotes" className="text-sm font-medium text-emerald-700 hover:text-emerald-700">
               View all
             </Link>
           </div>
@@ -117,7 +117,7 @@ export default async function PortalDashboardPage() {
         <section>
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-gray-900">Outstanding Invoices</h2>
-            <Link href="/portal/invoices" className="text-sm font-medium text-emerald-600 hover:text-emerald-700">
+            <Link href="/portal/invoices" className="text-sm font-medium text-emerald-700 hover:text-emerald-700">
               View all
             </Link>
           </div>
@@ -152,7 +152,7 @@ export default async function PortalDashboardPage() {
         <section>
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-gray-900">Upcoming Jobs</h2>
-            <Link href="/portal/jobs" className="text-sm font-medium text-emerald-600 hover:text-emerald-700">
+            <Link href="/portal/jobs" className="text-sm font-medium text-emerald-700 hover:text-emerald-700">
               View all
             </Link>
           </div>

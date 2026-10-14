@@ -27,21 +27,21 @@ export function TeamMetricsCard() {
       <div className="grid grid-cols-2 divide-x divide-slate-100 dark:divide-zinc-800">
         <div className="px-4 py-3">
           <div className="flex items-center gap-2">
-            <Users className="size-4 text-slate-400 dark:text-zinc-500" aria-hidden />
+            <Users className="size-4 text-text-muted" aria-hidden />
             <span className="text-xs text-slate-500 dark:text-zinc-400">Members</span>
           </div>
           <p className="mt-1 text-lg font-bold text-slate-900 dark:text-zinc-100">{data.memberCount}</p>
         </div>
         <div className="px-4 py-3">
           <div className="flex items-center gap-2">
-            <span className="size-4 text-center text-sm text-slate-400 dark:text-zinc-500" aria-hidden>⚡</span>
+            <span className="size-4 text-center text-sm text-text-muted" aria-hidden>⚡</span>
             <span className="text-xs text-slate-500 dark:text-zinc-400">Actions (7d)</span>
           </div>
           <p className="mt-1 text-lg font-bold text-slate-900 dark:text-zinc-100">{data.recentActivityCount}</p>
         </div>
       </div>
       <div className="border-t border-slate-100 px-4 py-2 dark:border-zinc-800">
-        <Link href="/settings/team" className="text-xs font-medium text-primary-700 hover:text-primary-800 dark:text-primary-400">
+        <Link href="/settings/team" className="text-xs font-medium text-primary-700 hover:text-primary-800 dark:hover:text-primary-400 dark:text-primary-400">
           Manage team →
         </Link>
       </div>

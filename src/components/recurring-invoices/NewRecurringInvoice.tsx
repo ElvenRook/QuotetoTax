@@ -112,12 +112,12 @@ export function NewRecurringInvoicePage() {
             <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Monthly maintenance — Acme" />
           </Field>
           <Field label="Frequency">
-            <select value={frequency} onChange={(e) => setFrequency(e.target.value as RecurringFrequency)} className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm">
+            <Select value={frequency} onChange={(e) => setFrequency(e.target.value as RecurringFrequency)}>
               <option value="WEEKLY">Weekly</option>
               <option value="MONTHLY">Monthly</option>
               <option value="QUARTERLY">Quarterly</option>
               <option value="ANNUALLY">Annually</option>
-            </select>
+            </Select>
           </Field>
           <Field label="Every">
             <Input type="number" value={interval} onChange={(e) => setInterval(Number(e.target.value) || 1)} min={1} className="w-20" />
@@ -210,7 +210,7 @@ const RecurringLineItemRow = memo(function RecurringLineItemRow({
             type="button"
             onClick={() => setExpanded(!expanded)}
             aria-label={expanded ? "Collapse item" : "Expand item"}
-            className="flex size-11 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            className="flex size-11 shrink-0 items-center justify-center rounded text-slate-500 dark:text-zinc-400 hover:bg-slate-100 hover:text-slate-600"
           >
             {expanded ? <ChevronDown className="size-4" aria-hidden /> : <ChevronRight className="size-4" aria-hidden />}
           </button>
@@ -286,7 +286,7 @@ const RecurringLineItemRow = memo(function RecurringLineItemRow({
                 onClick={() => onPatch(index, { markupBp: it.markupBp !== null ? null : 0 })}
                 className={cn(
                   "flex min-h-11 items-center rounded px-2 font-medium",
-                  it.markupBp !== null ? "bg-primary-50 text-primary-700" : "text-slate-400 hover:text-slate-600",
+                  it.markupBp !== null ? "bg-primary-50 text-primary-700 dark:text-primary-400" : "text-slate-500 dark:text-zinc-400 hover:text-slate-600",
                 )}
               >
                 {it.markupBp !== null ? `markup ${(it.markupBp / 100).toFixed(it.markupBp % 100 === 0 ? 0 : 2)}%` : "+ markup"}
@@ -301,7 +301,7 @@ const RecurringLineItemRow = memo(function RecurringLineItemRow({
               ) : null}
             </div>
             <div className="flex items-center gap-2 text-xs">
-              <span className="text-slate-400">VAT</span>
+              <span className="text-slate-500 dark:text-zinc-400">VAT</span>
               <PercentInput
                 valueBp={it.vatRateBp}
                 onChange={(bp) => onPatch(index, { vatRateBp: bp ?? 2000 })}
@@ -356,7 +356,7 @@ function AttributesEditor({
         <button
           type="button"
           onClick={add}
-          className="flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary-700 hover:bg-primary-50"
+          className="flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary-700 dark:text-primary-400 hover:bg-primary-50"
         >
           <Plus className="size-3.5" aria-hidden /> Add detail (e.g. Circuits, Points, Cable length)
         </button>
@@ -366,7 +366,7 @@ function AttributesEditor({
 
   return (
     <div className="mt-3 border-t border-slate-100 pt-3">
-      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-400">Details</p>
+      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">Details</p>
       <div className="space-y-2">
         {attributes.map((a, i) => (
           <div key={i} className="flex items-center gap-2">
@@ -398,7 +398,7 @@ function AttributesEditor({
       <button
         type="button"
         onClick={add}
-        className="mt-2 flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary-700 hover:bg-primary-50"
+        className="mt-2 flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary-700 dark:text-primary-400 hover:bg-primary-50"
       >
         <Plus className="size-3.5" aria-hidden /> Add detail
       </button>

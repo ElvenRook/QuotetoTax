@@ -64,12 +64,12 @@ export function BillToAddress({ billTo, emptyLabel }: { billTo: BillTo; emptyLab
   ].filter((l): l is string => Boolean(l));
 
   if (lines.length === 0) {
-    return <p className="mt-1 text-sm text-slate-500">{emptyLabel}</p>;
+    return <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">{emptyLabel}</p>;
   }
   return (
     <div className="mt-1 text-sm">
       {lines.map((l, i) => (
-        <p key={i} className={i === 0 ? "font-medium text-slate-900" : "text-slate-700"}>
+        <p key={i} className={i === 0 ? "font-medium text-slate-900" : "text-slate-700 dark:text-zinc-300"}>
           {l}
         </p>
       ))}

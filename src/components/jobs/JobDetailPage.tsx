@@ -173,7 +173,7 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
       <div>
         <PageHeader title="Job" />
         <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
-        <Link href="/jobs" className="mt-4 inline-flex items-center gap-2 text-sm text-primary-700 hover:text-primary-800">
+        <Link href="/jobs" className="mt-4 inline-flex items-center gap-2 text-sm text-primary-700 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400">
           <ArrowLeft className="size-4" /> Back to jobs
         </Link>
       </div>
@@ -194,7 +194,7 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
 
   return (
     <div>
-      <Link href="/jobs" className="mb-3 inline-flex items-center gap-1 text-sm text-primary-700 hover:text-primary-800">
+      <Link href="/jobs" className="mb-3 inline-flex items-center gap-1 text-sm text-primary-700 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400">
         <ArrowLeft className="size-4" /> Back to jobs
       </Link>
 
@@ -233,11 +233,11 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
       {/* Summary */}
       <div className="mt-4 grid gap-3 sm:grid-cols-4">
         <Card className="px-4 py-3">
-          <p className="text-xs font-medium text-slate-500">Total costs</p>
+          <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Total costs</p>
           <p className="mt-1 text-lg font-semibold text-slate-900">{formatPenceAsGBP(job.totalCostsPence)}</p>
         </Card>
         <Card className="px-4 py-3">
-          <p className="text-xs font-medium text-slate-500">Invoice total</p>
+          <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Invoice total</p>
           <p className="mt-1 text-lg font-semibold text-slate-900">
             {job.invoiceId ? (
               <Link href={`/invoices/${job.invoiceId}`} className="hover:underline">
@@ -249,13 +249,13 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
           </p>
         </Card>
         <Card className="px-4 py-3">
-          <p className="text-xs font-medium text-slate-500">Profit</p>
-          <p className={cn("mt-1 text-lg font-semibold", (job.profitPence ?? 0) >= 0 ? "text-green-700" : "text-red-700")}>
+          <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Profit</p>
+          <p className={cn("mt-1 text-lg font-semibold", (job.profitPence ?? 0) >= 0 ? "text-green-700 dark:text-green-400" : "text-red-700")}>
             {job.profitPence !== null ? formatPenceAsGBP(job.profitPence) : "—"}
           </p>
         </Card>
         <Card className="px-4 py-3">
-          <p className="text-xs font-medium text-slate-500">Margin</p>
+          <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Margin</p>
           <p className="mt-1 text-lg font-semibold text-slate-900">
             {job.profitMarginBp !== null ? `${(job.profitMarginBp / 100).toFixed(1)}%` : "—"}
           </p>
@@ -279,7 +279,7 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
       {/* Cost comparison — estimates vs actuals */}
       <div className="mt-6">
         <h2 className="text-base font-semibold text-slate-900">Cost comparison</h2>
-        <p className="mt-1 text-xs text-slate-500">Quotation estimates vs actual cost entries by category.</p>
+        <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">Quotation estimates vs actual cost entries by category.</p>
         <div className="mt-3">
           <CostComparison jobId={jobId} />
         </div>
@@ -289,7 +289,7 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
       <div className="mt-6">
         <h2 className="text-base font-semibold text-slate-900">Cost breakdown</h2>
         {job.costEntries.length === 0 ? (
-          <Card className="mt-3 px-4 py-8 text-center text-sm text-slate-500">
+          <Card className="mt-3 px-4 py-8 text-center text-sm text-slate-500 dark:text-zinc-400">
             No cost entries yet. Add costs to track job profitability.
           </Card>
         ) : (
@@ -308,8 +308,8 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
                     {entries.map((entry) => (
                       <div key={entry.id} className="flex items-center justify-between gap-3 px-4 py-2">
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm text-slate-700">{entry.description}</p>
-                          <p className="text-xs text-slate-400">
+                          <p className="truncate text-sm text-slate-700 dark:text-zinc-300">{entry.description}</p>
+                          <p className="text-xs text-slate-500 dark:text-zinc-400">
                             {new Date(entry.date).toLocaleDateString("en-GB")}
                             {entry.category ? ` · ${entry.category}` : ""}
                           </p>
@@ -318,7 +318,7 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
                         <button
                           type="button"
                           onClick={() => void handleDeleteCost(entry.id)}
-                          className="flex size-11 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                          className="flex size-11 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-red-50 hover:text-red-600"
                           aria-label={`Delete ${entry.description}`}
                         >
                           <Trash2 className="size-4" />
@@ -344,7 +344,7 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
           )}
         </div>
         {assignedAssets.length === 0 ? (
-          <Card className="mt-3 px-4 py-8 text-center text-sm text-slate-500">
+          <Card className="mt-3 px-4 py-8 text-center text-sm text-slate-500 dark:text-zinc-400">
             No assets assigned to this job yet.
           </Card>
         ) : (
@@ -353,8 +353,8 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
               {assignedAssets.map((ja) => (
                 <div key={ja.id} className="flex items-center justify-between gap-3 px-4 py-3">
                   <Link href={`/assets/${ja.assetId}`} className="min-w-0 flex-1 transition-colors hover:bg-slate-50">
-                    <p className="truncate text-sm font-medium text-slate-800">{ja.asset.name}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-zinc-200">{ja.asset.name}</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400">
                       <Package className="mr-1 inline size-3" aria-hidden />
                       Assigned {new Date(ja.assignedAt).toLocaleDateString("en-GB")}
                     </p>
@@ -363,7 +363,7 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
                     <button
                       type="button"
                       onClick={() => void handleUnassignAsset(ja.assetId)}
-                      className="flex size-11 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      className="flex size-11 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-red-50 hover:text-red-600"
                       aria-label={`Remove ${ja.asset.name}`}
                     >
                       <Trash2 className="size-4" />
@@ -382,7 +382,7 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
           <div className="w-full max-w-md rounded-xl bg-white p-4 shadow-xl">
             <h3 className="text-base font-semibold text-slate-900">Assign asset</h3>
             {availableAssets.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-500">No available assets. Create an asset first.</p>
+              <p className="mt-3 text-sm text-slate-500 dark:text-zinc-400">No available assets. Create an asset first.</p>
             ) : (
               <div className="mt-3 max-h-60 divide-y divide-slate-100 overflow-y-auto">
                 {availableAssets.map((a) => (
@@ -392,8 +392,8 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
                     onClick={() => void handleAssignAsset(a.id)}
                     className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-slate-50"
                   >
-                    <Package className="size-4 text-slate-400" aria-hidden />
-                    <span className="text-sm font-medium text-slate-800">{a.name}</span>
+                    <Package className="size-4 text-slate-500 dark:text-zinc-400" aria-hidden />
+                    <span className="text-sm font-medium text-slate-800 dark:text-zinc-200">{a.name}</span>
                   </button>
                 ))}
               </div>

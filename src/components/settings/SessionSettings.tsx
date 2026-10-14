@@ -124,7 +124,7 @@ export function SessionSettings() {
 
       <Card className="p-5 sm:p-6">
         <h2 className="text-base font-semibold text-slate-900">Current session</h2>
-        <p className="mt-1 text-sm text-slate-500">This is the device you&apos;re using right now.</p>
+        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">This is the device you&apos;re using right now.</p>
         {sessions.filter((s) => s.token === currentToken).map((s) => (
           <div key={s.id} className="mt-4 flex items-center gap-3 rounded-lg border border-green-200 bg-green-50 p-3">
             <div className="flex size-9 items-center justify-center rounded-lg bg-green-100 text-green-700">
@@ -132,7 +132,7 @@ export function SessionSettings() {
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-slate-900">{deviceLabel(s.userAgent)}</p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
                 {s.ipAddress ? `${s.ipAddress} · ` : ""}Active {timeAgo(s.updatedAt)}
               </p>
             </div>
@@ -148,7 +148,7 @@ export function SessionSettings() {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-base font-semibold text-slate-900">Other sessions</h2>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
                 {otherSessions.length} other {otherSessions.length === 1 ? "device" : "devices"} signed in.
               </p>
             </div>
@@ -172,7 +172,7 @@ export function SessionSettings() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-slate-900">{deviceLabel(s.userAgent)}</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">
                     {s.ipAddress ? `${s.ipAddress} · ` : ""}Signed in {timeAgo(s.createdAt)}
                   </p>
                 </div>
@@ -193,7 +193,7 @@ export function SessionSettings() {
         </Card>
       ) : (
         <Card className="p-5 sm:p-6">
-          <p className="text-sm text-slate-500">No other active sessions.</p>
+          <p className="text-sm text-slate-500 dark:text-zinc-400">No other active sessions.</p>
         </Card>
       )}
     </div>

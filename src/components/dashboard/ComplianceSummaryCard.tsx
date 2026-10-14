@@ -31,10 +31,10 @@ export function ComplianceSummaryCard({ className }: { className?: string }) {
     : 100;
 
   const healthColor = healthScore >= 80
-    ? "text-emerald-600"
+    ? "text-emerald-700 dark:text-emerald-400"
     : healthScore >= 50
-    ? "text-amber-600"
-    : "text-red-600";
+    ? "text-amber-700 dark:text-amber-400"
+    : "text-red-600 dark:text-red-400";
 
   const healthBg = healthScore >= 80
     ? "bg-emerald-50"
@@ -51,12 +51,12 @@ export function ComplianceSummaryCard({ className }: { className?: string }) {
           </div>
           <div>
             <h3 className="text-sm font-medium text-gray-900">Compliance</h3>
-            <p className="text-xs text-gray-500">{summary.total} certificate{summary.total !== 1 ? "s" : ""}</p>
+            <p className="text-xs text-gray-500 dark:text-zinc-400">{summary.total} certificate{summary.total !== 1 ? "s" : ""}</p>
           </div>
         </div>
         <Link
           href="/certificates"
-          className="text-sm font-medium text-primary-700 hover:text-primary-800"
+          className="text-sm font-medium text-primary-700 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400"
         >
           View all
         </Link>
@@ -64,16 +64,16 @@ export function ComplianceSummaryCard({ className }: { className?: string }) {
 
       <div className="mt-4 grid grid-cols-3 gap-3">
         <div className="rounded-lg bg-emerald-50 p-3 text-center">
-          <div className="text-lg font-bold text-emerald-600">{summary.active}</div>
-          <div className="text-xs text-gray-500">Active</div>
+          <div className="text-lg font-bold text-emerald-700 dark:text-emerald-400">{summary.active}</div>
+          <div className="text-xs text-gray-500 dark:text-zinc-400">Active</div>
         </div>
         <div className="rounded-lg bg-amber-50 p-3 text-center">
-          <div className="text-lg font-bold text-amber-600">{summary.expiring}</div>
-          <div className="text-xs text-gray-500">Expiring</div>
+          <div className="text-lg font-bold text-amber-700 dark:text-amber-400">{summary.expiring}</div>
+          <div className="text-xs text-gray-500 dark:text-zinc-400">Expiring</div>
         </div>
         <div className="rounded-lg bg-red-50 p-3 text-center">
-          <div className="text-lg font-bold text-red-600">{summary.expired}</div>
-          <div className="text-xs text-gray-500">Expired</div>
+          <div className="text-lg font-bold text-red-600 dark:text-red-400">{summary.expired}</div>
+          <div className="text-xs text-gray-500 dark:text-zinc-400">Expired</div>
         </div>
       </div>
 

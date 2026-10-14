@@ -146,26 +146,26 @@ export function CommandPalette() {
     >
       <div className="mx-auto mt-[15vh] max-w-lg overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
         <div className="flex items-center gap-3 border-b border-slate-200 px-4 dark:border-zinc-700">
-          <Search className="size-4 shrink-0 text-slate-400 dark:text-zinc-500" aria-hidden />
+          <Search className="size-4 shrink-0 text-text-muted" aria-hidden />
           <Command.Input
             value={search}
             onValueChange={setSearch}
             placeholder="Search pages and actions..."
-            className="h-12 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+            className="h-12 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-500 dark:text-zinc-100 dark:placeholder:text-zinc-400"
           />
-          <kbd className="hidden rounded border border-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-400 dark:border-zinc-700 dark:text-zinc-500 sm:inline">
+          <kbd className="hidden rounded border border-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-text-muted dark:border-zinc-700 dark:text-zinc-400 sm:inline">
             ESC
           </kbd>
         </div>
 
         <Command.List className="max-h-[60vh] overflow-y-auto p-2">
-          <Command.Empty className="py-6 text-center text-sm text-slate-500 dark:text-zinc-500">
+          <Command.Empty className="py-6 text-center text-sm text-text-muted">
             No results found.
           </Command.Empty>
 
           {!search && (
             <Command.Group heading="Tip" className="mb-1">
-              <Command.Item value="tip" disabled className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-500 dark:text-zinc-500" onSelect={() => {}}>
+              <Command.Item value="tip" disabled className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-text-muted" onSelect={() => {}}>
                 Press <kbd className="mx-0.5 rounded border border-slate-200 px-1 py-0.5 text-[10px] font-medium dark:border-zinc-700">Ctrl+K</kbd> anywhere to open this palette
               </Command.Item>
             </Command.Group>
@@ -178,18 +178,18 @@ export function CommandPalette() {
                   key={item.id}
                   value={item.id}
                   keywords={[item.label, item.category, ...(item.keywords ?? [])]}
-                  className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-700 transition-colors data-[selected=true]:bg-slate-100 data-[selected=true]:text-slate-900 dark:text-zinc-300 dark:data-[selected=true]:bg-zinc-800 dark:data-[selected=true]:text-zinc-100"
+                  className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-700 dark:text-zinc-300 transition-colors data-[selected=true]:bg-slate-100 data-[selected=true]:text-slate-900 dark:data-[selected=true]:bg-zinc-800 dark:data-[selected=true]:text-zinc-100"
                   onSelect={() => runAction(item.action)}
                 >
-                  <span className="text-slate-400 dark:text-zinc-500">{item.icon}</span>
+                  <span className="text-text-muted">{item.icon}</span>
                   <span className="flex-1">
                     {item.label}
                     {item.hint ? (
-                      <span className="block text-xs text-slate-400 dark:text-zinc-500">{item.hint}</span>
+                      <span className="block text-xs text-text-muted">{item.hint}</span>
                     ) : null}
                   </span>
                   {item.shortcut && (
-                    <kbd className="hidden rounded border border-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-400 dark:border-zinc-700 dark:text-zinc-500 sm:inline">
+                    <kbd className="hidden rounded border border-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-text-muted dark:border-zinc-700 dark:text-zinc-400 sm:inline">
                       {item.shortcut}
                     </kbd>
                   )}

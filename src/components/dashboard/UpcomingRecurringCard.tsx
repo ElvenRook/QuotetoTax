@@ -80,9 +80,9 @@ export function UpcomingRecurringCard({
       <div className="p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-            <RefreshCw className="size-5 text-amber-600" aria-hidden /> Recurring invoices
+            <RefreshCw className="size-5 text-amber-700 dark:text-amber-400" aria-hidden /> Recurring invoices
           </h2>
-          <Link href="/recurring-invoices" className="text-sm font-medium text-primary-700 hover:text-primary-800">
+          <Link href="/recurring-invoices" className="text-sm font-medium text-primary-700 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400">
             View all
           </Link>
         </div>
@@ -95,7 +95,7 @@ export function UpcomingRecurringCard({
 
         {dueNow.length > 0 ? (
           <div className="mt-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Ready to generate</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">Ready to generate</p>
             <ul className="mt-2 divide-y divide-slate-100">
               {dueNow.map((item) => (
                 <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
@@ -105,9 +105,9 @@ export function UpcomingRecurringCard({
                   >
                     <p className="truncate text-sm font-medium text-slate-900">
                       {item.title}
-                      {item.clientName ? <span className="font-normal text-slate-500"> — {item.clientName}</span> : null}
+                      {item.clientName ? <span className="font-normal text-slate-500 dark:text-zinc-400"> — {item.clientName}</span> : null}
                     </p>
-                    <p className="truncate text-xs text-slate-500">
+                    <p className="truncate text-xs text-slate-500 dark:text-zinc-400">
                       {FREQ_LABELS[item.frequency]}
                     </p>
                   </Link>
@@ -129,7 +129,7 @@ export function UpcomingRecurringCard({
                     size="md"
                     disabled={generatedId === item.id || cancelledId === item.id}
                     onClick={() => void cancelRecurring(item)}
-                    className="text-slate-400 hover:text-red-500"
+                    className="text-slate-500 dark:text-zinc-400 hover:text-red-500"
                     icon={<XCircle className="size-4" aria-hidden />}
                   >
                     Cancel
@@ -142,7 +142,7 @@ export function UpcomingRecurringCard({
 
         {upcoming.length > 0 ? (
           <div className="mt-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Upcoming</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">Upcoming</p>
             <ul className="mt-2 divide-y divide-slate-100">
               {upcoming.map((item) => (
                 <li key={item.id} className="flex items-center gap-x-4 py-2">
@@ -152,9 +152,9 @@ export function UpcomingRecurringCard({
                   >
                     <p className="truncate text-sm font-medium text-slate-900">
                       {item.title}
-                      {item.clientName ? <span className="font-normal text-slate-500"> — {item.clientName}</span> : null}
+                      {item.clientName ? <span className="font-normal text-slate-500 dark:text-zinc-400"> — {item.clientName}</span> : null}
                     </p>
-                    <p className="truncate text-xs text-slate-500">
+                    <p className="truncate text-xs text-slate-500 dark:text-zinc-400">
                       {FREQ_LABELS[item.frequency]}
                       {` · next ${new Date(item.nextRunAt).toLocaleDateString("en-GB")}`}
                     </p>

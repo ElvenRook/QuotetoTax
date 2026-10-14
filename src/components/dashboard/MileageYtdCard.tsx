@@ -50,7 +50,7 @@ export function MileageYtdCard({ className }: { className?: string }) {
           </div>
           <div>
             <p className="text-sm font-medium text-slate-900">Mileage tracking</p>
-            <p className="text-xs text-slate-500">Log your first journey to start tracking HMRC mileage allowance.</p>
+            <p className="text-xs text-slate-500 dark:text-zinc-400">Log your first journey to start tracking HMRC mileage allowance.</p>
           </div>
         </Link>
       </Card>
@@ -72,7 +72,7 @@ export function MileageYtdCard({ className }: { className?: string }) {
           </div>
         </div>
         {Object.keys(summary.byVehicleType).length > 1 && (
-          <div className="mt-2 flex flex-wrap gap-2 text-xs text-slate-500">
+          <div className="mt-2 flex flex-wrap gap-2 text-xs text-slate-500 dark:text-zinc-400">
             {Object.entries(summary.byVehicleType).map(([vt, v]) => (
               <span key={vt} className="rounded-full bg-slate-100 px-2 py-0.5">
                 {VEHICLE_LABELS[vt] ?? vt}: {v.miles.toFixed(1)} mi

@@ -93,7 +93,7 @@ export function AiPanel({ quote, onPatch }: AiPanelProps) {
 
       {mode === "offline" ? (
         <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/60 p-3" data-testid="offline-notice">
-          <PlugZap className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
+          <PlugZap className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden />
           <p className="text-xs text-amber-800">
             <span className="font-semibold">Offline starter mode.</span> Content is generated from built-in trade
             templates — add an <code className="rounded bg-amber-100 px-1">OPENAI_API_KEY</code> to your environment to
@@ -103,7 +103,7 @@ export function AiPanel({ quote, onPatch }: AiPanelProps) {
       ) : null}
 
       <div>
-        <label htmlFor="ai-instructions" className="mb-1 block text-xs font-medium text-slate-500">
+        <label htmlFor="ai-instructions" className="mb-1 block text-xs font-medium text-slate-500 dark:text-zinc-400">
           Extra instructions (optional)
         </label>
         <Textarea
@@ -211,7 +211,7 @@ function ActionButton({
       {!loading && icon}
       <span className="flex flex-col items-start leading-tight">
         <span>{label}</span>
-        <span className="text-xs font-normal text-slate-400">{hint}</span>
+        <span className="text-xs font-normal text-slate-500 dark:text-zinc-400">{hint}</span>
       </span>
     </Button>
   );
@@ -253,10 +253,10 @@ function PreviewPane({
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
       <div className="mb-3 flex items-center justify-between">
-        <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">
+        <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-800 dark:text-zinc-200">
           <Sparkles className="size-4 text-blue-600" aria-hidden /> AI suggestion
         </p>
-        <button type="button" onClick={onClose} className="text-sm text-slate-500 hover:text-slate-700">
+        <button type="button" onClick={onClose} className="text-sm text-slate-500 dark:text-zinc-400 hover:text-slate-700">
           Close
         </button>
       </div>
@@ -271,14 +271,14 @@ function PreviewPane({
           {lineItems.map((it, i) => (
             <li key={i} className="flex items-start justify-between gap-2 px-3 py-2 text-sm">
               <span className="min-w-0">
-                <span className="block text-slate-700">{it.description as string}</span>
+                <span className="block text-slate-700 dark:text-zinc-300">{it.description as string}</span>
                 {Array.isArray(it.attributes) && it.attributes.length > 0 ? (
-                  <span className="mt-0.5 block text-xs text-slate-400">
+                  <span className="mt-0.5 block text-xs text-slate-500 dark:text-zinc-400">
                     {(it.attributes as Array<{ label: string; value: string }>).map((a) => `${a.label}: ${a.value}`).join(" · ")}
                   </span>
                 ) : null}
               </span>
-              <span className="shrink-0 text-xs text-slate-500">
+              <span className="shrink-0 text-xs text-slate-500 dark:text-zinc-400">
                 {(it.category as string)?.toLowerCase()} · qty {it.quantity as number}
               </span>
             </li>
@@ -288,7 +288,7 @@ function PreviewPane({
 
       {preview.scopeOfWork ? (
         <div className="mt-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Scope of works</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">Scope of works</p>
           <p className="mt-1 text-sm text-slate-600 whitespace-pre-wrap">{preview.scopeOfWork as string}</p>
         </div>
       ) : null}
@@ -301,16 +301,16 @@ function PreviewPane({
 
       {hazards && hazards.length > 0 ? (
         <div className="mt-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
             Risk assessment · {hazards.length} hazard{hazards.length === 1 ? "" : "s"}
           </p>
-          <p className="mt-1 text-xs text-amber-700">Review the controls before sending — this is not a substitute for a site-specific risk assessment.</p>
+          <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">Review the controls before sending — this is not a substitute for a site-specific risk assessment.</p>
           <ul className="mt-2 space-y-3 rounded-lg border border-slate-200 p-3">
             {hazards.map((h, i) => (
               <li key={i} className="text-sm">
-                <p className="font-medium text-slate-800">{h.hazard}</p>
-                <p className="mt-0.5 text-xs text-slate-500">Affects: {h.whoMightBeHarmed}</p>
-                <p className="text-xs text-slate-500">
+                <p className="font-medium text-slate-800 dark:text-zinc-200">{h.hazard}</p>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">Affects: {h.whoMightBeHarmed}</p>
+                <p className="text-xs text-slate-500 dark:text-zinc-400">
                   Likelihood {h.likelihood.toLowerCase()} · Severity {h.severity.toLowerCase()}
                 </p>
                 <p className="mt-1 text-xs text-slate-600">Controls: {h.controls}</p>
@@ -322,14 +322,14 @@ function PreviewPane({
 
       {phases && phases.length > 0 ? (
         <div className="mt-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Programme</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">Programme</p>
           <ol className="mt-1 space-y-2">
             {phases.map((p, i) => (
               <li key={i} className="flex gap-2 text-sm">
-                <span className="shrink-0 font-medium text-slate-400">{i + 1}.</span>
+                <span className="shrink-0 font-medium text-slate-500 dark:text-zinc-400">{i + 1}.</span>
                 <span className="text-slate-600">
-                  <span className="font-medium text-slate-800">{p.name}</span>
-                  {p.description ? <span className="block text-xs text-slate-500">{p.description}</span> : null}
+                  <span className="font-medium text-slate-800 dark:text-zinc-200">{p.name}</span>
+                  {p.description ? <span className="block text-xs text-slate-500 dark:text-zinc-400">{p.description}</span> : null}
                 </span>
               </li>
             ))}
@@ -339,11 +339,11 @@ function PreviewPane({
 
       {sections && sections.length > 0 ? (
         <div className="mt-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Method statement</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">Method statement</p>
           <div className="mt-1 space-y-2">
             {sections.map((s, i) => (
               <div key={i} className="text-sm">
-                <p className="font-medium text-slate-800">{s.heading}</p>
+                <p className="font-medium text-slate-800 dark:text-zinc-200">{s.heading}</p>
                 {s.body ? <p className="mt-0.5 whitespace-pre-wrap text-xs text-slate-600">{s.body}</p> : null}
               </div>
             ))}
@@ -442,7 +442,7 @@ function PreviewPane({
 function PreviewList({ label, items }: { label: string; items: string[] }) {
   return (
     <div className="mt-2">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">{label}</p>
       <ul className="mt-1 space-y-1">
         {items.map((it, i) => (
           <li key={i} className="flex gap-2 text-sm text-slate-600">

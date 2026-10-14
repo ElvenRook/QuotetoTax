@@ -95,7 +95,7 @@ const STATUS_CONFIG: Record<string, { label: string; icon: typeof CheckCircle; c
   UNMATCHED: { label: "Unmatched", icon: Search, color: "text-amber-700 bg-amber-50 border-amber-200" },
   MATCHED: { label: "Matched", icon: CheckCircle, color: "text-emerald-700 bg-emerald-50 border-emerald-200" },
   ON_ACCOUNT: { label: "On account", icon: Wallet, color: "text-cyan-700 bg-cyan-50 border-cyan-200" },
-  IGNORED: { label: "Ignored", icon: XCircle, color: "text-slate-500 dark:text-zinc-500 bg-slate-50 dark:bg-zinc-900/50 border-slate-200 dark:border-zinc-800" },
+  IGNORED: { label: "Ignored", icon: XCircle, color: "text-text-muted bg-slate-50 dark:bg-zinc-900/50 border-slate-200 dark:border-zinc-800" },
 };
 
 // ---------------------------------------------------------------------------
@@ -373,7 +373,7 @@ export function BankImportPage() {
           {/* Back button */}
           <button
             onClick={() => setSelectedImport(null)}
-            className="flex items-center gap-1 text-sm font-medium text-primary-700 hover:text-primary-800"
+            className="flex items-center gap-1 text-sm font-medium text-primary-700 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400"
           >
             ← Back to all imports
           </button>
@@ -383,7 +383,7 @@ export function BankImportPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">{selectedImport.originalFilename}</h2>
-                <p className="text-xs text-slate-500 dark:text-zinc-500">
+                <p className="text-xs text-text-muted">
                   {selectedImport.transactionCount} transactions · {selectedImport.matchedCount} matched · {formatDate(selectedImport.createdAt)}
                 </p>
               </div>
@@ -437,12 +437,12 @@ export function BankImportPage() {
                 className={cn(
                   "flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors",
                   statusFilter === s
-                    ? "bg-primary-50 text-primary-800 ring-1 ring-primary-200"
+                    ? "bg-primary-50 text-primary-800 dark:text-primary-300 ring-1 ring-primary-200"
                     : "bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-800",
                 )}
               >
                 {s === "ALL" ? "All" : STATUS_CONFIG[s]?.label ?? s}
-                <span className="ml-1 rounded-full bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 text-xs text-slate-500 dark:text-zinc-500">
+                <span className="ml-1 rounded-full bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 text-xs text-text-muted">
                   {s === "ALL"
                     ? selectedImport.transactions.length
                     : selectedImport.transactions.filter((t) => t.status === s).length}
@@ -461,7 +461,7 @@ export function BankImportPage() {
                 )}
               >
                 Auto
-                <span className="ml-1 rounded-full bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 text-xs text-slate-500 dark:text-zinc-500">
+                <span className="ml-1 rounded-full bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 text-xs text-text-muted">
                   {selectedImport.transactions.filter((t) => t.matchedVia === "AUTO_REF").length}
                 </span>
               </button>
@@ -513,7 +513,7 @@ export function BankImportPage() {
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{imp.originalFilename}</p>
-                    <p className="text-xs text-slate-500 dark:text-zinc-500">
+                    <p className="text-xs text-text-muted">
                       {imp.transactionCount} transactions · {imp.matchedCount} matched · {formatDate(imp.createdAt)}
                     </p>
                   </div>
@@ -523,7 +523,7 @@ export function BankImportPage() {
                         {imp.transactionCount - imp.matchedCount} unmatched
                       </span>
                     )}
-                    <ArrowRight className="size-4 text-slate-400 dark:text-zinc-500" aria-hidden />
+                    <ArrowRight className="size-4 text-text-muted" aria-hidden />
                   </div>
                 </div>
               </Card>
@@ -612,11 +612,11 @@ function TransactionRow({
         <div className="flex items-center gap-2">
           <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{tx.description}</p>
           {tx.reference && (
-            <span className="hidden truncate text-xs text-slate-400 dark:text-zinc-500 sm:inline">Ref: {tx.reference}</span>
+            <span className="hidden truncate text-xs text-text-muted sm:inline">Ref: {tx.reference}</span>
           )}
         </div>
         <div className="flex items-center gap-2">
-          <p className="text-xs text-slate-500 dark:text-zinc-500">{formatDate(tx.date)}</p>
+          <p className="text-xs text-text-muted">{formatDate(tx.date)}</p>
           {ageDays >= 7 && (
             <span className="rounded-full border border-amber-200 bg-amber-50 px-1.5 text-[10px] font-medium text-amber-700">
               {ageDays}d old
@@ -640,7 +640,7 @@ function TransactionRow({
         </span>
       </div>
 
-      <span className={cn("shrink-0 text-sm font-semibold", isCredit ? "text-emerald-700" : "text-red-700")}>
+      <span className={cn("shrink-0 text-sm font-semibold", isCredit ? "text-emerald-700 dark:text-emerald-400" : "text-red-700")}>
         {isCredit ? "+" : ""}{formatPenceAsGBP(tx.amountPence)}
       </span>
 
@@ -650,13 +650,13 @@ function TransactionRow({
             <Button variant="secondary" size="sm" onClick={onSuggest} loading={matching}>
               Match
             </Button>
-            <Button variant="secondary" size="sm" onClick={onIgnore} loading={ignoring} className="text-slate-500 hover:text-slate-700">
+            <Button variant="secondary" size="sm" onClick={onIgnore} loading={ignoring} className="text-slate-500 dark:text-zinc-400 hover:text-slate-700">
               Ignore
             </Button>
           </>
         )}
         {tx.status === "MATCHED" && (
-          <Button variant="secondary" size="sm" onClick={onUnmatch} loading={unmatching} className="text-red-600 hover:text-red-700">
+          <Button variant="secondary" size="sm" onClick={onUnmatch} loading={unmatching} className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300">
             Unmatch
           </Button>
         )}
@@ -738,9 +738,9 @@ function MatchModal({
         <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 px-5 py-4">
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-zinc-100">Match Transaction</h3>
-            <p className="text-sm text-slate-500 dark:text-zinc-500">{tx.description} · {formatPenceAsGBP(tx.amountPence)}</p>
+            <p className="text-sm text-text-muted">{tx.description} · {formatPenceAsGBP(tx.amountPence)}</p>
           </div>
-          <button onClick={onClose} className="flex size-11 items-center justify-center rounded-lg text-slate-400 dark:text-zinc-500 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-600 dark:hover:text-zinc-400" aria-label="Close">
+          <button onClick={onClose} className="flex size-11 items-center justify-center rounded-lg text-text-muted hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-600 dark:hover:text-zinc-400" aria-label="Close">
             <X className="size-5" aria-hidden />
           </button>
         </div>
@@ -750,7 +750,7 @@ function MatchModal({
             <div className="flex justify-center py-8"><Spinner /></div>
           ) : isCredit && invoices.length > 0 ? (
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">Matching invoices</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Matching invoices</p>
               <ul className="mt-2 divide-y divide-slate-100 dark:divide-zinc-800">
                 {invoices.map((inv) => {
                   const residual = inv.outstandingPence - tx.amountPence;
@@ -763,7 +763,7 @@ function MatchModal({
                           <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{inv.invoiceNumber} — {inv.title}</p>
                           <ConfidenceBadge confidence={inv.confidence} />
                         </div>
-                        <p className="text-xs text-slate-500 dark:text-zinc-500">
+                        <p className="text-xs text-text-muted">
                           {inv.clientName ?? "No client"} · {formatPenceAsGBP(inv.outstandingPence)} due of {formatPenceAsGBP(inv.grandTotalPence)}
                         </p>
                         <ReasonChips reasons={inv.reasons} />
@@ -793,7 +793,7 @@ function MatchModal({
             </div>
           ) : !isCredit && expenses.length > 0 ? (
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">Matching expenses</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Matching expenses</p>
               <ul className="mt-2 divide-y divide-slate-100 dark:divide-zinc-800">
                 {expenses.map((exp) => (
                   <li key={exp.id} className="flex items-center justify-between gap-3 py-3">
@@ -802,7 +802,7 @@ function MatchModal({
                         <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{exp.description}</p>
                         <ConfidenceBadge confidence={exp.confidence} />
                       </div>
-                      <p className="text-xs text-slate-500 dark:text-zinc-500">
+                      <p className="text-xs text-text-muted">
                         {formatPenceAsGBP(exp.amountPence)} · {formatDate(exp.date)}
                       </p>
                       <ReasonChips reasons={exp.reasons} />

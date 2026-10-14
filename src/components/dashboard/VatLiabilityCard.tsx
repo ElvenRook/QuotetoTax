@@ -52,7 +52,7 @@ export function VatLiabilityCard({ className }: { className?: string }) {
             </p>
           </div>
         </div>
-        <div className="mt-1 text-xs text-slate-500">
+        <div className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
           {new Date(latest.periodStart).toLocaleDateString("en-GB")} – {new Date(latest.periodEnd).toLocaleDateString("en-GB")}
           {" · "}
           {cn(

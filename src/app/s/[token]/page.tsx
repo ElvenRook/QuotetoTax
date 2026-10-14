@@ -465,14 +465,14 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
           <div className="mt-6 flex justify-center">
             <Link
               href={`/api/share/${token}/pdf`}
-              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-emerald-700 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-800"
             >
               Download PDF
             </Link>
           </div>
         </div>
 
-        <p className="mt-6 text-center text-xs text-gray-400">
+        <p className="mt-6 text-center text-xs text-gray-500">
           Sent by {share.business.name} via QuotetoTax · {currency}
         </p>
       </div>

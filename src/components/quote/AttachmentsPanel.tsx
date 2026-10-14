@@ -128,6 +128,7 @@ export function AttachmentsPanel({ quoteId, attachments: initial = [], onChange 
         type="file"
         accept="image/jpeg,image/png,image/webp"
         multiple
+        aria-label="Attach site photos"
         className="sr-only"
         onChange={(e) => {
           if (e.target.files?.length) void upload(e.target.files);
@@ -175,12 +176,12 @@ export function AttachmentsPanel({ quoteId, attachments: initial = [], onChange 
         >
           {uploading ? "Uploading…" : "Add photos"}
         </Button>
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-500 dark:text-zinc-400">
           {initial.length} / {MAX_FILES} photos
         </span>
       </div>
 
-      <p className="mt-2 text-xs text-slate-500">JPEG, PNG or WebP, up to 2 MB each.</p>
+      <p className="mt-2 text-xs text-slate-500 dark:text-zinc-400">JPEG, PNG or WebP, up to 2 MB each.</p>
 
       {error ? (
         <p role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>

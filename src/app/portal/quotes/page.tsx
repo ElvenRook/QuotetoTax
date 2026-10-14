@@ -59,7 +59,7 @@ export default async function PortalQuotesPage() {
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-gray-900">{q.title}</p>
                   <p className="mt-0.5 text-xs text-gray-500">{q.quoteNumber}</p>
-                  <p className="mt-1 text-xs text-gray-400">
+                  <p className="mt-1 text-xs text-gray-500">
                     {q.issuedAt ? <>Issued {formatDate(q.issuedAt)}</> : "Not yet issued"}
                     {q.validUntil && <> · Valid until {formatDate(q.validUntil)}</>}
                   </p>

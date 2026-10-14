@@ -24,7 +24,7 @@ export function BrandingSection({ settings, setS }: BrandingSectionProps) {
 
   return (
     <div className="space-y-4">
-      <Field label="Brand color" htmlFor="brandColor" hint="Applied to the header accent bar and section titles on your PDFs">
+      <Field label="Brand color" groupLabel hint="Applied to the header accent bar and section titles on your PDFs">
         <div className="flex flex-wrap gap-2">
           {PRESET_COLORS.map((preset) => (
             <button

@@ -157,23 +157,24 @@ export function NewCertificateForm() {
 
       {/* Step 1: Certificate Type */}
       <Card className="p-6">
-        <h3 className="mb-1 text-lg font-medium text-gray-900">
+        <h2 className="mb-1 text-lg font-medium text-gray-900">
           1. Certificate Type <span className="text-red-500">*</span>
-        </h3>
-        <p className="mb-4 text-sm text-gray-500">
+        </h2>
+        <p className="mb-4 text-sm text-gray-500 dark:text-zinc-400">
           Select the type of certificate you are uploading
         </p>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {/* Category filter */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="cert-category" className="block text-sm font-medium text-gray-700 mb-1">
               Filter by category
             </label>
             <select
+              id="cert-category"
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-lg border border-slate-500 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
             >
               <option value="">All categories</option>
               {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
@@ -196,16 +197,16 @@ export function NewCertificateForm() {
                 "w-full rounded-lg border px-3 py-2 text-left text-sm transition-colors",
                 selectedType
                   ? "border-emerald-300 bg-emerald-50 text-emerald-900"
-                  : "border-gray-300 bg-white text-gray-700 hover:border-gray-400"
+                  : "border-slate-500 bg-white text-gray-700 hover:border-gray-400"
               )}
             >
               {selectedType ? (
                 <span className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-emerald-600" />
+                  <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
                   {selectedLabel}
                 </span>
               ) : (
-                <span className="text-gray-400">Select a certificate type...</span>
+                <span className="text-gray-500 dark:text-zinc-400">Select a certificate type...</span>
               )}
             </button>
 
@@ -236,7 +237,7 @@ export function NewCertificateForm() {
                       <div className="font-medium text-gray-900">
                         {CERT_TYPE_LABELS[type]}
                       </div>
-                      <div className="mt-0.5 text-xs text-gray-500">
+                      <div className="mt-0.5 text-xs text-gray-500 dark:text-zinc-400">
                         {CATEGORY_LABELS[cat]}
                       </div>
                     </button>
@@ -264,10 +265,10 @@ export function NewCertificateForm() {
 
       {/* Step 2: Upload File */}
       <Card className="p-6">
-        <h3 className="mb-1 text-lg font-medium text-gray-900">
+        <h2 className="mb-1 text-lg font-medium text-gray-900">
           2. Certificate File <span className="text-red-500">*</span>
-        </h3>
-        <p className="mb-4 text-sm text-gray-500">
+        </h2>
+        <p className="mb-4 text-sm text-gray-500 dark:text-zinc-400">
           Upload the completed certificate (PDF, JPEG, PNG, or WebP, max 20MB)
         </p>
 
@@ -291,43 +292,44 @@ export function NewCertificateForm() {
 
         {uploadFile ? (
           <div className="flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
-            <FileText className="h-8 w-8 text-emerald-600 shrink-0" />
+            <FileText className="h-8 w-8 text-emerald-700 dark:text-emerald-400 shrink-0" />
             <div className="flex-1 min-w-0">
               <div className="text-sm font-medium text-emerald-900 truncate">
                 {uploadFile.name}
               </div>
-              <div className="text-xs text-emerald-600">
+              <div className="text-xs text-emerald-700 dark:text-emerald-400">
                 {(uploadFile.size / 1024).toFixed(0)} KB
               </div>
             </div>
             <button
               type="button"
               onClick={() => setUploadFile(null)}
-              className="shrink-0 rounded-full p-1 text-emerald-600 hover:bg-emerald-100"
+              className="shrink-0 rounded-full p-1 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         ) : (
-          <div
+          <button
+            type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-gray-300 p-8 transition-colors cursor-pointer hover:border-emerald-400 hover:bg-emerald-50/50"
+            className="flex w-full flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-500 p-8 transition-colors cursor-pointer hover:border-emerald-400 hover:bg-emerald-50/50"
           >
             <Upload className="h-10 w-10 text-gray-400" />
-            <div className="mt-3 text-sm font-medium text-gray-700">
+            <span className="mt-3 block text-sm font-medium text-gray-700">
               Click to select a file
-            </div>
-            <div className="mt-1 text-xs text-gray-500">
+            </span>
+            <span className="mt-1 block text-xs text-gray-500 dark:text-zinc-400">
               PDF, JPEG, PNG, or WebP — max 20MB
-            </div>
-          </div>
+            </span>
+          </button>
         )}
       </Card>
 
       {/* Step 3: Details */}
       <Card className="p-6">
-        <h3 className="mb-1 text-lg font-medium text-gray-900">3. Details</h3>
-        <p className="mb-4 text-sm text-gray-500">
+        <h2 className="mb-1 text-lg font-medium text-gray-900">3. Details</h2>
+        <p className="mb-4 text-sm text-gray-500 dark:text-zinc-400">
           Add metadata to help track and find this certificate
         </p>
 
@@ -349,7 +351,7 @@ export function NewCertificateForm() {
                   if (suggested) setValidUntil(suggested);
                 }
               }}
-              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="mt-1 block w-full rounded-lg border border-slate-500 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
             />
           </div>
 
@@ -362,10 +364,10 @@ export function NewCertificateForm() {
               type="date"
               value={validUntil}
               onChange={(e) => setValidUntil(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="mt-1 block w-full rounded-lg border border-slate-500 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
             />
             {selectedType && DEFAULT_VALIDITY_DAYS[selectedType] && (
-              <p className="mt-1 text-xs text-gray-500">
+              <p className="mt-1 text-xs text-gray-500 dark:text-zinc-400">
                 Auto-suggested: {DEFAULT_VALIDITY_DAYS[selectedType]} days from inspection date
               </p>
             )}
@@ -381,20 +383,21 @@ export function NewCertificateForm() {
               value={customLabel}
               onChange={(e) => setCustomLabel(e.target.value)}
               placeholder="e.g. 42 Elm Street — annual gas safety"
-              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="mt-1 block w-full rounded-lg border border-slate-500 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
             />
           </div>
 
           {/* Client */}
           <div>
-            <label className="block text-sm font-medium text-gray-700">
+            <label htmlFor="cert-client" className="block text-sm font-medium text-gray-700">
               Client
             </label>
             <select
+              id="cert-client"
               value={clientId}
               onChange={(e) => setClientId(e.target.value)}
               disabled={clientsLoading}
-              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:bg-gray-50"
+              className="mt-1 block w-full rounded-lg border border-slate-500 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600 disabled:bg-gray-50"
             >
               <option value="">
                 {clientsLoading ? "Loading clients..." : "No client"}
@@ -411,9 +414,9 @@ export function NewCertificateForm() {
 
         {/* Property address */}
         <div className="mt-6">
-          <h4 className="text-sm font-medium text-gray-700 mb-3">
-            Property Address <span className="text-gray-400 font-normal">(optional)</span>
-          </h4>
+          <h3 className="text-sm font-medium text-gray-700 mb-3">
+            Property Address <span className="text-gray-500 dark:text-zinc-400 font-normal">(optional)</span>
+          </h3>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <input
@@ -421,7 +424,7 @@ export function NewCertificateForm() {
                 value={propertyAddressLine1}
                 onChange={(e) => setPropertyAddressLine1(e.target.value)}
                 placeholder="Address line 1"
-                className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                className="block w-full rounded-lg border border-slate-500 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
               />
             </div>
             <div className="sm:col-span-2">
@@ -430,7 +433,7 @@ export function NewCertificateForm() {
                 value={propertyAddressLine2}
                 onChange={(e) => setPropertyAddressLine2(e.target.value)}
                 placeholder="Address line 2"
-                className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                className="block w-full rounded-lg border border-slate-500 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
               />
             </div>
             <div>
@@ -439,7 +442,7 @@ export function NewCertificateForm() {
                 value={propertyCity}
                 onChange={(e) => setPropertyCity(e.target.value)}
                 placeholder="City / Town"
-                className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                className="block w-full rounded-lg border border-slate-500 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
               />
             </div>
             <div>
@@ -448,7 +451,7 @@ export function NewCertificateForm() {
                 value={propertyPostcode}
                 onChange={(e) => setPropertyPostcode(e.target.value)}
                 placeholder="Postcode"
-                className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                className="block w-full rounded-lg border border-slate-500 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
               />
             </div>
           </div>

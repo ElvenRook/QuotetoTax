@@ -43,7 +43,7 @@ export function SelfAssessmentContent({
       <Card className="overflow-hidden">
         <div className="border-b border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900/50 px-4 py-3">
           <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">SA103 Short — Box Values</h2>
-          <p className="text-xs text-slate-500 dark:text-zinc-500">
+          <p className="text-xs text-text-muted">
             {result.taxYearLabel} ({result.startDate.split("T")[0]} to {result.endDate.split("T")[0]}) · Auto-computed from your invoices and expenses
           </p>
         </div>
@@ -51,14 +51,14 @@ export function SelfAssessmentContent({
           {result.sa103Boxes.map((box) => (
             <div key={box.boxNumber} className="flex items-center justify-between px-4 py-3">
               <div className="min-w-0 flex-1">
-                <span className="mr-2 inline-flex size-6 shrink-0 items-center justify-center rounded bg-primary-100 text-xs font-bold text-primary-700">
+                <span className="mr-2 inline-flex size-6 shrink-0 items-center justify-center rounded bg-primary-100 text-xs font-bold text-primary-700 dark:text-primary-300">
                   {box.boxNumber}
                 </span>
                 <span className="text-sm text-slate-700 dark:text-zinc-300">{box.description}</span>
               </div>
               <span className={cn(
                 "shrink-0 text-sm font-medium tabular-nums",
-                box.amountPence < 0 ? "text-red-600" : "text-slate-900 dark:text-zinc-100",
+                box.amountPence < 0 ? "text-red-600 dark:text-red-400" : "text-slate-900 dark:text-zinc-100",
               )}>
                 {formatPenceAsGBP(box.amountPence)}
               </span>
@@ -79,9 +79,9 @@ export function SelfAssessmentContent({
               <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">
                 Expense Breakdown by HMRC Category
               </h2>
-              <p className="text-xs text-slate-500 dark:text-zinc-500">{result.expenseCount} expense item(s)</p>
+              <p className="text-xs text-text-muted">{result.expenseCount} expense item(s)</p>
             </div>
-            {showExpenses ? <ChevronUp className="size-5 text-slate-400 dark:text-zinc-500" /> : <ChevronDown className="size-5 text-slate-400 dark:text-zinc-500" />}
+            {showExpenses ? <ChevronUp className="size-5 text-text-muted" /> : <ChevronDown className="size-5 text-text-muted" />}
           </button>
           {showExpenses && (
             <div className="divide-y divide-slate-100 dark:divide-zinc-800">
@@ -91,7 +91,7 @@ export function SelfAssessmentContent({
                     <span className="text-sm text-slate-700 dark:text-zinc-300">{cat.hmrcCategoryName}</span>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-xs text-slate-500 dark:text-zinc-500">{pct(cat.amountPence, result.totalExpensesPence)}</span>
+                    <span className="text-xs text-text-muted">{pct(cat.amountPence, result.totalExpensesPence)}</span>
                     <span className="text-sm font-medium tabular-nums text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(cat.amountPence)}</span>
                   </div>
                 </div>
@@ -113,9 +113,9 @@ export function SelfAssessmentContent({
               <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">
                 Mileage (HMRC AMAP)
               </h2>
-              <p className="text-xs text-slate-500 dark:text-zinc-500">{result.mileage.totalMiles.toFixed(1)} total miles</p>
+              <p className="text-xs text-text-muted">{result.mileage.totalMiles.toFixed(1)} total miles</p>
             </div>
-            {showMileage ? <ChevronUp className="size-5 text-slate-400 dark:text-zinc-500" /> : <ChevronDown className="size-5 text-slate-400 dark:text-zinc-500" />}
+            {showMileage ? <ChevronUp className="size-5 text-text-muted" /> : <ChevronDown className="size-5 text-text-muted" />}
           </button>
           {showMileage && (
             <div className="divide-y divide-slate-100 dark:divide-zinc-800">
@@ -123,12 +123,12 @@ export function SelfAssessmentContent({
                 <div key={vt} className="flex items-center justify-between px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <span className="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-zinc-300">
-                      <Car className="size-4 text-slate-400 dark:text-zinc-500" />
+                      <Car className="size-4 text-text-muted" />
                       {vt.charAt(0).toUpperCase() + vt.slice(1)}
                     </span>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-xs text-slate-500 dark:text-zinc-500">{data.miles.toFixed(1)} miles</span>
+                    <span className="text-xs text-text-muted">{data.miles.toFixed(1)} miles</span>
                     <span className="text-sm font-medium tabular-nums text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(data.amountPence)}</span>
                   </div>
                 </div>
@@ -142,12 +142,12 @@ export function SelfAssessmentContent({
       {result.cis.count > 0 && (
         <Card className="p-4">
           <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 dark:text-amber-300">
               <Landmark className="size-5" />
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-slate-800 dark:text-zinc-200">CIS Deductions</p>
-              <p className="text-xs text-slate-500 dark:text-zinc-500">{result.cis.count} deduction(s) recorded</p>
+              <p className="text-xs text-text-muted">{result.cis.count} deduction(s) recorded</p>
             </div>
             <span className="text-sm font-semibold tabular-nums text-slate-900 dark:text-zinc-100">
               {formatPenceAsGBP(result.cis.totalDeductionsPence)}
@@ -167,15 +167,15 @@ export function SelfAssessmentContent({
             <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">
               Tax Estimate
             </h2>
-            <p className="text-xs text-slate-500 dark:text-zinc-500">Income tax + National Insurance</p>
+            <p className="text-xs text-text-muted">Income tax + National Insurance</p>
           </div>
-          {showTax ? <ChevronUp className="size-5 text-slate-400 dark:text-zinc-500" /> : <ChevronDown className="size-5 text-slate-400 dark:text-zinc-500" />}
+          {showTax ? <ChevronUp className="size-5 text-text-muted" /> : <ChevronDown className="size-5 text-text-muted" />}
         </button>
         {showTax && (
           <div className="space-y-4 p-4">
             {/* Income breakdown */}
             <div>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">Income</h3>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-text-muted">Income</h3>
               <TaxRow label="Trading profit (self-employment)" value={et.tradingProfitPence} />
               {hasOtherIncome && (
                 <>
@@ -212,7 +212,7 @@ export function SelfAssessmentContent({
               <>
                 <div className="border-t border-slate-200 dark:border-zinc-700" />
                 <div>
-                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">Income Tax</h3>
+                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-text-muted">Income Tax</h3>
                   <TaxRow label="Income tax (20% / 40% / 45%)" value={et.incomeTaxPence} />
 
                   {/* Tax Band Breakdown */}
@@ -265,16 +265,16 @@ export function SelfAssessmentContent({
             {/* National Insurance */}
             <div className="border-t border-slate-200 dark:border-zinc-700" />
             <div>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">National Insurance</h3>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-text-muted">National Insurance</h3>
               <TaxRow label={`Class 2 NIC (£${(et.rates.class2WeeklyPence / 100).toFixed(2)}/week)`} value={et.class2NicPence} />
               {et.class2NicPence === 0 && et.tradingProfitPence < et.rates.class2ThresholdPence && (
-                <p className="mb-1 text-xs text-slate-500 dark:text-zinc-500">
+                <p className="mb-1 text-xs text-text-muted">
                   Exempt — profits below {formatPenceAsGBP(et.rates.class2ThresholdPence)} threshold
                 </p>
               )}
               <TaxRow label={`Class 4 NIC (${et.rates.class4Rate}% / ${et.rates.class4HigherRate}% higher)`} value={et.class4NicPence} />
               {et.class4NicPence === 0 && et.tradingProfitPence <= et.rates.class4Lower && (
-                <p className="mb-1 text-xs text-slate-500 dark:text-zinc-500">
+                <p className="mb-1 text-xs text-text-muted">
                   Exempt — profits at or below {formatPenceAsGBP(et.rates.class4Lower)} lower earnings limit
                 </p>
               )}
@@ -302,7 +302,7 @@ export function SelfAssessmentContent({
               <>
                 <div className="border-t border-slate-200 dark:border-zinc-700" />
                 <div>
-                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-500">Credits &amp; Payments</h3>
+                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-text-muted">Credits &amp; Payments</h3>
                   {et.pensionReliefPence > 0 && <TaxRow label={`Pension relief (${et.rates.pensionReliefRate}%)`} value={-et.pensionReliefPence} />}
                   {et.giftAidExtendPence > 0 && <TaxRow label="Gift Aid rate relief" value={-et.giftAidExtendPence} />}
                   {et.taxAlreadyPaidPence > 0 && <TaxRow label="Tax already paid (PAYE etc.)" value={-et.taxAlreadyPaidPence} />}
@@ -315,19 +315,19 @@ export function SelfAssessmentContent({
             <div className="border-t border-slate-200 dark:border-zinc-700" />
             <div className={cn(
               "rounded-lg p-3",
-              et.balanceDuePence > 0 ? "bg-primary-50" : et.balanceDuePence < 0 ? "bg-green-50" : "bg-slate-50 dark:bg-zinc-900/50",
+              et.balanceDuePence > 0 ? "bg-primary-50 dark:bg-primary-900" : et.balanceDuePence < 0 ? "bg-green-50 dark:bg-green-950" : "bg-slate-50 dark:bg-zinc-900/50",
             )}>
               <div className="flex items-center justify-between">
                 <span className={cn(
                   "text-sm font-semibold",
-                  et.balanceDuePence > 0 ? "text-primary-800" : et.balanceDuePence < 0 ? "text-green-800" : "text-slate-700 dark:text-zinc-300",
+                  et.balanceDuePence > 0 ? "text-primary-800 dark:text-primary-300" : et.balanceDuePence < 0 ? "text-green-800 dark:text-green-300" : "text-slate-700 dark:text-zinc-300",
                 )}>
                   {et.balanceDuePence > 0 ? "Amount you owe HMRC" : et.balanceDuePence < 0 ? "Overpayment (refund due)" : "No tax to pay"}
                 </span>
                 {et.balanceDuePence !== 0 && (
                   <span className={cn(
                     "text-lg font-bold tabular-nums",
-                    et.balanceDuePence > 0 ? "text-primary-800" : "text-green-700",
+                    et.balanceDuePence > 0 ? "text-primary-800 dark:text-primary-300" : "text-green-700 dark:text-green-400",
                   )}>
                     {et.balanceDuePence < 0 ? "Refund: " : ""}{formatPenceAsGBP(Math.abs(et.balanceDuePence))}
                   </span>
@@ -335,7 +335,7 @@ export function SelfAssessmentContent({
               </div>
             </div>
 
-            <p className="text-xs text-slate-500 dark:text-zinc-500">
+            <p className="text-xs text-text-muted">
               This estimate uses HMRC 2025/26 standard rates. Your actual tax bill may differ due to
               capital gains, overseas income, benefits in kind, or other factors. Consult your accountant.
             </p>
@@ -344,7 +344,7 @@ export function SelfAssessmentContent({
       </Card>
 
       {/* Metadata */}
-      <p className="text-xs text-slate-400 dark:text-zinc-500">
+      <p className="text-xs text-text-muted">
         {result.invoiceCount} invoice(s) · {result.expenseCount} expense(s) · {result.mileageEntryCount} mileage entries
         {result.cis.count > 0 && ` · ${result.cis.count} CIS deduction(s)`}
       </p>

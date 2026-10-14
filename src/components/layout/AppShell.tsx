@@ -89,6 +89,14 @@ export function AppShell({
 
   return (
     <div className="min-h-screen supports-[min-height:100dvh]:min-h-dvh bg-slate-50 dark:bg-zinc-950">
+      {/* Skip link — first tabbable element; reveals itself on keyboard focus */}
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-primary-700 focus:px-4 focus:py-3 focus:text-sm focus:font-medium focus:text-white focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
       {/* Desktop sidebar */}
       <aside className="print-hidden fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 lg:flex">
         <div className="flex items-center gap-2 px-5 py-5">
@@ -97,7 +105,7 @@ export function AppShell({
           </div>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-slate-900 dark:text-zinc-100">QuotetoTax</p>
-            <p className="truncate text-xs text-slate-400 dark:text-zinc-500">UK quotations, fast</p>
+            <p className="truncate text-xs text-text-muted">UK quotations, fast</p>
           </div>
         </div>
 
@@ -131,7 +139,7 @@ export function AppShell({
                       "flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors",
                       isActive
                         ? "bg-primary-50 text-primary-800 dark:bg-primary-900/40 dark:text-primary-300"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
+                        : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
                     )}
                   >
                     <Icon className="size-5" aria-hidden />
@@ -145,9 +153,10 @@ export function AppShell({
 
         <div className="border-t border-slate-200 px-4 py-4 dark:border-zinc-800">
           <p className="truncate text-xs font-medium text-slate-500 dark:text-zinc-400">{businessName}</p>
-          <nav className="mt-2 flex items-center gap-3 text-xs text-slate-400 dark:text-zinc-500">
+          <nav className="mt-2 flex items-center gap-3 text-xs text-text-muted">
             <Link href="/terms" className="hover:text-slate-600 dark:hover:text-zinc-300">Terms</Link>
             <Link href="/privacy" className="hover:text-slate-600 dark:hover:text-zinc-300">Privacy</Link>
+            <Link href="/accessibility" className="hover:text-slate-600 dark:hover:text-zinc-300">Accessibility</Link>
           </nav>
           <div className="mt-2 flex items-center gap-2">
             <NotificationBell />
@@ -158,7 +167,7 @@ export function AppShell({
               type="button"
               title="Command palette (Ctrl+K)"
             >
-              <Search className="size-4" aria-hidden /> <kbd className="hidden rounded border border-slate-200 px-1 py-0.5 text-[10px] font-medium text-slate-400 dark:border-zinc-700 dark:text-zinc-500 lg:inline">Ctrl K</kbd>
+              <Search className="size-4" aria-hidden /> <kbd className="hidden rounded border border-slate-200 px-1 py-0.5 text-[10px] font-medium text-text-muted dark:border-zinc-700 dark:text-zinc-400 lg:inline">Ctrl K</kbd>
             </button>
             <UserMenu variant="sidebar" role={roleProp} businessName={businessName} />
           </div>
@@ -182,7 +191,7 @@ export function AppShell({
             <Link
               href="/help"
               aria-label="Help"
-              className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+              className="flex size-11 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800"
             >
               <CircleHelp className="size-5" aria-hidden />
             </Link>
@@ -193,10 +202,10 @@ export function AppShell({
 
       {/* Content */}
       <div className="lg:pl-60">
-        <div className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-6 lg:pb-10 lg:pt-8">
+        <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-6 lg:pb-10 lg:pt-8">
           {uaChanged ? <SessionWarningBanner /> : null}
           {children}
-        </div>
+        </main>
       </div>
 
       {/* Mobile bottom tab bar */}
@@ -251,7 +260,7 @@ function BottomLink({
         // 10 tabs + the FAB need ~421px with labels; icon-only below sm keeps
         // the row inside 320px (labels return at ≥640px). py-3 → 44px tall.
         "flex flex-1 flex-col items-center gap-0.5 py-3 text-[11px] font-medium",
-        active ? "text-primary-700 dark:text-primary-400" : "text-slate-500 dark:text-zinc-500",
+        active ? "text-primary-700 dark:text-primary-400" : "text-text-muted",
       )}
     >
       <Icon className="size-5" aria-hidden />

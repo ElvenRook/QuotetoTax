@@ -124,7 +124,7 @@ export function MileageFormModal({
       <div className="w-full max-w-lg rounded-xl bg-white shadow-xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <h2 className="text-lg font-semibold text-slate-900">{isEdit ? "Edit journey" : "Log journey"}</h2>
-          <button type="button" onClick={onClose} className="flex size-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close">
+          <button type="button" onClick={onClose} className="flex size-11 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close">
             <X className="size-5" />
           </button>
         </div>
@@ -182,7 +182,7 @@ export function MileageFormModal({
           </div>
 
           {calcError && (
-            <p className="mt-1.5 text-xs text-amber-600">{calcError}</p>
+            <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-400">{calcError}</p>
           )}
 
           <div className="grid gap-3 sm:grid-cols-2 mt-3">

@@ -42,7 +42,7 @@ export function Tooltip({
         type="button"
         aria-describedby={tipId}
         aria-label="More information"
-        className="flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-600"
+        className="flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-600"
       >
         <Info className="size-4" aria-hidden />
       </button>

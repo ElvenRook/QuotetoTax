@@ -18,11 +18,11 @@ export function BankSection({ settings, setS }: { settings: Record<string, strin
       <Field label="Bank name" htmlFor="bankName" hint="e.g. Barclays Business Banking">
         <Input id="bankName" value={String(settings.bankName ?? "")} onChange={(e) => setS("bankName", e.target.value)} />
       </Field>
-      <p className="text-xs text-gray-500">These details are shown on your quotation and invoice PDFs so clients know how to pay by BACS.</p>
+      <p className="text-xs text-gray-500 dark:text-zinc-400">These details are shown on your quotation and invoice PDFs so clients know how to pay by BACS.</p>
 
       <div className="border-t border-slate-100 pt-4 dark:border-zinc-800">
         <h3 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Automatic matching</h3>
-        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-500">
+        <p className="mt-1 text-sm text-text-muted">
           When on, newly imported bank payments whose reference uniquely identifies one invoice — and exactly
           settles its balance — are matched automatically. You&apos;ll see an &quot;Auto&quot; badge on each row and
           can undo any match with one click. Payments imported before you turn this on always stay manual.

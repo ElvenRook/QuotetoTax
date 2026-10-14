@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Invoices" };
 
 export default function InvoicesPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-slate-500">Loading invoices…</p>}>
+    <Suspense fallback={<p className="text-sm text-slate-500 dark:text-zinc-400">Loading invoices…</p>}>
       <InvoiceList />
     </Suspense>
   );

@@ -277,8 +277,8 @@ export function TaxQuartersSection({
     <div className="space-y-6">
       {/* Accounting method */}
       <div>
-        <h3 className="text-sm font-semibold text-slate-800">Accounting method</h3>
-        <p className="mt-1 text-sm text-slate-500">
+        <h3 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Accounting method</h3>
+        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
           Cash basis records income when received and expenses when paid.
           Accruals basis records them when invoiced.
         </p>
@@ -296,10 +296,10 @@ export function TaxQuartersSection({
 
       {/* Quarter management */}
       <div className="border-t border-slate-100 pt-4">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-zinc-200">
           <CalendarDays className="size-4 text-primary-600" aria-hidden /> Tax quarters
         </h3>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
           UK tax years run 6 April to 5 April. Create quarters to track income and expenses for HMRC MTD.
         </p>
 
@@ -312,7 +312,7 @@ export function TaxQuartersSection({
               max={2100}
               value={taxYearInput}
               onChange={(e) => setTaxYearInput(e.target.value)}
-              className="h-10 w-24 rounded-lg border border-slate-300 px-3 text-sm"
+              className="h-10 w-24 rounded-lg border border-slate-500 px-3 text-sm"
             />
           </Field>
           <Button
@@ -336,7 +336,7 @@ export function TaxQuartersSection({
               .sort(([a], [b]) => Number(b) - Number(a))
               .map(([year, qs]) => (
                 <div key={year}>
-                  <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                  <h4 className="text-xs font-semibold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
                     Tax year {Number(year) - 1}/{String(year).slice(-2)}
                   </h4>
                   <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -346,10 +346,10 @@ export function TaxQuartersSection({
                         className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2"
                       >
                         <div className="min-w-0">
-                          <span className="font-medium text-slate-800">
+                          <span className="font-medium text-slate-800 dark:text-zinc-200">
                             {QUARTER_LABELS[q.quarter - 1]}
                           </span>
-                          <span className="ml-2 text-xs text-slate-500">
+                          <span className="ml-2 text-xs text-slate-500 dark:text-zinc-400">
                             {new Date(q.startDate).toLocaleDateString("en-GB", {
                               day: "numeric",
                               month: "short",
@@ -361,7 +361,7 @@ export function TaxQuartersSection({
                               year: "numeric",
                             })}
                           </span>
-                          <span className="ml-2 text-xs text-slate-400">
+                          <span className="ml-2 text-xs text-slate-500 dark:text-zinc-400">
                             ({q._count.expenses} expense{q._count.expenses !== 1 ? "s" : ""})
                           </span>
                         </div>
@@ -395,7 +395,7 @@ export function TaxQuartersSection({
         <button
           type="button"
           onClick={() => setMappingsExpanded(!mappingsExpanded)}
-          className="flex items-center gap-2 text-sm font-semibold text-slate-800"
+          className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-zinc-200"
         >
           {mappingsExpanded ? (
             <ChevronUp className="size-4 text-primary-600" aria-hidden />
@@ -404,7 +404,7 @@ export function TaxQuartersSection({
           )}
           Category mapping (quotation line items → HMRC)
         </button>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
           Map your quotation line item categories to HMRC expense categories for the quarterly summary.
         </p>
 
@@ -452,7 +452,7 @@ export function TaxQuartersSection({
               <div className="space-y-3">
                 {mappingsByBox.map(({ box, items }) => (
                   <div key={box.box}>
-                    <h5 className="text-xs font-semibold text-slate-500">
+                    <h5 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">
                       {box.box !== "—" ? `Box ${box.box}` : ""} — {box.label}
                     </h5>
                     <div className="mt-1 space-y-1">
@@ -461,12 +461,12 @@ export function TaxQuartersSection({
                           key={m.lineItemCategoryId}
                           className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2"
                         >
-                          <span className="text-sm text-slate-700">
+                          <span className="text-sm text-slate-700 dark:text-zinc-300">
                             <span className="font-medium">
                               {CATEGORY_LABELS[m.lineItemCategoryId as keyof typeof CATEGORY_LABELS] ?? m.lineItemCategoryId}
                             </span>
                             {" → "}
-                            <span className="text-primary-700">{m.hmrcCategory.name}</span>
+                            <span className="text-primary-700 dark:text-primary-400">{m.hmrcCategory.name}</span>
                             {m.hmrcCategory.isDisallowable && (
                               <span className="ml-1.5 inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
                                 Disallowable
@@ -476,7 +476,7 @@ export function TaxQuartersSection({
                           <button
                             type="button"
                             onClick={() => void removeMapping(m.lineItemCategoryId)}
-                            className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                            className="rounded p-1 text-slate-500 dark:text-zinc-400 hover:bg-red-50 hover:text-red-600"
                             aria-label={`Remove mapping for ${m.lineItemCategoryId}`}
                           >
                             <Trash2 className="size-3.5" />
@@ -488,7 +488,7 @@ export function TaxQuartersSection({
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-slate-500">No category mappings configured yet.</p>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">No category mappings configured yet.</p>
             )}
 
             {/* Add new mapping */}

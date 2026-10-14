@@ -103,19 +103,19 @@ export function JobsPage() {
       {stats && stats.total > 0 && (
         <div className="mt-4 grid gap-3 sm:grid-cols-4">
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Total jobs</p>
+            <p className="text-xs font-medium text-text-muted">Total jobs</p>
             <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{stats.total}</p>
           </Card>
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Revenue</p>
+            <p className="text-xs font-medium text-text-muted">Revenue</p>
             <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(stats.totalRevenue)}</p>
           </Card>
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Costs</p>
+            <p className="text-xs font-medium text-text-muted">Costs</p>
             <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(stats.totalCosts)}</p>
           </Card>
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Avg margin</p>
+            <p className="text-xs font-medium text-text-muted">Avg margin</p>
             <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{(stats.avgMargin / 100).toFixed(1)}%</p>
           </Card>
         </div>
@@ -178,14 +178,14 @@ export function JobsPage() {
                 >
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-slate-800 dark:text-zinc-200">{job.title}</p>
-                    <p className="text-xs text-slate-500 dark:text-zinc-500">
+                    <p className="text-xs text-text-muted">
                       {job.quotationNumber} · {job.clientName ?? "No client"}
                     </p>
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-medium text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(job.totalCostsPence)} cost</p>
                     {job.profitPence !== null && (
-                      <p className={`text-xs font-medium ${job.profitPence >= 0 ? "text-green-600" : "text-red-600"}`}>
+                      <p className={`text-xs font-medium ${job.profitPence >= 0 ? "text-green-700 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
                         {job.profitPence >= 0 ? "+" : ""}{formatPenceAsGBP(job.profitPence)} profit
                       </p>
                     )}

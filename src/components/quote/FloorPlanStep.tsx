@@ -209,8 +209,8 @@ export function FloorPlanStep({ quotationId, onLineItemsGenerated }: FloorPlanSt
               <div className={cn(
                 "flex items-center gap-1 rounded-full px-2 py-1 font-medium transition-colors",
                 isActive ? "bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300" :
-                isDone ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300" :
-                "bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-400",
+                isDone ? "bg-green-100 text-green-700 dark:text-green-400 dark:bg-green-900/40 dark:text-green-300" :
+                "bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400",
               )}>
                 <Icon className="size-3" />
                 <span className="hidden sm:inline">{step.label}</span>
@@ -379,7 +379,7 @@ export function FloorPlanStep({ quotationId, onLineItemsGenerated }: FloorPlanSt
 
       {/* Summary when items generated */}
       {view === "generate" && (
-        <div className="rounded-lg bg-green-50 p-4 text-sm text-green-700 dark:bg-green-950/40 dark:text-green-300">
+        <div className="rounded-lg bg-green-50 p-4 text-sm text-green-700 dark:text-green-400 dark:bg-green-950/40 dark:text-green-300">
           Line items generated and added to your quote. Review them in the Line Items step.
         </div>
       )}

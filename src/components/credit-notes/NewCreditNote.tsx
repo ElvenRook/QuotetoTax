@@ -38,7 +38,7 @@ export function NewCreditNote({ originalInvoiceId, originalInvoiceNumber }: { or
   return (
     <Card className="max-w-lg p-6">
       <h2 className="text-lg font-bold text-slate-900">Create Credit Note</h2>
-      <p className="mt-1 text-sm text-slate-500">
+      <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
         Create a credit note against invoice <span className="font-medium">{originalInvoiceNumber}</span>
       </p>
 

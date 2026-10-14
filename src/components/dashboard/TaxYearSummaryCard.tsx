@@ -51,23 +51,23 @@ export function TaxYearSummaryCard({ className }: { className?: string }) {
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <ClipboardList className="size-4 text-primary-600" aria-hidden />
-          <h2 className="text-sm font-semibold text-slate-800">Self Assessment</h2>
+          <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Self Assessment</h2>
         </div>
-        <span className="text-xs text-slate-500">{data.taxYearLabel}</span>
+        <span className="text-xs text-slate-500 dark:text-zinc-400">{data.taxYearLabel}</span>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div>
-          <p className="text-xs text-slate-500">Net Profit</p>
+          <p className="text-xs text-slate-500 dark:text-zinc-400">Net Profit</p>
           <p className="text-lg font-semibold tabular-nums text-slate-900">{formatPenceAsGBP(data.netProfitPence)}</p>
         </div>
         <div>
-          <p className="text-xs text-slate-500">Est. Balance Due</p>
-          <p className={cn("text-lg font-semibold tabular-nums", data.balanceDuePence > 0 ? "text-primary-700" : "text-green-600")}>{formatPenceAsGBP(data.balanceDuePence)}</p>
+          <p className="text-xs text-slate-500 dark:text-zinc-400">Est. Balance Due</p>
+          <p className={cn("text-lg font-semibold tabular-nums", data.balanceDuePence > 0 ? "text-primary-700 dark:text-primary-400" : "text-green-700 dark:text-green-400")}>{formatPenceAsGBP(data.balanceDuePence)}</p>
         </div>
       </div>
       <Link
         href="/self-assessment"
-        className="mt-3 inline-flex h-11 items-center gap-2 rounded-lg bg-primary-50 px-3 text-sm font-medium text-primary-700 transition-colors hover:bg-primary-100"
+        className="mt-3 inline-flex h-11 items-center gap-2 rounded-lg bg-primary-50 px-3 text-sm font-medium text-primary-700 dark:text-primary-300 transition-colors hover:bg-primary-100"
       >
         View summary
       </Link>

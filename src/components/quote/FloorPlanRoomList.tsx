@@ -53,7 +53,7 @@ const ROOM_TYPE_COLORS: Record<string, string> = {
   kitchen: "bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300",
   living_room: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300",
   dining_room: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300",
-  hallway: "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300",
+  hallway: "bg-slate-100 text-slate-800 dark:text-zinc-200 dark:bg-slate-800 dark:text-slate-300",
   utility: "bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300",
   garage: "bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300",
   office: "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300",
@@ -155,7 +155,7 @@ export function FloorPlanRoomList({ rooms, onChange, readonly, onAddRoom }: Floo
           {totalWallArea.toFixed(1)} m² wall area
         </span>
         {lowConfidence.length > 0 && (
-          <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+          <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
             <AlertTriangle className="size-3.5" />
             {lowConfidence.length} low confidence
           </span>
@@ -194,7 +194,7 @@ export function FloorPlanRoomList({ rooms, onChange, readonly, onAddRoom }: Floo
                         <select
                           value={editValues.type ?? room.type}
                           onChange={(e) => setEditValues({ ...editValues, type: e.target.value })}
-                          className="h-8 rounded border border-slate-300 px-2 text-xs dark:border-zinc-600 dark:bg-zinc-800"
+                          className="h-8 rounded border border-slate-500 px-2 text-xs dark:border-zinc-500 dark:bg-zinc-800"
                         >
                           {Object.entries(ROOM_TYPE_LABELS).map(([k, v]) => (
                             <option key={k} value={k}>{v}</option>
@@ -236,16 +236,16 @@ export function FloorPlanRoomList({ rooms, onChange, readonly, onAddRoom }: Floo
                         className="h-8 w-16 text-xs text-right"
                       />
                     </td>
-                    <td className="px-3 py-2 text-right text-xs text-slate-500">
+                    <td className="px-3 py-2 text-right text-xs text-slate-500 dark:text-zinc-400">
                       {Math.round(room.confidence * 100)}%
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex justify-end gap-1">
-                        <Button size="sm" variant="ghost" onClick={saveEdit} className="h-7 w-7 p-0">
-                          <Check className="size-3.5 text-green-600" />
+                        <Button aria-label="Save room changes" size="sm" variant="ghost" onClick={saveEdit} className="h-7 w-7 p-0">
+                          <Check className="size-3.5 text-green-700 dark:text-green-400" />
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={cancelEdit} className="h-7 w-7 p-0">
-                          <X className="size-3.5 text-slate-400" />
+                        <Button aria-label="Cancel room changes" size="sm" variant="ghost" onClick={cancelEdit} className="h-7 w-7 p-0">
+                          <X className="size-3.5 text-slate-500 dark:text-zinc-400" />
                         </Button>
                       </div>
                     </td>
@@ -259,7 +259,7 @@ export function FloorPlanRoomList({ rooms, onChange, readonly, onAddRoom }: Floo
                         </span>
                         <span className="font-medium text-slate-900 dark:text-zinc-100">{room.name}</span>
                         {room.isManual && (
-                          <span className="text-[10px] text-slate-400 dark:text-zinc-500">(manual)</span>
+                          <span className="text-[10px] text-text-muted">(manual)</span>
                         )}
                       </div>
                     </td>
@@ -278,8 +278,8 @@ export function FloorPlanRoomList({ rooms, onChange, readonly, onAddRoom }: Floo
                     <td className="px-3 py-2 text-right">
                       <span className={cn(
                         "text-xs",
-                        room.confidence >= 0.8 ? "text-green-600 dark:text-green-400" :
-                        room.confidence >= 0.6 ? "text-amber-600 dark:text-amber-400" :
+                        room.confidence >= 0.8 ? "text-green-700 dark:text-green-400" :
+                        room.confidence >= 0.6 ? "text-amber-700 dark:text-amber-400" :
                         "text-red-600 dark:text-red-400",
                       )}>
                         {Math.round(room.confidence * 100)}%
@@ -288,10 +288,10 @@ export function FloorPlanRoomList({ rooms, onChange, readonly, onAddRoom }: Floo
                     {!readonly && (
                       <td className="px-3 py-2">
                         <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <Button size="sm" variant="ghost" onClick={() => startEdit(room)} className="h-7 w-7 p-0">
+                          <Button aria-label={`Edit ${room.name}`} size="sm" variant="ghost" onClick={() => startEdit(room)} className="h-7 w-7 p-0">
                             <Pencil className="size-3.5" />
                           </Button>
-                          <Button size="sm" variant="ghost" onClick={() => deleteRoom(room.id)} className="h-7 w-7 p-0">
+                          <Button aria-label={`Delete ${room.name}`} size="sm" variant="ghost" onClick={() => deleteRoom(room.id)} className="h-7 w-7 p-0">
                             <Trash2 className="size-3.5 text-red-500" />
                           </Button>
                         </div>

@@ -82,8 +82,8 @@ export function CisDeductionForm({
 
   return (
     <Card className="p-4 sm:p-5">
-      <h2 className="text-sm font-semibold text-slate-800">CIS Deduction</h2>
-      <p className="mt-1 text-xs text-slate-500">
+      <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">CIS Deduction</h2>
+      <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
         Record the contractor&apos;s CIS deduction at {ratePercent}% rate.
       </p>
 
@@ -106,7 +106,7 @@ export function CisDeductionForm({
             onChange={setAmountPence}
             placeholder={formatPenceAsGBP(autoAmount)}
           />
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
             Default: {ratePercent}% of net = {formatPenceAsGBP(autoAmount)}
           </p>
         </Field>

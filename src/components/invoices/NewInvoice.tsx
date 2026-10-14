@@ -93,7 +93,9 @@ export function NewInvoice({ acceptedQuotations }: { acceptedQuotations: Accepte
                   onClick={() => setMode(m)}
                   className={cn(
                     "flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-colors",
-                    mode === m ? "border-primary-700 bg-primary-50 text-primary-800" : "border-slate-300 text-slate-600 hover:bg-slate-50",
+                    mode === m
+                      ? "border-primary-700 bg-primary-50 text-primary-800 dark:border-primary-500 dark:bg-primary-900/40 dark:text-primary-300"
+                      : "border-slate-300 text-slate-600 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-800",
                   )}
                 >
                   {m === "quote" ? <FileText className="size-4" aria-hidden /> : <Plus className="size-4" aria-hidden />}
@@ -114,12 +116,12 @@ export function NewInvoice({ acceptedQuotations }: { acceptedQuotations: Accepte
                   </Select>
                 </Field>
                 {selectedQuote ? (
-                  <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
-                    <p className="font-medium text-slate-800">{selectedQuote.title || selectedQuote.quoteNumber}</p>
-                    <p className="mt-0.5 text-xs text-slate-500">
+                  <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                    <p className="font-medium text-slate-800 dark:text-zinc-200">{selectedQuote.title || selectedQuote.quoteNumber}</p>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">
                       {selectedQuote.client ? selectedQuote.client : "No client"} · total {formatPenceAsGBP(selectedQuote.grandTotalPence ?? 0)}
                     </p>
-                    <p className="mt-2 text-xs text-slate-500">
+                    <p className="mt-2 text-xs text-slate-500 dark:text-zinc-400">
                       This creates a job from the quotation, then generates the invoice from the job. You can add extra costs to the job before sending the invoice.
                     </p>
                   </div>
@@ -139,8 +141,8 @@ export function NewInvoice({ acceptedQuotations }: { acceptedQuotations: Accepte
                     <option value="consumer">Consumer (B2C)</option>
                   </Select>
                 </Field>
-                <Field label="CIS reverse charge">
-                  <label className="flex items-start gap-2 text-sm text-slate-700">
+                <Field label="CIS reverse charge" groupLabel>
+                  <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-zinc-300">
                     <input type="checkbox" checked={isCisReverseCharge} onChange={(e) => setIsCisReverseCharge(e.target.checked)} className="mt-1 size-4" />
                     <span>CIS subcontractor (Section 55A)</span>
                   </label>
@@ -150,7 +152,7 @@ export function NewInvoice({ acceptedQuotations }: { acceptedQuotations: Accepte
           </Card>
         ) : (
           <Card className="p-4 sm:p-6">
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-slate-500 dark:text-zinc-400">
               No accepted quotations yet. Create a blank invoice below, or accept a quotation to a job first - the job is where costs are added.
             </p>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -173,7 +175,7 @@ export function NewInvoice({ acceptedQuotations }: { acceptedQuotations: Accepte
 
       <div className="space-y-4">
         <Card className="p-4 sm:p-5">
-          <h2 className="text-sm font-semibold text-slate-800">Create invoice</h2>
+          <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Create invoice</h2>
           <Field label="Payment due (days)" className="mt-3" error={fieldErr?.paymentDueDays?.[0]}>
             <Input invalid={!!fieldErr?.paymentDueDays} inputMode="numeric" value={paymentDueDays} onChange={(e) => setPaymentDueDays(e.target.value)} />
           </Field>
@@ -195,11 +197,11 @@ export function NewInvoice({ acceptedQuotations }: { acceptedQuotations: Accepte
             Create invoice
           </Button>
           {mode === "blank" && !client ? (
-            <p className="mt-2 text-xs text-slate-500">Select a client to continue (or leave blank to add one in the editor).</p>
+            <p className="mt-2 text-xs text-slate-500 dark:text-zinc-400">Select a client to continue (or leave blank to add one in the editor).</p>
           ) : null}
         </Card>
-        <div className="flex items-center gap-2 text-xs text-slate-500">
-          <Check className="size-4 shrink-0 text-emerald-600" aria-hidden />
+        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
+          <Check className="size-4 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden />
           Drafts save as you go. Sent invoices are locked; correct by voiding and re-issuing.
         </div>
       </div>

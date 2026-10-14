@@ -165,7 +165,7 @@ export function ImportProgress({
       {/* Header */}
       <div className="flex items-center gap-3">
         {isActive && <Loader2 className="size-6 animate-spin text-primary-600 dark:text-primary-400" />}
-        {isComplete && <CheckCircle2 className="size-6 text-green-600 dark:text-green-400" />}
+        {isComplete && <CheckCircle2 className="size-6 text-green-700 dark:text-green-400" />}
         {isFailed && <AlertTriangle className="size-6 text-red-600 dark:text-red-400" />}
         <div>
           <h3 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
@@ -284,7 +284,7 @@ function StatBlock({
 }) {
   return (
     <div className="rounded-lg bg-slate-50 p-3 dark:bg-zinc-800/50">
-      <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+      <p className="text-[10px] font-medium uppercase tracking-wider text-text-muted">
         {label}
       </p>
       <p className={`mt-1 text-lg font-semibold ${color}`}>

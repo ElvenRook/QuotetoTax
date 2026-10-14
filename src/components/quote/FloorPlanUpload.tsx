@@ -108,7 +108,7 @@ export function FloorPlanUpload({ quotationId, onUploaded, onError }: FloorPlanU
       ) : (
         <div className="flex flex-col items-center gap-4">
           <div className="rounded-full bg-slate-100 p-4 dark:bg-zinc-800">
-            <FileImage className="size-8 text-slate-400 dark:text-zinc-500" />
+            <FileImage className="size-8 text-text-muted" />
           </div>
           <div>
             <p className="text-base font-medium text-slate-900 dark:text-zinc-100">
@@ -136,7 +136,7 @@ export function FloorPlanUpload({ quotationId, onUploaded, onError }: FloorPlanU
               Take photo
             </Button>
           </div>
-          <p className="text-xs text-slate-400 dark:text-zinc-500">
+          <p className="text-xs text-text-muted">
             Architect drawings, estate agent plans, hand-drawn sketches, or site photos all work.
           </p>
         </div>

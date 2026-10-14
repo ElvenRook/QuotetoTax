@@ -65,7 +65,7 @@ export function JobProfitabilityCard({ className }: { className?: string }) {
             </p>
           </div>
         </div>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
           Costs: {formatPenceAsGBP(summary.totalCostsPence)} · Avg margin: {(summary.avgMarginBp / 100).toFixed(1)}%
         </p>
       </Link>

@@ -52,8 +52,8 @@ export function ReminderConfigSection({ reminderConfigJson, onChange }: { remind
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="text-sm font-semibold text-slate-800">Automated Payment Reminders</h3>
-        <p className="mt-1 text-sm text-slate-500">
+        <h3 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Automated Payment Reminders</h3>
+        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
           Send automatic chasers when invoices become overdue and follow-ups for sent quotations. Clients can opt out individually from their profile.
         </p>
       </div>
@@ -102,15 +102,15 @@ export function ReminderConfigSection({ reminderConfigJson, onChange }: { remind
           className="mt-1 size-4"
         />
         <div>
-          <label htmlFor="appointmentSms" className="text-sm font-medium text-slate-700">
+          <label htmlFor="appointmentSms" className="text-sm font-medium text-slate-700 dark:text-zinc-300">
             Appointment reminder texts
           </label>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-zinc-400">
             Text the customer the day before and the morning of a scheduled appointment (quotation-linked jobs with a phone number on file). Sent between 08:00 and 20:00.
           </p>
         </div>
       </div>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-500 dark:text-zinc-400">
         Reminders are sent automatically on a daily sweep. Each email reminder includes the invoice PDF attached; SMS messages link to the secure document page.
       </p>
     </div>

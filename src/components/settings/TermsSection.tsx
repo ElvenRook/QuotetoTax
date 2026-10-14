@@ -27,8 +27,8 @@ export function TermsSection({ settings, setS, businessEmail }: { settings: Reco
           placeholder="Standard terms and conditions apply."
         />
       </Field>
-      <Field label="Cancellation notice" htmlFor="cn" hint="Consumer Contracts Regulations 2013: shows the cancellation notice and Model Cancellation Form on quotation share pages and signed PDFs.">
-        <label className="flex items-start gap-2 text-sm text-slate-700">
+      <Field label="Cancellation notice" groupLabel hint="Consumer Contracts Regulations 2013: shows the cancellation notice and Model Cancellation Form on quotation share pages and signed PDFs.">
+        <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-zinc-300">
           <input id="cn" type="checkbox" checked={Boolean(settings.includeCancellationNotice)} onChange={(e) => setS("includeCancellationNotice", e.target.checked)} className="mt-1 size-4" />
           <span>Include cancellation notice on residential quotations</span>
         </label>
@@ -36,7 +36,7 @@ export function TermsSection({ settings, setS, businessEmail }: { settings: Reco
       <Field label="Variation clause" htmlFor="vc" hint="Printed on quotation PDFs. Covers scope changes and extra work.">
         <Textarea id="vc" rows={4} value={String(settings.defaultVariationClause ?? "")} onChange={(e) => setS("defaultVariationClause", e.target.value)} />
       </Field>
-      <h3 className="flex items-center gap-2 border-b border-slate-100 pb-2 text-sm font-semibold text-slate-800">
+      <h3 className="flex items-center gap-2 border-b border-slate-100 pb-2 text-sm font-semibold text-slate-800 dark:text-zinc-200">
         <RefreshCw className="size-4 text-primary-600" aria-hidden /> Material price fluctuation
       </h3>
       <Field label="Price fix period (days)" htmlFor="pfp" hint="How long the quoted price is guaranteed.">
@@ -45,14 +45,14 @@ export function TermsSection({ settings, setS, businessEmail }: { settings: Reco
       <Field label="Escalation threshold (%)" htmlFor="eth" hint="Supplier price increase percentage before passing to customer.">
         <PercentInput id="eth" valueBp={settings.priceFluctuationThresholdBp === "" ? null : numOr(settings.priceFluctuationThresholdBp, 500)} onChange={(bp) => setS("priceFluctuationThresholdBp", bp === null ? "" : String(bp))} />
       </Field>
-      <h3 className="flex items-center gap-2 border-b border-slate-100 pb-2 text-sm font-semibold text-slate-800">
+      <h3 className="flex items-center gap-2 border-b border-slate-100 pb-2 text-sm font-semibold text-slate-800 dark:text-zinc-200">
         <Landmark className="size-4 text-primary-600" aria-hidden /> Deposit &amp; payment schedule
       </h3>
       <Field label="Default deposit (%)" htmlFor="ddp" hint="Percentage of quote total required upfront. Leave empty for no deposit.">
         <PercentInput id="ddp" valueBp={settings.defaultDepositPercentBp === "" || settings.defaultDepositPercentBp == null ? null : numOr(settings.defaultDepositPercentBp, 0)} onChange={(bp) => setS("defaultDepositPercentBp", bp === null ? "" : String(bp))} />
       </Field>
-      <Field label="Require deposit" htmlFor="rd" hint="Enforce deposit on all new quotations.">
-        <label className="flex items-start gap-2 text-sm text-slate-700">
+      <Field label="Require deposit" groupLabel hint="Enforce deposit on all new quotations.">
+        <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-zinc-300">
           <input id="rd" type="checkbox" checked={Boolean(settings.requireDeposit)} onChange={(e) => setS("requireDeposit", e.target.checked)} className="mt-1 size-4" />
           <span>Require deposit before work begins</span>
         </label>

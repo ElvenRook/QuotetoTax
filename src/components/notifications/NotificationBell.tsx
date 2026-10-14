@@ -78,7 +78,7 @@ export function NotificationBell() {
         type="button"
         onClick={() => setOpen(!open)}
         aria-label={`Notifications${unread > 0 ? ` (${unread} unread)` : ""}`}
-        className="relative flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+        className="relative flex size-11 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800"
       >
         <Bell className="size-5" aria-hidden />
         {unread > 0 ? (
@@ -93,14 +93,14 @@ export function NotificationBell() {
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-zinc-800">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Notifications</h3>
             {unread > 0 ? (
-              <button type="button" onClick={markAll} className="text-xs font-medium text-primary-700 hover:text-primary-800 dark:text-primary-400">
+              <button type="button" onClick={markAll} className="text-xs font-medium text-primary-700 hover:text-primary-800 dark:hover:text-primary-400 dark:text-primary-400">
                 Mark all read
               </button>
             ) : null}
           </div>
           <div className="overflow-y-auto max-h-80">
             {!data ? (
-              <div className="flex justify-center py-8 text-sm text-slate-400">Loading…</div>
+              <div className="flex justify-center py-8 text-sm text-slate-500 dark:text-zinc-400">Loading…</div>
             ) : data.items.length === 0 ? (
               <div className="px-4 py-8 text-center">
                 <p className="text-sm text-slate-500 dark:text-zinc-400">No notifications yet</p>
@@ -116,7 +116,7 @@ export function NotificationBell() {
                           <span className="font-medium">{n.title}</span>
                         </p>
                         {n.body ? <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400 line-clamp-2">{n.body}</p> : null}
-                        <p className="mt-1 text-[11px] text-slate-400 dark:text-zinc-500">
+                        <p className="mt-1 text-[11px] text-text-muted">
                           {n.actor ? <>{n.actor.name} · </> : null}
                           {timeAgo(n.createdAt)}
                         </p>

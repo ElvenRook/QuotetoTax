@@ -58,7 +58,7 @@ export function TimeTrackingPage() {
       {tab === "timer" && (
         <div className="flex flex-col items-center gap-6 py-8">
           <TimerWidget />
-          <p className="text-xs text-slate-500 dark:text-zinc-500 text-center max-w-sm">
+          <p className="text-xs text-text-muted text-center max-w-sm">
             Start a timer to begin tracking your work. GPS location will be captured
             if enabled in settings.
           </p>

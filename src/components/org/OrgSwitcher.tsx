@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Building2, Check, Plus, ChevronDown, Loader2 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/cn";
+import { useDropdownKeys } from "@/components/ui/use-dropdown-keys";
 
 interface Org {
   id: string;
@@ -22,6 +23,13 @@ export function OrgSwitcher() {
   const [switching, setSwitching] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const { onContainerKeyDown } = useDropdownKeys({
+    open,
+    setOpen,
+    containerRef: ref,
+    triggerRef,
+  });
 
   const activeOrgId = session?.session?.activeOrganizationId;
 
@@ -78,8 +86,8 @@ export function OrgSwitcher() {
   if (sessionPending || loading) {
     return (
       <div className="flex items-center gap-2 px-3 py-2">
-        <Loader2 className="size-4 animate-spin text-slate-400 dark:text-zinc-500" />
-        <span className="text-xs text-slate-400 dark:text-zinc-500">Loading orgs…</span>
+        <Loader2 className="size-4 animate-spin text-text-muted" />
+        <span className="text-xs text-text-muted">Loading orgs…</span>
       </div>
     );
   }
@@ -87,10 +95,11 @@ export function OrgSwitcher() {
   if (!session || orgs.length === 0) return null;
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative" onKeyDown={onContainerKeyDown}>
       {/* Trigger */}
       <button
         type="button"
+        ref={triggerRef}
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -108,14 +117,14 @@ export function OrgSwitcher() {
             {currentOrg?.name ?? "Select organization"}
           </p>
           {currentOrg ? (
-            <p className="truncate text-xs capitalize text-slate-400 dark:text-zinc-500">
+            <p className="truncate text-xs capitalize text-text-muted">
               {currentOrg.role}
             </p>
           ) : null}
         </div>
         <ChevronDown
           className={cn(
-            "size-4 shrink-0 text-slate-400 transition-transform dark:text-zinc-500",
+            "size-4 shrink-0 text-text-muted transition-transform dark:text-zinc-400",
             open && "rotate-180",
           )}
           aria-hidden
@@ -125,7 +134,7 @@ export function OrgSwitcher() {
       {/* Dropdown */}
       {open ? (
         <div
-          role="listbox"
+          role="listbox" aria-orientation="vertical"
           aria-label="Organizations"
           className="absolute left-0 right-0 top-full z-40 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
         >
@@ -145,7 +154,7 @@ export function OrgSwitcher() {
                     "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors",
                     isActive
                       ? "bg-primary-50 text-primary-800 dark:bg-primary-900/40 dark:text-primary-300"
-                      : "text-slate-700 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800",
+                      : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800",
                   )}
                 >
                   <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-slate-100 dark:bg-zinc-800">
@@ -156,7 +165,7 @@ export function OrgSwitcher() {
                     <Check className="size-4 shrink-0 text-primary-600 dark:text-primary-400" aria-label="Active" />
                   ) : null}
                   {isSwitching ? (
-                    <Loader2 className="size-4 shrink-0 animate-spin text-slate-400 dark:text-zinc-500" />
+                    <Loader2 className="size-4 shrink-0 animate-spin text-text-muted" />
                   ) : null}
                 </button>
               );
@@ -169,7 +178,7 @@ export function OrgSwitcher() {
                 setOpen(false);
                 router.push("/onboarding");
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-500 dark:text-zinc-400 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
             >
               <Plus className="size-4" aria-hidden />
               Create organization
@@ -193,6 +202,13 @@ export function OrgSwitcherMobile() {
   const [switching, setSwitching] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const { onContainerKeyDown } = useDropdownKeys({
+    open,
+    setOpen,
+    containerRef: ref,
+    triggerRef,
+  });
 
   const activeOrgId = session?.session?.activeOrganizationId;
 
@@ -249,9 +265,10 @@ export function OrgSwitcherMobile() {
   }
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative" onKeyDown={onContainerKeyDown}>
       <button
         type="button"
+        ref={triggerRef}
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -267,7 +284,7 @@ export function OrgSwitcherMobile() {
         </span>
         <ChevronDown
           className={cn(
-            "size-3 shrink-0 text-slate-400 transition-transform dark:text-zinc-500",
+            "size-3 shrink-0 text-text-muted transition-transform dark:text-zinc-400",
             open && "rotate-180",
           )}
           aria-hidden
@@ -276,7 +293,7 @@ export function OrgSwitcherMobile() {
 
       {open ? (
         <div
-          role="listbox"
+          role="listbox" aria-orientation="vertical"
           aria-label="Organizations"
           className="absolute right-0 top-full z-50 mt-1 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
         >
@@ -296,7 +313,7 @@ export function OrgSwitcherMobile() {
                     "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors",
                     isActive
                       ? "bg-primary-50 text-primary-800 dark:bg-primary-900/40 dark:text-primary-300"
-                      : "text-slate-700 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800",
+                      : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800",
                   )}
                 >
                   <Building2 className="size-3.5 shrink-0 text-slate-500 dark:text-zinc-400" aria-hidden />
@@ -305,7 +322,7 @@ export function OrgSwitcherMobile() {
                     <Check className="size-4 shrink-0 text-primary-600 dark:text-primary-400" />
                   ) : null}
                   {isSwitching ? (
-                    <Loader2 className="size-4 shrink-0 animate-spin text-slate-400 dark:text-zinc-500" />
+                    <Loader2 className="size-4 shrink-0 animate-spin text-text-muted" />
                   ) : null}
                 </button>
               );
@@ -318,7 +335,7 @@ export function OrgSwitcherMobile() {
                 setOpen(false);
                 router.push("/onboarding");
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-500 dark:text-zinc-400 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
             >
               <Plus className="size-4" aria-hidden />
               Create organization

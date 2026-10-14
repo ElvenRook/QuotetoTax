@@ -89,7 +89,7 @@ export function RevisionHistory({ endpoint, label = "History" }: { endpoint: str
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                className="flex size-11 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                 aria-label="Close history"
               >
                 <X className="size-4" aria-hidden />
@@ -121,9 +121,9 @@ export function RevisionHistory({ endpoint, label = "History" }: { endpoint: str
                             </span>
                           ) : null}
                         </p>
-                        <p className="text-xs text-slate-500 dark:text-zinc-500">{formatDate(r.createdAt)}</p>
+                        <p className="text-xs text-text-muted">{formatDate(r.createdAt)}</p>
                         {snap?.title || snap?.number ? (
-                          <p className="truncate text-xs text-slate-500 dark:text-zinc-500">
+                          <p className="truncate text-xs text-text-muted">
                             {snap.title || snap.number}
                           </p>
                         ) : null}
@@ -132,7 +132,7 @@ export function RevisionHistory({ endpoint, label = "History" }: { endpoint: str
                         {snap?.grandTotalPence !== null && snap?.grandTotalPence !== undefined ? (
                           <p className="text-sm font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(snap.grandTotalPence)}</p>
                         ) : null}
-                        {snap?.statusLabel ? <p className="text-xs text-slate-400">{snap.statusLabel}</p> : null}
+                        {snap?.statusLabel ? <p className="text-xs text-slate-500 dark:text-zinc-400">{snap.statusLabel}</p> : null}
                       </div>
                     </li>
                   );

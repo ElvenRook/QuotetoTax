@@ -161,27 +161,27 @@ export function CapitalAllowancesSection({ taxYear }: { taxYear: number }) {
 
   return (
     <Card className="overflow-hidden">
-      <button type="button" onClick={() => setExpanded(!expanded)} className="flex w-full items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3 text-left">
+      <button type="button" onClick={() => setExpanded(!expanded)} className="flex w-full items-center justify-between border-b border-slate-200 bg-slate-50 dark:bg-zinc-800 px-4 py-3 text-left">
         <div className="flex items-center gap-2">
-          <Wrench className="size-4 text-slate-500" />
+          <Wrench className="size-4 text-slate-500 dark:text-zinc-400" />
           <div>
-              <h2 className="text-sm font-semibold text-slate-800">Capital Allowances (SA103F)</h2>
-              <p className="text-xs text-slate-500">{records.length > 0 ? `${records.length} asset(s) · Total claim ${formatPenceAsGBP(totalClaim)}` : "Tax relief on business assets — AIA, WDA, and first-year allowances"}</p>
+              <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Capital Allowances (SA103F)</h2>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">{records.length > 0 ? `${records.length} asset(s) · Total claim ${formatPenceAsGBP(totalClaim)}` : "Tax relief on business assets — AIA, WDA, and first-year allowances"}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {records.length > 0 && <span className="rounded-full bg-primary-100 px-2 py-0.5 text-xs font-semibold text-primary-700">{records.length}</span>}
-          {expanded ? <ChevronUp className="size-5 text-slate-400" /> : <ChevronDown className="size-5 text-slate-400" />}
+          {records.length > 0 && <span className="rounded-full bg-primary-100 px-2 py-0.5 text-xs font-semibold text-primary-700 dark:text-primary-300">{records.length}</span>}
+          {expanded ? <ChevronUp className="size-5 text-slate-500 dark:text-zinc-400" /> : <ChevronDown className="size-5 text-slate-500" />}
         </div>
       </button>
       {expanded && (
         <div className="space-y-3 p-4">
           {loading ? (
-            <div className="flex items-center justify-center py-6"><Loader2 className="size-5 animate-spin text-slate-400" /></div>
+            <div className="flex items-center justify-center py-6"><Loader2 className="size-5 animate-spin text-slate-500 dark:text-zinc-400" /></div>
           ) : (
             <>
               {records.length === 0 && !showForm && (
-                <p className="text-xs text-slate-500">No capital allowances recorded yet. Add business assets you&apos;ve purchased to claim tax relief.</p>
+                <p className="text-xs text-slate-500 dark:text-zinc-400">No capital allowances recorded yet. Add business assets you&apos;ve purchased to claim tax relief.</p>
               )}
               {records.map((r) => {
                 const type = ALLOWANCE_TYPES.find((t) => t.v === r.allowanceType);
@@ -191,8 +191,8 @@ export function CapitalAllowancesSection({ taxYear }: { taxYear: number }) {
                   <div key={r.id} className="rounded-lg border border-slate-200 p-3">
                     <div className="flex items-start justify-between">
                       <div>
-                        <p className="text-sm font-medium text-slate-800">{r.assetName}</p>
-                        <p className="text-xs text-slate-500">{type?.l ?? r.allowanceType}</p>
+                        <p className="text-sm font-medium text-slate-800 dark:text-zinc-200">{r.assetName}</p>
+                        <p className="text-xs text-slate-500 dark:text-zinc-400">{type?.l ?? r.allowanceType}</p>
                       </div>
                       <div className="flex items-center gap-1">
                         <Button variant="ghost" size="sm" onClick={() => startEdit(r)} icon={<Pencil className="size-3" />} />
@@ -201,21 +201,21 @@ export function CapitalAllowancesSection({ taxYear }: { taxYear: number }) {
                     </div>
                     <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
                       <div>
-                        <span className="text-slate-500">Original cost</span>
+                        <span className="text-slate-500 dark:text-zinc-400">Original cost</span>
                         <br />
                         <span className="font-medium">{formatPenceAsGBP(r.originalCostPence)}</span>
                       </div>
                       <div>
-                        <span className="text-slate-500">Pool value</span>
+                        <span className="text-slate-500 dark:text-zinc-400">Pool value</span>
                         <br />
                         <span className="font-medium">{formatPenceAsGBP(r.poolValuePence)}</span>
                       </div>
                       <div>
-                        <span className="text-slate-500">Claim</span>
+                        <span className="text-slate-500 dark:text-zinc-400">Claim</span>
                         <br />
-                        <span className="font-medium text-primary-700">{formatPenceAsGBP(r.claimAmountPence)}</span>
+                        <span className="font-medium text-primary-700 dark:text-primary-400">{formatPenceAsGBP(r.claimAmountPence)}</span>
                         <br />
-                        <span className="text-[10px] text-slate-400">{wasOverridden ? "Manual override" : `Auto: ${claimDescription(r.allowanceType)}`}</span>
+                        <span className="text-[10px] text-slate-500 dark:text-zinc-400">{wasOverridden ? "Manual override" : `Auto: ${claimDescription(r.allowanceType)}`}</span>
                       </div>
                     </div>
                   </div>
@@ -223,7 +223,7 @@ export function CapitalAllowancesSection({ taxYear }: { taxYear: number }) {
               })}
               {showForm && (
                 <div className="rounded-lg border border-primary-200 bg-primary-50/30 p-3 space-y-3">
-                  <h4 className="text-xs font-semibold text-slate-700">{editing ? "Edit" : "Add"} Capital Allowance</h4>
+                  <h4 className="text-xs font-semibold text-slate-700 dark:text-zinc-300">{editing ? "Edit" : "Add"} Capital Allowance</h4>
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-xs font-medium text-slate-600">Asset name</label>
@@ -232,7 +232,7 @@ export function CapitalAllowancesSection({ taxYear }: { taxYear: number }) {
                         value={form.assetName}
                         onChange={(e) => updateForm({ assetName: e.target.value })}
                         placeholder="e.g. Laptop, Van, Machinery"
-                        className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                        className="h-9 w-full rounded-lg border border-slate-500 bg-white px-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                       />
                     </div>
                     <div>
@@ -240,11 +240,11 @@ export function CapitalAllowancesSection({ taxYear }: { taxYear: number }) {
                       <select
                         value={form.allowanceType}
                         onChange={(e) => updateForm({ allowanceType: e.target.value })}
-                        className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                        className="h-9 w-full rounded-lg border border-slate-500 bg-white px-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                       >
                         {ALLOWANCE_TYPES.map((t) => <option key={t.v} value={t.v}>{t.l}</option>)}
                       </select>
-                      <p className="mt-0.5 text-[10px] text-slate-400">{typeInfo?.desc}</p>
+                      <p className="mt-0.5 text-[10px] text-slate-500 dark:text-zinc-400">{typeInfo?.desc}</p>
                     </div>
                     <div>
                       <label className="mb-1 block text-xs font-medium text-slate-600">Original cost</label>
@@ -262,7 +262,7 @@ export function CapitalAllowancesSection({ taxYear }: { taxYear: number }) {
                         placeholder="0.00"
                       />
                       {!isWdaType(form.allowanceType) && (
-                        <p className="mt-0.5 text-[10px] text-slate-400">Only used for Writing Down Allowance calculations</p>
+                        <p className="mt-0.5 text-[10px] text-slate-500 dark:text-zinc-400">Only used for Writing Down Allowance calculations</p>
                       )}
                     </div>
                     <div className="sm:col-span-2">
@@ -274,9 +274,9 @@ export function CapitalAllowancesSection({ taxYear }: { taxYear: number }) {
                           placeholder="0.00"
                         />
                       ) : (
-                        <div className="flex h-9 items-center rounded-lg border border-slate-200 bg-slate-50 px-3">
-                          <span className="text-sm font-medium text-slate-800">{formatPenceAsGBP(form.claimAmountPence)}</span>
-                          <span className="ml-2 text-[10px] text-slate-400">Auto: {claimDescription(form.allowanceType)}</span>
+                        <div className="flex h-9 items-center rounded-lg border border-slate-200 bg-slate-50 dark:bg-zinc-800 px-3">
+                          <span className="text-sm font-medium text-slate-800 dark:text-zinc-200">{formatPenceAsGBP(form.claimAmountPence)}</span>
+                          <span className="ml-2 text-[10px] text-slate-500 dark:text-zinc-400">Auto: {claimDescription(form.allowanceType)}</span>
                         </div>
                       )}
                       <label className="mt-1 flex items-center gap-2">
@@ -284,13 +284,13 @@ export function CapitalAllowancesSection({ taxYear }: { taxYear: number }) {
                           type="checkbox"
                           checked={overrideClaim}
                           onChange={toggleOverride}
-                          className="size-3.5 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                          className="size-3.5 rounded border-slate-500 text-primary-600 focus:ring-primary-500"
                         />
-                        <span className="text-[11px] text-slate-500">Manual override</span>
+                        <span className="text-[11px] text-slate-500 dark:text-zinc-400">Manual override</span>
                       </label>
                     </div>
                   </div>
-                  {error && <p className="text-xs text-red-600">{error}</p>}
+                  {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
                   <div className="flex gap-2">
                     <Button variant="primary" size="sm" onClick={handleSave} disabled={saving}>{saving ? "Saving..." : "Save"}</Button>
                     <Button variant="ghost" size="sm" onClick={() => setShowForm(false)}>Cancel</Button>

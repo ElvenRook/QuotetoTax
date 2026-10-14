@@ -117,7 +117,7 @@ export function ClientList() {
 
       <div className="mt-6 flex items-center gap-2">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" aria-hidden />
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted" aria-hidden />
           <Input
             aria-label="Search clients"
             placeholder="Search by name, company, email…"
@@ -178,17 +178,17 @@ export function ClientList() {
                 <Card className="p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-0.5" aria-label={c.companyName ? `${c.name} — ${c.companyName}` : c.name}>
+                      <div className="flex items-center gap-0.5" role="group" aria-label={c.companyName ? `${c.name} — ${c.companyName}` : c.name}>
                         {c.companyName ? (
                           <>
-                            <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-zinc-100">{c.name}</h3>
+                            <h2 className="truncate text-sm font-semibold text-slate-900 dark:text-zinc-100">{c.name}</h2>
                             <span className="ml-2 shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600 dark:bg-zinc-800 dark:text-zinc-400">{c.companyName}</span>
                           </>
                         ) : (
-                          <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-zinc-100">{c.name}</h3>
+                          <h2 className="truncate text-sm font-semibold text-slate-900 dark:text-zinc-100">{c.name}</h2>
                         )}
                       </div>
-                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500 dark:text-zinc-500">
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-text-muted">
                         {c.phone ? <span>{c.phone}</span> : null}
                         {c.email ? <span className="truncate max-w-[200px]">{c.email}</span> : null}
                         {c.city ? <span>{c.city}</span> : null}
@@ -202,7 +202,7 @@ export function ClientList() {
                     <Link href={`/quotations/new?client=${c.id}`} className="flex h-11 items-center gap-1.5 rounded px-2 text-xs font-medium text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100">
                       <FileText className="size-3.5" aria-hidden /> Quote
                     </Link>
-                    <button onClick={() => remove(c.id, c.name)} className="ml-auto flex h-11 items-center gap-1.5 rounded px-2 text-xs font-medium text-red-600 hover:bg-red-50">
+                    <button onClick={() => remove(c.id, c.name)} className="ml-auto flex h-11 items-center gap-1.5 rounded px-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50">
                       <Trash2 className="size-3.5" aria-hidden /> Delete
                     </button>
                   </div>
@@ -227,7 +227,7 @@ export function ClientList() {
             >
               Previous
             </button>
-            <p className="text-sm text-slate-500 dark:text-zinc-500" aria-live="polite">
+            <p className="text-sm text-text-muted" aria-live="polite">
               Page {page + 1} of {totalPages}
             </p>
             <button

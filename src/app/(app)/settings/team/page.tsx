@@ -10,13 +10,13 @@ export default function TeamPage() {
     <div>
       <Link
         href="/settings"
-        className="mb-4 inline-flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+        className="mb-4 inline-flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-slate-600 dark:text-zinc-400 hover:bg-slate-100 hover:text-slate-900"
       >
         <ArrowLeft className="size-4" aria-hidden />
         Back to settings
       </Link>
       <h1 className="text-xl font-semibold text-slate-900">Team management</h1>
-      <p className="mt-1 text-sm text-slate-500">
+      <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
         Manage team members and their roles.
       </p>
       <div className="mt-6 max-w-2xl">

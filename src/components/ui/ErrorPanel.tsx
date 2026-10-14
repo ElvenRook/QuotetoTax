@@ -32,7 +32,7 @@ export function ErrorPanel({
         </button>
       ) : null}
       {requestId ? (
-        <p className="text-xs text-slate-400 dark:text-zinc-500">
+        <p className="text-xs text-text-muted">
           Reference: <span className="font-mono">{requestId}</span>
         </p>
       ) : null}

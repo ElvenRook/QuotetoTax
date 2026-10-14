@@ -158,7 +158,7 @@ export function ClientForm({
 
       {customFields.length > 0 ? (
         <div className="space-y-4 border-t border-slate-100 pt-4 sm:col-span-2">
-          <h3 className="text-sm font-semibold text-slate-800">Extra details</h3>
+          <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Extra details</h2>
           {customFields.map((f) => (
             <Field key={f.id} label={f.name} htmlFor={`cf-${f.id}`} optional>
               <Input
@@ -175,8 +175,8 @@ export function ClientForm({
 
       {teams.length > 0 ? (
         <div className="space-y-3 border-t border-slate-100 pt-4 sm:col-span-2">
-          <h3 className="text-sm font-semibold text-slate-800">Team assignment</h3>
-          <p className="text-xs text-slate-500">
+          <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Team assignment</h2>
+          <p className="text-xs text-slate-500 dark:text-zinc-400">
             Assign this client to one or more teams. When a team is active, only clients assigned to that team are shown.
           </p>
           <div className="flex flex-wrap gap-2">
@@ -190,7 +190,7 @@ export function ClientForm({
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors",
                     selected
-                      ? "border-primary-300 bg-primary-50 text-primary-800"
+                      ? "border-primary-300 bg-primary-50 text-primary-800 dark:text-primary-300"
                       : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50",
                   )}
                 >
@@ -212,8 +212,8 @@ export function ClientForm({
           className="mt-0.5 size-4"
         />
         <span>
-          <span className="block text-sm font-medium text-slate-800">Stop payment chaser emails</span>
-          <span className="block text-xs text-slate-500">
+          <span className="block text-sm font-medium text-slate-800 dark:text-zinc-200">Stop payment chaser emails</span>
+          <span className="block text-xs text-slate-500 dark:text-zinc-400">
             Respects PECR/UK GDPR. When set, this client won&apos;t receive payment reminder (chaser) emails.
           </span>
         </span>
@@ -228,8 +228,8 @@ export function ClientForm({
           className="mt-0.5 size-4"
         />
         <span>
-          <span className="block text-sm font-medium text-slate-800">Stop reminder text messages</span>
-          <span className="block text-xs text-slate-500">
+          <span className="block text-sm font-medium text-slate-800 dark:text-zinc-200">Stop reminder text messages</span>
+          <span className="block text-xs text-slate-500 dark:text-zinc-400">
             When set, this client won&apos;t receive payment chasers, quote follow-ups or appointment reminders by SMS.
           </span>
         </span>
@@ -244,8 +244,8 @@ export function ClientForm({
           className="mt-0.5 size-4"
         />
         <span>
-          <span className="block text-sm font-medium text-slate-800">Enable client portal access</span>
-          <span className="block text-xs text-slate-500">
+          <span className="block text-sm font-medium text-slate-800 dark:text-zinc-200">Enable client portal access</span>
+          <span className="block text-xs text-slate-500 dark:text-zinc-400">
             When set, this client can sign in via a magic link to view their quotations, invoices and jobs.
           </span>
         </span>

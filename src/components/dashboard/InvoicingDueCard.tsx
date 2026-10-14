@@ -63,10 +63,10 @@ export function InvoicingDueCard({
           <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
             <ClipboardList className="size-5 text-primary-600" aria-hidden /> Time to invoice
           </h2>
-          <p className="text-sm text-slate-500">Accepted quotations with no job yet</p>
+          <p className="text-sm text-slate-500 dark:text-zinc-400">Accepted quotations with no job yet</p>
         </div>
 
-        <p className="mt-2 text-xs text-slate-500">
+        <p className="mt-2 text-xs text-slate-500 dark:text-zinc-400">
           Creates a job from the quotation, then generates the invoice from the job. You can add extra costs before sending.
         </p>
 
@@ -84,7 +84,7 @@ export function InvoicingDueCard({
                 className="min-w-0 flex-1 transition-opacity hover:opacity-80"
               >
                 <p className="truncate text-sm font-medium text-slate-900">{item.title || item.quoteNumber}</p>
-                <p className="truncate text-xs text-slate-500">
+                <p className="truncate text-xs text-slate-500 dark:text-zinc-400">
                   {item.quoteNumber}
                   {item.clientName ? ` · ${item.clientName}` : ""}
                   {item.completionDate ? ` · completed ${formatDate(item.completionDate)}` : ""}

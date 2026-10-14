@@ -235,7 +235,7 @@ export function XeroPeriodPush({ scope, taxYear, quarter, compact, className }: 
                   ? "text-red-600 dark:text-red-400"
                   : job.status === "completed_with_errors"
                     ? "text-amber-700 dark:text-amber-400"
-                    : "text-slate-500 dark:text-zinc-500",
+                    : "text-text-muted",
               )}
               data-testid="xero-period-push-status"
             >
@@ -252,7 +252,7 @@ export function XeroPeriodPush({ scope, taxYear, quarter, compact, className }: 
                   <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden />
                   <span className="min-w-0">
                     <span className="font-medium">{err.label}</span>
-                    <span className="text-slate-500 dark:text-zinc-500"> · {err.entity}</span>
+                    <span className="text-text-muted"> · {err.entity}</span>
                     <span className="block truncate" title={err.error}>
                       {err.error}
                     </span>
@@ -260,7 +260,7 @@ export function XeroPeriodPush({ scope, taxYear, quarter, compact, className }: 
                 </li>
               ))}
               {job.errors.length > 5 && (
-                <li className="text-xs text-slate-500 dark:text-zinc-500">
+                <li className="text-xs text-text-muted">
                   …and {job.errors.length - 5} more
                 </li>
               )}

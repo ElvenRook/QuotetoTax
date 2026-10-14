@@ -155,7 +155,7 @@ function SignInForm() {
       }
       footer={
         step === "twoFactor" ? undefined : (
-          <p className="text-center text-xs text-slate-400">
+          <p className="text-center text-xs text-slate-500 dark:text-zinc-400">
             Protected with two-factor authentication · Your data stays yours
           </p>
         )
@@ -187,8 +187,8 @@ function SignInForm() {
               Verify
             </Button>
           </form>
-          <p className="mt-6 text-center text-sm text-slate-500">
-            <button type="button" onClick={() => setStep("password")} className="font-medium text-primary-700 hover:underline">
+          <p className="mt-6 text-center text-sm text-slate-500 dark:text-zinc-400">
+            <button type="button" onClick={() => setStep("password")} className="font-medium text-primary-700 hover:underline dark:text-primary-400">
               Use a different account
             </button>
           </p>
@@ -198,7 +198,7 @@ function SignInForm() {
           <GoogleSignInButton next={next} className="mb-5" />
           <div className="mb-5 flex items-center gap-3" aria-hidden>
             <span className="h-px flex-1 bg-slate-200" />
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
+            <span className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-zinc-400">
               or continue with email
             </span>
             <span className="h-px flex-1 bg-slate-200" />
@@ -245,15 +245,15 @@ function SignInForm() {
             </Button>
           </form>
 
-          <p className="mt-4 text-center text-sm text-slate-500">
-            <Link href="/auth/forgot-password" className="font-medium text-primary-700 hover:underline">
+          <p className="mt-4 text-center text-sm text-slate-500 dark:text-zinc-400">
+            <Link href="/auth/forgot-password" className="font-medium text-primary-700 hover:underline dark:text-primary-400">
               Forgot your password?
             </Link>
           </p>
 
-          <p className="mt-4 text-center text-sm text-slate-500">
+          <p className="mt-4 text-center text-sm text-slate-500 dark:text-zinc-400">
             New here?{" "}
-            <Link href="/auth/signup" className="font-medium text-primary-700 hover:underline">
+            <Link href="/auth/signup" className="font-medium text-primary-700 hover:underline dark:text-primary-400">
               Create an account
             </Link>
           </p>

@@ -286,7 +286,7 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
   if (loading) {
     return (
       <Card className="flex items-center justify-center p-12">
-        <Spinner className="size-6 text-slate-400" />
+        <Spinner className="size-6 text-slate-500 dark:text-zinc-400" />
       </Card>
     );
   }
@@ -294,7 +294,7 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
   if (error && !title) {
     return (
       <Card className="p-6 text-center">
-        <p className="text-sm text-red-600">{error}</p>
+        <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
         <Button variant="secondary" className="mt-4" onClick={() => router.push("/credit-notes")}>
           Back to credit notes
         </Button>
@@ -308,7 +308,7 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-bold text-slate-900">{title || "Credit Note"}</h1>
-          <div className="mt-1 flex items-center gap-2 text-sm text-slate-500">
+          <div className="mt-1 flex items-center gap-2 text-sm text-slate-500 dark:text-zinc-400">
             <InvoiceStatusBadge status={status as InvoiceStatus} />
             {originalInvoiceNumber ? (
               <span>Ref: Invoice {originalInvoiceNumber}</span>
@@ -446,7 +446,7 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-sm font-medium text-emerald-600">
+                <span className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
                   {formatPenceAsGBP(
                     li.labourHours && li.labourHours > 0 && li.labourRatePencePerHour != null
                       ? Math.round(li.labourHours * li.labourRatePencePerHour)
@@ -456,11 +456,11 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
                   )}
                 </span>
                 {isDraft ? (
-                  <Button
+                  <Button aria-label="Remove line item"
                     variant="ghost"
                     size="sm"
                     onClick={() => removeLine(i)}
-                    className="text-slate-400 hover:text-red-500"
+                    className="text-slate-500 dark:text-zinc-400 hover:text-red-500"
                   >
                     <Trash2 className="size-4" aria-hidden />
                   </Button>
@@ -475,12 +475,12 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
           <div className="flex justify-end">
             <div className="w-64 space-y-1">
               <div className="flex justify-between text-sm">
-                <span className="text-slate-500">Net credit</span>
+                <span className="text-slate-500 dark:text-zinc-400">Net credit</span>
                 <span className="font-medium">{formatPenceAsGBP(netTotal)}</span>
               </div>
               <div className="flex justify-between border-t border-slate-200 pt-1 text-base font-bold">
-                <span className="text-emerald-600">Total credit</span>
-                <span className="text-emerald-600">{formatPenceAsGBP(netTotal)}</span>
+                <span className="text-emerald-700 dark:text-emerald-400">Total credit</span>
+                <span className="text-emerald-700 dark:text-emerald-400">{formatPenceAsGBP(netTotal)}</span>
               </div>
             </div>
           </div>
@@ -490,7 +490,7 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
       {/* Original invoice reference */}
       {originalInvoiceNumber ? (
         <Card className="p-4">
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-500 dark:text-zinc-400">
             This credit note references Invoice <span className="font-medium text-slate-900">{originalInvoiceNumber}</span>
             {originalIssuedAt ? ` (issued ${originalIssuedAt})` : ""}
           </p>
@@ -506,7 +506,7 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
       {!isDraft && creditNote ? (
         <Card className="p-4">
           <h3 className="text-sm font-semibold text-slate-900">Allocate to invoice</h3>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
             Apply this credit note&apos;s value against an outstanding invoice.
           </p>
 
@@ -515,10 +515,10 @@ export function CreditNoteEditor({ creditNoteId }: { creditNoteId: string }) {
               <p className="text-xs font-medium text-slate-600">Existing allocations:</p>
               <ul className="mt-1 space-y-1">
                 {creditNote.payments.map((p) => (
-                  <li key={p.id} className="flex items-center gap-2 text-xs text-slate-500">
+                  <li key={p.id} className="flex items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
                     <span className="font-mono">{p.reference}</span>
                     <span>{formatPenceAsGBP(Math.abs(Number(p.amountPence)))}</span>
-                    <span className="text-slate-400">via {p.method}</span>
+                    <span className="text-slate-500 dark:text-zinc-400">via {p.method}</span>
                   </li>
                 ))}
               </ul>

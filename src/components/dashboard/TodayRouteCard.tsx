@@ -42,7 +42,7 @@ export function TodayRouteCard({ className }: { className?: string }) {
           </div>
           <div>
             <h3 className="text-sm font-semibold text-slate-900">Today&apos;s Route</h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-zinc-400">
               {loading ? "Loading..." : data ? `${data.count} stop${data.count !== 1 ? "s" : ""}` : ""}
             </p>
           </div>
@@ -67,10 +67,10 @@ export function TodayRouteCard({ className }: { className?: string }) {
                 {i + 1}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium text-slate-800">{stop.label}</p>
-                <p className="truncate text-xs text-slate-500">{stop.address}</p>
+                <p className="truncate font-medium text-slate-800 dark:text-zinc-200">{stop.label}</p>
+                <p className="truncate text-xs text-slate-500 dark:text-zinc-400">{stop.address}</p>
               </div>
-              <span className="shrink-0 text-xs text-slate-400">{stop.quoteNumber}</span>
+              <span className="shrink-0 text-xs text-slate-500 dark:text-zinc-400">{stop.quoteNumber}</span>
             </div>
           ))}
         </div>
@@ -78,7 +78,7 @@ export function TodayRouteCard({ className }: { className?: string }) {
 
       {loading ? (
         <div className="mt-3 flex justify-center py-4">
-          <Loader2 className="size-5 animate-spin text-slate-400" />
+          <Loader2 className="size-5 animate-spin text-slate-500 dark:text-zinc-400" />
         </div>
       ) : null}
     </Card>

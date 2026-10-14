@@ -69,7 +69,7 @@ export function InvoiceInterestPanel({ invoice }: { invoice: InvoiceDto }) {
             <span>Fixed compensation</span>
             <span className="font-medium">{formatPenceAsGBP(data.compensationPence)}</span>
           </div>
-          <p className="border-t border-amber-200 pt-2 text-xs text-amber-700">
+          <p className="border-t border-amber-200 pt-2 text-xs text-amber-700 dark:text-amber-400">
             Add these to the reminder letter and claim before pursuing. Figures are indicative; seek advice for a formal claim.
           </p>
         </div>

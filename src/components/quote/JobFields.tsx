@@ -37,7 +37,7 @@ export function JobFields({
       </Field>
 
       <div className="sm:col-span-2">
-        <h3 className="mb-3 text-sm font-medium text-slate-700">Site &amp; timing details</h3>
+        <h3 className="mb-3 text-sm font-medium text-slate-700 dark:text-zinc-300">Site &amp; timing details</h3>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Site address line 1" htmlFor="site-a1" className="sm:col-span-2">
             <Input id="site-a1" value={quote.siteAddressLine1 ?? ""} onChange={(e) => onPatch({ siteAddressLine1: e.target.value || null })} placeholder="e.g. 12 High Street" required />

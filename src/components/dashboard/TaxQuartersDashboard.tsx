@@ -256,7 +256,7 @@ export function TaxQuartersDashboard() {
       {/* ---- Quarter timeline ---- */}
       <Card>
         <div className="px-4 py-3 border-b border-slate-100">
-          <h2 className="text-sm font-semibold text-slate-800">Quarter Timeline</h2>
+          <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Quarter Timeline</h2>
         </div>
         <div className="p-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -281,7 +281,7 @@ export function TaxQuartersDashboard() {
                     </span>
                     <span className={cn("size-2.5 rounded-full", STATUS_DOT_COLORS[q.status] ?? "bg-slate-300")} />
                   </div>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
                     {new Date(q.startDate).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} –{" "}
                     {new Date(q.endDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                   </p>
@@ -289,7 +289,7 @@ export function TaxQuartersDashboard() {
                     <span className={cn("text-sm font-semibold", q.netPence >= 0 ? "text-slate-900" : "text-red-700")}>
                       {formatPenceAsGBP(q.netPence)}
                     </span>
-                    <span className="text-xs text-slate-400">net</span>
+                    <span className="text-xs text-slate-500 dark:text-zinc-400">net</span>
                   </div>
                   {meta && (
                     <span className={cn("mt-2 inline-block w-fit rounded-full px-2 py-0.5 text-[10px] font-medium", STATUS_COLORS[meta.status] ?? "bg-slate-100 text-slate-700")}>
@@ -307,16 +307,16 @@ export function TaxQuartersDashboard() {
       {ytd && (
         <div className="grid gap-4 sm:grid-cols-3">
           <Card className="p-4">
-            <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Income</p>
+            <p className="text-xs font-medium text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Total Income</p>
             <p className="mt-1 text-2xl font-bold text-slate-900">{formatPenceAsGBP(ytd.totalIncomePence)}</p>
           </Card>
           <Card className="p-4">
-            <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Expenses</p>
+            <p className="text-xs font-medium text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Total Expenses</p>
             <p className="mt-1 text-2xl font-bold text-slate-900">{formatPenceAsGBP(ytd.totalExpensesPence)}</p>
           </Card>
           <Card className={cn("p-4", ytd.totalNetPence < 0 && "border-red-200 bg-red-50")}>
-            <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Net Profit/Loss</p>
-            <p className={cn("mt-1 text-2xl font-bold", ytd.totalNetPence >= 0 ? "text-green-700" : "text-red-700")}>
+            <p className="text-xs font-medium text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Net Profit/Loss</p>
+            <p className={cn("mt-1 text-2xl font-bold", ytd.totalNetPence >= 0 ? "text-green-700 dark:text-green-400" : "text-red-700")}>
               {ytd.totalNetPence >= 0 ? <TrendingUp className="inline size-5 mr-1" aria-hidden /> : <TrendingDown className="inline size-5 mr-1" aria-hidden />}
               {formatPenceAsGBP(ytd.totalNetPence)}
             </p>
@@ -328,7 +328,7 @@ export function TaxQuartersDashboard() {
       {selectedQuarter && (
         <Card>
           <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
-            <h2 className="text-sm font-semibold text-slate-800">
+            <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">
               {QUARTER_LABELS[selectedQuarter.quarter - 1]} Detail
             </h2>
             <div className="flex flex-wrap items-center gap-2">
@@ -349,7 +349,7 @@ export function TaxQuartersDashboard() {
           </div>
           <div className="p-4 space-y-4">
             {/* Quarter meta */}
-            <div className="flex flex-wrap items-center gap-3 text-sm text-slate-500">
+            <div className="flex flex-wrap items-center gap-3 text-sm text-slate-500 dark:text-zinc-400">
               <span>
                 {new Date(selectedQuarter.startDate).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} –{" "}
                 {new Date(selectedQuarter.endDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
@@ -365,16 +365,16 @@ export function TaxQuartersDashboard() {
             {/* Financial summary */}
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-lg bg-slate-50 p-3">
-                <p className="text-xs font-medium text-slate-500">Income</p>
+                <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Income</p>
                 <p className="mt-0.5 text-lg font-semibold text-slate-900">{formatPenceAsGBP(selectedQuarter.incomePence)}</p>
               </div>
               <div className="rounded-lg bg-slate-50 p-3">
-                <p className="text-xs font-medium text-slate-500">Expenses</p>
+                <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Expenses</p>
                 <p className="mt-0.5 text-lg font-semibold text-slate-900">{formatPenceAsGBP(selectedQuarter.totalExpensesPence)}</p>
               </div>
               <div className={cn("rounded-lg p-3", selectedQuarter.netPence >= 0 ? "bg-green-50" : "bg-red-50")}>
-                <p className="text-xs font-medium text-slate-500">Net</p>
-                <p className={cn("mt-0.5 text-lg font-semibold", selectedQuarter.netPence >= 0 ? "text-green-700" : "text-red-700")}>
+                <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Net</p>
+                <p className={cn("mt-0.5 text-lg font-semibold", selectedQuarter.netPence >= 0 ? "text-green-700 dark:text-green-400" : "text-red-700")}>
                   {formatPenceAsGBP(selectedQuarter.netPence)}
                 </p>
               </div>
@@ -383,11 +383,11 @@ export function TaxQuartersDashboard() {
             {/* Expense breakdown by HMRC category */}
             {selectedQuarter.expenseCategories.length > 0 && (
               <div>
-                <h3 className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">Expense Breakdown</h3>
+                <h3 className="text-xs font-medium text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-2">Expense Breakdown</h3>
                 <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
                   {selectedQuarter.expenseCategories.map((cat) => (
                     <div key={cat.hmrcCategoryId} className="flex items-center justify-between px-3 py-2">
-                      <span className="text-sm text-slate-700">{cat.hmrcCategoryName}</span>
+                      <span className="text-sm text-slate-700 dark:text-zinc-300">{cat.hmrcCategoryName}</span>
                       <span className="text-sm font-medium text-slate-900">{formatPenceAsGBP(cat.amountPence)}</span>
                     </div>
                   ))}
@@ -397,7 +397,7 @@ export function TaxQuartersDashboard() {
 
             {/* Manual Xero period push — the one button that sends this quarter to Xero */}
             <div className="border-t border-slate-100 pt-4">
-              <p className="mb-2 text-xs text-slate-500 dark:text-zinc-500">
+              <p className="mb-2 text-xs text-text-muted">
                 Send this quarter&apos;s invoices, payments, bills and expenses to Xero in one batch — then file it there.
               </p>
               <XeroPeriodPush
@@ -414,22 +414,22 @@ export function TaxQuartersDashboard() {
       {downloads.length > 0 && (
         <Card>
           <div className="px-4 py-3 border-b border-slate-100">
-            <h2 className="text-sm font-semibold text-slate-800">Recent Downloads</h2>
+            <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Recent Downloads</h2>
           </div>
           <div className="divide-y divide-slate-100">
             {downloads.slice(0, 10).map((dl) => (
               <div key={dl.id} className="flex items-center justify-between px-4 py-2.5">
                 <div className="flex items-center gap-3 min-w-0">
-                  <FileText className="size-4 shrink-0 text-slate-400" aria-hidden />
+                  <FileText className="size-4 shrink-0 text-slate-500 dark:text-zinc-400" aria-hidden />
                   <div className="min-w-0">
-                    <p className="truncate text-sm text-slate-700">{dl.label}</p>
-                    <p className="text-xs text-slate-400">
+                    <p className="truncate text-sm text-slate-700 dark:text-zinc-300">{dl.label}</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400">
                       {dl.format === "flonancial" ? "flonancial" : "Generic"} CSV
                       {dl.quarter ? ` · ${QUARTER_LABELS[dl.quarter - 1]}` : " · YTD"}
                     </p>
                   </div>
                 </div>
-                <time className="shrink-0 text-xs text-slate-400" dateTime={new Date(dl.timestamp).toISOString()}>
+                <time className="shrink-0 text-xs text-slate-500 dark:text-zinc-400" dateTime={new Date(dl.timestamp).toISOString()}>
                   {new Date(dl.timestamp).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
                 </time>
               </div>

@@ -78,15 +78,15 @@ export function AssetRegisterPage() {
       {assets && assets.length > 0 && (
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Total assets</p>
+            <p className="text-xs font-medium text-text-muted">Total assets</p>
             <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{assets.length}</p>
           </Card>
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Total cost</p>
+            <p className="text-xs font-medium text-text-muted">Total cost</p>
             <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(totalCost)}</p>
           </Card>
           <Card className="px-4 py-3">
-            <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">Current value</p>
+            <p className="text-xs font-medium text-text-muted">Current value</p>
             <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(totalValue)}</p>
           </Card>
         </div>
@@ -136,14 +136,14 @@ export function AssetRegisterPage() {
                 >
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-slate-800 dark:text-zinc-200">{asset.name}</p>
-                    <p className="text-xs text-slate-500 dark:text-zinc-500">
+                    <p className="text-xs text-text-muted">
                       {asset.purchaseDate ? `Purchased ${formatDate(asset.purchaseDate)}` : "No purchase date"}
                       {asset.description ? ` · ${asset.description}` : ""}
                     </p>
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-medium text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(asset.purchaseCostPence)}</p>
-                    <p className="text-xs text-slate-500 dark:text-zinc-500">now {formatPenceAsGBP(asset.currentValuePence)}</p>
+                    <p className="text-xs text-text-muted">now {formatPenceAsGBP(asset.currentValuePence)}</p>
                   </div>
                   <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium", STATUS_STYLES[asset.status] ?? "bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300")}>
                     {asset.status.toLowerCase()}

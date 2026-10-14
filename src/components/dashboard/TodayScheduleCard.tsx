@@ -54,11 +54,11 @@ export function TodayScheduleCard({ className }: { className?: string }) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <div className="flex size-9 items-center justify-center rounded-lg bg-violet-50">
-            <CalendarDays className="size-5 text-violet-600" aria-hidden />
+            <CalendarDays className="size-5 text-violet-600 dark:text-violet-400" aria-hidden />
           </div>
           <div>
             <h3 className="text-sm font-semibold text-slate-900">Today&apos;s Schedule</h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-zinc-400">
               {loading ? "Loading..." : events ? `${events.length} event${events.length !== 1 ? "s" : ""}` : ""}
             </p>
           </div>

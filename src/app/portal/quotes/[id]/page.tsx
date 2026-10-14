@@ -55,7 +55,7 @@ export default async function PortalQuoteDetailPage({ params }: { params: Promis
   return (
     <div className="space-y-6">
       {/* Back link */}
-      <Link href="/portal/quotes" className="text-sm font-medium text-emerald-600 hover:text-emerald-700">
+      <Link href="/portal/quotes" className="text-sm font-medium text-emerald-700 hover:text-emerald-700">
         &larr; All quotations
       </Link>
 

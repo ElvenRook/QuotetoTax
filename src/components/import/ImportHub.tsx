@@ -247,7 +247,7 @@ function ImportCardItem({ card }: { card: ImportCard }) {
               {card.label}
             </h3>
             {isAvailable && (
-              <ExternalLink className="size-3.5 text-slate-400 opacity-0 transition-opacity group-hover:opacity-100 dark:text-zinc-500" />
+              <ExternalLink className="size-3.5 text-text-muted opacity-0 transition-opacity group-hover:opacity-100 dark:text-zinc-400" />
             )}
             {!isAvailable && (
               <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-zinc-800 dark:text-zinc-400">

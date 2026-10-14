@@ -32,7 +32,7 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
 
   return (
     <div>
-      <Link href="/clients" className="mb-3 inline-flex h-11 items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-900">
+      <Link href="/clients" className="mb-3 inline-flex h-11 items-center gap-1.5 text-sm font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-900">
         <ArrowLeft className="size-4" aria-hidden /> Back to clients
       </Link>
       <PageHeader title="Edit client" description={client.name} />
@@ -49,19 +49,19 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
 
         <div className="space-y-6">
           <Card className="p-5">
-            <h2 className="text-sm font-semibold text-slate-800">Invoices</h2>
+            <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Invoices</h2>
             <div className="mt-3 grid grid-cols-3 gap-3 text-center">
               <div className="rounded-lg bg-slate-50 p-3">
-                <p className="text-xs font-medium text-slate-500">Total</p>
+                <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Total</p>
                 <p className="mt-1 text-lg font-bold text-slate-900">{client.invoices.total}</p>
               </div>
               <div className="rounded-lg bg-slate-50 p-3">
-                <p className="text-xs font-medium text-slate-500">Outstanding</p>
-                <p className="mt-1 text-lg font-bold text-red-600">{formatPenceAsGBP(client.invoices.outstandingPence)}</p>
+                <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Outstanding</p>
+                <p className="mt-1 text-lg font-bold text-red-600 dark:text-red-400">{formatPenceAsGBP(client.invoices.outstandingPence)}</p>
               </div>
               <div className="rounded-lg bg-slate-50 p-3">
-                <p className="text-xs font-medium text-slate-500">Overdue</p>
-                <p className="mt-1 text-lg font-bold text-amber-600">{client.invoices.overdueCount}</p>
+                <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Overdue</p>
+                <p className="mt-1 text-lg font-bold text-amber-700 dark:text-amber-400">{client.invoices.overdueCount}</p>
               </div>
             </div>
 
@@ -73,7 +73,7 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
                       <Link href={`/invoices/${inv.id}`} className="truncate text-sm font-medium text-slate-900 hover:text-blue-600">
                         {inv.invoiceNumber}
                       </Link>
-                      <p className="truncate text-xs text-slate-500">{inv.title}</p>
+                      <p className="truncate text-xs text-slate-500 dark:text-zinc-400">{inv.title}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <span className="text-sm font-semibold text-slate-900">{formatPenceAsGBP(inv.outstandingPence)}</span>
@@ -83,13 +83,13 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
                 ))}
               </ul>
             ) : (
-              <p className="mt-4 text-sm text-slate-500">No invoices yet.</p>
+              <p className="mt-4 text-sm text-slate-500 dark:text-zinc-400">No invoices yet.</p>
             )}
           </Card>
 
           {client.quotations.length > 0 ? (
             <Card className="p-5">
-              <h2 className="text-sm font-semibold text-slate-800">Recent quotations</h2>
+              <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Recent quotations</h2>
               <ul className="mt-3 divide-y divide-slate-100">
                 {client.quotations.map((q) => (
                   <li key={q.id} className="flex items-center justify-between gap-3 py-2.5">
@@ -97,7 +97,7 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
                       <Link href={`/quotations/${q.id}`} className="truncate text-sm font-medium text-slate-900 hover:text-blue-600">
                         {q.quoteNumber}
                       </Link>
-                      <p className="truncate text-xs text-slate-500">{q.title}</p>
+                      <p className="truncate text-xs text-slate-500 dark:text-zinc-400">{q.title}</p>
                     </div>
                     <StatusBadge status={q.status} />
                   </li>

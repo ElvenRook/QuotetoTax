@@ -53,15 +53,15 @@ type CalendarItem =
 
 // Solid, saturated chip colours — one per quote status plus violet for events.
 const STATUS_CHIP: Record<QuoteStatus, string> = {
-  DRAFT: "bg-slate-500",
-  SENT: "bg-sky-500",
-  ACCEPTED: "bg-emerald-500",
-  REJECTED: "bg-rose-500",
-  EXPIRED: "bg-amber-500",
-  ARCHIVED: "bg-slate-400",
+  DRAFT: "bg-slate-600",
+  SENT: "bg-sky-700",
+  ACCEPTED: "bg-emerald-700",
+  REJECTED: "bg-rose-700",
+  EXPIRED: "bg-amber-800",
+  ARCHIVED: "bg-slate-600",
 };
 
-const EVENT_CHIP = "bg-violet-500";
+const EVENT_CHIP = "bg-violet-600";
 
 const STATUS_BORDER: Record<QuoteStatus, string> = {
   DRAFT: "border-l-slate-400",
@@ -75,8 +75,8 @@ const STATUS_BORDER: Record<QuoteStatus, string> = {
 const EVENT_BORDER = "border-l-violet-500";
 
 const ASSIGNEE_COLORS = [
-  "bg-blue-500", "bg-emerald-500", "bg-amber-500", "bg-rose-500",
-  "bg-violet-500", "bg-cyan-500", "bg-pink-500", "bg-teal-500",
+  "bg-blue-600", "bg-emerald-700", "bg-amber-800", "bg-rose-700",
+  "bg-violet-600", "bg-cyan-700", "bg-pink-700", "bg-teal-700",
 ];
 
 function assigneeColor(id: string): string {
@@ -200,7 +200,7 @@ export function Calendar() {
                 type="button"
                 onClick={goToday}
                 aria-label="Go to today"
-                className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-white dark:bg-zinc-900 px-4 text-sm font-semibold text-primary-700 shadow-sm transition hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-white dark:bg-zinc-900 px-4 text-sm font-semibold text-primary-700 dark:text-primary-400 shadow-sm transition hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 <Sun className="size-4" aria-hidden />
                 Today
@@ -219,12 +219,12 @@ export function Calendar() {
 
         {/* Legend — solid colour pills */}
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">Legend</span>
-          <LegendChip className="bg-violet-500" label="Event" />
-          <LegendChip className="bg-slate-500" label="Draft" />
-          <LegendChip className="bg-sky-500" label="Sent" />
-          <LegendChip className="bg-emerald-500" label="Accepted" />
-          <LegendChip className="bg-amber-500" label="Expired" />
+          <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-text-muted">Legend</span>
+          <LegendChip className="bg-violet-600" label="Event" />
+          <LegendChip className="bg-slate-600" label="Draft" />
+          <LegendChip className="bg-sky-700" label="Sent" />
+          <LegendChip className="bg-emerald-700" label="Accepted" />
+          <LegendChip className="bg-amber-800" label="Expired" />
         </div>
 
         {loading && !items ? (
@@ -233,7 +233,7 @@ export function Calendar() {
           </div>
         ) : error ? (
           <div className="flex h-72 flex-col items-center justify-center gap-3">
-            <p role="alert" className="text-sm text-red-600">{error}</p>
+            <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>
             <Button
               variant="secondary"
               size="md"
@@ -256,7 +256,7 @@ export function Calendar() {
                       key={w}
                       className={cn(
                         "pb-1.5 text-center text-xs font-bold uppercase tracking-wide sm:text-[13px]",
-                        i >= 5 ? "text-violet-600" : "text-slate-500 dark:text-zinc-500",
+                        i >= 5 ? "text-violet-600 dark:text-violet-400" : "text-text-muted",
                       )}
                     >
                       <span className="hidden sm:inline">{w}</span>
@@ -285,7 +285,7 @@ className={cn(
                           "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-600",
                           day.inCurrentMonth
                             ? weekend
-                              ? "bg-violet-50/40"
+                              ? "bg-violet-50/40 dark:bg-violet-500/10"
                               : "bg-white dark:bg-zinc-900"
                             : "bg-slate-50 dark:bg-zinc-900/50",
                           isSelected
@@ -297,12 +297,12 @@ className={cn(
                         className={cn(
                           "text-sm font-bold",
                           day.isToday
-                            ? "flex size-6 items-center justify-center rounded-full bg-primary-600 text-white shadow-md ring-2 ring-primary-200"
+                            ? "flex size-6 items-center justify-center rounded-full bg-primary-600 text-white shadow-md ring-2 ring-primary-200 dark:bg-primary-700"
                             : day.inCurrentMonth
                               ? weekend
-                                ? "text-violet-700"
+                                ? "text-violet-700 dark:text-violet-300"
                                 : "text-slate-800 dark:text-zinc-200"
-                              : "text-slate-400 dark:text-zinc-500",
+                              : "text-text-muted",
                         )}
                       >
                         {day.dayOfMonth}
@@ -323,7 +323,7 @@ className={cn(
                           </span>
                         ))}
                         {hidden > 0 ? (
-                          <span className="px-1 text-[11px] font-bold text-primary-700">+{hidden} more</span>
+                          <span className="px-1 text-[11px] font-bold text-primary-700 dark:text-primary-400">+{hidden} more</span>
                         ) : null}
                       </div>
                     </button>
@@ -516,7 +516,7 @@ function DayPanel({
                 </div>
                 <div>
                   <label htmlFor="ev-end" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                    End date <span className="font-normal text-slate-400 dark:text-zinc-500">(optional)</span>
+                    End date <span className="font-normal text-text-muted">(optional)</span>
                   </label>
                   <Input
                     id="ev-end"
@@ -528,7 +528,7 @@ function DayPanel({
               </div>
               <div>
                 <label htmlFor="ev-notes" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                  Notes <span className="font-normal text-slate-400 dark:text-zinc-500">(optional)</span>
+                  Notes <span className="font-normal text-text-muted">(optional)</span>
                 </label>
                 <Textarea
                   id="ev-notes"
@@ -540,7 +540,7 @@ function DayPanel({
               {members.length > 0 ? (
                 <div>
                   <label htmlFor="ev-assignee" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                    Assign to <span className="font-normal text-slate-400 dark:text-zinc-500">(optional)</span>
+                    Assign to <span className="font-normal text-text-muted">(optional)</span>
                   </label>
                   <Select
                     id="ev-assignee"
@@ -554,7 +554,7 @@ function DayPanel({
                   </Select>
                 </div>
               ) : null}
-              {formError ? <p className="text-sm text-red-600">{formError}</p> : null}
+              {formError ? <p className="text-sm text-red-600 dark:text-red-400">{formError}</p> : null}
               <div className="flex gap-2">
                 <Button onClick={save} loading={saving} loadingLabel="Saving…">
                   {editing ? "Save changes" : "Add event"}
@@ -595,7 +595,7 @@ function DayPanel({
                       <div className="flex items-center gap-2">
                         <p className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900 dark:text-zinc-100">{item.title}</p>
                         {item.kind === "event" ? (
-                          <span className="rounded-full bg-violet-500 px-2 py-0.5 text-[10px] font-bold text-white">
+                          <span className="rounded-full bg-violet-600 px-2 py-0.5 text-[10px] font-bold text-white">
                             Event
                           </span>
                         ) : (
@@ -605,7 +605,7 @@ function DayPanel({
                         )}
                       </div>
                       {item.kind === "job" ? (
-                        <div className="mt-0.5 space-y-0.5 text-xs text-slate-500 dark:text-zinc-500">
+                        <div className="mt-0.5 space-y-0.5 text-xs text-text-muted">
                           <p className="truncate font-medium text-slate-600 dark:text-zinc-400">
                             {item.quoteNumber}
                             {item.clientName ? ` · ${item.clientName}` : ""}
@@ -619,7 +619,7 @@ function DayPanel({
                           ) : null}
                         </div>
                       ) : item.notes ? (
-                        <p className="mt-0.5 line-clamp-2 text-xs text-slate-500 dark:text-zinc-500">{item.notes}</p>
+                        <p className="mt-0.5 line-clamp-2 text-xs text-text-muted">{item.notes}</p>
                       ) : null}
                       {item.kind === "event" && item.assignedTo ? (
                         <div className="mt-1.5 flex items-center gap-1.5">
@@ -635,7 +635,7 @@ function DayPanel({
                     {item.kind === "job" ? (
                       <Link
                         href={`/quotations/${item.quotationId}`}
-                        className="inline-flex h-11 items-center rounded-lg px-3 text-xs font-semibold text-primary-700 hover:bg-primary-50"
+                        className="inline-flex h-11 items-center rounded-lg px-3 text-xs font-semibold text-primary-700 dark:text-primary-400 hover:bg-primary-50"
                       >
                         Open quote →
                       </Link>
@@ -645,7 +645,7 @@ function DayPanel({
                           type="button"
                           onClick={() => openEdit(item)}
                           aria-label="Edit event"
-                          className="inline-flex size-11 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-500 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
+                          className="inline-flex size-11 items-center justify-center rounded-lg text-text-muted hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
                         >
                           <Pencil className="size-4" aria-hidden />
                         </button>
@@ -653,7 +653,7 @@ function DayPanel({
                           type="button"
                           onClick={() => remove(item)}
                           aria-label="Delete event"
-                          className="inline-flex size-11 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-500 hover:bg-red-50 hover:text-red-600"
+                          className="inline-flex size-11 items-center justify-center rounded-lg text-text-muted hover:bg-red-50 hover:text-red-600"
                         >
                           {deletingId === item.id ? <Spinner className="size-4" /> : <Trash2 className="size-4" aria-hidden />}
                         </button>

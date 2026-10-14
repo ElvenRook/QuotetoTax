@@ -81,8 +81,8 @@ export function PaymentsPanel({
 
   return (
     <Card className={readOnly && invoice.status === "PAID" ? "border-emerald-200 bg-emerald-50/40 p-4 sm:p-6" : "p-4 sm:p-6"}>
-      <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-        <Banknote className={readOnly && invoice.status === "PAID" ? "size-4 text-emerald-600" : "size-4 text-primary-600"} aria-hidden /> Payments
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-zinc-200">
+        <Banknote className={readOnly && invoice.status === "PAID" ? "size-4 text-emerald-700 dark:text-emerald-400" : "size-4 text-primary-600"} aria-hidden /> Payments
       </h2>
       {invoice.status === "PAID" ? (
         <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-emerald-100/80 px-3 py-2 text-sm font-medium text-emerald-800">
@@ -90,7 +90,7 @@ export function PaymentsPanel({
           Paid in full{invoice.paidAt ? ` on ${formatDate(invoice.paidAt)}` : ""} — {formatPenceAsGBP(invoice.paidPence)}
         </p>
       ) : (
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
           {invoice.outstandingPence > 0
             ? `${formatPenceAsGBP(invoice.outstandingPence)} still outstanding — a payment of ${fullyCovered ? "or exceeding " : ""}${formatPenceAsGBP(invoice.outstandingPence)} marks it fully paid.`
             : "Fully paid."}
@@ -256,23 +256,23 @@ function PaymentRow({
     <li className="flex items-center justify-between gap-3 py-2.5">
       <div className="min-w-0">
         {clientLabel ? <p className="text-xs font-medium text-slate-600 truncate">{clientLabel}</p> : null}
-        <p className="text-sm font-medium text-slate-800">
+        <p className="text-sm font-medium text-slate-800 dark:text-zinc-200">
           {formatPenceAsGBP(Number(payment.amountPence))}
           {isCreditNoteAllocation ? (
-            <span className="ml-2 text-xs font-normal text-emerald-600">credit note allocation</span>
+            <span className="ml-2 text-xs font-normal text-emerald-700 dark:text-emerald-400">credit note allocation</span>
           ) : payment.method ? (
-            <span className="ml-2 text-xs font-normal text-slate-500">via {payment.method.replaceAll("_", " ").toLowerCase()}</span>
+            <span className="ml-2 text-xs font-normal text-slate-500 dark:text-zinc-400">via {payment.method.replaceAll("_", " ").toLowerCase()}</span>
           ) : null}
           {statusBadge(payment.status)}
         </p>
-        <p className="truncate text-xs text-slate-500">{formatDateTime(payment.receivedAt)}</p>
-        {payment.reference ? <p className="mt-0.5 text-xs text-slate-500">Ref: {payment.reference}</p> : null}
-        {payment.notes ? <p className="mt-0.5 text-xs text-slate-500">Note: {payment.notes}</p> : null}
-        {payment.chequeNumber ? <p className="mt-0.5 text-xs text-slate-500">Cheque #{payment.chequeNumber}</p> : null}
-        {payment.chequeDate ? <p className="mt-0.5 text-xs text-slate-500">Cheque date: {formatDate(payment.chequeDate)}</p> : null}
-        {payment.bounceReason ? <p className="mt-0.5 text-xs text-red-600">Bounce reason: {payment.bounceReason}</p> : null}
+        <p className="truncate text-xs text-slate-500 dark:text-zinc-400">{formatDateTime(payment.receivedAt)}</p>
+        {payment.reference ? <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">Ref: {payment.reference}</p> : null}
+        {payment.notes ? <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">Note: {payment.notes}</p> : null}
+        {payment.chequeNumber ? <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">Cheque #{payment.chequeNumber}</p> : null}
+        {payment.chequeDate ? <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">Cheque date: {formatDate(payment.chequeDate)}</p> : null}
+        {payment.bounceReason ? <p className="mt-0.5 text-xs text-red-600 dark:text-red-400">Bounce reason: {payment.bounceReason}</p> : null}
         {payment.paymentRef ? <p className="mt-0.5 text-xs font-medium text-slate-600">{payment.paymentRef}</p> : null}
-        {error ? <p className="text-xs text-red-600">{error}</p> : null}
+        {error ? <p className="text-xs text-red-600 dark:text-red-400">{error}</p> : null}
       </div>
       {readOnly ? null : (
         <div className="flex shrink-0 items-center gap-1">
@@ -282,7 +282,7 @@ function PaymentRow({
               type="button"
               onClick={() => void bounce()}
               disabled={actionBusy}
-              className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+              className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs text-slate-500 dark:text-zinc-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
               title="Mark as bounced (dishonoured)"
             >
               <AlertTriangle className="size-3.5" aria-hidden /> Bounce
@@ -293,7 +293,7 @@ function PaymentRow({
               type="button"
               onClick={() => void clear()}
               disabled={actionBusy}
-              className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs text-slate-500 hover:bg-emerald-50 hover:text-emerald-600 disabled:opacity-50"
+              className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs text-slate-500 dark:text-zinc-400 hover:bg-emerald-50 hover:text-emerald-600 disabled:opacity-50"
               title="Reinstate as cleared"
             >
               <RotateCcw className="size-3.5" aria-hidden /> Reinstate
@@ -303,7 +303,7 @@ function PaymentRow({
             type="button"
             onClick={() => void remove()}
             disabled={removing}
-            className="flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+            className="flex size-9 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
             aria-label={isCreditNoteAllocation ? "Remove credit note allocation" : "Delete payment"}
           >
             <Trash2 className="size-4" aria-hidden />

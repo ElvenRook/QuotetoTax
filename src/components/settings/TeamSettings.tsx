@@ -279,14 +279,14 @@ export function TeamSettings() {
       {canManage ? (
         <Card className="p-5 sm:p-6">
           <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-lg bg-primary-50 text-primary-700">
+            <div className="flex size-10 items-center justify-center rounded-lg bg-primary-50 text-primary-700 dark:text-primary-400">
               <UserPlus className="size-5" aria-hidden />
             </div>
             <div>
               <h2 className="text-base font-semibold text-slate-900">
                 Invite a team member
               </h2>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-slate-500 dark:text-zinc-400">
                 They will receive an email with instructions to join.
               </p>
             </div>
@@ -297,7 +297,7 @@ export function TeamSettings() {
               <p>{inviteSuccess}</p>
               {inviteLink ? (
                 <div className="mt-2">
-                  <p className="text-xs text-green-600">Share this link with the invitee (valid for 48 hours):</p>
+                  <p className="text-xs text-green-700 dark:text-green-400">Share this link with the invitee (valid for 48 hours):</p>
                   <div className="mt-1 flex items-center gap-2">
                     <input
                       readOnly
@@ -334,7 +334,7 @@ export function TeamSettings() {
                 id="invite-role"
                 value={inviteRole}
                 onChange={(e) => setInviteRole(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 shadow-sm transition-colors hover:border-slate-400 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600/20 min-h-[44px] dark:bg-zinc-900 dark:text-zinc-100 dark:border-zinc-700 dark:hover:border-zinc-600 dark:focus:border-primary-500 dark:focus:ring-primary-500/20"
+                className="w-full rounded-lg border border-slate-500 bg-white px-3 py-2.5 text-base text-slate-900 shadow-sm transition-colors hover:border-slate-600 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600/20 min-h-[44px] dark:bg-zinc-900 dark:text-zinc-100 dark:border-zinc-500 dark:hover:border-zinc-400 dark:focus:border-primary-500 dark:focus:ring-primary-500/20"
               >
                 <option value="member">Member</option>
                 <option value="admin">Admin</option>
@@ -363,21 +363,21 @@ export function TeamSettings() {
 
       <Card className="p-5 sm:p-6">
         <div className="flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-lg bg-primary-50 text-primary-700">
+          <div className="flex size-10 items-center justify-center rounded-lg bg-primary-50 text-primary-700 dark:text-primary-400">
             <Users className="size-5" aria-hidden />
           </div>
           <div>
             <h2 className="text-base font-semibold text-slate-900">
               Team members
             </h2>
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-slate-500 dark:text-zinc-400">
               {members.length} member{members.length !== 1 ? "s" : ""}
             </p>
           </div>
         </div>
 
         {members.length === 0 ? (
-          <p className="mt-4 text-sm text-slate-500">No members found.</p>
+          <p className="mt-4 text-sm text-slate-500 dark:text-zinc-400">No members found.</p>
         ) : (
           <ul className="mt-5 divide-y divide-slate-100">
             {members.map((member) => {
@@ -405,20 +405,20 @@ export function TeamSettings() {
                         {memberUser.name || "Unnamed"}
                       </p>
                       {isCurrentUser ? (
-                        <span className="text-xs text-slate-400">(you)</span>
+                        <span className="text-xs text-slate-500 dark:text-zinc-400">(you)</span>
                       ) : null}
                       <RoleBadge role={member.role} />
                       {matchedPresetId !== "custom" && perms.length > 0 ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-primary-50 px-2 py-0.5 text-[10px] font-medium text-primary-700">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-primary-50 px-2 py-0.5 text-[10px] font-medium text-primary-700 dark:text-primary-400">
                           <Sparkles className="size-2.5" aria-hidden />
                           {RBAC_PRESETS.find((p) => p.id === matchedPresetId)?.label ?? matchedPresetId}
                         </span>
                       ) : null}
                     </div>
-                    <p className="mt-0.5 truncate text-sm text-slate-500">
+                    <p className="mt-0.5 truncate text-sm text-slate-500 dark:text-zinc-400">
                       {memberUser.email}
                     </p>
-                    <p className="mt-0.5 text-xs text-slate-400">
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">
                       Joined{" "}
                       {new Date(member.createdAt).toLocaleDateString("en-GB", {
                         day: "numeric",
@@ -438,12 +438,12 @@ export function TeamSettings() {
                               void changeRole(member.id, e.target.value)
                             }
                             disabled={isUpdating}
-                            className="h-9 appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:border-slate-300 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600/20 disabled:opacity-50 dark:bg-zinc-900 dark:text-zinc-300 dark:border-zinc-700 dark:hover:border-zinc-600"
+                            className="h-9 appearance-none rounded-lg border border-slate-500 bg-white pl-3 pr-8 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:border-slate-600 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600/20 disabled:opacity-50 dark:bg-zinc-900 dark:text-zinc-300 dark:border-zinc-500 dark:hover:border-zinc-400"
                           >
                             <option value="admin">Admin</option>
                             <option value="member">Member</option>
                           </select>
-                          <ChevronDown className="pointer-events-none absolute right-2 top-1/2 size-3 -translate-y-1/2 text-slate-400" />
+                          <ChevronDown className="pointer-events-none absolute right-2 top-1/2 size-3 -translate-y-1/2 text-slate-500 dark:text-zinc-400" />
                         </div>
                       ) : null}
                       {canEditPerms ? (
@@ -457,7 +457,7 @@ export function TeamSettings() {
                               if (!expanded) void loadPermissions(member.userId);
                               setPermissionsExpanded(expanded ? null : member.userId);
                             }}
-                            className="text-slate-600 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                            className="text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800"
                             aria-label={`Permissions for ${memberUser.name || memberUser.email}`}
                           >
                             <Shield className="size-4" />
@@ -483,7 +483,7 @@ export function TeamSettings() {
                                       className={cn(
                                         "rounded-md px-2 py-1 text-[10px] font-medium transition-colors",
                                         matchedPresetId === preset.id
-                                          ? "bg-primary-100 text-primary-700 ring-1 ring-primary-300"
+                                          ? "bg-primary-100 text-primary-700 dark:text-primary-300 ring-1 ring-primary-300"
                                           : "bg-white text-slate-600 hover:bg-slate-100 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700",
                                       )}
                                       title={preset.description}
@@ -498,7 +498,7 @@ export function TeamSettings() {
                               <div className="max-h-64 overflow-y-auto space-y-3">
                                 {PERMISSION_GROUPS.map((group) => (
                                   <div key={group.label}>
-                                    <p className="mb-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wider dark:text-zinc-500">
+                                    <p className="mb-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wider dark:text-zinc-400">
                                       {group.label}
                                     </p>
                                     <div className="space-y-0.5">
@@ -513,7 +513,7 @@ export function TeamSettings() {
                                                 const next = togglePermission(perms, perm);
                                                 setMemberPermissions((prev) => ({ ...prev, [member.userId]: next }));
                                               }}
-                                              className="size-3.5 rounded border-slate-300 text-primary-600 focus:ring-primary-600/20 dark:border-zinc-600"
+                                              className="size-3.5 rounded border-slate-500 text-primary-600 focus:ring-primary-600/20 dark:border-zinc-500"
                                             />
                                             <span className="text-xs text-slate-600 dark:text-zinc-400">{perm}</span>
                                           </label>
@@ -525,7 +525,7 @@ export function TeamSettings() {
 
                                 {/* Visibility section */}
                                 <div>
-                                  <p className="mb-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wider dark:text-zinc-500">
+                                  <p className="mb-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wider dark:text-zinc-400">
                                     {VISIBILITY_GROUP.label}
                                   </p>
                                   <div className="space-y-0.5">
@@ -541,7 +541,7 @@ export function TeamSettings() {
                                               const next = togglePermission(perms, perm);
                                               setMemberPermissions((prev) => ({ ...prev, [member.userId]: next }));
                                             }}
-                                            className="size-3.5 rounded border-slate-300 text-primary-600 focus:ring-primary-600/20 dark:border-zinc-600"
+                                            className="size-3.5 rounded border-slate-500 text-primary-600 focus:ring-primary-600/20 dark:border-zinc-500"
                                           />
                                           <span className="text-xs text-slate-600 dark:text-zinc-400">{label}</span>
                                         </label>
@@ -574,7 +574,7 @@ export function TeamSettings() {
                           loading={isRemovingMember}
                           loadingLabel=""
                           onClick={() => void removeMember(member)}
-                          className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                          className="text-red-600 dark:text-red-400 hover:bg-red-50 hover:text-red-700 dark:hover:text-red-300"
                           aria-label={`Remove ${memberUser.name || memberUser.email}`}
                         >
                           <Trash2 className="size-4" aria-hidden />
@@ -599,7 +599,7 @@ export function TeamSettings() {
               <h2 className="text-base font-semibold text-slate-900">
                 Pending invitations
               </h2>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-slate-500 dark:text-zinc-400">
                 {invitations.length} invitation{invitations.length !== 1 ? "s" : ""} awaiting response
               </p>
             </div>
@@ -613,7 +613,7 @@ export function TeamSettings() {
                 <li key={inv.id} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-slate-900">{inv.email}</p>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
                       <RoleBadge role={inv.role} />
                       <span className="inline-flex items-center gap-1">
                         <Clock className="size-3" aria-hidden />
@@ -629,7 +629,7 @@ export function TeamSettings() {
                     variant="ghost"
                     size="sm"
                     onClick={() => void cancelInvitation(inv.id)}
-                    className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                    className="text-red-600 dark:text-red-400 hover:bg-red-50 hover:text-red-700 dark:hover:text-red-300"
                   >
                     Cancel
                   </Button>

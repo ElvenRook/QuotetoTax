@@ -121,7 +121,7 @@ export function CsvImportModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex size-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="flex size-9 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-slate-100 hover:text-slate-700"
             aria-label="Close"
           >
             <X className="size-5" />
@@ -147,7 +147,7 @@ export function CsvImportModal({
                 <Button variant="secondary" icon={<Upload className="size-4" />} onClick={() => fileInputRef.current?.click()}>
                   Choose CSV file
                 </Button>
-                <span className="text-sm text-slate-400">or</span>
+                <span className="text-sm text-slate-500 dark:text-zinc-400">or</span>
               </div>
 
               <div>
@@ -155,7 +155,7 @@ export function CsvImportModal({
                   <textarea
                     id="csvPaste"
                     rows={6}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+                    className="w-full rounded-lg border border-slate-500 px-3 py-2 text-sm font-mono"
                     placeholder="date,description,amount,category&#10;2026-04-10,Office paper,15.99,office&#10;2026-04-12,Fuel,45.00,travel"
                     onChange={(e) => handlePaste(e.target.value)}
                   />
@@ -180,7 +180,7 @@ export function CsvImportModal({
                   <p className="flex items-center gap-1.5 text-sm font-medium text-amber-800">
                     <AlertTriangle className="size-4" /> {preview.errors.length} validation issue(s)
                   </p>
-                  <ul className="mt-1 text-xs text-amber-700">
+                  <ul className="mt-1 text-xs text-amber-700 dark:text-amber-400">
                     {preview.errors.slice(0, 5).map((err, i) => (
                       <li key={i}>Row {err.row}, {err.column}: {err.message}</li>
                     ))}
@@ -209,17 +209,17 @@ export function CsvImportModal({
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {preview.rows.slice(0, 50).map((row, i) => (
-                      <tr key={i} className="text-slate-700">
+                      <tr key={i} className="text-slate-700 dark:text-zinc-300">
                         <td className="px-3 py-1.5 whitespace-nowrap">{row.date}</td>
                         <td className="px-3 py-1.5 truncate max-w-[200px]">{row.description}</td>
                         <td className="px-3 py-1.5 text-right whitespace-nowrap">{row.amount}</td>
-                        <td className="px-3 py-1.5 text-slate-500">{row.category || "—"}</td>
+                        <td className="px-3 py-1.5 text-slate-500 dark:text-zinc-400">{row.category || "—"}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
                 {preview.rows.length > 50 && (
-                  <p className="px-3 py-2 text-xs text-slate-400">…and {preview.rows.length - 50} more rows</p>
+                  <p className="px-3 py-2 text-xs text-slate-500 dark:text-zinc-400">…and {preview.rows.length - 50} more rows</p>
                 )}
               </Card>
             </div>

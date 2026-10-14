@@ -69,7 +69,7 @@ export function ReminderHistory({ invoiceId }: { invoiceId: string }) {
   if (loading) {
     return (
       <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <div className="flex items-center gap-2 text-sm text-slate-500">
+        <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-zinc-400">
           <Clock className="size-4 animate-spin" aria-hidden />
           Loading reminders…
         </div>
@@ -82,14 +82,14 @@ export function ReminderHistory({ invoiceId }: { invoiceId: string }) {
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <h3 className="text-sm font-semibold text-slate-800">Payment Reminders</h3>
+      <h3 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Payment Reminders</h3>
 
       {error ? (
-        <p className="mt-2 text-xs text-red-600">{error}</p>
+        <p className="mt-2 text-xs text-red-600 dark:text-red-400">{error}</p>
       ) : null}
 
       {reminders.length === 0 ? (
-        <p className="mt-2 text-sm text-slate-500">No reminders scheduled for this invoice.</p>
+        <p className="mt-2 text-sm text-slate-500 dark:text-zinc-400">No reminders scheduled for this invoice.</p>
       ) : (
         <div className="mt-3 space-y-2">
           {activeReminders.map((r) => (
@@ -98,14 +98,14 @@ export function ReminderHistory({ invoiceId }: { invoiceId: string }) {
                 <p className="text-xs font-medium text-amber-800">
                   Active · {r.sentCount}/{r.maxReminders} sent
                 </p>
-                <p className="text-xs text-amber-600">
+                <p className="text-xs text-amber-700 dark:text-amber-400">
                   Next chaser: {formatDate(r.nextSendAt)}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => handleCancel(r.id)}
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-amber-600 hover:bg-amber-100 hover:text-amber-800"
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-amber-700 dark:text-amber-400 hover:bg-amber-100 hover:text-amber-800"
                 aria-label="Cancel reminder"
               >
                 <XCircle className="size-4" aria-hidden />

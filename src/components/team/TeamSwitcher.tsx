@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Users, Check, ChevronDown, Loader2, Globe } from "lucide-react";
 import { clientApi } from "@/lib/client-api";
 import { cn } from "@/lib/cn";
+import { useDropdownKeys } from "@/components/ui/use-dropdown-keys";
 
 interface Team {
   id: string;
@@ -26,6 +27,13 @@ export function TeamSwitcher() {
   const [switching, setSwitching] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const { onContainerKeyDown } = useDropdownKeys({
+    open,
+    setOpen,
+    containerRef: ref,
+    triggerRef,
+  });
 
   const loadTeams = useCallback(async () => {
     try {
@@ -82,8 +90,8 @@ export function TeamSwitcher() {
   if (loading) {
     return (
       <div className="flex items-center gap-2 px-3 py-2">
-        <Loader2 className="size-4 animate-spin text-slate-400 dark:text-zinc-500" />
-        <span className="text-xs text-slate-400 dark:text-zinc-500">Loading teams…</span>
+        <Loader2 className="size-4 animate-spin text-text-muted" />
+        <span className="text-xs text-text-muted">Loading teams…</span>
       </div>
     );
   }
@@ -91,10 +99,11 @@ export function TeamSwitcher() {
   if (teams.length === 0) return null;
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative" onKeyDown={onContainerKeyDown}>
       {/* Trigger */}
       <button
         type="button"
+        ref={triggerRef}
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -111,13 +120,13 @@ export function TeamSwitcher() {
           <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">
             {currentTeam?.name ?? "All Teams"}
           </p>
-          <p className="truncate text-xs text-slate-400 dark:text-zinc-500">
+          <p className="truncate text-xs text-text-muted">
             {currentTeam ? `${currentTeam.memberCount} member${currentTeam.memberCount !== 1 ? "s" : ""}` : "Viewing all"}
           </p>
         </div>
         <ChevronDown
           className={cn(
-            "size-4 shrink-0 text-slate-400 transition-transform dark:text-zinc-500",
+            "size-4 shrink-0 text-text-muted transition-transform dark:text-zinc-400",
             open && "rotate-180",
           )}
           aria-hidden
@@ -127,7 +136,7 @@ export function TeamSwitcher() {
       {/* Dropdown */}
       {open ? (
         <div
-          role="listbox"
+          role="listbox" aria-orientation="vertical"
           aria-label="Teams"
           className="absolute left-0 right-0 top-full z-40 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
         >
@@ -143,7 +152,7 @@ export function TeamSwitcher() {
                 "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors",
                 activeTeamId === null
                   ? "bg-primary-50 text-primary-800 dark:bg-primary-900/40 dark:text-primary-300"
-                  : "text-slate-700 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800",
+                  : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800",
               )}
             >
               <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-slate-100 dark:bg-zinc-800">
@@ -154,7 +163,7 @@ export function TeamSwitcher() {
                 <Check className="size-4 shrink-0 text-primary-600 dark:text-primary-400" aria-label="Active" />
               ) : null}
               {switching === "all" ? (
-                <Loader2 className="size-4 shrink-0 animate-spin text-slate-400 dark:text-zinc-500" />
+                <Loader2 className="size-4 shrink-0 animate-spin text-text-muted" />
               ) : null}
             </button>
 
@@ -173,7 +182,7 @@ export function TeamSwitcher() {
                     "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors",
                     isActive
                       ? "bg-primary-50 text-primary-800 dark:bg-primary-900/40 dark:text-primary-300"
-                      : "text-slate-700 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800",
+                      : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800",
                   )}
                 >
                   <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-slate-100 dark:bg-zinc-800">
@@ -181,7 +190,7 @@ export function TeamSwitcher() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{team.name}</span>
-                    <span className="block text-xs text-slate-400 dark:text-zinc-500">
+                    <span className="block text-xs text-text-muted">
                       {team.memberCount} member{team.memberCount !== 1 ? "s" : ""}
                     </span>
                   </div>
@@ -189,7 +198,7 @@ export function TeamSwitcher() {
                     <Check className="size-4 shrink-0 text-primary-600 dark:text-primary-400" aria-label="Active" />
                   ) : null}
                   {isSwitching ? (
-                    <Loader2 className="size-4 shrink-0 animate-spin text-slate-400 dark:text-zinc-500" />
+                    <Loader2 className="size-4 shrink-0 animate-spin text-text-muted" />
                   ) : null}
                 </button>
               );
@@ -213,6 +222,13 @@ export function TeamSwitcherMobile() {
   const [switching, setSwitching] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const { onContainerKeyDown } = useDropdownKeys({
+    open,
+    setOpen,
+    containerRef: ref,
+    triggerRef,
+  });
 
   const loadTeams = useCallback(async () => {
     try {
@@ -269,9 +285,10 @@ export function TeamSwitcherMobile() {
   }
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative" onKeyDown={onContainerKeyDown}>
       <button
         type="button"
+        ref={triggerRef}
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -287,7 +304,7 @@ export function TeamSwitcherMobile() {
         </span>
         <ChevronDown
           className={cn(
-            "size-3 shrink-0 text-slate-400 transition-transform dark:text-zinc-500",
+            "size-3 shrink-0 text-text-muted transition-transform dark:text-zinc-400",
             open && "rotate-180",
           )}
           aria-hidden
@@ -296,7 +313,7 @@ export function TeamSwitcherMobile() {
 
       {open ? (
         <div
-          role="listbox"
+          role="listbox" aria-orientation="vertical"
           aria-label="Teams"
           className="absolute right-0 top-full z-50 mt-1 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
         >
@@ -312,7 +329,7 @@ export function TeamSwitcherMobile() {
                 "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors",
                 activeTeamId === null
                   ? "bg-primary-50 text-primary-800 dark:bg-primary-900/40 dark:text-primary-300"
-                  : "text-slate-700 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800",
+                  : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800",
               )}
             >
               <Globe className="size-3.5 text-slate-500 dark:text-zinc-400" aria-hidden />
@@ -321,7 +338,7 @@ export function TeamSwitcherMobile() {
                 <Check className="size-4 shrink-0 text-primary-600 dark:text-primary-400" />
               ) : null}
               {switching === "all" ? (
-                <Loader2 className="size-4 shrink-0 animate-spin text-slate-400 dark:text-zinc-500" />
+                <Loader2 className="size-4 shrink-0 animate-spin text-text-muted" />
               ) : null}
             </button>
 
@@ -340,7 +357,7 @@ export function TeamSwitcherMobile() {
                     "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors",
                     isActive
                       ? "bg-primary-50 text-primary-800 dark:bg-primary-900/40 dark:text-primary-300"
-                      : "text-slate-700 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800",
+                      : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800",
                   )}
                 >
                   <Users className="size-3.5 text-slate-500 dark:text-zinc-400" aria-hidden />
@@ -349,7 +366,7 @@ export function TeamSwitcherMobile() {
                     <Check className="size-4 shrink-0 text-primary-600 dark:text-primary-400" />
                   ) : null}
                   {isSwitching ? (
-                    <Loader2 className="size-4 shrink-0 animate-spin text-slate-400 dark:text-zinc-500" />
+                    <Loader2 className="size-4 shrink-0 animate-spin text-text-muted" />
                   ) : null}
                 </button>
               );

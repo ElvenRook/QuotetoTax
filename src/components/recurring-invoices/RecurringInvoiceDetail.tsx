@@ -99,13 +99,13 @@ export function RecurringInvoiceDetailPage({ recurringInvoiceId }: { recurringIn
   }
 
   if (loading) {
-    return <Card className="flex items-center justify-center p-12"><Spinner className="size-6 text-slate-400" /></Card>;
+    return <Card className="flex items-center justify-center p-12"><Spinner className="size-6 text-slate-500 dark:text-zinc-400" /></Card>;
   }
 
   if (error && !recurring) {
     return (
       <Card className="p-6 text-center">
-        <p className="text-sm text-red-600">{error}</p>
+        <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
         <Button variant="secondary" className="mt-4" onClick={() => router.push("/recurring-invoices")}>Back</Button>
       </Card>
     );
@@ -121,7 +121,7 @@ export function RecurringInvoiceDetailPage({ recurringInvoiceId }: { recurringIn
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-bold text-slate-900">{recurring.title}</h1>
-          <div className="mt-1 flex items-center gap-2 text-sm text-slate-500">
+          <div className="mt-1 flex items-center gap-2 text-sm text-slate-500 dark:text-zinc-400">
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_STYLES[recurring.status]}`}>
               {recurring.status}
             </span>
@@ -144,7 +144,7 @@ export function RecurringInvoiceDetailPage({ recurringInvoiceId }: { recurringIn
               <Button variant="secondary" size="md" onClick={resume} disabled={busy}>
                 <Play className="mr-1.5 size-4" aria-hidden /> Resume
               </Button>
-              <Button variant="ghost" size="md" onClick={cancel} disabled={busy} className="text-slate-400 hover:text-red-500">
+              <Button variant="ghost" size="md" onClick={cancel} disabled={busy} className="text-slate-500 dark:text-zinc-400 hover:text-red-500">
                 <XCircle className="mr-1.5 size-4" aria-hidden /> Cancel
               </Button>
             </>
@@ -159,7 +159,7 @@ export function RecurringInvoiceDetailPage({ recurringInvoiceId }: { recurringIn
       <Card className="p-6">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Schedule</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">Schedule</p>
             <p className="mt-1 text-sm text-slate-900">
               {FREQ_LABELS[recurring.frequency]}
               {recurring.interval > 1 ? ` (every ${recurring.interval})` : ""}
@@ -167,38 +167,38 @@ export function RecurringInvoiceDetailPage({ recurringInvoiceId }: { recurringIn
             </p>
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Next run</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">Next run</p>
             <p className="mt-1 text-sm text-slate-900">{formatDate(recurring.nextRunAt)}</p>
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Start date</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">Start date</p>
             <p className="mt-1 text-sm text-slate-900">{formatDate(recurring.startAt)}</p>
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Invoices generated</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">Invoices generated</p>
             <p className="mt-1 text-sm text-slate-900">{recurring.generatedCount}</p>
           </div>
           {recurring.endAfterCount ? (
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">End after</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">End after</p>
               <p className="mt-1 text-sm text-slate-900">{recurring.endAfterCount} invoices</p>
             </div>
           ) : null}
           {recurring.endAt ? (
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">End date</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">End date</p>
               <p className="mt-1 text-sm text-slate-900">{formatDate(recurring.endAt)}</p>
             </div>
           ) : null}
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Remind before</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">Remind before</p>
             <p className="mt-1 text-sm text-slate-900">{recurring.remindDaysBefore} days</p>
           </div>
         </div>
         {recurring.description ? (
           <div className="mt-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Description</p>
-            <p className="mt-1 text-sm text-slate-700">{recurring.description}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">Description</p>
+            <p className="mt-1 text-sm text-slate-700 dark:text-zinc-300">{recurring.description}</p>
           </div>
         ) : null}
       </Card>
@@ -225,7 +225,7 @@ export function RecurringInvoiceDetailPage({ recurringInvoiceId }: { recurringIn
                       </span>
                       <p className="truncate text-sm font-medium text-slate-900">{li.description}</p>
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-500">
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">
                       {li.labourHours
                         ? `${li.labourHours} hrs × ${formatPenceAsGBP(li.labourRatePencePerHour ?? 0)}/hr`
                         : `${li.quantity} ${li.unit || "unit"}`}
@@ -236,7 +236,7 @@ export function RecurringInvoiceDetailPage({ recurringInvoiceId }: { recurringIn
                   <div className="text-right">
                     <span className="text-sm font-medium text-slate-900">{formatPenceAsGBP(subtotal)}</span>
                     {vatAmount > 0 ? (
-                      <span className="block text-xs text-slate-500">+ {formatPenceAsGBP(vatAmount)} VAT</span>
+                      <span className="block text-xs text-slate-500 dark:text-zinc-400">+ {formatPenceAsGBP(vatAmount)} VAT</span>
                     ) : null}
                   </div>
                 </div>
@@ -293,7 +293,7 @@ export function RecurringInvoiceDetailPage({ recurringInvoiceId }: { recurringIn
 
       {recurring.cancelledReason ? (
         <Card className="border-red-200 bg-red-50 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-red-600">Cancellation reason</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-red-600 dark:text-red-400">Cancellation reason</p>
           <p className="mt-1 text-sm text-red-700">{recurring.cancelledReason}</p>
         </Card>
       ) : null}

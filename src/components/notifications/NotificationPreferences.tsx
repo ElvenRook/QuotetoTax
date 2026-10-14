@@ -67,8 +67,8 @@ export function NotificationPreferences() {
   if (loading) {
     return (
       <div className="space-y-3">
-        <h3 className="text-sm font-semibold text-slate-800">Notification Preferences</h3>
-        <p className="text-sm text-slate-500">Loading…</p>
+        <h3 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Notification Preferences</h3>
+        <p className="text-sm text-slate-500 dark:text-zinc-400">Loading…</p>
       </div>
     );
   }
@@ -76,8 +76,8 @@ export function NotificationPreferences() {
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="text-sm font-semibold text-slate-800">Notification Preferences</h3>
-        <p className="mt-1 text-sm text-slate-500">
+        <h3 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Notification Preferences</h3>
+        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
           Choose which notifications you receive. All notifications are enabled by default.
         </p>
       </div>

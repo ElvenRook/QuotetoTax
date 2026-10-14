@@ -270,7 +270,7 @@ export function CsvImportPage({ config }: { config: ImportTypeConfig }) {
             onDrop={handleDrop}
             className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-8 transition-colors hover:border-primary-400 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-primary-600"
           >
-            <Upload className="mb-3 size-10 text-slate-400 dark:text-zinc-500" />
+            <Upload className="mb-3 size-10 text-text-muted" />
             <p className="mb-1 text-sm font-medium text-slate-700 dark:text-zinc-300">
               Drop a CSV file here, or
             </p>
@@ -371,7 +371,7 @@ export function CsvImportPage({ config }: { config: ImportTypeConfig }) {
       {status === "done" && result && (
         <Card className="space-y-4 p-6">
           <div className="flex items-center gap-3">
-            <CheckCircle2 className="size-8 text-green-600 dark:text-green-400" />
+            <CheckCircle2 className="size-8 text-green-700 dark:text-green-400" />
             <div>
               <h3 className="text-lg font-semibold text-slate-900 dark:text-zinc-100">
                 Import complete
@@ -429,7 +429,7 @@ export function CsvImportPage({ config }: { config: ImportTypeConfig }) {
         <Card className="space-y-4 p-6">
           <div className="flex items-center gap-3">
             {backgroundResult.status === "completed" ? (
-              <CheckCircle2 className="size-8 text-green-600 dark:text-green-400" />
+              <CheckCircle2 className="size-8 text-green-700 dark:text-green-400" />
             ) : (
               <AlertTriangle className="size-8 text-red-600 dark:text-red-400" />
             )}
@@ -517,12 +517,12 @@ function PreviewPanel({
       {/* Summary */}
       <Card className="flex flex-wrap items-center gap-4 p-4">
         <div className="flex items-center gap-2">
-          <FileSpreadsheet className="size-5 text-slate-400" />
+          <FileSpreadsheet className="size-5 text-slate-500 dark:text-zinc-400" />
           <span className="text-sm font-medium text-slate-700 dark:text-zinc-300">
             {preview.totalRows} row{preview.totalRows !== 1 ? "s" : ""} found
           </span>
         </div>
-        <span className="text-sm text-green-600 dark:text-green-400">
+        <span className="text-sm text-green-700 dark:text-green-400">
           {preview.validCount} valid
         </span>
         {preview.errorCount > 0 && (
@@ -543,7 +543,7 @@ function PreviewPanel({
               <span className="min-w-0 truncate text-xs text-slate-600 dark:text-zinc-400">
                 {m.header}
               </span>
-              <span className="text-xs text-slate-400">→</span>
+              <span className="text-xs text-slate-500 dark:text-zinc-400">→</span>
               <select
                 value={mapping[m.header] ?? ""}
                 onChange={(e) =>

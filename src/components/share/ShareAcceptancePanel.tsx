@@ -53,7 +53,7 @@ export function ShareAcceptancePanel({
       <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
         <div className="flex items-center gap-3">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-100">
-            <Check className="size-4 text-emerald-600" />
+            <Check className="size-4 text-emerald-700" />
           </div>
           <div>
             <p className="text-sm font-semibold text-emerald-800">This quotation has been accepted</p>
@@ -213,7 +213,7 @@ function AcceptanceForm({
   if (success?.type === "accepted") {
     return (
       <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center">
-        <Check className="mx-auto size-8 text-emerald-600" />
+        <Check className="mx-auto size-8 text-emerald-700" />
         <p className="mt-2 text-sm font-semibold text-emerald-800">Quotation signed and accepted</p>
         <p className="mt-1 text-xs text-emerald-700">
           Thank you, {name}. The signed PDF has been sent to the business.
@@ -225,7 +225,7 @@ function AcceptanceForm({
   if (success?.type === "declined") {
     return (
       <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-center">
-        <X className="mx-auto size-8 text-amber-600" />
+        <X className="mx-auto size-8 text-amber-700" />
         <p className="mt-2 text-sm font-semibold text-amber-800">Quotation declined</p>
         <p className="mt-1 text-xs text-amber-700">The business has been notified.</p>
       </div>
@@ -238,7 +238,7 @@ function AcceptanceForm({
         <button
           type="button"
           onClick={() => setMode("accept")}
-          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700"
+          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-700 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-800"
         >
           <Check className="size-4" />
           Sign &amp; Accept
@@ -246,7 +246,7 @@ function AcceptanceForm({
         <button
           type="button"
           onClick={() => setMode("decline")}
-          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-6 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-slate-500 bg-white px-6 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
         >
           <X className="size-4" />
           Decline
@@ -330,7 +330,7 @@ function AcceptanceForm({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Type your full name"
-                  className="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 focus:outline-none"
+                  className="block w-full rounded-lg border border-slate-500 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder:text-slate-500 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 focus:outline-none"
                   autoFocus
                 />
 
@@ -341,7 +341,7 @@ function AcceptanceForm({
                       type="checkbox"
                       checked={earlyStartConsent}
                       onChange={(e) => setEarlyStartConsent(e.target.checked)}
-                      className="mt-0.5 size-4 shrink-0 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+                      className="mt-0.5 size-4 shrink-0 rounded border-slate-500 text-emerald-700 focus:ring-emerald-600"
                     />
                     <span className="leading-snug">
                       I request that {businessName} begins work before the 14-day cancellation period ends. I understand
@@ -368,7 +368,7 @@ function AcceptanceForm({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Your name (optional)"
-                className="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-400 focus:ring-1 focus:ring-gray-400"
+                className="block w-full rounded-lg border border-slate-500 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder:text-slate-500 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
               />
               <label htmlFor="decline-reason" className="sr-only">
                 Reason
@@ -379,7 +379,7 @@ function AcceptanceForm({
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Reason for declining (optional)"
                 rows={3}
-                className="mt-2 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-400 focus:ring-1 focus:ring-gray-400"
+                className="mt-2 block w-full rounded-lg border border-slate-500 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder:text-slate-500 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
               />
             </div>
           )}
@@ -391,7 +391,7 @@ function AcceptanceForm({
               disabled={loading}
               className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-50 ${
                 mode === "accept"
-                  ? "bg-emerald-600 hover:bg-emerald-700"
+                  ? "bg-emerald-700 hover:bg-emerald-800"
                   : "bg-red-600 hover:bg-red-700"
               }`}
             >
@@ -417,7 +417,7 @@ function AcceptanceForm({
                 setEarlyStartConsent(false);
               }}
               disabled={loading}
-              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 disabled:opacity-50"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-500 bg-white px-4 py-2.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 disabled:opacity-50"
             >
               Cancel
             </button>

@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Plus, Search, FileText, Trash2, Pencil, Receipt, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
@@ -129,7 +130,7 @@ export function SupplierBillList() {
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative max-w-sm flex-1">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500 dark:text-zinc-400" />
           <Input
             placeholder="Search bills..."
             value={search}
@@ -144,8 +145,8 @@ export function SupplierBillList() {
               onClick={() => setStatusFilter(s)}
               className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors min-h-[44px] ${
                 statusFilter === s
-                  ? "bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-400"
-                  : "text-slate-600 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                  ? "bg-primary-100 text-primary-700 dark:text-primary-300 dark:bg-primary-900/40 dark:text-primary-400"
+                  : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800"
               }`}
             >
               {s ? STATUS_LABELS[s] : "All"}
@@ -157,7 +158,7 @@ export function SupplierBillList() {
       {/* Loading */}
       {loading && (
         <div className="flex items-center justify-center py-12">
-          <Loader2 className="size-6 animate-spin text-slate-400" />
+          <Loader2 className="size-6 animate-spin text-slate-500 dark:text-zinc-400" />
         </div>
       )}
 
@@ -185,12 +186,12 @@ export function SupplierBillList() {
               key={bill.id}
               className="group flex items-center justify-between gap-4 px-4 py-3 hover:bg-slate-50 dark:hover:bg-zinc-800/50"
             >
-              <div
+              <Link
+                href={`/supplier-bills/${bill.id}`}
                 className="min-w-0 cursor-pointer flex-1"
-                onClick={() => router.push(`/supplier-bills/${bill.id}`)}
               >
                 <div className="flex items-center gap-2">
-                  <FileText className="size-4 shrink-0 text-slate-400" />
+                  <FileText className="size-4 shrink-0 text-slate-500 dark:text-zinc-400" />
                   <p className="font-medium text-slate-900 dark:text-zinc-100 truncate">
                     {bill.billNumber}
                   </p>
@@ -203,14 +204,14 @@ export function SupplierBillList() {
                     {penceToInputString(bill.totalPence)}
                   </span>
                   {bill.isVatRegistered && bill.vatAmountPence > 0 && (
-                    <span className="text-green-600 dark:text-green-400">
+                    <span className="text-green-700 dark:text-green-400">
                       VAT {penceToInputString(bill.vatAmountPence)}
                     </span>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                <Button
+                    )}
+                  </div>
+                </Link>
+                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <Button aria-label={`Edit bill ${bill.billNumber}`}
                   variant="ghost"
                   size="sm"
                   onClick={() => router.push(`/supplier-bills/${bill.id}`)}
@@ -218,7 +219,7 @@ export function SupplierBillList() {
                 >
                   <Pencil className="size-4" />
                 </Button>
-                <Button
+                <Button aria-label={`Delete bill ${bill.billNumber}`}
                   variant="ghost"
                   size="sm"
                   onClick={() => handleDelete(bill.id, bill.billNumber)}

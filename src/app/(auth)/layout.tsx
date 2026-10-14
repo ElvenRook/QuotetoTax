@@ -81,7 +81,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
             </ul>
           </div>
 
-          <p className="relative text-xs text-white/60">
+          <p className="relative text-xs text-white/75">
             Protected by two-factor authentication · Your data stays yours
           </p>
         </aside>
@@ -94,10 +94,12 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
               <span className="text-lg font-semibold tracking-tight text-slate-900 dark:text-zinc-100">QuotetoTax</span>
             </div>
             {children}
-            <p className="mt-8 text-center text-xs text-slate-400 dark:text-zinc-500">
+            <p className="mt-8 text-center text-xs text-slate-500 dark:text-zinc-400">
               <Link href="/terms" className="hover:text-slate-600 dark:hover:text-zinc-300">Terms of Service</Link>
               {" · "}
               <Link href="/privacy" className="hover:text-slate-600 dark:hover:text-zinc-300">Privacy Policy</Link>
+              {" · "}
+              <Link href="/accessibility" className="hover:text-slate-600 dark:hover:text-zinc-300">Accessibility</Link>
             </p>
           </div>
         </section>

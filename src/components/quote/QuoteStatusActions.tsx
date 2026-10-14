@@ -218,7 +218,7 @@ export function QuoteStatusActions({ quote }: Props) {
         </Button>
       ) : null}
       {quote.status === "SENT" && followUpSchedule ? (
-        <p className="w-full text-xs text-slate-500" data-testid="followup-schedule-note">
+        <p className="w-full text-xs text-slate-500 dark:text-zinc-400" data-testid="followup-schedule-note">
           Automatic follow-up {followUpSchedule.sentCount}/{followUpSchedule.maxReminders} scheduled for{" "}
           {new Date(followUpSchedule.nextSendAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.
         </p>
@@ -240,7 +240,7 @@ export function QuoteStatusActions({ quote }: Props) {
           >
             Duplicate quotation
           </Button>
-          <p className="w-full text-xs text-slate-500">
+          <p className="w-full text-xs text-slate-500 dark:text-zinc-400">
             Archived quotations are kept on record — duplicate to start a fresh draft with the same content.
           </p>
         </>
@@ -257,7 +257,7 @@ export function QuoteStatusActions({ quote }: Props) {
           >
             Re-quote
           </Button>
-          <p className="w-full text-xs text-slate-500">
+          <p className="w-full text-xs text-slate-500 dark:text-zinc-400">
             {quote.status === "REJECTED"
               ? "Create a new draft linked to this rejected quotation — adjust price, description, or both."
               : "Create a new draft linked to this expired quotation — adjust price, description, or both, and resend."}
@@ -270,7 +270,7 @@ export function QuoteStatusActions({ quote }: Props) {
         </p>
       ) : null}
       {quote.status === "DRAFT" && quote.sentAt ? (
-        <p className="w-full text-xs text-slate-400">Previously sent — changing status records a new timestamp.</p>
+        <p className="w-full text-xs text-slate-500 dark:text-zinc-400">Previously sent — changing status records a new timestamp.</p>
       ) : null}
     </div>
   );

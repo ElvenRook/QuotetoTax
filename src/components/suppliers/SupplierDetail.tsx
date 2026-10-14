@@ -84,7 +84,7 @@ export function SupplierDetail({ supplierId }: SupplierDetailProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="size-6 animate-spin text-slate-400" />
+        <Loader2 className="size-6 animate-spin text-slate-500 dark:text-zinc-400" />
       </div>
     );
   }
@@ -187,7 +187,7 @@ export function SupplierDetail({ supplierId }: SupplierDetailProps) {
           value={form.notes ?? ""}
           onChange={(e) => update("notes", e.target.value || null)}
           rows={3}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800"
+          className="w-full rounded-lg border border-slate-500 px-3 py-2 text-sm dark:border-zinc-500 dark:bg-zinc-800"
           placeholder="Any notes about this supplier..."
         />
       </div>

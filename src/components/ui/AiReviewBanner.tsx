@@ -28,16 +28,16 @@ export function AiReviewBanner({ warningsJson, onReview }: AiReviewBannerProps) 
       </p>
       <ul className="mt-1.5 space-y-1">
         {warnings.map((w, i) => (
-          <li key={i} className="flex gap-1.5 text-xs text-amber-700">
+          <li key={i} className="flex gap-1.5 text-xs text-amber-700 dark:text-amber-400">
             <span aria-hidden>•</span>
             <span>{w}</span>
           </li>
         ))}
       </ul>
-      <p className="mt-1.5 text-xs text-amber-700">
+      <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-400">
         Nothing is sent to a client until you confirm you have checked the AI-drafted content.
       </p>
-      {error ? <p className="mt-2 text-xs text-red-600">{error}</p> : null}
+      {error ? <p className="mt-2 text-xs text-red-600 dark:text-red-400">{error}</p> : null}
       <Button
         size="md"
         variant="secondary"

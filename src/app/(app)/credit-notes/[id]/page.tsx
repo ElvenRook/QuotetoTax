@@ -19,7 +19,7 @@ export default async function CreditNotePage({ params }: { params: Promise<{ id:
 
   return (
     <div className="mx-auto max-w-6xl">
-      <Link href="/credit-notes" className="mb-3 inline-flex h-11 items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-900">
+      <Link href="/credit-notes" className="mb-3 inline-flex h-11 items-center gap-1.5 text-sm font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-900">
         <ArrowLeft className="size-4" aria-hidden /> Back to credit notes
       </Link>
       <CreditNoteEditor creditNoteId={creditNote.id} />

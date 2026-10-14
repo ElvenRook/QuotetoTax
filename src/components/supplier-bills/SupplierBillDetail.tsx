@@ -218,7 +218,7 @@ export function SupplierBillDetail({ billId }: { billId: string }) {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="size-6 animate-spin text-slate-400" />
+        <Loader2 className="size-6 animate-spin text-slate-500 dark:text-zinc-400" />
       </div>
     );
   }
@@ -378,7 +378,7 @@ export function SupplierBillDetail({ billId }: { billId: string }) {
         </div>
 
         {fieldErrors.lineItems && (
-          <p className="text-sm text-red-600">{fieldErrors.lineItems}</p>
+          <p className="text-sm text-red-600 dark:text-red-400">{fieldErrors.lineItems}</p>
         )}
 
         <div className="space-y-4">
@@ -395,7 +395,7 @@ export function SupplierBillDetail({ billId }: { billId: string }) {
                   <button
                     type="button"
                     onClick={() => removeLineItem(li.key)}
-                    className="text-slate-400 hover:text-red-500 dark:text-zinc-500 dark:hover:text-red-400 p-1"
+                    className="text-text-muted hover:text-red-500 dark:text-zinc-400 dark:hover:text-red-400 p-1"
                     aria-label={`Remove item ${idx + 1}`}
                   >
                     <Trash2 className="size-4" />

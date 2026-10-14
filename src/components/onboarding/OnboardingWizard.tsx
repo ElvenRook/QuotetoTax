@@ -82,7 +82,7 @@ function ProgressBar({ currentStep }: { currentStep: Step }) {
 
   return (
     <div className="mb-6">
-      <div className="mb-2 flex justify-between text-xs text-slate-500 dark:text-zinc-500">
+      <div className="mb-2 flex justify-between text-xs text-text-muted">
         <span>Step {currentIdx + 1} of {TOTAL_STEPS}</span>
         <span>{STEP_LABELS[currentStep]}</span>
       </div>
@@ -121,8 +121,8 @@ function NavButton({
       className={cn(
         "flex h-11 items-center gap-1 rounded-lg px-3 text-sm font-medium transition-colors",
         direction === "back"
-          ? "text-slate-500 dark:text-zinc-500 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
-          : "text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-200",
+          ? "text-text-muted hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
+          : "text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400 dark:hover:text-primary-200",
         disabled && "pointer-events-none opacity-40",
       )}
     >
@@ -180,7 +180,7 @@ function IntegrationsStep({
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Connect your tools</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-zinc-500">
+          <p className="mt-1 text-sm text-text-muted">
             Link your accounting software to import data. You can set this up later in Settings.
           </p>
         </div>
@@ -265,7 +265,7 @@ function ProviderInlineCard({
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-200"
+            className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400 dark:hover:text-primary-200"
           >
             {expanded ? "Cancel" : "Add credentials"}
           </button>
@@ -323,7 +323,7 @@ function ImportStep({
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Import your data</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-zinc-500">
+          <p className="mt-1 text-sm text-text-muted">
             Bring in existing clients, invoices, and more. You can do this anytime from the Import page.
           </p>
         </div>
@@ -336,7 +336,7 @@ function ImportStep({
             key={t.key}
             className="flex flex-col items-center gap-2 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 p-4 text-center"
           >
-            <t.icon className="size-5 text-slate-400 dark:text-zinc-500" aria-hidden />
+            <t.icon className="size-5 text-text-muted" aria-hidden />
             <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">{t.label}</span>
           </div>
         ))}
@@ -485,7 +485,7 @@ export function OnboardingWizard({ hasBusiness = false }: { hasBusiness?: boolea
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Add your first client</h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-zinc-500">
+            <p className="mt-1 text-sm text-text-muted">
               Optional — you can add clients any time. A phone number lets you share quotations on WhatsApp.
             </p>
           </div>
@@ -557,22 +557,22 @@ export function OnboardingWizard({ hasBusiness = false }: { hasBusiness?: boolea
           </div>
           <div>
             <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Welcome to QuotetoTax</h1>
-            <p className="text-sm text-slate-500 dark:text-zinc-500">Quotations, invoices and reminders in one place.</p>
+            <p className="text-sm text-text-muted">Quotations, invoices and reminders in one place.</p>
           </div>
         </div>
 
         <ol className="mt-6 space-y-3">
           {START_STEPS.map((s, i) => (
             <li key={s.title} className="flex items-start gap-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 p-4">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700 dark:text-primary-400">
                 <s.icon className="size-4.5" aria-hidden />
               </span>
               <div className="min-w-0">
                 <p className="text-sm font-medium text-slate-800 dark:text-zinc-200">
-                  <span className="mr-1.5 text-slate-400 dark:text-zinc-500">{i + 1}.</span>
+                  <span className="mr-1.5 text-text-muted">{i + 1}.</span>
                   {s.title}
                 </p>
-                <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-zinc-500">{s.text}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-text-muted">{s.text}</p>
               </div>
             </li>
           ))}
@@ -580,7 +580,7 @@ export function OnboardingWizard({ hasBusiness = false }: { hasBusiness?: boolea
 
         <div className="mt-6 flex flex-wrap gap-2">
           {["AI drafting", "WhatsApp share links", "GDPR-friendly"].map((chip) => (
-            <span key={chip} className="inline-flex items-center gap-1 rounded-full bg-primary-50 px-3 py-1 text-xs font-medium text-primary-700">
+            <span key={chip} className="inline-flex items-center gap-1 rounded-full bg-primary-50 px-3 py-1 text-xs font-medium text-primary-700 dark:text-primary-400">
               <Sparkles className="size-3" aria-hidden /> {chip}
             </span>
           ))}
@@ -592,7 +592,7 @@ export function OnboardingWizard({ hasBusiness = false }: { hasBusiness?: boolea
           </Button>
           <a
             href="/help/getting-started"
-            className="mt-3 flex min-h-11 items-center justify-center text-sm font-medium text-primary-700 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-300"
+            className="mt-3 flex min-h-11 items-center justify-center text-sm font-medium text-primary-700 hover:text-primary-800 dark:hover:text-primary-400 dark:text-primary-400 dark:hover:text-primary-300"
           >
             Read the getting started guide
           </a>
@@ -608,7 +608,7 @@ export function OnboardingWizard({ hasBusiness = false }: { hasBusiness?: boolea
       <div className="flex items-center justify-between">
         <div>
             <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Your business details</h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-zinc-500">
+            <p className="mt-1 text-sm text-text-muted">
             These appear on your quotations. You can change them any time in Settings.
           </p>
         </div>

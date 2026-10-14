@@ -212,7 +212,7 @@ export function ExpensesPage() {
         </Field>
         <Field label="Search" htmlFor="filterSearch">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" aria-hidden />
+            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted" aria-hidden />
             <Input
               id="filterSearch"
               placeholder="Filter by description…"
@@ -226,7 +226,7 @@ export function ExpensesPage() {
 
       {/* Quarter info */}
       {selectedQuarter && (
-        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-500 dark:text-zinc-500">
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-text-muted">
           <span>
             {new Date(selectedQuarter.startDate).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} –{" "}
             {new Date(selectedQuarter.endDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
@@ -265,7 +265,7 @@ export function ExpensesPage() {
                 <div key={expense.id} className="flex items-center justify-between gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-slate-800 dark:text-zinc-200">{expense.description}</p>
-                    <p className="text-xs text-slate-500 dark:text-zinc-500">
+                    <p className="text-xs text-text-muted">
                       {new Date(expense.date).toLocaleDateString("en-GB")} · {expense.hmrcCategory.name}
                       {expense.receiptPath ? " · 📎" : ""}
                     </p>
@@ -277,7 +277,7 @@ export function ExpensesPage() {
                     <button
                       type="button"
                       onClick={() => setEditingExpense(expense)}
-                      className="flex size-11 items-center justify-center rounded-lg text-slate-400 dark:text-zinc-500 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-700 dark:hover:text-zinc-300"
+                      className="flex size-11 items-center justify-center rounded-lg text-text-muted hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-700 dark:hover:text-zinc-300"
                       aria-label={`Edit ${expense.description}`}
                     >
                       <Pencil className="size-4" />
@@ -285,7 +285,7 @@ export function ExpensesPage() {
                     <button
                       type="button"
                       onClick={() => void handleDelete(expense)}
-                      className="flex size-11 items-center justify-center rounded-lg text-slate-400 dark:text-zinc-500 hover:bg-red-50 hover:text-red-600"
+                      className="flex size-11 items-center justify-center rounded-lg text-text-muted hover:bg-red-50 hover:text-red-600"
                       aria-label={`Delete ${expense.description}`}
                     >
                       <Trash2 className="size-4" />

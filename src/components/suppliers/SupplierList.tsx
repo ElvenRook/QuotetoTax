@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Plus, Search, Building2, Mail, Phone, Trash2, Pencil, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
@@ -57,7 +58,7 @@ export function SupplierList() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="size-6 animate-spin text-slate-400" />
+        <Loader2 className="size-6 animate-spin text-slate-500 dark:text-zinc-400" />
       </div>
     );
   }
@@ -86,7 +87,7 @@ export function SupplierList() {
 
       {/* Search */}
       <div className="relative max-w-sm">
-        <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+        <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500 dark:text-zinc-400" />
         <Input
           placeholder="Search suppliers..."
           value={search}
@@ -120,9 +121,9 @@ export function SupplierList() {
               key={supplier.id}
               className="group flex items-center justify-between gap-4 px-4 py-3 hover:bg-slate-50 dark:hover:bg-zinc-800/50"
             >
-              <div
+              <Link
+                href={`/suppliers/${supplier.id}`}
                 className="min-w-0 cursor-pointer flex-1"
-                onClick={() => router.push(`/suppliers/${supplier.id}`)}
               >
                 <p className="font-medium text-slate-900 dark:text-zinc-100 truncate">
                   {supplier.name}
@@ -141,9 +142,9 @@ export function SupplierList() {
                   )}
                   {supplier.city && <span>{supplier.city}</span>}
                 </div>
-              </div>
+              </Link>
               <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                <Button
+                <Button aria-label={`Edit ${supplier.name}`}
                   variant="ghost"
                   size="sm"
                   onClick={() => router.push(`/suppliers/${supplier.id}`)}
@@ -151,7 +152,7 @@ export function SupplierList() {
                 >
                   <Pencil className="size-4" />
                 </Button>
-                <Button
+                <Button aria-label={`Delete ${supplier.name}`}
                   variant="ghost"
                   size="sm"
                   onClick={() => handleDelete(supplier.id, supplier.name)}

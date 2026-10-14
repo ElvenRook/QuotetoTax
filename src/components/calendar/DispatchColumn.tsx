@@ -39,13 +39,13 @@ export function DispatchColumn({
       <div className={cn("flex items-center gap-2 px-3 py-2.5", style.header)}>
         <span className={cn("size-2 rounded-full", STATUS_DOT[status])} aria-hidden />
         <span className="text-sm font-semibold">{STATUS_LABELS[status]}</span>
-        <span className="ml-auto rounded-full bg-white dark:bg-zinc-900 px-2 py-0.5 text-xs font-medium text-slate-500 dark:text-zinc-500 shadow-sm">
+        <span className="ml-auto rounded-full bg-white dark:bg-zinc-900 px-2 py-0.5 text-xs font-medium text-text-muted shadow-sm">
           {events.length}
         </span>
       </div>
       <div className="flex flex-1 flex-col gap-2 p-2">
         {events.length === 0 ? (
-          <div className={cn("flex flex-1 items-center justify-center rounded-lg border border-dashed px-3 py-6 text-center text-xs text-slate-400 dark:text-zinc-500", style.empty)}>
+          <div className={cn("flex flex-1 items-center justify-center rounded-lg border border-dashed px-3 py-6 text-center text-xs text-text-muted", style.empty)}>
             {isOver ? "Drop to move here" : "No events"}
           </div>
         ) : (

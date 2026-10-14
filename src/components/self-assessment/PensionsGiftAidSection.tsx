@@ -150,34 +150,34 @@ export function PensionsGiftAidSection({ taxYear }: { taxYear: number }) {
     <>
       {/* Pensions */}
       <Card className="overflow-hidden">
-        <button type="button" onClick={() => setPensionsExpanded(!pensionsExpanded)} className="flex w-full items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3 text-left">
+        <button type="button" onClick={() => setPensionsExpanded(!pensionsExpanded)} className="flex w-full items-center justify-between border-b border-slate-200 bg-slate-50 dark:bg-zinc-800 px-4 py-3 text-left">
           <div className="flex items-center gap-2">
-            <Landmark className="size-4 text-slate-500" />
+            <Landmark className="size-4 text-slate-500 dark:text-zinc-400" />
             <div>
-              <h2 className="text-sm font-semibold text-slate-800">Pension Contributions</h2>
-              <p className="text-xs text-slate-500">{pensions.length > 0 ? `${pensions.length} scheme(s) · Total ${formatPenceAsGBP(totalPension)}` : "Personal/workplace pension contributions for tax relief"}</p>
+              <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Pension Contributions</h2>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">{pensions.length > 0 ? `${pensions.length} scheme(s) · Total ${formatPenceAsGBP(totalPension)}` : "Personal/workplace pension contributions for tax relief"}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {pensions.length > 0 && <span className="rounded-full bg-primary-100 px-2 py-0.5 text-xs font-semibold text-primary-700">{pensions.length}</span>}
-            {pensionsExpanded ? <ChevronUp className="size-5 text-slate-400" /> : <ChevronDown className="size-5 text-slate-400" />}
+            {pensions.length > 0 && <span className="rounded-full bg-primary-100 px-2 py-0.5 text-xs font-semibold text-primary-700 dark:text-primary-300">{pensions.length}</span>}
+            {pensionsExpanded ? <ChevronUp className="size-5 text-slate-500 dark:text-zinc-400" /> : <ChevronDown className="size-5 text-slate-500" />}
           </div>
         </button>
         {pensionsExpanded && (
           <div className="space-y-3 p-4">
             {pensionsLoading ? (
-              <div className="flex items-center justify-center py-6"><Loader2 className="size-5 animate-spin text-slate-400" /></div>
+              <div className="flex items-center justify-center py-6"><Loader2 className="size-5 animate-spin text-slate-500 dark:text-zinc-400" /></div>
             ) : (
               <>
                 {pensions.length === 0 && !showPensionForm && (
-                  <p className="text-xs text-slate-500">No pension schemes recorded yet. Add your workplace or personal pension contributions below.</p>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">No pension schemes recorded yet. Add your workplace or personal pension contributions below.</p>
                 )}
                 {pensions.map((r) => (
                   <div key={r.id} className="rounded-lg border border-slate-200 p-3">
                     <div className="flex items-start justify-between">
                       <div>
-                        <p className="text-sm font-medium text-slate-800">{r.providerName}</p>
-                        <p className="text-xs text-slate-500">{PENSION_TYPES.find((t) => t.v === r.schemeType)?.l ?? r.schemeType}{r.isOneOff ? " · One-off" : ""}</p>
+                        <p className="text-sm font-medium text-slate-800 dark:text-zinc-200">{r.providerName}</p>
+                        <p className="text-xs text-slate-500 dark:text-zinc-400">{PENSION_TYPES.find((t) => t.v === r.schemeType)?.l ?? r.schemeType}{r.isOneOff ? " · One-off" : ""}</p>
                       </div>
                       <div className="flex items-center gap-1">
                         <Button variant="ghost" size="sm" onClick={() => startPensionEdit(r)} icon={<Pencil className="size-3" />} />
@@ -185,14 +185,14 @@ export function PensionsGiftAidSection({ taxYear }: { taxYear: number }) {
                       </div>
                     </div>
                     <div className="mt-2">
-                      <span className="text-xs text-slate-500">Gross contributions</span>
+                      <span className="text-xs text-slate-500 dark:text-zinc-400">Gross contributions</span>
                       <p className="text-sm font-medium">{formatPenceAsGBP(r.grossAmountPence)}</p>
                     </div>
                   </div>
                 ))}
                 {showPensionForm && (
                   <div className="rounded-lg border border-primary-200 bg-primary-50/30 p-3 space-y-3">
-                    <h4 className="text-xs font-semibold text-slate-700">{pensionEditing ? "Edit" : "Add"} Pension Scheme</h4>
+                    <h4 className="text-xs font-semibold text-slate-700 dark:text-zinc-300">{pensionEditing ? "Edit" : "Add"} Pension Scheme</h4>
                     <div className="grid gap-2 sm:grid-cols-2">
                       <div>
                         <label className="mb-1 block text-xs font-medium text-slate-600">Provider name</label>
@@ -201,7 +201,7 @@ export function PensionsGiftAidSection({ taxYear }: { taxYear: number }) {
                           value={pensionForm.providerName}
                           onChange={(e) => setPensionForm({ ...pensionForm, providerName: e.target.value })}
                           placeholder="e.g. Aviva, Scottish Widows"
-                          className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                          className="h-9 w-full rounded-lg border border-slate-500 bg-white px-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                         />
                       </div>
                       <div>
@@ -209,11 +209,11 @@ export function PensionsGiftAidSection({ taxYear }: { taxYear: number }) {
                         <select
                           value={pensionForm.schemeType}
                           onChange={(e) => setPensionForm({ ...pensionForm, schemeType: e.target.value })}
-                          className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                          className="h-9 w-full rounded-lg border border-slate-500 bg-white px-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                         >
                           {PENSION_TYPES.map((t) => <option key={t.v} value={t.v}>{t.l}</option>)}
                         </select>
-                        <p className="mt-0.5 text-[10px] text-slate-400">{PENSION_TYPES.find((t) => t.v === pensionForm.schemeType)?.desc}</p>
+                        <p className="mt-0.5 text-[10px] text-slate-500 dark:text-zinc-400">{PENSION_TYPES.find((t) => t.v === pensionForm.schemeType)?.desc}</p>
                       </div>
                       <div>
                         <label className="mb-1 block text-xs font-medium text-slate-600">Total gross contributions</label>
@@ -228,12 +228,12 @@ export function PensionsGiftAidSection({ taxYear }: { taxYear: number }) {
                           type="checkbox"
                           checked={pensionForm.isOneOff}
                           onChange={(e) => setPensionForm({ ...pensionForm, isOneOff: e.target.checked })}
-                          className="size-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                          className="size-4 rounded border-slate-500 text-primary-600 focus:ring-primary-500"
                         />
-                        <span className="text-xs font-medium text-slate-700">One-off contribution (not regular)</span>
+                        <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">One-off contribution (not regular)</span>
                       </label>
                     </div>
-                    {pensionError && <p className="text-xs text-red-600">{pensionError}</p>}
+                    {pensionError && <p className="text-xs text-red-600 dark:text-red-400">{pensionError}</p>}
                     <div className="flex gap-2">
                       <Button variant="primary" size="sm" onClick={savePension} disabled={pensionSaving}>{pensionSaving ? "Saving..." : "Save"}</Button>
                       <Button variant="ghost" size="sm" onClick={() => setShowPensionForm(false)}>Cancel</Button>
@@ -249,36 +249,36 @@ export function PensionsGiftAidSection({ taxYear }: { taxYear: number }) {
 
       {/* Gift Aid */}
       <Card className="overflow-hidden">
-        <button type="button" onClick={() => setGiftAidExpanded(!giftAidExpanded)} className="flex w-full items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3 text-left">
+        <button type="button" onClick={() => setGiftAidExpanded(!giftAidExpanded)} className="flex w-full items-center justify-between border-b border-slate-200 bg-slate-50 dark:bg-zinc-800 px-4 py-3 text-left">
           <div className="flex items-center gap-2">
-            <Landmark className="size-4 text-slate-500" />
+            <Landmark className="size-4 text-slate-500 dark:text-zinc-400" />
             <div>
-              <h2 className="text-sm font-semibold text-slate-800">Gift Aid Donations</h2>
-              <p className="text-xs text-slate-500">{giftAids.length > 0 ? `${giftAids.length} donation(s) · Total ${formatPenceAsGBP(totalGiftAid)}` : "Charitable donations — extends your basic rate band by 25%"}</p>
+              <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Gift Aid Donations</h2>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">{giftAids.length > 0 ? `${giftAids.length} donation(s) · Total ${formatPenceAsGBP(totalGiftAid)}` : "Charitable donations — extends your basic rate band by 25%"}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {giftAids.length > 0 && <span className="rounded-full bg-primary-100 px-2 py-0.5 text-xs font-semibold text-primary-700">{giftAids.length}</span>}
-            {giftAidExpanded ? <ChevronUp className="size-5 text-slate-400" /> : <ChevronDown className="size-5 text-slate-400" />}
+            {giftAids.length > 0 && <span className="rounded-full bg-primary-100 px-2 py-0.5 text-xs font-semibold text-primary-700 dark:text-primary-300">{giftAids.length}</span>}
+            {giftAidExpanded ? <ChevronUp className="size-5 text-slate-500 dark:text-zinc-400" /> : <ChevronDown className="size-5 text-slate-500" />}
           </div>
         </button>
         {giftAidExpanded && (
           <div className="space-y-3 p-4">
             {giftAidLoading ? (
-              <div className="flex items-center justify-center py-6"><Loader2 className="size-5 animate-spin text-slate-400" /></div>
+              <div className="flex items-center justify-center py-6"><Loader2 className="size-5 animate-spin text-slate-500 dark:text-zinc-400" /></div>
             ) : (
               <>
                 {giftAids.length === 0 && !showGiftAidForm && (
-                  <p className="text-xs text-slate-500">No Gift Aid donations recorded. You can claim tax relief on donations to UK charities.</p>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">No Gift Aid donations recorded. You can claim tax relief on donations to UK charities.</p>
                 )}
                 {giftAids.map((r) => (
                   <div key={r.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-slate-800">{r.charityName}</p>
-                      {r.donationDate && <p className="text-xs text-slate-500">{new Date(r.donationDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p>}
+                      <p className="text-sm font-medium text-slate-800 dark:text-zinc-200">{r.charityName}</p>
+                      {r.donationDate && <p className="text-xs text-slate-500 dark:text-zinc-400">{new Date(r.donationDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p>}
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="text-sm tabular-nums text-slate-700">{formatPenceAsGBP(r.amountPence)}</span>
+                      <span className="text-sm tabular-nums text-slate-700 dark:text-zinc-300">{formatPenceAsGBP(r.amountPence)}</span>
                       <Button variant="ghost" size="sm" onClick={() => startGiftAidEdit(r)} icon={<Pencil className="size-3" />} />
                       <Button variant="ghost" size="sm" onClick={() => void deleteGiftAid(r.id)} icon={<Trash2 className="size-3 text-red-500" />} />
                     </div>
@@ -286,7 +286,7 @@ export function PensionsGiftAidSection({ taxYear }: { taxYear: number }) {
                 ))}
                 {showGiftAidForm && (
                   <div className="rounded-lg border border-primary-200 bg-primary-50/30 p-3 space-y-3">
-                    <h4 className="text-xs font-semibold text-slate-700">{giftAidEditing ? "Edit" : "Add"} Donation</h4>
+                    <h4 className="text-xs font-semibold text-slate-700 dark:text-zinc-300">{giftAidEditing ? "Edit" : "Add"} Donation</h4>
                     <div className="grid gap-2 sm:grid-cols-2">
                       <div>
                         <label className="mb-1 block text-xs font-medium text-slate-600">Charity name</label>
@@ -295,7 +295,7 @@ export function PensionsGiftAidSection({ taxYear }: { taxYear: number }) {
                           value={giftAidForm.charityName}
                           onChange={(e) => setGiftAidForm({ ...giftAidForm, charityName: e.target.value })}
                           placeholder="e.g. Cancer Research UK"
-                          className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                          className="h-9 w-full rounded-lg border border-slate-500 bg-white px-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                         />
                       </div>
                       <div>
@@ -312,11 +312,11 @@ export function PensionsGiftAidSection({ taxYear }: { taxYear: number }) {
                           type="date"
                           value={giftAidForm.donationDate}
                           onChange={(e) => setGiftAidForm({ ...giftAidForm, donationDate: e.target.value })}
-                          className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                          className="h-9 w-full rounded-lg border border-slate-500 bg-white px-2 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                         />
                       </div>
                     </div>
-                    {giftAidError && <p className="text-xs text-red-600">{giftAidError}</p>}
+                    {giftAidError && <p className="text-xs text-red-600 dark:text-red-400">{giftAidError}</p>}
                     <div className="flex gap-2">
                       <Button variant="primary" size="sm" onClick={saveGiftAid} disabled={giftAidSaving}>{giftAidSaving ? "Saving..." : "Save"}</Button>
                       <Button variant="ghost" size="sm" onClick={() => setShowGiftAidForm(false)}>Cancel</Button>

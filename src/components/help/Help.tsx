@@ -95,7 +95,7 @@ export function Help() {
             {a.id === "getting-started" ? (
               <a
                 href="/help/getting-started"
-                className="mt-4 inline-flex min-h-11 items-center text-sm font-medium text-primary-700 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-300"
+                className="mt-4 inline-flex min-h-11 items-center text-sm font-medium text-primary-700 hover:text-primary-800 dark:hover:text-primary-400 dark:text-primary-400 dark:hover:text-primary-300"
               >
                 Read the full guide →
               </a>
@@ -106,14 +106,18 @@ export function Help() {
 
       <Card className="p-5">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Need more help?</h2>
-        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-500">
+        <p className="mt-1 text-sm text-text-muted">
           For anything else, check the tooltip (the info icon) on the field you&apos;re unsure about, or review the{" "}
-          <a href="/terms" className="font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800">
+          <a href="/terms" className="font-medium text-primary-700 dark:text-primary-400 underline underline-offset-2 hover:text-primary-800 dark:hover:text-primary-400">
             Terms
-          </a>{" "}
-          and{" "}
-          <a href="/privacy" className="font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800">
+          </a>
+          {", "}
+          <a href="/privacy" className="font-medium text-primary-700 dark:text-primary-400 underline underline-offset-2 hover:text-primary-800 dark:hover:text-primary-400">
             Privacy Policy
+          </a>
+          {" and the "}
+          <a href="/accessibility" className="font-medium text-primary-700 dark:text-primary-400 underline underline-offset-2 hover:text-primary-800 dark:hover:text-primary-400">
+            accessibility statement
           </a>
           .
         </p>

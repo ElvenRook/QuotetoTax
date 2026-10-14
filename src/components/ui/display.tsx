@@ -52,7 +52,7 @@ const statusStyles: Record<QuoteStatus, string> = {
   ACCEPTED: "bg-green-50 text-green-700 border-green-200 dark:bg-green-950 dark:text-green-400 dark:border-green-800",
   REJECTED: "bg-red-50 text-red-700 border-red-200 dark:bg-red-950 dark:text-red-400 dark:border-red-800",
   EXPIRED: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950 dark:text-amber-400 dark:border-amber-800",
-  ARCHIVED: "bg-slate-100 text-slate-500 border-slate-200 dark:bg-zinc-800 dark:text-zinc-500 dark:border-zinc-700",
+  ARCHIVED: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700",
 };
 
 export const QUOTE_STATUS_LABELS: Record<QuoteStatus, string> = {
@@ -83,7 +83,7 @@ const invoiceStatusStyles: Record<InvoiceStatus, string> = {
   PARTIAL: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950 dark:text-violet-400 dark:border-violet-800",
   PAID: "bg-green-50 text-green-700 border-green-200 dark:bg-green-950 dark:text-green-400 dark:border-green-800",
   OVERDUE: "bg-red-600 text-white border-red-700 dark:bg-red-700 dark:text-red-100 dark:border-red-600",
-  VOID: "bg-slate-100 text-slate-500 border-slate-200 dark:bg-zinc-800 dark:text-zinc-500 dark:border-zinc-700",
+  VOID: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700",
   ISSUED: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-800",
 };
 
@@ -163,11 +163,11 @@ export function EmptyState({
   return (
     <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-12 text-center dark:border-zinc-700 dark:bg-zinc-900/50">
       {icon ? (
-        <div className="flex size-12 items-center justify-center rounded-full bg-white text-slate-400 shadow-sm dark:bg-zinc-800 dark:text-zinc-500 [&>svg]:size-6">
+        <div className="flex size-12 items-center justify-center rounded-full bg-white text-text-muted shadow-sm dark:bg-zinc-800 dark:text-zinc-400 [&>svg]:size-6">
           {icon}
         </div>
       ) : null}
-      <h3 className="text-base font-semibold text-slate-800 dark:text-zinc-200">{title}</h3>
+      <h2 className="text-base font-semibold text-slate-800 dark:text-zinc-200">{title}</h2>
       {description ? <p className="max-w-md text-sm text-slate-500 dark:text-zinc-400">{description}</p> : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>

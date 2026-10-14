@@ -25,7 +25,7 @@ interface TimerWidgetProps {
 
 const TYPE_OPTIONS = [
   { value: "LABOUR", label: "Labour", icon: Briefcase, color: "text-blue-600 dark:text-blue-400" },
-  { value: "TRAVEL", label: "Travel", icon: Car, color: "text-amber-600 dark:text-amber-400" },
+  { value: "TRAVEL", label: "Travel", icon: Car, color: "text-amber-700 dark:text-amber-400" },
   { value: "BREAK", label: "Break", icon: Coffee, color: "text-slate-600 dark:text-slate-400" },
 ] as const;
 
@@ -210,7 +210,7 @@ export function TimerWidget({
       <div className="flex items-center gap-2">
         {running ? (
           <>
-            <span className="text-sm font-mono text-green-600 dark:text-green-400">
+            <span className="text-sm font-mono text-green-700 dark:text-green-400">
               {formatElapsed(elapsed)}
             </span>
             <Button
@@ -234,7 +234,7 @@ export function TimerWidget({
         )}
         {gpsStatus === "acquiring" && <MapPin className="size-3 text-amber-500 animate-pulse" />}
         {gpsStatus === "acquired" && <MapPin className="size-3 text-green-500" />}
-        {gpsStatus === "denied" && <MapPinOff className="size-3 text-slate-400" />}
+        {gpsStatus === "denied" && <MapPinOff className="size-3 text-slate-500 dark:text-zinc-400" />}
       </div>
     );
   }
@@ -248,12 +248,12 @@ export function TimerWidget({
       {running ? (
         <>
           <div className="flex items-center gap-2">
-            <Clock className="size-5 text-green-600 dark:text-green-400" />
-            <span className="text-2xl font-mono font-bold text-green-600 dark:text-green-400">
+            <Clock className="size-5 text-green-700 dark:text-green-400" />
+            <span className="text-2xl font-mono font-bold text-green-700 dark:text-green-400">
               {formatElapsed(elapsed)}
             </span>
           </div>
-          <div className="flex items-center gap-2 text-xs text-slate-500">
+          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
             {gpsStatus === "acquiring" && <MapPin className="size-3 animate-pulse" />}
             {gpsStatus === "acquired" && <MapPin className="size-3 text-green-500" />}
             {gpsStatus === "denied" && <MapPinOff className="size-3" />}
@@ -301,7 +301,7 @@ export function TimerWidget({
             })}
           </div>
 
-          <div className="flex items-center gap-2 text-slate-400">
+          <div className="flex items-center gap-2 text-slate-500 dark:text-zinc-400">
             <Clock className="size-5" />
             <span className="text-lg font-mono">00:00:00</span>
           </div>

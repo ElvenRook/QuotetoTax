@@ -44,7 +44,7 @@ export default async function PortalInvoiceDetailPage({ params }: { params: Prom
   return (
     <div className="space-y-6">
       {/* Back link */}
-      <Link href="/portal/invoices" className="text-sm font-medium text-emerald-600 hover:text-emerald-700">
+      <Link href="/portal/invoices" className="text-sm font-medium text-emerald-700 hover:text-emerald-700">
         &larr; All invoices
       </Link>
 
@@ -102,11 +102,11 @@ export default async function PortalInvoiceDetailPage({ params }: { params: Prom
           <div className="mt-4 flex items-center justify-end gap-6 text-sm">
             <div className="text-right">
               <p className="text-gray-500">Paid</p>
-              <p className="font-semibold text-emerald-600">{formatPenceAsGBP(invoice.paidPence)}</p>
+              <p className="font-semibold text-emerald-700">{formatPenceAsGBP(invoice.paidPence)}</p>
             </div>
             <div className="text-right">
               <p className="text-gray-500">Outstanding</p>
-              <p className={`font-semibold ${invoice.outstandingPence > 0 ? "text-amber-600" : "text-emerald-600"}`}>
+              <p className={`font-semibold ${invoice.outstandingPence > 0 ? "text-amber-700" : "text-emerald-700"}`}>
                 {formatPenceAsGBP(invoice.outstandingPence)}
               </p>
             </div>

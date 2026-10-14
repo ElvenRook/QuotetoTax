@@ -209,7 +209,7 @@ export function ChangePasswordDialog({
               type="checkbox"
               checked={revokeOtherSessions}
               onChange={(e) => setRevokeOtherSessions(e.target.checked)}
-              className="size-4 rounded border-slate-300 accent-primary-700 dark:border-zinc-600"
+              className="size-4 rounded border-slate-500 accent-primary-700 dark:border-zinc-500"
             />
             Sign out all other devices
           </label>

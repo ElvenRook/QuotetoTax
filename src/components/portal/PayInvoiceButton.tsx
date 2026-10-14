@@ -69,26 +69,26 @@ export function PayInvoiceButton({ invoiceId, outstandingPence }: PayInvoiceButt
         <div className="mt-4 space-y-3 text-sm">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <p className="text-gray-500">Bank</p>
+              <p className="text-gray-500 dark:text-zinc-400">Bank</p>
               <p className="font-medium text-gray-900">{bankDetails.bankName ?? "—"}</p>
             </div>
             <div>
-              <p className="text-gray-500">Account Name</p>
+              <p className="text-gray-500 dark:text-zinc-400">Account Name</p>
               <p className="font-medium text-gray-900">{bankDetails.accountName ?? "—"}</p>
             </div>
             <div>
-              <p className="text-gray-500">Sort Code</p>
+              <p className="text-gray-500 dark:text-zinc-400">Sort Code</p>
               <p className="font-mono font-medium text-gray-900">{bankDetails.sortCode}</p>
             </div>
             <div>
-              <p className="text-gray-500">Account Number</p>
+              <p className="text-gray-500 dark:text-zinc-400">Account Number</p>
               <p className="font-mono font-medium text-gray-900">{bankDetails.accountNumber}</p>
             </div>
           </div>
           <div>
-            <p className="text-gray-500">Payment Reference</p>
-            <p className="font-mono font-semibold text-amber-600">{bankDetails.paymentReference}</p>
-            <p className="mt-1 text-xs text-gray-500">
+            <p className="text-gray-500 dark:text-zinc-400">Payment Reference</p>
+            <p className="font-mono font-semibold text-amber-700 dark:text-amber-400">{bankDetails.paymentReference}</p>
+            <p className="mt-1 text-xs text-gray-500 dark:text-zinc-400">
               Please use this reference to ensure your payment is allocated correctly.
             </p>
           </div>
@@ -103,8 +103,8 @@ export function PayInvoiceButton({ invoiceId, outstandingPence }: PayInvoiceButt
   return (
     <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-200">
       <h3 className="text-lg font-semibold text-gray-900">Pay Invoice</h3>
-      <p className="mt-1 text-sm text-gray-500">
-        Outstanding: <span className="font-semibold text-amber-600">{formatPenceAsGBP(outstandingPence)}</span>
+      <p className="mt-1 text-sm text-gray-500 dark:text-zinc-400">
+        Outstanding: <span className="font-semibold text-amber-700 dark:text-amber-400">{formatPenceAsGBP(outstandingPence)}</span>
       </p>
 
       {error && (
@@ -114,7 +114,7 @@ export function PayInvoiceButton({ invoiceId, outstandingPence }: PayInvoiceButt
       {!showMethods ? (
         <button
           onClick={() => setShowMethods(true)}
-          className="mt-4 inline-flex items-center rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+          className="mt-4 inline-flex items-center rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
         >
           Pay Now
         </button>
@@ -125,7 +125,7 @@ export function PayInvoiceButton({ invoiceId, outstandingPence }: PayInvoiceButt
             <button
               onClick={() => handlePay("card")}
               disabled={loading}
-              className="inline-flex items-center justify-center rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50"
+              className="inline-flex items-center justify-center rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800 disabled:opacity-50"
             >
               {loading ? "Processing..." : "Pay by Card"}
             </button>
@@ -146,7 +146,7 @@ export function PayInvoiceButton({ invoiceId, outstandingPence }: PayInvoiceButt
           </div>
           <button
             onClick={() => { setShowMethods(false); setError(null); }}
-            className="text-xs text-gray-500 hover:text-gray-700"
+            className="text-xs text-gray-500 dark:text-zinc-400 hover:text-gray-700"
           >
             Cancel
           </button>

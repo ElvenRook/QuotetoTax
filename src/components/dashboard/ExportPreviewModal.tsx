@@ -121,7 +121,7 @@ export function ExportPreviewModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            className="flex size-11 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-slate-100 hover:text-slate-900"
             aria-label="Close preview"
           >
             <X className="size-4" aria-hidden />
@@ -142,7 +142,7 @@ export function ExportPreviewModal({
         {!loading && !error && (
           <div className="mt-5 space-y-3 border-t border-slate-100 pt-4">
             <div className="flex flex-wrap gap-3">
-              <label className="flex items-center gap-2 text-sm text-slate-700">
+              <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-zinc-300">
                 <input
                   type="radio"
                   name="export-format"
@@ -153,7 +153,7 @@ export function ExportPreviewModal({
                 />
                 flonancial CSV
               </label>
-              <label className="flex items-center gap-2 text-sm text-slate-700">
+              <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-zinc-300">
                 <input
                   type="radio"
                   name="export-format"
@@ -185,7 +185,7 @@ export function ExportPreviewModal({
 function QuarterPreview({ data }: { data: QuarterSummary }) {
   return (
     <div className="mt-4 space-y-3">
-      <div className="flex items-center gap-3 text-sm text-slate-500">
+      <div className="flex items-center gap-3 text-sm text-slate-500 dark:text-zinc-400">
         <span>
           {new Date(data.startDate).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} –{" "}
           {new Date(data.endDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
@@ -208,11 +208,11 @@ function QuarterPreview({ data }: { data: QuarterSummary }) {
 
       {data.expenseCategories.length > 0 && (
         <div>
-          <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-1">Expenses by category</p>
+          <p className="text-xs font-medium text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-1">Expenses by category</p>
           <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
             {data.expenseCategories.map((cat) => (
               <div key={cat.hmrcCategoryId} className="flex items-center justify-between px-3 py-1.5">
-                <span className="text-sm text-slate-700">{cat.hmrcCategoryName}</span>
+                <span className="text-sm text-slate-700 dark:text-zinc-300">{cat.hmrcCategoryName}</span>
                 <span className="text-sm font-medium text-slate-900">{formatPenceAsGBP(cat.amountPence)}</span>
               </div>
             ))}
@@ -237,13 +237,13 @@ function YtdPreview({ data }: { data: YearToDateSummary }) {
       </div>
 
       <div>
-        <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-1">Quarter breakdown</p>
+        <p className="text-xs font-medium text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-1">Quarter breakdown</p>
         <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
           {data.quarters.map((q) => (
             <div key={q.quarter} className="flex items-center justify-between px-3 py-2">
               <div className="min-w-0">
-                <span className="text-sm font-medium text-slate-800">{QUARTER_LABELS[q.quarter - 1]}</span>
-                <span className="ml-2 text-xs text-slate-400">
+                <span className="text-sm font-medium text-slate-800 dark:text-zinc-200">{QUARTER_LABELS[q.quarter - 1]}</span>
+                <span className="ml-2 text-xs text-slate-500 dark:text-zinc-400">
                   {q.invoiceCount} inv · {q.expenseCount} exp
                 </span>
               </div>
@@ -261,8 +261,8 @@ function YtdPreview({ data }: { data: YearToDateSummary }) {
 function PreviewStat({ label, value, positive }: { label: string; value: string; positive?: boolean }) {
   return (
     <div className="rounded-lg bg-slate-50 p-3">
-      <p className="text-xs font-medium text-slate-500">{label}</p>
-      <p className={cn("mt-0.5 text-lg font-semibold", positive === undefined ? "text-slate-900" : positive ? "text-green-700" : "text-red-700")}>
+      <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">{label}</p>
+      <p className={cn("mt-0.5 text-lg font-semibold", positive === undefined ? "text-slate-900" : positive ? "text-green-700 dark:text-green-400" : "text-red-700")}>
         {value}
       </p>
     </div>

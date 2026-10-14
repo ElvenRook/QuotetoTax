@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Plus, Search, FileText, Truck, CheckCircle2, XCircle, Clock, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/inputs";
@@ -22,8 +23,8 @@ interface PurchaseOrder {
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof FileText }> = {
   DRAFT: { label: "Draft", color: "bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300", icon: FileText },
   APPROVED: { label: "Approved", color: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300", icon: CheckCircle2 },
-  SENT: { label: "Sent", color: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300", icon: Truck },
-  RECEIVED: { label: "Received", color: "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300", icon: CheckCircle2 },
+  SENT: { label: "Sent", color: "bg-amber-100 text-amber-700 dark:text-amber-400 dark:bg-amber-900/40 dark:text-amber-300", icon: Truck },
+  RECEIVED: { label: "Received", color: "bg-green-100 text-green-700 dark:text-green-400 dark:bg-green-900/40 dark:text-green-300", icon: CheckCircle2 },
   BILLED: { label: "Billed", color: "bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300", icon: FileText },
   CANCELLED: { label: "Cancelled", color: "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300", icon: XCircle },
 };
@@ -58,7 +59,7 @@ export function PurchaseOrderList() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="size-6 animate-spin text-slate-400" />
+        <Loader2 className="size-6 animate-spin text-slate-500 dark:text-zinc-400" />
       </div>
     );
   }
@@ -88,7 +89,7 @@ export function PurchaseOrderList() {
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative max-w-sm flex-1">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500 dark:text-zinc-400" />
           <Input
             placeholder="Search POs..."
             value={search}
@@ -138,10 +139,10 @@ export function PurchaseOrderList() {
             const cfg = STATUS_CONFIG[po.status] ?? STATUS_CONFIG.DRAFT;
             const StatusIcon = cfg.icon;
             return (
-              <div
+              <Link
                 key={po.id}
+                href={`/purchase-orders/${po.id}`}
                 className="group flex items-center justify-between gap-4 px-4 py-3 hover:bg-slate-50 dark:hover:bg-zinc-800/50 cursor-pointer"
-                onClick={() => router.push(`/purchase-orders/${po.id}`)}
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
@@ -164,7 +165,7 @@ export function PurchaseOrderList() {
                     )}
                   </div>
                 </div>
-              </div>
+              </Link>
             );
           })}
         </div>

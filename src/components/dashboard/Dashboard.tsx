@@ -22,7 +22,6 @@ import { UnmatchedTransactionsCard } from "@/components/dashboard/UnmatchedTrans
 import { TaxYearSummaryCard } from "@/components/dashboard/TaxYearSummaryCard";
 import { TodayRouteCard } from "@/components/dashboard/TodayRouteCard";
 import { TodayScheduleCard } from "@/components/dashboard/TodayScheduleCard";
-import { ActivityFeed } from "@/components/dashboard/ActivityFeed";
 import { TeamMetricsCard } from "@/components/dashboard/TeamMetricsCard";
 import { UserMetricsCard } from "@/components/dashboard/UserMetricsCard";
 import { ComplianceSummaryCard } from "@/components/dashboard/ComplianceSummaryCard";
@@ -172,24 +171,22 @@ export function Dashboard() {
         <StatusPill label="Accepted" count={stats.counts.ACCEPTED} color="bg-green-50 text-green-700" href="/quotations?status=ACCEPTED" />
         <StatusPill label="Rejected" count={stats.counts.REJECTED} color="bg-red-50 text-red-700" href="/quotations?status=REJECTED" />
         <StatusPill label="Expired" count={stats.counts.EXPIRED} color="bg-amber-50 text-amber-700" href="/quotations?status=EXPIRED" />
-        <StatusPill label="Archived" count={stats.counts.ARCHIVED} color="bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-500" href="/quotations?status=ARCHIVED" />
+        <StatusPill label="Archived" count={stats.counts.ARCHIVED} color="bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400" href="/quotations?status=ARCHIVED" />
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <PipelineStrip counts={stats.counts} />
-        </div>
-        <div className="space-y-6">
-          <UserMetricsCard />
-          <TeamMetricsCard />
-          <ActivityFeed />
-        </div>
+      <div className="mt-6">
+        <PipelineStrip counts={stats.counts} />
+      </div>
+
+      <div className="mt-6 grid gap-6 sm:grid-cols-2">
+        <UserMetricsCard />
+        <TeamMetricsCard />
       </div>
 
       <div className="mt-8">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">Recent quotations</h2>
-          <Link href="/quotations" className="text-sm font-medium text-primary-700 hover:text-primary-800">
+          <Link href="/quotations" className="text-sm font-medium text-primary-700 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400">
             View all
           </Link>
         </div>
@@ -211,7 +208,7 @@ export function Dashboard() {
                 <Link key={q.id} href={`/quotations/${q.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{q.title || q.quoteNumber}</p>
-                    <p className="text-xs text-slate-500 dark:text-zinc-500">
+                    <p className="text-xs text-text-muted">
                       {q.quoteNumber} · {q.client ? q.client.companyName || q.client.name : "No client"} · {formatDate(q.createdAt)}
                     </p>
                   </div>
@@ -259,7 +256,7 @@ function MetricCard({
         <div className="flex size-10 items-center justify-center rounded-xl bg-white/20 shadow-sm ring-1 ring-white/30 backdrop-blur-sm">{icon}</div>
         <p className="mt-3 text-sm font-medium text-white/80">{label}</p>
         <p className="mt-0.5 break-words text-2xl font-bold tracking-tight">{money ? formatPenceAsGBP(value) : value}</p>
-        {caption ? <p className="mt-1 text-xs font-medium text-white/70">{caption}</p> : null}
+        {caption ? <p className="mt-1 text-xs font-medium text-white/90">{caption}</p> : null}
       </div>
     </Card>
   );
@@ -328,7 +325,7 @@ function ReceivablesCard({ receivables, className }: { receivables: NonNullable<
           <Button type="button" variant="secondary" size="sm" loading={aiBusy} loadingLabel="Summarising…" onClick={() => void summarize()} icon={<Sparkles className="size-4" aria-hidden />}>
             AI summary
           </Button>
-          <Link href="/invoices" className="text-sm font-medium text-primary-700 hover:text-primary-800">
+          <Link href="/invoices" className="text-sm font-medium text-primary-700 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400">
             View all invoices
           </Link>
         </div>
@@ -343,9 +340,9 @@ function ReceivablesCard({ receivables, className }: { receivables: NonNullable<
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <MiniStat label="Outstanding" value={formatPenceAsGBP(receivables.outstandingPence)} className="text-slate-900 dark:text-zinc-100" />
-        <MiniStat label="Paid (all time)" value={formatPenceAsGBP(receivables.paidPence)} className="text-emerald-600" />
-        <MiniStat label="Overdue" value={formatPenceAsGBP(receivables.overduePence)} className={receivables.overduePence > 0 ? "text-red-600" : "text-slate-900 dark:text-zinc-100"} />
-        <MiniStat label="Overdue count" value={String(receivables.overdueCount)} className={receivables.overdueCount > 0 ? "text-red-600" : "text-slate-900 dark:text-zinc-100"} />
+        <MiniStat label="Paid (all time)" value={formatPenceAsGBP(receivables.paidPence)} className="text-emerald-700 dark:text-emerald-400" />
+        <MiniStat label="Overdue" value={formatPenceAsGBP(receivables.overduePence)} className={receivables.overduePence > 0 ? "text-red-600 dark:text-red-400" : "text-slate-900 dark:text-zinc-100"} />
+        <MiniStat label="Overdue count" value={String(receivables.overdueCount)} className={receivables.overdueCount > 0 ? "text-red-600 dark:text-red-400" : "text-slate-900 dark:text-zinc-100"} />
       </div>
 
       {overdue.length > 0 ? (
@@ -359,7 +356,7 @@ function ReceivablesCard({ receivables, className }: { receivables: NonNullable<
                 <Link href={`/invoices/${inv.id}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm transition-opacity hover:opacity-80">
                   <span className="min-w-0 truncate font-medium text-red-800">
                     {inv.invoiceNumber}
-                    {inv.client ? <span className="ml-2 font-normal text-red-600">{inv.client.companyName || inv.client.name}</span> : null}
+                    {inv.client ? <span className="ml-2 font-normal text-red-600 dark:text-red-400">{inv.client.companyName || inv.client.name}</span> : null}
                   </span>
                   <span className="flex items-center gap-2">
                     <span className="text-red-700">{formatPenceAsGBP(inv.outstandingPence)}</span>
@@ -372,13 +369,13 @@ function ReceivablesCard({ receivables, className }: { receivables: NonNullable<
         </div>
       ) : receivables.recent.length > 0 ? (
         <div className="mt-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">Recent invoices</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Recent invoices</p>
           <div className="mt-2 divide-y divide-slate-100 dark:divide-zinc-800">
             {receivables.recent.slice(0, 3).map((inv) => (
               <Link key={inv.id} href={`/invoices/${inv.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{inv.title || inv.invoiceNumber}</p>
-                  <p className="text-xs text-slate-500 dark:text-zinc-500">{inv.invoiceNumber}</p>
+                  <p className="text-xs text-text-muted">{inv.invoiceNumber}</p>
                 </div>
                 <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(inv.grandTotalPence)}</span>
                 <InvoiceStatusBadge status={inv.status} />
@@ -387,7 +384,7 @@ function ReceivablesCard({ receivables, className }: { receivables: NonNullable<
           </div>
         </div>
       ) : (
-        <p className="mt-4 text-sm text-slate-500 dark:text-zinc-500">No invoices yet — invoice an accepted quotation to start tracking receivables.</p>
+        <p className="mt-4 text-sm text-text-muted">No invoices yet — invoice an accepted quotation to start tracking receivables.</p>
       )}
     </Card>
   );
@@ -396,7 +393,7 @@ function ReceivablesCard({ receivables, className }: { receivables: NonNullable<
 function MiniStat({ label, value, className }: { label: string; value: string; className?: string }) {
   return (
     <div className="rounded-lg bg-slate-50 p-3 dark:bg-zinc-900/50">
-      <p className="text-xs font-medium text-slate-500 dark:text-zinc-500">{label}</p>
+      <p className="text-xs font-medium text-text-muted">{label}</p>
       <p className={cn("mt-0.5 text-lg font-bold tracking-tight", className)}>{value}</p>
     </div>
   );

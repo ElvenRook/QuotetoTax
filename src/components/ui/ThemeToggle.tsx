@@ -36,7 +36,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       className={cn(
         // size-11 (44px) on touch/mobile viewports for WCAG 2.5.5; dense
         // 36px on lg+ desktop where the top bar is pointer-driven.
-        "flex size-11 lg:size-9 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900",
+        "flex size-11 lg:size-9 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-400 transition-colors hover:bg-slate-100 hover:text-slate-900",
         "dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
         className,
       )}

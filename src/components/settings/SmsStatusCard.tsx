@@ -50,9 +50,9 @@ export function SmsStatusCard() {
     <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
       <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-zinc-200">
         {status.configured ? (
-          <MessageSquareCheck className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden />
+          <MessageSquareCheck className="size-4 text-emerald-700 dark:text-emerald-400" aria-hidden />
         ) : (
-          <MessageSquareX className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
+          <MessageSquareX className="size-4 text-amber-700 dark:text-amber-400" aria-hidden />
         )}
         SMS provider
       </h3>
@@ -101,7 +101,7 @@ export function SmsStatusCard() {
         <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">{error}</p>
       ) : null}
       {sent ? (
-        <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-xs text-green-700 dark:bg-green-950/40 dark:text-green-300">
+        <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-xs text-green-700 dark:text-green-400 dark:bg-green-950/40 dark:text-green-300">
           Test SMS sent to {to.trim()}.
         </p>
       ) : null}

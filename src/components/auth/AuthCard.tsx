@@ -25,6 +25,7 @@ export function AuthCard({
     <Card
       className={cn(
         "relative overflow-hidden rounded-2xl border-slate-200/70 bg-white shadow-xl shadow-slate-200/60 ring-1 ring-slate-900/5",
+        "dark:border-zinc-700/70 dark:shadow-black/40 dark:ring-white/5",
         className,
       )}
     >
@@ -34,12 +35,12 @@ export function AuthCard({
       />
       <div className="p-6 sm:p-8">
         {eyebrow ? (
-          <p className="text-xs font-semibold uppercase tracking-widest text-primary-600">{eyebrow}</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-primary-600 dark:text-primary-400">{eyebrow}</p>
         ) : null}
-        <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{title}</h1>
-        {subtitle ? <p className="mt-1.5 text-sm text-slate-500">{subtitle}</p> : null}
+        <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100 sm:text-2xl">{title}</h1>
+        {subtitle ? <p className="mt-1.5 text-sm text-slate-500 dark:text-zinc-400">{subtitle}</p> : null}
         <div className="mt-6">{children}</div>
-        {footer ? <div className="mt-6 border-t border-slate-100 pt-4">{footer}</div> : null}
+        {footer ? <div className="mt-6 border-t border-slate-100 dark:border-zinc-800 pt-4">{footer}</div> : null}
       </div>
     </Card>
   );

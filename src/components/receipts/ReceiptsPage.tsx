@@ -36,9 +36,9 @@ interface Expense {
 }
 
 const OCR_STATUS_CONFIG: Record<string, { label: string; icon: typeof Clock; color: string }> = {
-  PENDING: { label: "Pending", icon: Clock, color: "text-amber-600 bg-amber-50" },
+  PENDING: { label: "Pending", icon: Clock, color: "text-amber-700 bg-amber-50" },
   PROCESSING: { label: "Processing", icon: Clock, color: "text-blue-600 bg-blue-50" },
-  COMPLETE: { label: "Complete", icon: CheckCircle, color: "text-emerald-600 bg-emerald-50" },
+  COMPLETE: { label: "Complete", icon: CheckCircle, color: "text-emerald-700 bg-emerald-50" },
   FAILED: { label: "Failed", icon: AlertCircle, color: "text-red-600 bg-red-50" },
 };
 
@@ -209,13 +209,13 @@ export function ReceiptsPage() {
         <div className="flex flex-col items-center gap-3 text-center">
           <div className={cn(
             "flex size-12 items-center justify-center rounded-xl transition-colors",
-            isDragActive ? "bg-primary-100 text-primary-700" : "bg-primary-50 text-primary-600",
+            isDragActive ? "bg-primary-100 text-primary-700 dark:text-primary-300" : "bg-primary-50 text-primary-600",
           )}>
             <Upload className="size-6" />
           </div>
           <div>
             <p className="text-sm font-medium text-slate-900 dark:text-zinc-100">Upload a receipt</p>
-            <p className="text-xs text-slate-500 dark:text-zinc-500">
+            <p className="text-xs text-text-muted">
               Drag and drop, take a photo, or choose a file. JPG, PNG, WebP, PDF — max 10 MB.
             </p>
           </div>
@@ -346,13 +346,13 @@ function ReceiptCard({
             />
           ) : null}
           <div className={cn("flex size-full items-center justify-center", isImage && "hidden")}>
-            <FileImage className="size-6 text-slate-400 dark:text-zinc-500" />
+            <FileImage className="size-6 text-text-muted" />
           </div>
         </div>
 
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{r.originalFilename}</p>
-          <p className="text-xs text-slate-500 dark:text-zinc-500">
+          <p className="text-xs text-text-muted">
             {formatFileSize(r.sizeBytes)} · {new Date(r.createdAt).toLocaleDateString("en-GB")}
             {r.expenseId ? " · Linked to expense" : ""}
           </p>
@@ -367,7 +367,7 @@ function ReceiptCard({
             </p>
           )}
           {r.ocrError && (
-            <p className="mt-1 text-xs text-red-600">{r.ocrError}</p>
+            <p className="mt-1 text-xs text-red-600 dark:text-red-400">{r.ocrError}</p>
           )}
         </div>
 
@@ -465,14 +465,14 @@ function MatchModal({
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800 px-4 py-3 sm:px-6">
           <div className="min-w-0 flex-1">
             <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">Match receipt to expense</h2>
-            <p className="truncate text-xs text-slate-500 dark:text-zinc-500">
+            <p className="truncate text-xs text-text-muted">
               &quot;{receipt.originalFilename}&quot;
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-400 dark:text-zinc-500 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-600 dark:hover:text-zinc-400"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-text-muted hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-600 dark:hover:text-zinc-400"
             aria-label="Close"
           >
             <X className="size-5" />
@@ -487,7 +487,7 @@ function MatchModal({
           {loading ? (
             <div className="flex justify-center py-8"><Spinner /></div>
           ) : expenses.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-500 dark:text-zinc-500">No unlinked expenses found.</p>
+            <p className="py-8 text-center text-sm text-text-muted">No unlinked expenses found.</p>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-zinc-800">
               {expenses.map((exp) => (
@@ -500,7 +500,7 @@ function MatchModal({
                 >
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-slate-800 dark:text-zinc-200">{exp.description}</p>
-                    <p className="text-xs text-slate-500 dark:text-zinc-500">{new Date(exp.date).toLocaleDateString("en-GB")}</p>
+                    <p className="text-xs text-text-muted">{new Date(exp.date).toLocaleDateString("en-GB")}</p>
                   </div>
                   <span className="text-sm font-medium text-slate-900 dark:text-zinc-100">£{(exp.amountPence / 100).toFixed(2)}</span>
                 </button>

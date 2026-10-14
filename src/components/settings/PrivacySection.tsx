@@ -18,14 +18,14 @@ export function PrivacySection({
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-zinc-200">
           <ShieldCheck className="size-4 text-primary-600" aria-hidden /> AI privacy mode
         </h3>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
           When on, AI features run entirely on this device — no quotation, client or invoice data is sent to an
           external AI provider. Draft quality is reduced but your data never leaves the machine.
         </p>
-        <label className="mt-3 flex items-start gap-2 text-sm text-slate-700">
+        <label className="mt-3 flex items-start gap-2 text-sm text-slate-700 dark:text-zinc-300">
           <input type="checkbox" checked={aiPrivacyMode} onChange={(e) => onChangeAiPrivacyMode(e.target.checked)} className="mt-1 size-4" />
           <span>Use offline-only AI (GDPR-safe)</span>
         </label>
@@ -33,17 +33,17 @@ export function PrivacySection({
 
       <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
         Read our full{" "}
-        <Link href="/privacy" className="font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800">
+        <Link href="/privacy" className="font-medium text-primary-700 dark:text-primary-400 underline underline-offset-2 hover:text-primary-800 dark:hover:text-primary-400">
           Privacy Policy
         </Link>{" "}
         for how client data is stored, retained and erased.
       </p>
 
       <div className="border-t border-slate-100 pt-4">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-zinc-200">
           <Download className="size-4 text-primary-600" aria-hidden /> Subject access request
         </h3>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
           UK GDPR gives individuals the right to a copy of their personal data. Export everything we hold on a client
           as a JSON file.
         </p>
@@ -53,10 +53,10 @@ export function PrivacySection({
       </div>
 
       <div className="border-t border-slate-100 pt-4">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-zinc-200">
           <Eraser className="size-4 text-primary-600" aria-hidden /> Right to erasure
         </h3>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
           Erase a client&apos;s personal data. For legal reasons (HMRC record-keeping) invoices and quotations keep
           their amounts and dates but are anonymised, and related email records are scheduled for deletion after the
           statutory retention period.

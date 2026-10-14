@@ -5,6 +5,7 @@ import { ChevronDown, KeyRound, LogOut } from "lucide-react";
 import { authClient, signOut } from "@/lib/auth-client";
 import { cn } from "@/lib/cn";
 import { hardNavigate } from "@/lib/navigation";
+import { useDropdownKeys } from "@/components/ui/use-dropdown-keys";
 import { ChangePasswordDialog } from "@/components/layout/ChangePasswordDialog";
 
 function initialsOf(name: string, email: string): string {
@@ -39,6 +40,13 @@ export function UserMenu({
   const [open, setOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const { onContainerKeyDown } = useDropdownKeys({
+    open,
+    setOpen,
+    containerRef: ref,
+    triggerRef,
+  });
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -70,12 +78,13 @@ export function UserMenu({
     variant === "sidebar" ? (
       <button
         type="button"
+        ref={triggerRef}
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Account menu"
         className={cn(
-          "flex h-9 items-center gap-2 text-sm text-slate-500 transition-colors hover:text-slate-900",
+          "flex h-9 items-center gap-2 text-sm text-slate-500 dark:text-zinc-400 transition-colors hover:text-slate-900",
           "dark:text-zinc-400 dark:hover:text-zinc-100",
           open && "text-slate-900 dark:text-zinc-100",
         )}
@@ -85,7 +94,7 @@ export function UserMenu({
         </span>
         <ChevronDown
           className={cn(
-            "size-4 shrink-0 text-slate-400 transition-transform dark:text-zinc-500",
+            "size-4 shrink-0 text-text-muted transition-transform dark:text-zinc-400",
             open && "rotate-180",
           )}
           aria-hidden
@@ -94,6 +103,7 @@ export function UserMenu({
     ) : (
       <button
         type="button"
+        ref={triggerRef}
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -111,12 +121,12 @@ export function UserMenu({
     );
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative" onKeyDown={onContainerKeyDown}>
       {trigger}
 
       {open ? (
         <div
-          role="menu"
+          role="menu" aria-orientation="vertical"
           aria-label="Account"
           className={cn(
             "z-50 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-zinc-800 dark:bg-zinc-900",
@@ -142,7 +152,7 @@ export function UserMenu({
             <dl className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3 dark:border-zinc-800">
               {user?.id ? (
                 <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-400 dark:text-zinc-500">
+                  <dt className="text-[11px] font-medium uppercase tracking-wide text-text-muted">
                     Account ID
                   </dt>
                   <dd className="break-all font-mono text-xs text-slate-600 dark:text-zinc-300">{user.id}</dd>
@@ -150,7 +160,7 @@ export function UserMenu({
               ) : null}
               {role ? (
                 <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-400 dark:text-zinc-500">
+                  <dt className="text-[11px] font-medium uppercase tracking-wide text-text-muted">
                     Role
                   </dt>
                   <dd className="text-xs text-slate-600 dark:text-zinc-300">{capitalize(role)}</dd>
@@ -158,7 +168,7 @@ export function UserMenu({
               ) : null}
               {businessName ? (
                 <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-400 dark:text-zinc-500">
+                  <dt className="text-[11px] font-medium uppercase tracking-wide text-text-muted">
                     Business
                   </dt>
                   <dd className="truncate text-xs text-slate-600 dark:text-zinc-300">{businessName}</dd>
@@ -176,18 +186,18 @@ export function UserMenu({
                 setOpen(false);
                 setPasswordOpen(true);
               }}
-              className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 dark:text-zinc-300 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800"
             >
-              <KeyRound className="size-4 text-slate-400 dark:text-zinc-500" aria-hidden />
+              <KeyRound className="size-4 text-text-muted" aria-hidden />
               Change password…
             </button>
             <button
               type="button"
               role="menuitem"
               onClick={handleSignOut}
-              className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 dark:text-zinc-300 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800"
             >
-              <LogOut className="size-4 text-slate-400 dark:text-zinc-500" aria-hidden />
+              <LogOut className="size-4 text-text-muted" aria-hidden />
               Sign out
             </button>
           </div>

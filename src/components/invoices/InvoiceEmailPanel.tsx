@@ -176,11 +176,11 @@ export function InvoiceEmailPanel({
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
-      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-zinc-200">
         <MailCheck className="size-4 text-primary-600" aria-hidden />
         {isChaser ? "Send a payment reminder (chaser)" : "Send to client"}
       </h3>
-      <p className="mt-1 text-xs text-slate-500">
+      <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
         {isChaser
           ? "Sends the invoice as a PDF attachment."
           : "Email sends the invoice as a PDF. WhatsApp and SMS share a secure link that stays live for 30 days."}

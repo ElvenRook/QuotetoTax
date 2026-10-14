@@ -19,7 +19,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="mx-auto max-w-6xl">
-      <Link href="/invoices" className="mb-3 inline-flex h-11 items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-900">
+      <Link href="/invoices" className="mb-3 inline-flex h-11 items-center gap-1.5 text-sm font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-900">
         <ArrowLeft className="size-4" aria-hidden /> Back to invoices
       </Link>
       <InvoiceEditor invoiceId={invoice.id} />

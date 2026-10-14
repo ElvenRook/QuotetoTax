@@ -50,7 +50,7 @@ export function SignaturePad({ onSignature, onClear, disabled }: SignaturePadPro
 
   return (
     <div className="space-y-2">
-      <div className="relative rounded-lg border border-gray-300 bg-white">
+      <div className="relative rounded-lg border border-slate-500 bg-white">
         <canvas
           ref={canvasRef}
           className="h-32 w-full touch-none"
@@ -58,7 +58,7 @@ export function SignaturePad({ onSignature, onClear, disabled }: SignaturePadPro
         />
         {!hasSignature && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="text-sm text-gray-400">Draw your signature above</span>
+            <span className="text-sm text-gray-500">Draw your signature above</span>
           </div>
         )}
       </div>

@@ -285,7 +285,7 @@ export function DraftEditor({
                 }}
               />
               <div className="mt-2 rounded-lg bg-slate-50 px-3 py-2">
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Bill to</p>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">Bill to</p>
                 <BillToAddress billTo={billToPreview(client, invoice)} emptyLabel="No client — select one above" />
               </div>
             </Field>
@@ -324,8 +324,8 @@ export function DraftEditor({
             <Field label="VAT rate (%)">
               <PercentInput valueBp={vatRateBp} onChange={(bp) => changeVatRate(bp ?? 2000)} />
             </Field>
-            <Field label="CIS reverse charge" className="sm:col-span-2">
-              <label className="flex items-start gap-2 text-sm text-slate-700">
+            <Field label="CIS reverse charge" groupLabel className="sm:col-span-2">
+              <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-zinc-300">
                 <input
                   type="checkbox"
                   checked={isCisReverseCharge}
@@ -357,7 +357,7 @@ export function DraftEditor({
 
         <Card className="p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-800">Line items</h2>
+            <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Line items</h2>
             {invoice.sourceQuotationId ? (
               <Button type="button" variant="secondary" size="sm" loading={aiBusy} loadingLabel="Drafting…" onClick={() => void draftAiLines()} icon={<Sparkles className="size-4" aria-hidden />}>
                 AI: draft from quotation
@@ -367,7 +367,7 @@ export function DraftEditor({
 
           <div className="mt-4 space-y-3">
             {lines.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
+              <p className="rounded-lg border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500 dark:text-zinc-400">
                 No line items yet — add one below.
               </p>
             ) : (
@@ -381,11 +381,11 @@ export function DraftEditor({
                       <Input aria-label="Unit" placeholder="Unit" value={li.unit} onChange={(e) => updateLine(i, { unit: e.target.value })} />
                       <MoneyInput aria-label="Unit price (excl. VAT)" valuePence={li.unitCostPence} onChange={(pence) => updateLine(i, { unitCostPence: pence })} />
                       <PercentInput aria-label="VAT rate" valueBp={li.vatRateBp} onChange={(bp) => updateLine(i, { vatRateBp: bp ?? vatRateBp })} />
-                      <button type="button" onClick={() => removeLine(i)} className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600" aria-label="Remove line item">
+                      <button type="button" onClick={() => removeLine(i)} className="flex size-11 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-red-50 hover:text-red-600" aria-label="Remove line item">
                         <Trash2 className="size-4" aria-hidden />
                       </button>
                     </div>
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-zinc-400">
                       <span>Net: {formatPenceAsGBP(sub)}</span>
                       {li.isAiSuggested && !li.isConfirmed ? (
                         <button type="button" onClick={() => updateLine(i, { isConfirmed: true })} className="rounded-full bg-amber-100 px-2.5 py-1 font-medium text-amber-800 hover:bg-amber-200">
@@ -409,7 +409,7 @@ export function DraftEditor({
 
       <div className="space-y-6">
         <Card className="p-4 sm:p-5">
-          <h2 className="text-sm font-semibold text-slate-800">Totals</h2>
+          <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Totals</h2>
           <div className="mt-3 space-y-1.5 text-sm">
             <div className="flex justify-between text-slate-600">
               <span>Net</span>
@@ -427,14 +427,14 @@ export function DraftEditor({
         </Card>
 
         <Card className="p-4 sm:p-5">
-          <h2 className="text-sm font-semibold text-slate-800">{revising ? "Revision" : "Send"}</h2>
+          <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">{revising ? "Revision" : "Send"}</h2>
           {revising ? (
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
               The invoice is already sent — save the change and email the updated PDF to the client.
             </p>
           ) : (
             <>
-              <p className="mt-1 text-xs text-slate-500">Issue date (tax point):</p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">Issue date (tax point):</p>
               <Input
                 type="date"
                 className="mt-2"
@@ -466,7 +466,7 @@ export function DraftEditor({
                   Send invoice
                 </Button>
                 {invoice.aiWarningsJson ? (
-                  <p className="text-xs text-amber-700" data-testid="invoice-ai-pending-note">
+                  <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="invoice-ai-pending-note">
                     Review the AI-drafted content above before sending.
                   </p>
                 ) : null}

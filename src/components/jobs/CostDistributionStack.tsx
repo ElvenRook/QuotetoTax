@@ -76,13 +76,13 @@ export function CostDistributionStack({ costByType }: CostDistributionStackProps
               />
               <span>{COST_TYPE_LABELS[type] ?? type}</span>
               <span className="font-medium text-slate-900">{formatPenceAsGBP(amount)}</span>
-              <span className="text-slate-400">({pct}%)</span>
+              <span className="text-slate-500 dark:text-zinc-400">({pct}%)</span>
             </div>
           );
         })}
       </div>
 
-      <p className="mt-2 text-xs text-slate-500">
+      <p className="mt-2 text-xs text-slate-500 dark:text-zinc-400">
         Total: <span className="font-medium text-slate-900">{formatPenceAsGBP(total)}</span> across all jobs
       </p>
     </div>

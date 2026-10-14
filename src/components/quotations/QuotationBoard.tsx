@@ -35,9 +35,9 @@ const BOARD_STATUSES: BoardStatus[] = ["DRAFT", "SENT", "ACCEPTED", "REJECTED", 
 const COLUMN_STYLES: Record<BoardStatus, { header: string; dot: string; accent: string; empty: string }> = {
   DRAFT: { header: "text-slate-700 dark:text-zinc-300", dot: "bg-slate-400", accent: "border-l-slate-300", empty: "border-slate-200 dark:border-zinc-800 bg-slate-50/50" },
   SENT: { header: "text-blue-700", dot: "bg-blue-500", accent: "border-l-blue-400", empty: "border-blue-100 bg-blue-50/40" },
-  ACCEPTED: { header: "text-green-700", dot: "bg-green-500", accent: "border-l-green-400", empty: "border-green-100 bg-green-50/40" },
+  ACCEPTED: { header: "text-green-700 dark:text-green-400", dot: "bg-green-500", accent: "border-l-green-400", empty: "border-green-100 bg-green-50/40" },
   REJECTED: { header: "text-red-700", dot: "bg-red-500", accent: "border-l-red-400", empty: "border-red-100 bg-red-50/40" },
-  EXPIRED: { header: "text-amber-700", dot: "bg-amber-500", accent: "border-l-amber-400", empty: "border-amber-100 bg-amber-50/40" },
+  EXPIRED: { header: "text-amber-700 dark:text-amber-400", dot: "bg-amber-500", accent: "border-l-amber-400", empty: "border-amber-100 bg-amber-50/40" },
 };
 
 interface BoardResult {
@@ -150,7 +150,7 @@ export function QuotationBoard({ filterStatus }: { filterStatus?: QuoteStatus | 
       {filterIsBoardStatus ? (
         <p className="mb-3 rounded-lg bg-slate-50 dark:bg-zinc-900/50 px-3 py-2 text-xs text-slate-600 dark:text-zinc-400">
           Filtered to {QUOTE_STATUS_LABELS[filterStatus as QuoteStatus]}.
-          <Link href="/quotations?view=board" className="ml-1 font-medium text-primary-700 underline-offset-2 hover:underline">
+          <Link href="/quotations?view=board" className="ml-1 font-medium text-primary-700 dark:text-primary-400 underline-offset-2 hover:underline">
             Clear filter
           </Link>
         </p>
@@ -215,11 +215,11 @@ function Column({
       <div className={cn("flex items-center gap-2 px-3 py-2.5", style.header)}>
         <span className={cn("size-2 rounded-full", style.dot)} aria-hidden />
         <span className="text-sm font-semibold">{QUOTE_STATUS_LABELS[status]}</span>
-        <span className="ml-auto rounded-full bg-white dark:bg-zinc-900 px-2 py-0.5 text-xs font-medium text-slate-500 dark:text-zinc-500 shadow-sm">{quotes.length}</span>
+        <span className="ml-auto rounded-full bg-white dark:bg-zinc-900 px-2 py-0.5 text-xs font-medium text-text-muted shadow-sm">{quotes.length}</span>
       </div>
       <div className="flex flex-1 flex-col gap-2 p-2">
         {quotes.length === 0 ? (
-          <div className={cn("flex flex-1 items-center justify-center rounded-lg border border-dashed px-3 py-6 text-center text-xs text-slate-400 dark:text-zinc-500", style.empty)}>
+          <div className={cn("flex flex-1 items-center justify-center rounded-lg border border-dashed px-3 py-6 text-center text-xs text-text-muted", style.empty)}>
             {isOver ? "Drop to move here" : "No quotes"}
           </div>
         ) : (
@@ -264,10 +264,10 @@ function BoardCard({
           }}
         >
           <p className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">{quote.title || "Untitled quotation"}</p>
-          <p className="truncate text-xs text-slate-500 dark:text-zinc-500">
+          <p className="truncate text-xs text-text-muted">
             {quote.quoteNumber}
             {quote.sourceQuotationId ? (
-              <span className="ml-1 text-slate-400 dark:text-zinc-500">(re-quote)</span>
+              <span className="ml-1 text-text-muted">(re-quote)</span>
             ) : null}
             {quote.client ? ` · ${quote.client.companyName || quote.client.name}` : ""}
           </p>
@@ -278,7 +278,7 @@ function BoardCard({
         <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
           {quote.grandTotalPence !== null ? formatPenceAsGBP(quote.grandTotalPence) : "—"}
         </span>
-        <span className="text-xs text-slate-400 dark:text-zinc-500">{formatDate(quote.updatedAt)}</span>
+        <span className="text-xs text-text-muted">{formatDate(quote.updatedAt)}</span>
       </div>
       {onMove && !overlay ? (
         <div className="mt-2 border-t border-slate-100 dark:border-zinc-800 pt-2">

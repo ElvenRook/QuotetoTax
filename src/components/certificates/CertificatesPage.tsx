@@ -257,7 +257,7 @@ export function CertificatesPage() {
       {error && (
         <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700 flex items-center justify-between">
           <span>{error}</span>
-          <button onClick={() => setError(null)} className="text-red-500 hover:text-red-700">
+          <button onClick={() => setError(null)} className="text-red-500 hover:text-red-700 dark:hover:text-red-300">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -268,19 +268,19 @@ export function CertificatesPage() {
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <Card className="p-4">
             <div className="text-2xl font-bold text-gray-900">{summary.total}</div>
-            <div className="text-sm text-gray-500">Total</div>
+            <div className="text-sm text-gray-500 dark:text-zinc-400">Total</div>
           </Card>
           <Card className="p-4">
-            <div className="text-2xl font-bold text-emerald-600">{summary.active}</div>
-            <div className="text-sm text-gray-500">Active</div>
+            <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">{summary.active}</div>
+            <div className="text-sm text-gray-500 dark:text-zinc-400">Active</div>
           </Card>
           <Card className="p-4">
-            <div className="text-2xl font-bold text-amber-600">{summary.expiring}</div>
-            <div className="text-sm text-gray-500">Expiring Soon</div>
+            <div className="text-2xl font-bold text-amber-700 dark:text-amber-400">{summary.expiring}</div>
+            <div className="text-sm text-gray-500 dark:text-zinc-400">Expiring Soon</div>
           </Card>
           <Card className="p-4">
-            <div className="text-2xl font-bold text-red-600">{summary.expired}</div>
-            <div className="text-sm text-gray-500">Expired</div>
+            <div className="text-2xl font-bold text-red-600 dark:text-red-400">{summary.expired}</div>
+            <div className="text-sm text-gray-500 dark:text-zinc-400">Expired</div>
           </Card>
         </div>
       )}
@@ -295,13 +295,14 @@ export function CertificatesPage() {
               placeholder="Search certificates..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="min-h-11 w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="min-h-11 w-full rounded-lg border border-slate-500 py-2 pl-9 pr-3 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
             />
           </div>
           <select
             value={filterType}
             onChange={(e) => setFilterType(e.target.value as CertificateType | "")}
-            className="min-h-11 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            aria-label="Filter by certificate type"
+            className="min-h-11 rounded-lg border border-slate-500 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
           >
             <option value="">All Types</option>
             {CERT_TYPES_ORDERED.map((type) => (
@@ -311,7 +312,8 @@ export function CertificatesPage() {
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value as CertificateStatus | "")}
-            className="min-h-11 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            aria-label="Filter by certificate status"
+            className="min-h-11 rounded-lg border border-slate-500 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
           >
             <option value="">All Statuses</option>
             <option value="DRAFT">Draft</option>
@@ -348,7 +350,7 @@ export function CertificatesPage() {
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono text-sm font-semibold text-emerald-700">
+                      <span className="font-mono text-sm font-semibold text-emerald-700 dark:text-emerald-400">
                         {cert.certificateNumber}
                       </span>
                       <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium", STATUS_COLORS[cert.status])}>
@@ -375,7 +377,7 @@ export function CertificatesPage() {
                       {CERT_TYPE_LABELS[cert.certificateType]}
                       {cert.customLabel && ` — ${cert.customLabel}`}
                     </div>
-                    <div className="mt-1 text-xs text-gray-400">
+                    <div className="mt-1 text-xs text-gray-500 dark:text-zinc-400">
                       Inspected: {formatDate(cert.inspectionDate)}
                       {cert.validUntil && ` · Expires: ${formatDate(cert.validUntil)}`}
                     </div>

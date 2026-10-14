@@ -72,7 +72,7 @@ export function CreditNoteList() {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" aria-hidden />
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted" aria-hidden />
           <Input
             placeholder="Search credit notes..."
             value={q}
@@ -102,12 +102,12 @@ export function CreditNoteList() {
       </div>
 
       {error ? (
-        <Card className="p-4 text-sm text-red-600">{error}</Card>
+        <Card className="p-4 text-sm text-red-600 dark:text-red-400">{error}</Card>
       ) : loading && !data ? (
-        <Card className="p-8 text-center text-sm text-slate-500 dark:text-zinc-500">Loading credit notes...</Card>
+        <Card className="p-8 text-center text-sm text-text-muted">Loading credit notes...</Card>
       ) : data && data.items.length === 0 ? (
         <EmptyState
-          icon={<FileText className="size-8 text-slate-400 dark:text-zinc-500" />}
+          icon={<FileText className="size-8 text-text-muted" />}
           title="No credit notes found"
           description={q || status ? "Try adjusting your filters" : "Create your first credit note to get started"}
         />
@@ -130,7 +130,7 @@ export function CreditNoteList() {
                       <InvoiceStatusBadge status={cn.status} />
                     </div>
                     <p className="mt-1 truncate text-sm text-slate-600 dark:text-zinc-400">{cn.title}</p>
-                    <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500 dark:text-zinc-500">
+                    <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-text-muted">
                       {cn.creditNoteOfNumber ? (
                         <Link href={`/invoices/${cn.creditNoteOfId}`} className="hover:text-slate-700 hover:underline dark:hover:text-zinc-300" onClick={(e) => e.stopPropagation()}>
                           Against: {cn.creditNoteOfNumber}
@@ -142,8 +142,8 @@ export function CreditNoteList() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-semibold text-emerald-600">{formatPenceAsGBP(cn.grandTotalPence)}</p>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-500">{formatDate(cn.createdAt)}</p>
+                    <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">{formatPenceAsGBP(cn.grandTotalPence)}</p>
+                    <p className="mt-0.5 text-xs text-text-muted">{formatDate(cn.createdAt)}</p>
                   </div>
                 </div>
               </div>
@@ -152,11 +152,11 @@ export function CreditNoteList() {
 
           {totalPages > 1 ? (
             <div className="flex items-center justify-between pt-2">
-              <p className="text-xs text-slate-500 dark:text-zinc-500">
+              <p className="text-xs text-text-muted">
                 Page {data.page} of {totalPages} ({data.total} credit notes)
               </p>
               <div className="flex gap-1">
-                <Button
+                <Button aria-label="Previous page"
                   variant="secondary"
                   size="sm"
                   disabled={page <= 1}
@@ -164,7 +164,7 @@ export function CreditNoteList() {
                 >
                   <ChevronLeft className="size-4" aria-hidden />
                 </Button>
-                <Button
+                <Button aria-label="Next page"
                   variant="secondary"
                   size="sm"
                   disabled={page >= totalPages}

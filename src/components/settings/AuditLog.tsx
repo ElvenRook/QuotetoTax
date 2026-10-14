@@ -115,7 +115,7 @@ export function AuditLog() {
                         </>
                       ) : null}
                     </p>
-                    <p className="mt-0.5 text-xs text-slate-400 dark:text-zinc-500">
+                    <p className="mt-0.5 text-xs text-text-muted">
                       {fmtTime(e.createdAt)}
                       {e.ip ? ` · ${e.ip}` : ""}
                     </p>

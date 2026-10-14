@@ -49,11 +49,11 @@ export function EmailStatusCard({ businessEmail }: { businessEmail: string }) {
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
-      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-zinc-200">
         {status.configured ? (
-          <MailCheck className="size-4 text-emerald-600" aria-hidden />
+          <MailCheck className="size-4 text-emerald-700 dark:text-emerald-400" aria-hidden />
         ) : (
-          <MailX className="size-4 text-amber-600" aria-hidden />
+          <MailX className="size-4 text-amber-700 dark:text-amber-400" aria-hidden />
         )}
         Email provider
       </h3>
@@ -64,7 +64,7 @@ export function EmailStatusCard({ businessEmail }: { businessEmail: string }) {
           {status.from ? ` from ${status.from}` : ""}.
         </p>
       ) : (
-        <p className="mt-1 text-xs text-amber-700">
+        <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
           Email sending is not configured on this server yet. Set the EMAIL_* / RESEND_API_KEY values in your
           environment (see .env.example) to enable password resets and PDF sending.
         </p>

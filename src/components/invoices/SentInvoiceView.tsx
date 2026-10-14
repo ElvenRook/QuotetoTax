@@ -50,35 +50,35 @@ export function SentView({
         <Card className="p-4 sm:p-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">
                 Bill to{invoice.clientIsBusiness ? " (B2B)" : " (B2C)"}
               </p>
               <BillToAddress billTo={billToFromInvoice(invoice)} emptyLabel="No client" />
             </div>
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Issued / due</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">Issued / due</p>
               <p className="mt-1 text-sm text-slate-900">
                 {invoice.issuedAt ?? "—"} → {invoice.dueAt ?? "—"}
               </p>
             </div>
             <div className="sm:col-span-2">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Description</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">Description</p>
               <p className="mt-1 text-sm text-slate-600">{invoice.description || "—"}</p>
             </div>
           </div>
         </Card>
 
         <Card className="p-4 sm:p-6">
-          <h2 className="text-sm font-semibold text-slate-800">Line items</h2>
+          <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Line items</h2>
           <div className="mt-3 divide-y divide-slate-100">
             {invoice.lineItems.length === 0 ? (
-              <p className="py-4 text-sm text-slate-500">No line items.</p>
+              <p className="py-4 text-sm text-slate-500 dark:text-zinc-400">No line items.</p>
             ) : (
               invoice.lineItems.map((li) => (
                 <div key={li.id} className="flex items-center justify-between gap-3 py-2.5">
                   <div className="min-w-0">
-                    <p className="truncate text-sm text-slate-800">{li.description || "—"}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="truncate text-sm text-slate-800 dark:text-zinc-200">{li.description || "—"}</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400">
                       {li.quantity} × {formatPenceAsGBP(li.unitCostPence ?? 0)}
                       {li.unit ? ` ${li.unit}` : ""}
                     </p>
@@ -108,7 +108,7 @@ export function SentView({
               </div>
             ) : null}
             {invoice.outstandingPence > 0 ? (
-              <div className="flex justify-between font-semibold text-red-600">
+              <div className="flex justify-between font-semibold text-red-600 dark:text-red-400">
                 <span>Outstanding</span>
                 <span>{formatPenceAsGBP(invoice.outstandingPence)}</span>
               </div>
@@ -124,12 +124,12 @@ export function SentView({
       <div className="space-y-6">
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <p className="text-xs font-medium text-slate-500">Total</p>
+            <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Total</p>
             <p className="mt-1 text-lg font-bold text-slate-900">{formatPenceAsGBP(invoice.grandTotalPence)}</p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <p className="text-xs font-medium text-slate-500">Outstanding</p>
-            <p className="mt-1 text-lg font-bold text-red-600">{formatPenceAsGBP(invoice.outstandingPence)}</p>
+            <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Outstanding</p>
+            <p className="mt-1 text-lg font-bold text-red-600 dark:text-red-400">{formatPenceAsGBP(invoice.outstandingPence)}</p>
           </div>
         </div>
 
@@ -168,7 +168,7 @@ export function SentView({
             <Button type="button" variant="secondary" size="md" icon={<PencilLine className="size-4" aria-hidden />} fullWidth onClick={onRevise}>
               Revise invoice
             </Button>
-            <p className="mt-2 text-xs text-slate-500">Edit the amount and resend the updated PDF. The previous amount stays on record.</p>
+            <p className="mt-2 text-xs text-slate-500 dark:text-zinc-400">Edit the amount and resend the updated PDF. The previous amount stays on record.</p>
           </div>
         ) : null}
 
@@ -191,12 +191,12 @@ export function SentView({
                     <Link
                       key={cn.id}
                       href={`/credit-notes/${cn.id}`}
-                      className="flex items-center gap-2 text-xs text-emerald-700 hover:text-emerald-900 hover:underline"
+                      className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 hover:underline"
                     >
                       <span className="font-mono">{cn.invoiceNumber}</span>
                       <span>—</span>
                       <span>{formatPenceAsGBP(cn.grandTotalPence)}</span>
-                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${cn.status === "ISSUED" ? "bg-emerald-100 text-emerald-700" : cn.status === "DRAFT" ? "bg-slate-100 text-slate-600" : "bg-slate-100 text-slate-400"}`}>
+                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${cn.status === "ISSUED" ? "bg-emerald-100 text-emerald-700" : cn.status === "DRAFT" ? "bg-slate-100 text-slate-600" : "bg-slate-100 text-slate-500"}`}>
                         {cn.status}
                       </span>
                     </Link>
@@ -214,7 +214,7 @@ export function SentView({
             >
               {invoice.creditNotes && invoice.creditNotes.length > 0 ? "Issue additional credit note" : "Create credit note"}
             </Button>
-            <p className="mt-2 text-xs text-slate-500">Issue a credit note to correct or reverse this paid invoice.</p>
+            <p className="mt-2 text-xs text-slate-500 dark:text-zinc-400">Issue a credit note to correct or reverse this paid invoice.</p>
           </div>
         ) : null}
       </div>
@@ -255,7 +255,7 @@ export function VoidButton({ invoice, onDone }: { invoice: InvoiceDto; onDone?: 
       <Button type="button" variant="danger" size="md" loading={busy} loadingLabel="Voiding…" icon={<Ban className="size-4" aria-hidden />} fullWidth onClick={() => void voidIt()}>
         Void invoice
       </Button>
-      {error ? <p className="mt-2 text-xs text-red-600">{error}</p> : null}
+      {error ? <p className="mt-2 text-xs text-red-600 dark:text-red-400">{error}</p> : null}
     </div>
   );
 }

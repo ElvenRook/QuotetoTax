@@ -28,7 +28,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
     <button
       type="button"
       onClick={handleCopy}
-      className="inline-flex items-center gap-1 text-xs text-emerald-600 hover:text-emerald-700"
+      className="inline-flex items-center gap-1 text-xs text-emerald-700 hover:text-emerald-700"
       title={`Copy ${label}`}
     >
       {copied ? (

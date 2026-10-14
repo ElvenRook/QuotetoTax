@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { User, ChevronDown, ChevronUp, Check, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
@@ -75,13 +75,13 @@ export function PersonalDetailsSection({ taxYear }: { taxYear: number }) {
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
-        className="flex w-full items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3 text-left"
+        className="flex w-full items-center justify-between border-b border-slate-200 bg-slate-50 dark:bg-zinc-800 px-4 py-3 text-left"
       >
         <div className="flex items-center gap-2">
-          <User className="size-4 text-slate-500" />
+          <User className="size-4 text-slate-500 dark:text-zinc-400" />
           <div>
-            <h2 className="text-sm font-semibold text-slate-800">Personal Details</h2>
-            <p className="text-xs text-slate-500">
+            <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Personal Details</h2>
+            <p className="text-xs text-slate-500 dark:text-zinc-400">
               {hasData ? "UTR, NIN, DOB, business dates" : "Your tax reference numbers and basic info for the SA100 return"}
             </p>
           </div>
@@ -92,13 +92,13 @@ export function PersonalDetailsSection({ taxYear }: { taxYear: number }) {
               Set
             </span>
           )}
-          {expanded ? <ChevronUp className="size-5 text-slate-400" /> : <ChevronDown className="size-5 text-slate-400" />}
+          {expanded ? <ChevronUp className="size-5 text-slate-500 dark:text-zinc-400" /> : <ChevronDown className="size-5 text-slate-500" />}
         </div>
       </button>
       {expanded && (
         <div className="space-y-4 p-4">
           {loading ? (
-            <div className="flex items-center justify-center py-6"><Loader2 className="size-5 animate-spin text-slate-400" /></div>
+            <div className="flex items-center justify-center py-6"><Loader2 className="size-5 animate-spin text-slate-500 dark:text-zinc-400" /></div>
           ) : (
             <>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -123,14 +123,14 @@ export function PersonalDetailsSection({ taxYear }: { taxYear: number }) {
                     type="date"
                   />
                 </div>
-                <p className="mt-1 text-[10px] text-slate-400">Leave start date blank if trading for many years. Cessation date only if you stopped trading during this tax year.</p>
+                <p className="mt-1 text-[10px] text-slate-500 dark:text-zinc-400">Leave start date blank if trading for many years. Cessation date only if you stopped trading during this tax year.</p>
               </div>
-              {error && <p className="text-xs text-red-600">{error}</p>}
+              {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
               <div className="flex items-center gap-3">
                 <Button variant="primary" size="sm" onClick={save} disabled={saving} icon={saving ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}>
                   {saving ? "Saving..." : saved ? "Saved" : "Save"}
                 </Button>
-                {saved && <span className="text-xs text-green-600">Saved successfully</span>}
+                {saved && <span className="text-xs text-green-700 dark:text-green-400">Saved successfully</span>}
               </div>
             </>
           )}
@@ -141,15 +141,17 @@ export function PersonalDetailsSection({ taxYear }: { taxYear: number }) {
 }
 
 function Field({ label, value, onChange, placeholder, type = "text" }: { label: string; value: string; onChange: (s: string) => void; placeholder?: string; type?: string }) {
+  const id = useId();
   return (
     <div>
-      <label className="mb-1 block text-xs font-medium text-slate-600">{label}</label>
+      <label htmlFor={id} className="mb-1 block text-xs font-medium text-slate-600">{label}</label>
       <input
+        id={id}
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+        className="h-9 w-full rounded-lg border border-slate-500 bg-white px-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
       />
     </div>
   );

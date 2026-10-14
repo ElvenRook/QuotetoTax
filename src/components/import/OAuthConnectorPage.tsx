@@ -192,7 +192,7 @@ export function OAuthConnectorPage({ provider }: { provider: string }) {
   if (loading) {
     return (
       <div className="flex min-h-[400px] items-center justify-center">
-        <RefreshCw className="size-6 animate-spin text-slate-400" />
+        <RefreshCw className="size-6 animate-spin text-slate-500 dark:text-zinc-400" />
       </div>
     );
   }
@@ -224,7 +224,7 @@ export function OAuthConnectorPage({ provider }: { provider: string }) {
       {!isConfigured && (
         <Card className="border-amber-200 bg-amber-50 p-6 dark:border-amber-800 dark:bg-amber-900/20">
           <div className="flex items-start gap-3">
-            <AlertCircle className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <AlertCircle className="mt-0.5 size-5 shrink-0 text-amber-700 dark:text-amber-400" />
             <div>
               <h3 className="text-sm font-semibold text-amber-800 dark:text-amber-300">
                 {info.label} is not configured

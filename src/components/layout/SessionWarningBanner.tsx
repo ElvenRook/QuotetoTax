@@ -39,7 +39,7 @@ export function SessionWarningBanner() {
           <p className="text-sm font-medium text-amber-800">
             Different browser detected
           </p>
-          <p className="mt-1 text-sm text-amber-700">
+          <p className="mt-1 text-sm text-amber-700 dark:text-amber-400">
             We noticed you&apos;re using a different browser or device than when you
             last signed in. Is this you?
           </p>

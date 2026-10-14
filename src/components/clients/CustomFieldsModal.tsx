@@ -96,14 +96,14 @@ export function CustomFieldsModal({ onClose }: { onClose: () => void }) {
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-slate-900">Client fields</h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-zinc-400">
               Extra details you keep per client — websites, socials, anything your CSV export has.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-slate-100 hover:text-slate-900"
             aria-label="Close client fields"
           >
             <X className="size-4" aria-hidden />
@@ -148,23 +148,23 @@ export function CustomFieldsModal({ onClose }: { onClose: () => void }) {
 
         <ul className="mt-5 divide-y divide-slate-100">
           {fields === null ? (
-            <li className="py-8 text-center text-sm text-slate-500">Loading…</li>
+            <li className="py-8 text-center text-sm text-slate-500 dark:text-zinc-400">Loading…</li>
           ) : fields.length === 0 ? (
             <li className="flex flex-col items-center gap-2 py-10 text-center">
               <Tags className="size-8 text-slate-300" aria-hidden />
-              <p className="text-sm text-slate-500">No custom fields yet — add one above or map a column during CSV import.</p>
+              <p className="text-sm text-slate-500 dark:text-zinc-400">No custom fields yet — add one above or map a column during CSV import.</p>
             </li>
           ) : (
             fields.map((f) => (
               <li key={f.id} className="flex items-center gap-3 py-2.5">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-slate-800">{f.name}</p>
-                  <p className="text-xs text-slate-500">{FIELD_TYPES.find((t) => t.value === f.type)?.label ?? f.type}</p>
+                  <p className="truncate text-sm font-medium text-slate-800 dark:text-zinc-200">{f.name}</p>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">{FIELD_TYPES.find((t) => t.value === f.type)?.label ?? f.type}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => remove(f.id, f.name)}
-                  className="flex size-11 shrink-0 items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-lg text-red-600 dark:text-red-400 hover:bg-red-50"
                   aria-label={`Delete field ${f.name}`}
                 >
                   <Trash2 className="size-4" aria-hidden />

@@ -233,7 +233,7 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
               <span className="ml-1">Share</span>
             </Button>
             {certificate.status === "DRAFT" && (
-              <Button variant="ghost" size="sm" onClick={handleDelete} disabled={deleting}>
+              <Button aria-label="Delete certificate" variant="ghost" size="sm" onClick={handleDelete} disabled={deleting}>
                 <Trash2 className="h-4 w-4 text-red-500" />
               </Button>
             )}
@@ -277,40 +277,40 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Certificate details */}
         <Card className="p-6">
-          <h3 className="mb-4 text-lg font-medium text-gray-900">Certificate Details</h3>
+          <h2 className="mb-4 text-lg font-medium text-gray-900">Certificate Details</h2>
           <dl className="space-y-3">
             <div>
-              <dt className="text-sm text-gray-500">Inspection Date</dt>
+              <dt className="text-sm text-gray-500 dark:text-zinc-400">Inspection Date</dt>
               <dd className="text-sm font-medium text-gray-900">{formatDate(certificate.inspectionDate)}</dd>
             </div>
             {certificate.validUntil && (
               <div>
-                <dt className="text-sm text-gray-500">Valid Until</dt>
+                <dt className="text-sm text-gray-500 dark:text-zinc-400">Valid Until</dt>
                 <dd className="text-sm font-medium text-gray-900">{formatDate(certificate.validUntil)}</dd>
               </div>
             )}
             {certificate.validUntil && (
               <div>
-                <dt className="text-sm text-gray-500">Validity Period</dt>
+                <dt className="text-sm text-gray-500 dark:text-zinc-400">Validity Period</dt>
                 <dd className="text-sm font-medium text-gray-900">
                   {getValidityPeriod(certificate.inspectionDate, certificate.validUntil)}
                   {isExpired && (
-                    <span className="ml-2 text-red-600">(Expired)</span>
+                    <span className="ml-2 text-red-600 dark:text-red-400">(Expired)</span>
                   )}
                   {isExpiringSoon && !isExpired && (
-                    <span className="ml-2 text-amber-600">({daysUntil(certificate.validUntil)} days left)</span>
+                    <span className="ml-2 text-amber-700 dark:text-amber-400">({daysUntil(certificate.validUntil)} days left)</span>
                   )}
                 </dd>
               </div>
             )}
             {certificate.customLabel && (
               <div>
-                <dt className="text-sm text-gray-500">Label</dt>
+                <dt className="text-sm text-gray-500 dark:text-zinc-400">Label</dt>
                 <dd className="text-sm font-medium text-gray-900">{certificate.customLabel}</dd>
               </div>
             )}
             <div>
-              <dt className="text-sm text-gray-500">Created</dt>
+              <dt className="text-sm text-gray-500 dark:text-zinc-400">Created</dt>
               <dd className="text-sm font-medium text-gray-900">{formatDate(certificate.createdAt)}</dd>
             </div>
           </dl>
@@ -318,7 +318,7 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
 
         {/* Property address */}
         <Card className="p-6">
-          <h3 className="mb-4 text-lg font-medium text-gray-900">Property Address</h3>
+          <h2 className="mb-4 text-lg font-medium text-gray-900">Property Address</h2>
           {certificate.propertyAddressLine1 ? (
             <address className="not-italic text-sm text-gray-900">
               {certificate.propertyAddressLine1}<br />
@@ -327,35 +327,35 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
               {certificate.propertyPostcode}
             </address>
           ) : (
-            <p className="text-sm text-gray-500">No address recorded</p>
+            <p className="text-sm text-gray-500 dark:text-zinc-400">No address recorded</p>
           )}
         </Card>
 
         {/* Engineer sign-off */}
         <Card className="p-6">
-          <h3 className="mb-4 text-lg font-medium text-gray-900">Engineer Sign-off</h3>
+          <h2 className="mb-4 text-lg font-medium text-gray-900">Engineer Sign-off</h2>
           {certificate.engineerName ? (
             <dl className="space-y-3">
               <div>
-                <dt className="text-sm text-gray-500">Name</dt>
+                <dt className="text-sm text-gray-500 dark:text-zinc-400">Name</dt>
                 <dd className="text-sm font-medium text-gray-900">{certificate.engineerName}</dd>
               </div>
               {certificate.engineerRegNumber && (
                 <div>
-                  <dt className="text-sm text-gray-500">Registration Number</dt>
+                  <dt className="text-sm text-gray-500 dark:text-zinc-400">Registration Number</dt>
                   <dd className="text-sm font-medium text-gray-900">{certificate.engineerRegNumber}</dd>
                 </div>
               )}
               {certificate.engineerSignedAt && (
                 <div>
-                  <dt className="text-sm text-gray-500">Signed At</dt>
+                  <dt className="text-sm text-gray-500 dark:text-zinc-400">Signed At</dt>
                   <dd className="text-sm font-medium text-gray-900">{formatDate(certificate.engineerSignedAt)}</dd>
                 </div>
               )}
             </dl>
           ) : (
             <div className="space-y-3">
-              <p className="text-sm text-gray-500">Not yet signed</p>
+              <p className="text-sm text-gray-500 dark:text-zinc-400">Not yet signed</p>
               <div>
                 <label className="block text-sm font-medium text-gray-700">Engineer Name</label>
                 <input
@@ -363,7 +363,7 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
                   value={signName}
                   onChange={(e) => setSignName(e.target.value)}
                   placeholder="Full name"
-                  className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="mt-1 block w-full rounded-lg border border-slate-500 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
                 />
               </div>
               <div>
@@ -373,7 +373,7 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
                   value={signRegNumber}
                   onChange={(e) => setSignRegNumber(e.target.value)}
                   placeholder="Gas Safe / NICEIC / ECA number"
-                  className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="mt-1 block w-full rounded-lg border border-slate-500 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
                 />
               </div>
               <div>
@@ -398,7 +398,7 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
 
         {/* File attachment */}
         <Card className="p-6">
-          <h3 className="mb-4 text-lg font-medium text-gray-900">File</h3>
+          <h2 className="mb-4 text-lg font-medium text-gray-900">File</h2>
           {certificate.pdfPath ? (
             <div className="flex items-center gap-3">
               <FileText className="h-8 w-8 text-gray-400" />
@@ -406,16 +406,16 @@ export function CertificateDetailPage({ params }: { params: Promise<{ id: string
                 <div className="text-sm font-medium text-gray-900 truncate">
                   {certificate.originalFileName || "Certificate file"}
                 </div>
-                <div className="text-xs text-gray-500">
+                <div className="text-xs text-gray-500 dark:text-zinc-400">
                   {certificate.mimeType} · {certificate.fileSizeBytes ? `${(certificate.fileSizeBytes / 1024).toFixed(1)} KB` : "Unknown size"}
                 </div>
               </div>
-              <Button variant="ghost" size="sm" onClick={handleDownload}>
+              <Button aria-label="Download certificate file" variant="ghost" size="sm" onClick={handleDownload}>
                 <Download className="h-4 w-4" />
               </Button>
             </div>
           ) : (
-            <p className="text-sm text-gray-500">No file attached</p>
+            <p className="text-sm text-gray-500 dark:text-zinc-400">No file attached</p>
           )}
         </Card>
       </div>

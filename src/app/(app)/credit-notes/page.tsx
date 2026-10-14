@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Credit Notes" };
 
 export default function CreditNotesPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-slate-500">Loading credit notes...</p>}>
+    <Suspense fallback={<p className="text-sm text-slate-500 dark:text-zinc-400">Loading credit notes...</p>}>
       <CreditNoteList />
     </Suspense>
   );

@@ -179,9 +179,9 @@ function ProviderCard({
               </span>
             )}
           </div>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-500 line-clamp-1">{meta.description}</p>
+          <p className="mt-0.5 text-xs text-text-muted line-clamp-1">{meta.description}</p>
         </div>
-        <RefreshCw className={cn("size-4 shrink-0 text-slate-400 transition-transform", expanded && "rotate-180")} aria-hidden />
+        <RefreshCw className={cn("size-4 shrink-0 text-slate-500 dark:text-zinc-400 transition-transform", expanded && "rotate-180")} aria-hidden />
       </button>
 
       {/* Expanded form */}
@@ -203,7 +203,7 @@ function ProviderCard({
                     <button
                       type="button"
                       onClick={() => setShowSecrets((v) => !v)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-zinc-300"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-zinc-400 hover:text-slate-600 dark:hover:text-zinc-300"
                       aria-label={showSecrets ? "Hide secrets" : "Show secrets"}
                     >
                       {showSecrets ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
@@ -390,11 +390,11 @@ function SmsProviderCard({ onSaved }: { onSaved: () => void }) {
               </span>
             )}
           </div>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-500 line-clamp-1">
+          <p className="mt-0.5 text-xs text-text-muted line-clamp-1">
             Send quotations, invoices, and notifications by SMS via Twilio.
           </p>
         </div>
-        <RefreshCw className={cn("size-4 shrink-0 text-slate-400 transition-transform", expanded && "rotate-180")} aria-hidden />
+        <RefreshCw className={cn("size-4 shrink-0 text-slate-500 dark:text-zinc-400 transition-transform", expanded && "rotate-180")} aria-hidden />
       </button>
 
       {/* Expanded form */}
@@ -425,7 +425,7 @@ function SmsProviderCard({ onSaved }: { onSaved: () => void }) {
                 <button
                   type="button"
                   onClick={() => setShowSecrets((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-zinc-300"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-zinc-400 hover:text-slate-600 dark:hover:text-zinc-300"
                   aria-label={showSecrets ? "Hide secrets" : "Show secrets"}
                 >
                   {showSecrets ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
@@ -497,7 +497,7 @@ function SmsProviderCard({ onSaved }: { onSaved: () => void }) {
                 <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">{testError}</p>
               )}
               {testSent && (
-                <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-xs text-green-700 dark:bg-green-950/40 dark:text-green-300">
+                <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-xs text-green-700 dark:text-green-400 dark:bg-green-950/40 dark:text-green-300">
                   Test SMS sent to {testTo.trim()}.
                 </p>
               )}
@@ -652,7 +652,7 @@ function XeroAccountCodesCard() {
         </div>
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Xero account codes</h3>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-500">
+          <p className="mt-0.5 text-xs text-text-muted">
             Where pushed records post in your Xero chart of accounts. Match them to your Xero
             organisation before running a period push.
           </p>
@@ -742,13 +742,13 @@ function XeroPushCard({
                   "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
                   enabled
                     ? "bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400"
-                    : "bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-400",
+                    : "bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400",
                 )}
               >
                 {enabled ? "Enabled" : "Disabled"}
               </span>
             </div>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-500">
+            <p className="mt-0.5 text-xs text-text-muted">
               Manual period batches — invoices, clients, payments, supplier bills, expenses and
               mileage — pushed from the tax pages into Xero. Nothing pushes automatically; you
               choose when each quarter or tax year is sent. Xero always stays authoritative.
@@ -764,7 +764,7 @@ function XeroPushCard({
           onClick={() => void toggle()}
           className={cn(
             "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors",
-            enabled ? "bg-primary-600" : "bg-slate-300 dark:bg-zinc-600",
+            enabled ? "bg-primary-600" : "bg-slate-500 dark:bg-zinc-500",
             (saving || !health) && "opacity-60",
           )}
         >
@@ -800,7 +800,7 @@ function XeroPushCard({
       )}
 
       {enabled && connected && health?.hasWriteScopes && (
-        <p className="mt-3 text-xs text-slate-500 dark:text-zinc-500">
+        <p className="mt-3 text-xs text-text-muted">
           Connected{health.providerUserId ? ` · tenant ${health.providerUserId}` : ""}
           {health.connectedAt ? ` · since ${new Date(health.connectedAt).toLocaleDateString()}` : ""}
         </p>
@@ -847,7 +847,7 @@ export function IntegrationsSection() {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-zinc-500">
+      <div className="flex items-center gap-2 text-sm text-text-muted">
         <RefreshCw className="size-4 animate-spin" aria-hidden /> Loading integrations…
       </div>
     );
@@ -857,7 +857,7 @@ export function IntegrationsSection() {
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-semibold text-slate-900 dark:text-zinc-100">Integrations</h2>
-        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-500">
+        <p className="mt-1 text-sm text-text-muted">
           Connect your accounting software and SMS provider. Credentials are stored encrypted in your database.
         </p>
       </div>
@@ -880,7 +880,7 @@ export function IntegrationsSection() {
         ))}
       </div>
 
-      <p className="text-xs text-slate-400 dark:text-zinc-600">
+      <p className="text-xs text-text-muted dark:text-zinc-600">
         Credentials are encrypted with AES-256-GCM and stored in your database. They never leave your server.
         You can also configure these via environment variables — see <code className="rounded bg-slate-100 px-1 py-0.5 dark:bg-zinc-800">.env.example</code>.
       </p>

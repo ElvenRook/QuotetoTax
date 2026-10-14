@@ -41,7 +41,7 @@ function CustomTooltip({ active, payload }: { active?: boolean; payload?: Array<
   return (
     <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-md">
       <p className="text-sm font-medium text-slate-900">{entry.name}</p>
-      <p className="text-xs text-slate-500">{formatPenceAsGBP(entry.value)}</p>
+      <p className="text-xs text-slate-500 dark:text-zinc-400">{formatPenceAsGBP(entry.value)}</p>
     </div>
   );
 }
@@ -106,7 +106,7 @@ export function CostBreakdownDonut({ costBreakdown }: CostBreakdownDonutProps) {
           </PieChart>
         </ResponsiveContainer>
       </div>
-      <p className="mt-1 text-center text-sm text-slate-500">
+      <p className="mt-1 text-center text-sm text-slate-500 dark:text-zinc-400">
         Total costs: <span className="font-semibold text-slate-900">{formatPenceAsGBP(total)}</span>
       </p>
     </div>

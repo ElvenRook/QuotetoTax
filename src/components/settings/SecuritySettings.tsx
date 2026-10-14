@@ -126,12 +126,12 @@ export function SecuritySettings({ require2fa = false }: { require2fa?: boolean 
     <>
     <Card className="p-5 sm:p-6">
       <div className="flex items-center gap-3">
-        <div className="flex size-10 items-center justify-center rounded-lg bg-primary-50 text-primary-700">
+        <div className="flex size-10 items-center justify-center rounded-lg bg-primary-50 text-primary-700 dark:text-primary-400">
           {twoFactorEnabled ? <ShieldCheck className="size-5" aria-hidden /> : <ShieldAlert className="size-5" aria-hidden />}
         </div>
         <div>
           <h2 className="text-base font-semibold text-slate-900">Two-factor authentication</h2>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-500 dark:text-zinc-400">
             {twoFactorEnabled ? "Your account is protected by an authenticator app." : "Add an extra layer of security to your sign-in."}
           </p>
         </div>
@@ -148,7 +148,7 @@ export function SecuritySettings({ require2fa = false }: { require2fa?: boolean 
 
       {twoFactorEnabled && stage === "idle" && !require2fa ? (
         <form onSubmit={disable} className="mt-5 flex flex-col gap-4">
-          <p className="text-sm text-slate-500">Sign-in will ask for a code from your authenticator app.</p>
+          <p className="text-sm text-slate-500 dark:text-zinc-400">Sign-in will ask for a code from your authenticator app.</p>
           <Field label="Current password" htmlFor="2fa-disable-password">
             <PasswordInput
               id="2fa-disable-password"
@@ -183,7 +183,7 @@ export function SecuritySettings({ require2fa = false }: { require2fa?: boolean 
 
       {stage === "confirmPassword" ? (
         <form onSubmit={confirmPassword} className="mt-5 flex flex-col gap-4">
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-500 dark:text-zinc-400">
             Enter your password to set up an authenticator app.
           </p>
           <Field label="Current password" htmlFor="2fa-password">
@@ -209,18 +209,18 @@ export function SecuritySettings({ require2fa = false }: { require2fa?: boolean 
 
       {stage === "setup" && setup ? (
         <div className="mt-5 flex flex-col gap-4">
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-500 dark:text-zinc-400">
             Add the account below to your authenticator app, then enter a code to finish.
           </p>
 
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Manual entry key</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">Manual entry key</p>
             <p className="mt-1 font-mono text-sm break-all text-slate-900">{secretFromUri(setup.totpURI) || setup.totpURI}</p>
           </div>
 
           <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
             <p className="text-sm font-semibold text-amber-800">Backup codes — save these now</p>
-            <p className="mt-1 text-sm text-amber-700">
+            <p className="mt-1 text-sm text-amber-700 dark:text-amber-400">
               Each code can be used once to sign in if you lose your authenticator app. Store them somewhere safe.
             </p>
             <ul className="mt-3 grid grid-cols-1 gap-1 sm:grid-cols-2">
@@ -262,12 +262,12 @@ export function SecuritySettings({ require2fa = false }: { require2fa?: boolean 
 
     <Card className="mt-6 p-5 sm:p-6">
       <div className="flex items-center gap-3">
-        <div className="flex size-10 items-center justify-center rounded-lg bg-primary-50 text-primary-700">
+        <div className="flex size-10 items-center justify-center rounded-lg bg-primary-50 text-primary-700 dark:text-primary-400">
           <MonitorSmartphone className="size-5" aria-hidden />
         </div>
         <div>
           <h2 className="text-base font-semibold text-slate-900">Active sessions</h2>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-500 dark:text-zinc-400">
             Sign out all other devices where you&apos;re currently signed in.
           </p>
         </div>

@@ -27,11 +27,11 @@ interface CostComparison {
 }
 
 const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }> = {
-  under: { bg: "bg-green-50 dark:bg-green-900/20", text: "text-green-700 dark:text-green-300", label: "Under budget" },
+  under: { bg: "bg-green-50 dark:bg-green-900/20", text: "text-green-700 dark:text-green-400 dark:text-green-300", label: "Under budget" },
   over: { bg: "bg-red-50 dark:bg-red-900/20", text: "text-red-700 dark:text-red-300", label: "Over budget" },
   on_budget: { bg: "bg-slate-50 dark:bg-zinc-800", text: "text-slate-600 dark:text-zinc-400", label: "On budget" },
-  no_estimate: { bg: "bg-amber-50 dark:bg-amber-900/20", text: "text-amber-700 dark:text-amber-300", label: "No estimate" },
-  no_actual: { bg: "bg-slate-50 dark:bg-zinc-800", text: "text-slate-500 dark:text-zinc-500", label: "No actuals" },
+  no_estimate: { bg: "bg-amber-50 dark:bg-amber-900/20", text: "text-amber-700 dark:text-amber-400 dark:text-amber-300", label: "No estimate" },
+  no_actual: { bg: "bg-slate-50 dark:bg-zinc-800", text: "text-text-muted", label: "No actuals" },
 };
 
 export function CostComparison({ jobId }: { jobId: string }) {
@@ -56,7 +56,7 @@ export function CostComparison({ jobId }: { jobId: string }) {
   if (loading) {
     return (
       <Card className="flex items-center justify-center px-4 py-8">
-        <Loader2 className="size-5 animate-spin text-slate-400" />
+        <Loader2 className="size-5 animate-spin text-slate-500 dark:text-zinc-400" />
       </Card>
     );
   }
@@ -104,14 +104,14 @@ export function CostComparison({ jobId }: { jobId: string }) {
             {data.totalVariancePence > 0 ? (
               <TrendingUp className="size-5 text-red-600 dark:text-red-400" />
             ) : data.totalVariancePence < 0 ? (
-              <TrendingDown className="size-5 text-green-600 dark:text-green-400" />
+              <TrendingDown className="size-5 text-green-700 dark:text-green-400" />
             ) : (
-              <Minus className="size-5 text-slate-400" />
+              <Minus className="size-5 text-slate-500 dark:text-zinc-400" />
             )}
             <p className={cn(
               "text-lg font-semibold",
               data.totalVariancePence > 0 ? "text-red-700 dark:text-red-300" :
-              data.totalVariancePence < 0 ? "text-green-700 dark:text-green-300" :
+              data.totalVariancePence < 0 ? "text-green-700 dark:text-green-400 dark:text-green-300" :
               "text-slate-900 dark:text-zinc-100"
             )}>
               {data.totalVariancePence > 0 ? "+" : ""}{penceToInputString(data.totalVariancePence)}
@@ -151,13 +151,13 @@ export function CostComparison({ jobId }: { jobId: string }) {
                   <p className={cn(
                     "text-sm font-semibold tabular-nums",
                     cat.variancePence > 0 ? "text-red-700 dark:text-red-300" :
-                    cat.variancePence < 0 ? "text-green-700 dark:text-green-300" :
+                    cat.variancePence < 0 ? "text-green-700 dark:text-green-400 dark:text-green-300" :
                     "text-slate-600 dark:text-zinc-400"
                   )}>
                     {cat.variancePence > 0 ? "+" : ""}{penceToInputString(cat.variancePence)}
                   </p>
                   {cat.estimatedPence > 0 && (
-                    <p className="text-[10px] text-slate-400 dark:text-zinc-500">
+                    <p className="text-[10px] text-text-muted">
                       {cat.varianceBp > 0 ? "+" : ""}{(cat.varianceBp / 100).toFixed(1)}%
                     </p>
                   )}

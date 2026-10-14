@@ -106,7 +106,7 @@ export function StripeSection({ settings, setS }: StripeSectionProps) {
     <div className="space-y-6">
       <div>
         <h3 className="text-sm font-semibold text-gray-900">Stripe Integration</h3>
-        <p className="mt-1 text-xs text-gray-500">
+        <p className="mt-1 text-xs text-gray-500 dark:text-zinc-400">
           Accept card payments, Direct Debit, and bank transfers via Stripe.
           We use Stripe Connect so you never share API keys — onboarding is handled securely by Stripe.
         </p>
@@ -132,7 +132,7 @@ export function StripeSection({ settings, setS }: StripeSectionProps) {
       {stripeEnabled && (
         <div className="space-y-4">
           {loadingStatus ? (
-            <div className="flex items-center gap-2 text-sm text-slate-500">
+            <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-zinc-400">
               <Loader2 className="size-4 animate-spin" aria-hidden />
               Loading Stripe status…
             </div>
@@ -198,13 +198,13 @@ export function StripeSection({ settings, setS }: StripeSectionProps) {
               {status === "active" && (
                 <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4">
                   <div className="flex items-start gap-3">
-                    <CheckCircle2 className="mt-0.5 size-4 text-emerald-600" aria-hidden />
+                    <CheckCircle2 className="mt-0.5 size-4 text-emerald-700 dark:text-emerald-400" aria-hidden />
                     <div>
                       <p className="text-sm font-medium text-emerald-900">Stripe is connected</p>
-                      <p className="mt-1 text-xs text-emerald-700">
+                      <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-400">
                         Account: <code className="font-mono">{onboarding?.accountId}</code>
                       </p>
-                      <p className="mt-0.5 text-xs text-emerald-700">
+                      <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-400">
                         Charges: {onboarding?.chargesEnabled ? "enabled" : "disabled"} · Payouts: {onboarding?.payoutsEnabled ? "enabled" : "disabled"}
                       </p>
                     </div>
@@ -215,7 +215,7 @@ export function StripeSection({ settings, setS }: StripeSectionProps) {
               {(status === "restricted" || status === "disabled") && (
                 <div className="rounded-lg border border-red-200 bg-red-50 p-4">
                   <div className="flex items-start gap-3">
-                    <AlertTriangle className="mt-0.5 size-4 text-red-600" aria-hidden />
+                    <AlertTriangle className="mt-0.5 size-4 text-red-600 dark:text-red-400" aria-hidden />
                     <div>
                       <p className="text-sm font-medium text-red-900">
                         {status === "disabled" ? "Stripe account disabled" : "Action required"}
@@ -249,7 +249,7 @@ export function StripeSection({ settings, setS }: StripeSectionProps) {
                     href="https://dashboard.stripe.com"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-primary-700 hover:text-primary-800"
+                    className="inline-flex items-center gap-1 text-xs text-primary-700 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400"
                   >
                     Open Stripe Dashboard
                     <ExternalLink className="size-3" aria-hidden />
@@ -267,31 +267,31 @@ export function StripeSection({ settings, setS }: StripeSectionProps) {
         <div className="rounded-lg border border-gray-200 bg-gray-50 p-4">
           <div className="space-y-3 text-sm">
             <div className="flex items-start gap-3">
-              <span className="mt-0.5 text-emerald-600">●</span>
+              <span className="mt-0.5 text-emerald-700 dark:text-emerald-400">●</span>
               <div>
                 <p className="font-medium text-gray-900">Card Payments</p>
-                <p className="text-xs text-gray-500">Instant processing. UK cards 1.5% + 20p, EU cards 2.5% + 20p.</p>
+                <p className="text-xs text-gray-500 dark:text-zinc-400">Instant processing. UK cards 1.5% + 20p, EU cards 2.5% + 20p.</p>
               </div>
             </div>
             <div className="flex items-start gap-3">
               <span className="mt-0.5 text-blue-600">●</span>
               <div>
                 <p className="font-medium text-gray-900">Direct Debit (BACS)</p>
-                <p className="text-xs text-gray-500">4-7 business days. 1% (min 20p, max £4). Non-appealable.</p>
+                <p className="text-xs text-gray-500 dark:text-zinc-400">4-7 business days. 1% (min 20p, max £4). Non-appealable.</p>
               </div>
             </div>
             <div className="flex items-start gap-3">
               <span className="mt-0.5 text-purple-600">●</span>
               <div>
                 <p className="font-medium text-gray-900">Bank Transfer (Stripe)</p>
-                <p className="text-xs text-gray-500">Virtual account per payment. 1-3 business days. No extra fees.</p>
+                <p className="text-xs text-gray-500 dark:text-zinc-400">Virtual account per payment. 1-3 business days. No extra fees.</p>
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <span className="mt-0.5 text-gray-400">●</span>
+              <span className="mt-0.5 text-gray-500 dark:text-zinc-400">●</span>
               <div>
                 <p className="font-medium text-gray-900">Manual Bank Transfer</p>
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-gray-500 dark:text-zinc-400">
                   Shows your real bank details. Client pays via FPS/CHAPS.
                   Configure under &quot;Bank details&quot; tab.
                 </p>
@@ -311,7 +311,7 @@ export function StripeSection({ settings, setS }: StripeSectionProps) {
             placeholder="e.g. ACME"
           />
         </Field>
-        <p className="text-xs text-gray-500">
+        <p className="text-xs text-gray-500 dark:text-zinc-400">
           When set, manual bank transfer references will be formatted as <code>ACME/INV-00001</code>.
           Leave blank to use the invoice number alone.
         </p>

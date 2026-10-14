@@ -104,7 +104,7 @@ export function LineItemsEditor({
           <button
             type="button"
             onClick={allExpanded ? collapseAll : expandAll}
-            className="rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+            className="rounded-md px-2 py-1 text-xs font-medium text-slate-500 dark:text-zinc-400 hover:bg-slate-100 hover:text-slate-700"
           >
             {allExpanded ? "Collapse all" : "Expand all"}
           </button>
@@ -202,7 +202,7 @@ const LineItemRow = memo(function LineItemRow({
                 type="button"
                 onClick={() => onToggleOpen(it.id)}
                 aria-label="Collapse item"
-                className="flex size-11 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                className="flex size-11 shrink-0 items-center justify-center rounded text-slate-500 dark:text-zinc-400 hover:bg-slate-100 hover:text-slate-600"
               >
                 <ChevronDown className="size-4" aria-hidden />
               </button>
@@ -274,7 +274,7 @@ const LineItemRow = memo(function LineItemRow({
                   onClick={() => onPatch(it.id, { markupBp: it.markupBp !== null ? null : 0 })}
                   className={cn(
                     "flex min-h-11 items-center rounded px-2 font-medium",
-                    it.markupBp !== null ? "bg-primary-50 text-primary-700" : "text-slate-400 hover:text-slate-600",
+                    it.markupBp !== null ? "bg-primary-50 text-primary-700 dark:text-primary-400" : "text-slate-500 dark:text-zinc-400 hover:text-slate-600",
                   )}
                 >
                   {it.markupBp !== null ? `markup ${(it.markupBp / 100).toFixed(it.markupBp % 100 === 0 ? 0 : 2)}%` : "+ markup"}
@@ -288,10 +288,10 @@ const LineItemRow = memo(function LineItemRow({
                   />
                 ) : null}
               </div>
-              <p className="text-sm font-medium text-slate-700">
+              <p className="text-sm font-medium text-slate-700 dark:text-zinc-300">
                 {formatPenceAsGBP(amount)}
                 {it.markupBp ? (
-                  <span className="ml-1 text-xs font-normal text-slate-400">
+                  <span className="ml-1 text-xs font-normal text-slate-500 dark:text-zinc-400">
                     +{formatPenceAsGBP(Math.round((amount * (it.markupBp ?? 0)) / 10000))}
                   </span>
                 ) : null}
@@ -312,9 +312,9 @@ const LineItemRow = memo(function LineItemRow({
             aria-label={`Edit ${it.description || "this line item"}`}
             className="flex min-w-0 flex-1 items-center gap-3 text-left"
           >
-            <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
-            <span className="w-20 shrink-0 truncate text-xs font-medium text-slate-500 sm:w-32">{CATEGORY_LABELS[it.category]}</span>
-            <span className="min-w-0 flex-1 truncate text-sm text-slate-800">{it.description || "Untitled item"}</span>
+            <ChevronRight className="size-4 shrink-0 text-slate-500 dark:text-zinc-400" aria-hidden />
+            <span className="w-20 shrink-0 truncate text-xs font-medium text-slate-500 dark:text-zinc-400 sm:w-32">{CATEGORY_LABELS[it.category]}</span>
+            <span className="min-w-0 flex-1 truncate text-sm text-slate-800 dark:text-zinc-200">{it.description || "Untitled item"}</span>
           </button>
           {it.isAiSuggested ? (
             it.isConfirmed ? (
@@ -336,7 +336,7 @@ const LineItemRow = memo(function LineItemRow({
               </button>
             )
           ) : null}
-          <span className="shrink-0 text-sm font-medium text-slate-700">{formatPenceAsGBP(amount)}</span>
+          <span className="shrink-0 text-sm font-medium text-slate-700 dark:text-zinc-300">{formatPenceAsGBP(amount)}</span>
           <button
             type="button"
             onClick={() => onRemove(it.id)}
@@ -387,7 +387,7 @@ function AttributesEditor({
         <button
           type="button"
           onClick={add}
-          className="flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary-700 hover:bg-primary-50"
+          className="flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary-700 dark:text-primary-400 hover:bg-primary-50"
         >
           <Plus className="size-3.5" aria-hidden /> Add detail (e.g. Circuits, Points, Cable length)
         </button>
@@ -397,7 +397,7 @@ function AttributesEditor({
 
   return (
     <div className="mt-3 border-t border-slate-100 pt-3">
-      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-400">Details</p>
+      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">Details</p>
       <div className="space-y-2">
         {attributes.map((a, i) => (
           <div key={i} className="flex items-center gap-2">
@@ -429,7 +429,7 @@ function AttributesEditor({
       <button
         type="button"
         onClick={add}
-        className="mt-2 flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary-700 hover:bg-primary-50"
+        className="mt-2 flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary-700 dark:text-primary-400 hover:bg-primary-50"
       >
         <Plus className="size-3.5" aria-hidden /> Add detail
       </button>

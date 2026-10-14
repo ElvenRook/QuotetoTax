@@ -63,13 +63,13 @@ export function InvoiceEditor({ invoiceId }: { invoiceId: string }) {
         <div className="flex items-center gap-3">
           <div>
             <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">{invoice.title || invoice.invoiceNumber}</h1>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
               {invoice.invoiceNumber} · {INVOICE_STATUS_LABELS[invoice.status]} · Revision {invoice.revision}
               {invoice.sourceQuotation ? ` · from ${invoice.sourceQuotation.quoteNumber}` : ""}
               {invoice.jobCosting ? (
                 <>
                   {" · "}
-                  <Link href={`/jobs/${invoice.jobCosting.id}`} className="font-medium text-primary-700 hover:underline">
+                  <Link href={`/jobs/${invoice.jobCosting.id}`} className="font-medium text-primary-700 dark:text-primary-400 hover:underline">
                     from job {invoice.jobCosting.title || invoice.jobCosting.id}
                   </Link>
                 </>

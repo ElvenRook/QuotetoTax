@@ -46,7 +46,7 @@ export function FloorPlanSummary({ rooms, calibrated, model }: FloorPlanSummaryP
       icon: DoorOpen,
       label: "Doors & windows",
       value: `${totalDoors} / ${totalWindows}`,
-      color: "text-amber-600 dark:text-amber-400",
+      color: "text-amber-700 dark:text-amber-400",
       bg: "bg-amber-50 dark:bg-amber-950/40",
     },
   ];
@@ -89,19 +89,19 @@ export function FloorPlanSummary({ rooms, calibrated, model }: FloorPlanSummaryP
           )}
           Avg confidence: {Math.round(avgConfidence * 100)}%
           {lowConfidence > 0 && (
-            <span className="text-amber-600 dark:text-amber-400">
+            <span className="text-amber-700 dark:text-amber-400">
               ({lowConfidence} low)
             </span>
           )}
         </span>
         {calibrated && (
-          <span className="inline-flex items-center gap-1 text-green-600 dark:text-green-400">
+          <span className="inline-flex items-center gap-1 text-green-700 dark:text-green-400">
             <CheckCircle2 className="size-3.5" />
             Calibrated
           </span>
         )}
         {model && (
-          <span className="text-slate-400 dark:text-zinc-500">
+          <span className="text-text-muted">
             Model: {model}
           </span>
         )}

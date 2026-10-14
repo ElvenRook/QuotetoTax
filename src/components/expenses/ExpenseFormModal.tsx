@@ -127,7 +127,7 @@ export function ExpenseFormModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex size-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="flex size-9 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-slate-100 hover:text-slate-700"
             aria-label="Close"
           >
             <X className="size-5" />
@@ -190,13 +190,13 @@ export function ExpenseFormModal({
                   {receiptFile ? receiptFile.name : "Choose file"}
                 </Button>
                 {receiptFile && (
-                  <button type="button" onClick={() => setReceiptFile(null)} className="text-xs text-slate-500 hover:text-red-600">
+                  <button type="button" onClick={() => setReceiptFile(null)} className="text-xs text-slate-500 dark:text-zinc-400 hover:text-red-600">
                     Remove
                   </button>
                 )}
               </div>
               {expense?.receiptPath && !receiptFile && (
-                <p className="mt-1 text-xs text-green-600">Receipt attached</p>
+                <p className="mt-1 text-xs text-green-700 dark:text-green-400">Receipt attached</p>
               )}
             </Field>
           </div>

@@ -45,7 +45,7 @@ function Row({ label, value, strong, accent }: { label: string; value: number; s
   return (
     <div className={cn("flex items-center justify-between py-1 text-sm", strong ? "font-semibold text-slate-900" : "text-slate-600")}>
       <span>{label}</span>
-      <span className={cn(accent && "text-emerald-700 font-medium")}>{formatPenceAsGBP(value)}</span>
+      <span className={cn(accent && "text-emerald-700 dark:text-emerald-400 font-medium")}>{formatPenceAsGBP(value)}</span>
     </div>
   );
 }
@@ -61,7 +61,7 @@ export function BreakdownPanel({
 }) {
   return (
     <div className={cn("rounded-xl border border-slate-200 bg-slate-50/60 p-4", className)}>
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Quotation totals</p>
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">Quotation totals</p>
       <div className="mt-2">
         <Row label="Labour" value={breakdown.labourSubtotalPence} />
         <Row label="Materials" value={breakdown.materialSubtotalPence} />
@@ -90,7 +90,7 @@ export function BreakdownPanel({
           <span>{formatPenceAsGBP(breakdown.vatAmountPence)}</span>
         </div>
         {showProfit ? (
-          <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
+          <div className="mt-1 flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
             <span>Est. profit margin</span>
             <span>{formatBpAsPercent(breakdown.estimateProfitMarginBp)}</span>
           </div>

@@ -335,7 +335,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
   return (
     <div>
       <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Settings</h1>
-      <p className="mt-1 text-sm text-slate-500 dark:text-zinc-500">
+      <p className="mt-1 text-sm text-text-muted">
         These appear on your quotations and emails. Changes apply to new quotations.
       </p>
 
@@ -348,17 +348,17 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
               id="settings-section"
               value={section}
               onChange={(e) => changeSection(e.target.value as Section)}
-              className="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-3 pr-10 text-sm font-medium text-slate-900 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              className="w-full appearance-none rounded-lg border border-slate-500 bg-white px-3 py-3 pr-10 text-sm font-medium text-slate-900 shadow-sm dark:border-zinc-500 dark:bg-zinc-900 dark:text-zinc-100"
             >
               {SECTION_OPTIONS.map((s) => (
                 <option key={s.key} value={s.key}>{s.label}</option>
               ))}
             </select>
-            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" aria-hidden />
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-text-muted" aria-hidden />
           </div>
 
           <div className="mt-4 space-y-1 border-t border-slate-100 pt-4 dark:border-zinc-800">
-            <p className="px-1 text-xs font-medium uppercase tracking-wider text-slate-400 dark:text-zinc-500">Account & access</p>
+            <p className="px-1 text-xs font-medium uppercase tracking-wider text-text-muted">Account & access</p>
             {([
               ["/settings/security", "Account security", ShieldCheck],
               ["/settings/sessions", "Sessions", Monitor],
@@ -368,7 +368,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
               <Link
                 key={href}
                 href={href}
-                className="flex h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                className="flex h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-slate-600 dark:text-zinc-400 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800"
               >
                 <Icon className="size-4" aria-hidden />
                 {label}
@@ -376,7 +376,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
             ))}
             <Link
               href="/onboarding"
-              className="flex h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+              className="flex h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-slate-600 dark:text-zinc-400 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800"
             >
               <Sparkles className="size-4" aria-hidden />
               First-run setup
@@ -384,7 +384,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
             {canManageAppBranding ? (
               <Link
                 href="/settings/app-branding"
-                className="flex h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                className="flex h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-slate-600 dark:text-zinc-400 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800"
               >
                 <ImagePlus className="size-4" aria-hidden />
                 App branding
@@ -405,7 +405,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
                 "flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
                 section === key
                   ? "bg-primary-50 text-primary-800 dark:bg-primary-900/40 dark:text-primary-300"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
+                  : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
               )}
             >
               <Icon className="size-4" aria-hidden />
@@ -413,7 +413,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
             </button>
           ))}
           <div className="mt-3 border-t border-slate-100 pt-3 dark:border-zinc-800">
-            <p className="px-3 pb-1 text-xs font-medium uppercase tracking-wider text-slate-400 dark:text-zinc-500">Account & access</p>
+            <p className="px-3 pb-1 text-xs font-medium uppercase tracking-wider text-text-muted">Account & access</p>
             {([
               ["/settings/security", "Account security", ShieldCheck],
               ["/settings/sessions", "Sessions", Monitor],
@@ -423,7 +423,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
               <Link
                 key={href}
                 href={href}
-                className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 dark:text-zinc-400 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
               >
                 <Icon className="size-4" aria-hidden />
                 {label}
@@ -431,7 +431,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
             ))}
             <Link
               href="/onboarding"
-              className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 dark:text-zinc-400 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
             >
               <Sparkles className="size-4" aria-hidden />
               First-run setup
@@ -439,7 +439,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
             {canManageAppBranding ? (
               <Link
                 href="/settings/app-branding"
-                className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                className="flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 dark:text-zinc-400 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
               >
                 <ImagePlus className="size-4" aria-hidden />
                 App branding

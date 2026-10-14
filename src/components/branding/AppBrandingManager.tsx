@@ -110,7 +110,7 @@ export function AppBrandingManager() {
           ) : previewUrl ? (
             <Image src={previewUrl} alt="QuotetoTax app logo preview" width={88} height={88} unoptimized className="h-full w-full object-contain" />
           ) : (
-            <AppBrandMark className="size-10 text-primary-700" />
+            <AppBrandMark className="size-10 text-primary-700 dark:text-primary-400" />
           )}
         </div>
 
@@ -121,6 +121,7 @@ export function AppBrandingManager() {
             accept="image/png,image/jpeg,image/webp"
             className="sr-only"
             id="app-brand-logo-file"
+            aria-label="App icon image file"
             onChange={(event) => {
               const file = event.target.files?.[0];
               if (file) void upload(file);
@@ -151,7 +152,7 @@ export function AppBrandingManager() {
         </div>
       </div>
 
-      <p className="mt-3 text-xs text-slate-500 dark:text-zinc-500">PNG, JPEG or WebP, up to 2 MB.</p>
+      <p className="mt-3 text-xs text-text-muted">PNG, JPEG or WebP, up to 2 MB.</p>
       {error ? <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
       {message ? <p role="status" className="mt-3 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{message}</p> : null}
     </div>

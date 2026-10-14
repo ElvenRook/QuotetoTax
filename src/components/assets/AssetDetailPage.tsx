@@ -101,7 +101,7 @@ export function AssetDetailPage({ assetId }: { assetId: string }) {
       <div>
         <PageHeader title="Asset" />
         <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
-        <Link href="/assets" className="mt-4 inline-flex items-center gap-2 text-sm text-primary-700 hover:text-primary-800">
+        <Link href="/assets" className="mt-4 inline-flex items-center gap-2 text-sm text-primary-700 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400">
           <ArrowLeft className="size-4" /> Back to assets
         </Link>
       </div>
@@ -113,7 +113,7 @@ export function AssetDetailPage({ assetId }: { assetId: string }) {
   if (editing) {
     return (
       <div>
-        <Link href={`/assets/${assetId}`} className="mb-3 inline-flex items-center gap-1 text-sm text-primary-700 hover:text-primary-800">
+        <Link href={`/assets/${assetId}`} className="mb-3 inline-flex items-center gap-1 text-sm text-primary-700 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400">
           <ArrowLeft className="size-4" /> Cancel editing
         </Link>
         <PageHeader title="Edit asset" icon={<Package className="size-5" />} />
@@ -134,7 +134,7 @@ export function AssetDetailPage({ assetId }: { assetId: string }) {
 
   return (
     <div>
-      <Link href="/assets" className="mb-3 inline-flex items-center gap-1 text-sm text-primary-700 hover:text-primary-800">
+      <Link href="/assets" className="mb-3 inline-flex items-center gap-1 text-sm text-primary-700 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400">
         <ArrowLeft className="size-4" /> Back to assets
       </Link>
 
@@ -162,19 +162,19 @@ export function AssetDetailPage({ assetId }: { assetId: string }) {
       {/* Summary cards */}
       <div className="mt-4 grid gap-3 sm:grid-cols-4">
         <Card className="px-4 py-3">
-          <p className="text-xs font-medium text-slate-500">Purchase cost</p>
+          <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Purchase cost</p>
           <p className="mt-1 text-lg font-semibold text-slate-900">{formatPenceAsGBP(asset.purchaseCostPence)}</p>
         </Card>
         <Card className="px-4 py-3">
-          <p className="text-xs font-medium text-slate-500">Current value</p>
+          <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Current value</p>
           <p className="mt-1 text-lg font-semibold text-slate-900">{formatPenceAsGBP(asset.currentValuePence)}</p>
         </Card>
         <Card className="px-4 py-3">
-          <p className="text-xs font-medium text-slate-500">Accumulated depreciation</p>
+          <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Accumulated depreciation</p>
           <p className="mt-1 text-lg font-semibold text-slate-900">{formatPenceAsGBP(asset.accumulatedDepreciationPence)}</p>
         </Card>
         <Card className="px-4 py-3">
-          <p className="text-xs font-medium text-slate-500">Status</p>
+          <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Status</p>
           <p className="mt-1">
             <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", STATUS_STYLES[asset.status] ?? "bg-slate-100 text-slate-700")}>
               {asset.status.toLowerCase()}
@@ -192,23 +192,23 @@ export function AssetDetailPage({ assetId }: { assetId: string }) {
         <h2 className="text-base font-semibold text-slate-900">Details</h2>
         <Card className="mt-3 divide-y divide-slate-100">
           <div className="flex items-center justify-between px-4 py-3">
-            <span className="text-sm text-slate-500">Purchase date</span>
+            <span className="text-sm text-slate-500 dark:text-zinc-400">Purchase date</span>
             <span className="text-sm font-medium text-slate-900">
               {asset.purchaseDate ? formatDate(asset.purchaseDate) : "—"}
             </span>
           </div>
           <div className="flex items-center justify-between px-4 py-3">
-            <span className="text-sm text-slate-500">Depreciation method</span>
+            <span className="text-sm text-slate-500 dark:text-zinc-400">Depreciation method</span>
             <span className="text-sm font-medium text-slate-900">
               {asset.depreciationMethod === "STRAIGHT_LINE" ? "Straight line" : "Reducing balance"}
             </span>
           </div>
           <div className="flex items-center justify-between px-4 py-3">
-            <span className="text-sm text-slate-500">Useful life</span>
+            <span className="text-sm text-slate-500 dark:text-zinc-400">Useful life</span>
             <span className="text-sm font-medium text-slate-900">{asset.usefulLifeMonths} months</span>
           </div>
           <div className="flex items-center justify-between px-4 py-3">
-            <span className="text-sm text-slate-500">Depreciation to date</span>
+            <span className="text-sm text-slate-500 dark:text-zinc-400">Depreciation to date</span>
             <span className="text-sm font-medium text-slate-900">{depreciationPct}%</span>
           </div>
         </Card>
@@ -218,7 +218,7 @@ export function AssetDetailPage({ assetId }: { assetId: string }) {
       <div className="mt-6">
         <h2 className="text-base font-semibold text-slate-900">Job history</h2>
         {asset.jobHistory.length === 0 ? (
-          <Card className="mt-3 px-4 py-8 text-center text-sm text-slate-500">
+          <Card className="mt-3 px-4 py-8 text-center text-sm text-slate-500 dark:text-zinc-400">
             This asset has not been assigned to any jobs yet.
           </Card>
         ) : (
@@ -231,8 +231,8 @@ export function AssetDetailPage({ assetId }: { assetId: string }) {
                   className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-slate-50"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-800">{jh.job.title}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-zinc-200">{jh.job.title}</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400">
                       {jh.job.quotation.quoteNumber} · Assigned {formatDate(jh.assignedAt)}
                       {jh.returnedAt ? ` · Returned ${formatDate(jh.returnedAt)}` : " · Active"}
                     </p>

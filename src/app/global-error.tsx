@@ -30,7 +30,7 @@ export default function GlobalError({
             Try again
           </button>
           {error.digest ? (
-            <p className="text-xs text-slate-400 dark:text-zinc-500">
+            <p className="text-xs text-text-muted">
               Reference: <span className="font-mono">{error.digest}</span>
             </p>
           ) : null}

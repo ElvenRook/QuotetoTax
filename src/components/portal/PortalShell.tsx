@@ -39,7 +39,7 @@ export function PortalShell({ children, clientName, businessName }: PortalShellP
       <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-gray-200 bg-white px-4 lg:hidden">
         <button
           onClick={() => setMobileNavOpen(!mobileNavOpen)}
-          className="inline-flex items-center justify-center rounded-md p-2 text-gray-500 hover:bg-gray-100"
+          className="inline-flex items-center justify-center rounded-md p-2 text-gray-500 dark:text-zinc-400 hover:bg-gray-100"
           aria-label="Toggle navigation"
         >
           <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
@@ -64,7 +64,7 @@ export function PortalShell({ children, clientName, businessName }: PortalShellP
               </button>
             </div>
             <div className="px-3 py-4">
-              <p className="px-3 text-xs font-medium text-gray-400 uppercase tracking-wider">Signed in as</p>
+              <p className="px-3 text-xs font-medium text-gray-500 dark:text-zinc-400 uppercase tracking-wider">Signed in as</p>
               <p className="mt-1 px-3 truncate text-sm font-medium text-gray-900">{clientName}</p>
             </div>
             <ul className="space-y-1 px-3">
@@ -108,12 +108,12 @@ export function PortalShell({ children, clientName, businessName }: PortalShellP
         {/* Sidebar */}
         <aside className="fixed inset-y-0 left-0 flex w-64 flex-col border-r border-gray-200 bg-white">
           <div className="flex h-16 items-center gap-3 border-b border-gray-200 px-5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-sm font-bold text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-700 text-sm font-bold text-white">
               {businessName.charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-gray-900">{businessName}</p>
-              <p className="truncate text-xs text-gray-500">Client Portal</p>
+              <p className="truncate text-xs text-gray-500 dark:text-zinc-400">Client Portal</p>
             </div>
           </div>
 
@@ -140,7 +140,7 @@ export function PortalShell({ children, clientName, businessName }: PortalShellP
           </nav>
 
           <div className="border-t border-gray-200 p-4">
-            <p className="truncate text-xs text-gray-500">Signed in as</p>
+            <p className="truncate text-xs text-gray-500 dark:text-zinc-400">Signed in as</p>
             <p className="truncate text-sm font-medium text-gray-900">{clientName}</p>
             <button
               onClick={handleSignOut}

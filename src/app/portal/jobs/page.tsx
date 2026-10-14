@@ -67,7 +67,7 @@ export default async function PortalJobsPage() {
                       {job.endDate && <> – {formatDate(job.endDate)}</>}
                     </p>
                     {job.location && (
-                      <p className="mt-1 text-xs text-gray-400">{job.location}</p>
+                      <p className="mt-1 text-xs text-gray-500">{job.location}</p>
                     )}
                   </div>
                   <Badge status={job.status} />
@@ -101,7 +101,7 @@ export default async function PortalJobsPage() {
                       {job.endDate && <> – {formatDate(job.endDate)}</>}
                     </p>
                     {job.location && (
-                      <p className="mt-1 text-xs text-gray-400">{job.location}</p>
+                      <p className="mt-1 text-xs text-gray-500">{job.location}</p>
                     )}
                   </div>
                   <Badge status={job.status} />

@@ -86,12 +86,12 @@ export function DefaultsSection({ settings, setS }: { settings: Record<string, s
         <Textarea id="pt" rows={2} value={String(settings.paymentTerms ?? "")} onChange={(e) => setS("paymentTerms", e.target.value)} />
       </Field>
       <div className="sm:col-span-2">
-        <h3 className="flex items-center gap-2 border-b border-slate-100 pb-2 text-sm font-semibold text-slate-800">
+        <h3 className="flex items-center gap-2 border-b border-slate-100 pb-2 text-sm font-semibold text-slate-800 dark:text-zinc-200">
           <ReceiptText className="size-4 text-primary-600" aria-hidden /> Invoice defaults
         </h3>
       </div>
-      <Field label="VAT registered" htmlFor="vatReg" className="sm:col-span-2" hint="When on, your VAT number appears on invoices and VAT is charged at your rate.">
-        <label className="flex items-start gap-2 text-sm text-slate-700">
+      <Field label="VAT registered" groupLabel className="sm:col-span-2" hint="When on, your VAT number appears on invoices and VAT is charged at your rate.">
+        <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-zinc-300">
           <input id="vatReg" type="checkbox" checked={Boolean(settings.isVatRegistered)} onChange={(e) => setS("isVatRegistered", e.target.checked)} className="mt-1 size-4" />
           <span>This business is registered for VAT</span>
         </label>
@@ -112,7 +112,7 @@ export function DefaultsSection({ settings, setS }: { settings: Record<string, s
         <PercentInput id="irb" valueBp={settings.statutoryInterestBaseRateBp === "" ? null : numOr(settings.statutoryInterestBaseRateBp, 500)} onChange={(bp) => setS("statutoryInterestBaseRateBp", bp === null ? "" : String(bp))} />
       </Field>
       <div className="sm:col-span-2">
-        <h3 className="flex items-center gap-2 border-b border-slate-100 pb-2 text-sm font-semibold text-slate-800">
+        <h3 className="flex items-center gap-2 border-b border-slate-100 pb-2 text-sm font-semibold text-slate-800 dark:text-zinc-200">
           <RefreshCw className="size-4 text-primary-600" aria-hidden /> Recurring invoice defaults
         </h3>
       </div>

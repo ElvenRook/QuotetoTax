@@ -113,7 +113,7 @@ export function SpecFieldsEditor({
 
   return (
     <div className="space-y-4" data-testid="spec-fields-editor">
-      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-zinc-700 dark:bg-zinc-800/70">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Trade / category" htmlFor="spec-trade" hint="Pick the trade — AI drafts the measurements that matter for it.">
             <Select id="spec-trade" value={tradeValue} onChange={(e) => setTradeValue(e.target.value)}>
@@ -149,20 +149,20 @@ export function SpecFieldsEditor({
         >
           Draft spec sheet with AI
         </Button>
-        {error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null}
+        {error ? <p className="mt-2 text-sm text-red-600 dark:text-red-400">{error}</p> : null}
       </div>
 
       {preview ? (
         <div className="rounded-lg border border-blue-200 bg-blue-50/60 p-4">
-          <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-800 dark:text-zinc-200">
             <Sparkles className="size-4 text-blue-600" aria-hidden /> AI spec sheet — {preview.tradeType}
           </p>
           <p className="mt-1 text-xs text-slate-600">Review the fields below. Values are suggestions you can edit after applying.</p>
           <ul className="mt-3 divide-y divide-blue-100">
             {preview.fields.map((f, i) => (
               <li key={i} className="flex items-center justify-between gap-2 py-1.5 text-sm">
-                <span className="min-w-0 truncate text-slate-800">{f.label}</span>
-                <span className="shrink-0 text-xs text-slate-500">
+                <span className="min-w-0 truncate text-slate-800 dark:text-zinc-200">{f.label}</span>
+                <span className="shrink-0 text-xs text-slate-500 dark:text-zinc-400">
                   {f.type}
                   {f.unit ? ` · ${f.unit}` : ""}
                 </span>
@@ -183,13 +183,13 @@ export function SpecFieldsEditor({
       {quote.specFields.length > 0 ? (
         <div className="rounded-lg border border-slate-200 p-3">
           <div className="mb-3 flex items-center justify-between">
-            <p className="text-sm font-semibold text-slate-800">
+            <p className="text-sm font-semibold text-slate-800 dark:text-zinc-200">
               {quote.tradeType ? tradeLabel(quote.tradeType) : "Spec sheet"}
             </p>
             <button
               type="button"
               onClick={addField}
-              className="flex min-h-11 items-center gap-1 rounded-md px-2 text-sm font-medium text-primary-700 hover:bg-primary-50"
+              className="flex min-h-11 items-center gap-1 rounded-md px-2 text-sm font-medium text-primary-700 dark:text-primary-400 hover:bg-primary-50"
             >
               <Plus className="size-4" aria-hidden /> Add field
             </button>
@@ -267,7 +267,7 @@ function SpecFieldRow({
 
       <div className="mt-2">
         {field.type === "boolean" ? (
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-slate-700">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-slate-700 dark:text-zinc-300">
             <input
               type="checkbox"
               checked={field.value === true || field.value === "true"}
@@ -308,7 +308,7 @@ function SpecFieldRow({
         )}
       </div>
 
-      {field.hint ? <p className="mt-1.5 text-xs text-slate-500">{field.hint}</p> : null}
+      {field.hint ? <p className="mt-1.5 text-xs text-slate-500 dark:text-zinc-400">{field.hint}</p> : null}
     </div>
   );
 }

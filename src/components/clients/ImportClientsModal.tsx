@@ -269,7 +269,7 @@ export function ImportClientsModal({
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-slate-900">Import clients</h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-zinc-400">
               {status === "done" ? "Your client list has been updated." : "Preview only — nothing is saved until you confirm."}
             </p>
           </div>
@@ -277,7 +277,7 @@ export function ImportClientsModal({
             type="button"
             onClick={onClose}
             disabled={status === "importing"}
-            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
             aria-label="Close import"
           >
             <X className="size-4" aria-hidden />
@@ -328,10 +328,10 @@ export function ImportClientsModal({
                   onDragOver={(e) => e.preventDefault()}
                   className="mt-4 flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-6 py-10 text-center"
                 >
-                  <FileSpreadsheet className="size-10 text-slate-400" aria-hidden />
+                  <FileSpreadsheet className="size-10 text-slate-500 dark:text-zinc-400" aria-hidden />
                   <div>
-                    <p className="text-sm font-medium text-slate-800">Drag your CSV file here, or</p>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="text-sm font-medium text-slate-800 dark:text-zinc-200">Drag your CSV file here, or</p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
                       First row should be column headings (e.g. Name, Email, Phone). We&apos;ll match the rest for you — up to{" "}
                       {MAX_IMPORT_ROWS.toLocaleString()} rows.
                     </p>
@@ -351,17 +351,17 @@ export function ImportClientsModal({
                     />
                   </label>
                 </div>
-                <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-slate-500">
+                <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-slate-500 dark:text-zinc-400">
                   <Users className="size-3.5" aria-hidden /> Coming from Excel or your old bookkeeping? Your usual export works.
                 </p>
               </>
             ) : (
               <div className="mt-4 space-y-3">
                 <div>
-                  <label htmlFor="block-text" className="text-sm font-medium text-slate-800">
+                  <label htmlFor="block-text" className="text-sm font-medium text-slate-800 dark:text-zinc-200">
                     Paste your scraped text — one field per line
                   </label>
-                  <p className="mt-0.5 text-xs text-slate-500">
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">
                     One client after another, same number of lines each (name, website, phone, …).
                   </p>
                   <Textarea
@@ -380,7 +380,7 @@ export function ImportClientsModal({
                   </p>
                 ) : null}
                 <div className="flex flex-wrap items-center gap-2">
-                  <label htmlFor="lines-per-record" className="text-sm font-medium text-slate-800">
+                  <label htmlFor="lines-per-record" className="text-sm font-medium text-slate-800 dark:text-zinc-200">
                     Lines per client
                   </label>
                   <Input
@@ -404,7 +404,7 @@ export function ImportClientsModal({
                   <Button variant="secondary" onClick={() => updateLinesPerRecord(null)}>
                     Auto
                   </Button>
-                  <p className="flex items-center gap-1 text-xs text-slate-500">
+                  <p className="flex items-center gap-1 text-xs text-slate-500 dark:text-zinc-400">
                     <ClipboardPaste className="size-3.5" aria-hidden /> “N/A” lines are ignored automatically.
                   </p>
                 </div>
@@ -452,7 +452,7 @@ export function ImportClientsModal({
                     : "We couldn't match the columns automatically. Check the file has a header row, then pick what each column contains below."}
                 </p>
               ) : (
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
                   {mode === "block"
                     ? "Suggested from the pattern — check the lines below. Unmatched lines can be mapped to a custom field (websites, socials, anything)."
                     : "Matched automatically — change a column below if it's wrong. Unmatched columns can be mapped to a custom field (websites, socials, anything)."}
@@ -510,7 +510,7 @@ export function ImportClientsModal({
                     {preview.sampleRows.map((cells, r) => (
                       <div key={`r-${r}`} className="flex border-b border-slate-100 last:border-0">
                         {preview.mapping.map((m, c) => (
-                          <div key={`c-${c}`} className="w-40 truncate px-3 py-2 text-xs text-slate-700">
+                          <div key={`c-${c}`} className="w-40 truncate px-3 py-2 text-xs text-slate-700 dark:text-zinc-300">
                             {cells[c] ?? ""}
                           </div>
                         ))}
@@ -534,7 +534,7 @@ export function ImportClientsModal({
                   ))}
                 </ul>
                 {preview.errorCount > 10 ? (
-                  <p className="mt-1 text-xs text-slate-500">…and {preview.errorCount - 10} more (all are skipped).</p>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">…and {preview.errorCount - 10} more (all are skipped).</p>
                 ) : null}
               </section>
             ) : null}
@@ -552,7 +552,7 @@ export function ImportClientsModal({
                   {mode === "block" ? "Start over" : "Choose a different file"}
                 </Button>
                 {!canImport ? (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">
                     {nothingMapped
                       ? "Map at least one line to a client field (name is required)."
                       : "No valid rows yet — fix the errors above or choose another file."}
@@ -566,12 +566,12 @@ export function ImportClientsModal({
         {status === "done" && result ? (
           <div className="mt-5">
             <div className="flex items-start gap-3 rounded-xl bg-green-50 p-4">
-              <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-green-600" aria-hidden />
+              <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-green-700 dark:text-green-400" aria-hidden />
               <div className="text-sm">
                 <p className="font-semibold text-green-800">
                   Imported {result.imported} client{result.imported === 1 ? "" : "s"}
                 </p>
-                <ul className="mt-1.5 space-y-0.5 text-xs text-green-700">
+                <ul className="mt-1.5 space-y-0.5 text-xs text-green-700 dark:text-green-400">
                   {result.skippedExisting > 0 ? (
                     <li>{result.skippedExisting} already in your list — not changed.</li>
                   ) : null}

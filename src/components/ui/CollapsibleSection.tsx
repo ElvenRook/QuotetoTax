@@ -21,13 +21,13 @@ export function CollapsibleSection({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-gray-700 hover:bg-gray-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
+        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-gray-700 dark:text-zinc-300 hover:bg-gray-50 dark:hover:bg-zinc-800"
       >
         <span className="flex items-center gap-2">
-          <FileText className="size-4 text-gray-400 dark:text-zinc-500" aria-hidden />
+          <FileText className="size-4 text-gray-400 dark:text-zinc-400" aria-hidden />
           {title}
         </span>
-        <ChevronDown className={cn("size-4 shrink-0 text-gray-400 dark:text-zinc-500 transition-transform", open && "rotate-180")} aria-hidden />
+        <ChevronDown className={cn("size-4 shrink-0 text-gray-400 dark:text-zinc-400 transition-transform", open && "rotate-180")} aria-hidden />
       </button>
       {open && (
         <div className="border-t border-gray-100 px-4 py-3 text-xs leading-relaxed text-gray-600 dark:border-zinc-800 dark:text-zinc-400">
