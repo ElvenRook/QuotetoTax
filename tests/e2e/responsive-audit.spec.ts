@@ -7,14 +7,18 @@ import {
 } from "./helpers";
 import { APP_SCREENS, PUBLIC_SCREENS } from "./screens";
 
+// 320 = WCAG 1.4.10 reflow width (no horizontal scroll); 640×400 = 400%-zoom
+// equivalent at a 1280px window. 375/390 = common phones; 768 = tablet.
 const VIEWPORTS = [
+  { name: "320", width: 320, height: 568 },
   { name: "375", width: 375, height: 667 },
   { name: "390", width: 390, height: 844 },
+  { name: "640", width: 640, height: 400 },
   { name: "768", width: 768, height: 1024 },
 ];
 
 
-test("responsive audit at 375/390/768 across all main screens", async ({ page }) => {
+test("responsive audit at 320/375/390/640/768 across all main screens", async ({ page }) => {
   test.skip(!!process.env.CI, "local audit tool — CI runs the standard suite");
   test.setTimeout(900_000);
   const issues: string[] = [];

@@ -1,0 +1,275 @@
+import { test, expect, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { expectNoHorizontalOverflow, gotoStable, signIn, gotoNewQuote, stamp } from "./helpers";
+
+/**
+ * WCAG 2.2 Level AA regression guard. Scans key routes with axe-core using
+ * the WCAG 2.1/2.2 A + AA rule tags and fails on any `critical` or `serious`
+ * violation. `moderate`/`minor` findings (and `heading-order`, a best-practice
+ * rule) are tracked in docs/accessibility-plan.md rather than gating CI.
+ *
+ * Theme coverage: every app route is scanned in BOTH light and dark mode
+ * (localStorage `theme` + `colorScheme`). The client portal is largely
+ * light-only, so its routes are scanned once (light).
+ *
+ * Run standalone: `npm run test:a11y` (chromium only).
+ * Runs as part of `npm run test:e2e` across every project.
+ */
+
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag22aa"];
+const THEMES = ["light", "dark"] as const;
+type Theme = (typeof THEMES)[number];
+
+async function scanPage(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  return results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
+}
+
+function formatViolations(violations: Awaited<ReturnType<typeof scanPage>>) {
+  return violations.map((v) => ({
+    id: v.id,
+    impact: v.impact,
+    help: v.help,
+    nodes: v.nodes.slice(0, 3).map((n) => n.target.join(" ")),
+  }));
+}
+
+/** next-themes applies the `dark` class on hydration from localStorage (set in
+ *  beforeEach before any navigation), but a slow engine can still be mid-apply
+ *  when the scan runs — assert-or-force keeps the axe result deterministic and
+ *  mirrors the manual axe-scan tooling. */
+async function ensureTheme(page: Page, theme: Theme) {
+  const dark = theme === "dark";
+  await page
+    .waitForFunction(
+      (wantDark) => document.documentElement.classList.contains("dark") === wantDark,
+      dark,
+      { timeout: 10_000 },
+    )
+    .catch(() => {});
+  await page.evaluate((wantDark) => {
+    document.documentElement.classList.toggle("dark", wantDark);
+    localStorage.setItem("theme", wantDark ? "dark" : "light");
+  }, dark);
+}
+
+async function expectNoSeriousViolations(page: Page, theme: Theme) {
+  await ensureTheme(page, theme);
+  expect(formatViolations(await scanPage(page)), "axe critical/serious violations").toEqual([]);
+}
+
+/** The e2e EMAIL_PROVIDER=e2e stub only console.logs magic links — read the
+ *  token row straight from the shared DB instead. Strips the pooled host the
+ *  same way playwright.config.ts does for the webServer env. */
+async function newestPortalToken(email: string): Promise<string> {
+  const { PrismaClient } = await import("@prisma/client");
+  // undefined → falls back to the DATABASE_URL env var (dotenv-loaded).
+  const url = process.env.DATABASE_URL?.replace("-pooler.", ".");
+  const db = new PrismaClient({ datasourceUrl: url });
+  try {
+    const row = await db.clientPortalToken.findFirst({
+      where: { email },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(row, `ClientPortalToken row for ${email}`).not.toBeNull();
+    return row!.token;
+  } finally {
+    await db.$disconnect();
+  }
+}
+
+test.describe("Accessibility (axe, WCAG 2.2 AA)", () => {
+  for (const theme of THEMES) {
+    test.describe(`${theme} theme`, () => {
+      test.use({ colorScheme: theme });
+
+      test.beforeEach(async ({ page }) => {
+        await page.addInitScript((t) => {
+          localStorage.setItem("theme", t);
+          localStorage.setItem("qtt.cookie-banner-dismissed", "1");
+        }, theme);
+      });
+
+      test("sign-in page", async ({ page }) => {
+        test.setTimeout(60_000);
+        await gotoStable(page, "/auth/signin");
+        await expect(page.locator("#email")).toBeVisible();
+        await expectNoSeriousViolations(page, theme);
+      });
+
+      test.describe("signed-in routes", () => {
+        test.beforeEach(async ({ page }) => {
+          await signIn(page);
+        });
+
+        test("dashboard", async ({ page }) => {
+          test.setTimeout(90_000);
+          await gotoStable(page, "/dashboard");
+          await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+          await expectNoSeriousViolations(page, theme);
+        });
+
+        test("quotation editor", async ({ page }) => {
+          test.setTimeout(120_000);
+          await gotoNewQuote(page);
+          await expectNoSeriousViolations(page, theme);
+        });
+
+        test("invoice editor", async ({ page }) => {
+          test.setTimeout(90_000);
+          await gotoStable(page, "/invoices/new");
+          await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+          await expectNoSeriousViolations(page, theme);
+        });
+
+        test("clients", async ({ page }) => {
+          test.setTimeout(90_000);
+          await gotoStable(page, "/clients");
+          await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+          await expectNoSeriousViolations(page, theme);
+        });
+
+        test("settings", async ({ page }) => {
+          test.setTimeout(90_000);
+          await gotoStable(page, "/settings");
+          await expect(page.locator("#settings-section")).toBeAttached();
+          await expectNoSeriousViolations(page, theme);
+        });
+
+        test("public share page", async ({ page }) => {
+          test.setTimeout(120_000);
+          await gotoNewQuote(page);
+          const quoteId = new URL(page.url()).pathname.split("/").pop()!;
+          const shareRes = await page.request.post(`/api/quotations/${quoteId}/share`);
+          expect(shareRes.ok()).toBe(true);
+          const shareBody = await shareRes.json();
+          const shareUrl = new URL(shareBody.data.share.url, "http://localhost:3100").href;
+          await gotoStable(page, shareUrl);
+          await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+          await expectNoSeriousViolations(page, theme);
+        });
+      });
+    });
+  }
+
+  // The client portal is consumer-facing (EAA scope) but largely light-only —
+  // scanned once, no dark pass.
+  test.describe("portal (EAA, light-only)", () => {
+    test("portal login page", async ({ page }) => {
+      test.setTimeout(60_000);
+      await gotoStable(page, "/portal/login");
+      await expect(page.locator("#email")).toBeVisible();
+      await expectNoSeriousViolations(page, "light");
+    });
+
+    test("signed-in portal pages", async ({ page }) => {
+      test.setTimeout(240_000);
+      await signIn(page);
+
+      // Set up a portal-enabled client with a SENT quote + SENT invoice so the
+      // portal lists render rows, not just empty states.
+      const s = stamp();
+      const email = `a11y-portal-${s}@example.test`;
+      const clientRes = await page.request.post("/api/clients", {
+        data: { name: `A11y Portal ${s}`, email, portalEnabled: true },
+      });
+      expect(clientRes.ok(), await clientRes.text()).toBe(true);
+      const clientId = (await clientRes.json()).data.client.id;
+
+      const quoteRes = await page.request.post("/api/quotations", {
+        data: { clientId, title: `A11y portal quote ${s}` },
+      });
+      expect(quoteRes.ok(), await quoteRes.text()).toBe(true);
+      const quoteId = (await quoteRes.json()).data.quote.id;
+      const quoteSendRes = await page.request.post(`/api/quotations/${quoteId}/status`, {
+        data: { status: "SENT" },
+      });
+      expect(quoteSendRes.ok(), await quoteSendRes.text()).toBe(true);
+
+      const invoiceRes = await page.request.post("/api/invoices", {
+        data: {
+          clientId,
+          title: `A11y portal invoice ${s}`,
+          lineItems: [{ description: "A11y scan works", quantity: 1, unitCostPence: 10_000 }],
+        },
+      });
+      expect(invoiceRes.ok(), await invoiceRes.text()).toBe(true);
+      const invoiceId = (await invoiceRes.json()).data.invoice.id;
+      const invoiceSendRes = await page.request.post(`/api/invoices/${invoiceId}/status`, {
+        data: { status: "SENT", issuedAt: new Date().toISOString().slice(0, 10) },
+      });
+      expect(invoiceSendRes.ok(), await invoiceSendRes.text()).toBe(true);
+
+      // Request a magic link (own IP bucket — the route is 5 req / 15 min / IP).
+      const linkRes = await page.request.post("/api/portal/auth/request-link", {
+        data: { email },
+        headers: { "x-forwarded-for": `10.11.0.${Math.floor(Math.random() * 250) + 1}` },
+      });
+      expect(linkRes.ok(), await linkRes.text()).toBe(true);
+      const token = await newestPortalToken(email);
+
+      // The verify page POSTs the token, sets the portal session cookie and
+      // client-redirects to /portal (VerifyHandler → router.replace).
+      await gotoStable(page, `/portal/verify?token=${encodeURIComponent(token)}`);
+      await page.waitForURL(/\/portal\/?$/, { timeout: 30_000 });
+
+      await gotoStable(page, "/portal");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expectNoSeriousViolations(page, "light");
+
+      await gotoStable(page, "/portal/quotes");
+      await expectNoSeriousViolations(page, "light");
+      await gotoStable(page, `/portal/quotes/${quoteId}`);
+      await expectNoSeriousViolations(page, "light");
+
+      await gotoStable(page, "/portal/invoices");
+      await expectNoSeriousViolations(page, "light");
+      await gotoStable(page, `/portal/invoices/${invoiceId}`);
+      await expectNoSeriousViolations(page, "light");
+
+      await gotoStable(page, "/portal/jobs");
+      await expectNoSeriousViolations(page, "light");
+    });
+  });
+
+  // WCAG 1.4.12 (Text Spacing): user style overrides (bookmarklet/user stylesheet)
+  // must not clip content or drop controls. Injects the technique's canonical
+  // overrides with !important and asserts the page still reflows and renders.
+  test.describe("WCAG 1.4.12 text spacing", () => {
+    const TEXT_SPACING_CSS = `
+      :where(p, li, dt, dd, label, legend, figcaption, blockquote, h1, h2, h3, h4, h5, h6) {
+        line-height: 1.5 !important;
+        letter-spacing: 0.12em !important;
+        word-spacing: 0.16em !important;
+      }
+      :where(p, li, dt, dd) { margin-block: 2em !important; }
+    `;
+
+    test("key routes survive user text-spacing overrides", async ({ page }) => {
+      test.setTimeout(120_000);
+
+      // Public sign-in first (signed-in visits redirect away from /auth/signin).
+      await page.addInitScript(() => {
+        localStorage.setItem("qtt.cookie-banner-dismissed", "1");
+      });
+      await gotoStable(page, "/auth/signin");
+      await expect(page.locator("#email")).toBeVisible();
+      await page.addStyleTag({ content: TEXT_SPACING_CSS });
+      await page.waitForTimeout(400);
+      await expectNoHorizontalOverflow(page);
+      // The auth layout renders a marketing h1 alongside the card h1 — scope by name.
+      await expect(page.getByRole("heading", { name: "Sign in", level: 1 })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+
+      await signIn(page);
+      for (const route of ["/dashboard", "/clients", "/settings"]) {
+        await gotoStable(page, route);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await page.addStyleTag({ content: TEXT_SPACING_CSS });
+        await page.waitForTimeout(400);
+        await expectNoHorizontalOverflow(page);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      }
+    });
+  });
+});
