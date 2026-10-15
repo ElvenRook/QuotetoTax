@@ -70,7 +70,7 @@ test.describe("RBAC & multi-tenancy", () => {
       const bottomNav = page.getByRole("navigation", { name: "Quick navigation" });
       if (await bottomNav.isVisible()) {
         await expect(bottomNav).toBeVisible();
-        await page.getByRole("button", { name: "Account menu" }).click();
+        await page.getByRole("button", { name: /Account menu/ }).click();
         const menu = page.getByRole("menu", { name: "Account" });
         // The "Business" row only renders when the session has a business name
         await expect(menu.getByText("Business", { exact: true })).toBeVisible();

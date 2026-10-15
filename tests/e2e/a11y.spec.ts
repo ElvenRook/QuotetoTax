@@ -16,12 +16,19 @@ import { expectNoHorizontalOverflow, gotoStable, signIn, gotoNewQuote, stamp } f
  * Runs as part of `npm run test:e2e` across every project.
  */
 
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag22aa"];
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const THEMES = ["light", "dark"] as const;
 type Theme = (typeof THEMES)[number];
 
 async function scanPage(page: Page) {
-  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  const results = await new AxeBuilder({ page })
+    .withTags(WCAG_TAGS)
+    // SC 2.5.3 Label in Name (the voice-control criterion) is tagged
+    // `wcag21a` + `experimental` — axe disables experimental rules by
+    // default even when their tags match, so enable it explicitly.
+    // Impact is `serious`, so violations gate like the rest.
+    .options({ rules: { "label-content-name-mismatch": { enabled: true } } })
+    .analyze();
   return results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
 }
 

@@ -24,7 +24,7 @@ let lastChangeRequest: Promise<Response> | null = null;
 async function openAccountMenu(page: Page) {
   // Both desktop and mobile UserMenu instances exist in the DOM; role
   // selectors only match the visible one (hidden via display:none).
-  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("button", { name: /Account menu/ }).click();
   await expect(page.getByRole("menu", { name: "Account" })).toBeVisible();
 }
 

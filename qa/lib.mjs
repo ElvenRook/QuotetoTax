@@ -63,7 +63,7 @@ export async function signIn(page, email = OWNER_EMAIL, password = OWNER_PASSWOR
 export async function signOut(page) {
   // user menu → sign out. Two variants exist (sidebar/topbar); pick the visible one.
   try {
-    await page.locator('button[aria-label="Account menu"]:visible').first().click({ timeout: 8000 });
+    await page.locator('button[aria-label^="Account menu"]:visible').first().click({ timeout: 8000 });
     await page.getByRole("menuitem", { name: /sign out/i }).first().click({ timeout: 8000 });
     await page.waitForURL(/\/auth\/signin/, { timeout: 15000 });
     return true;

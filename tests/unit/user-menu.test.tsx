@@ -57,12 +57,12 @@ describe("UserMenu", () => {
   describe("trigger", () => {
     it("renders an account menu trigger in the sidebar variant", () => {
       render(<UserMenu variant="sidebar" role="owner" businessName="ACME Ltd" />);
-      expect(screen.getByRole("button", { name: "Account menu" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: /Account menu/ })).toBeTruthy();
     });
 
     it("renders an account menu trigger in the topbar variant", () => {
       render(<UserMenu variant="topbar" role="owner" businessName="ACME Ltd" />);
-      expect(screen.getByRole("button", { name: "Account menu" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: /Account menu/ })).toBeTruthy();
     });
   });
 
@@ -71,7 +71,7 @@ describe("UserMenu", () => {
       const user = userEvent.setup();
       render(<UserMenu variant="sidebar" role="owner" businessName="ACME Ltd" />);
 
-      await user.click(screen.getByRole("button", { name: "Account menu" }));
+      await user.click(screen.getByRole("button", { name: /Account menu/ }));
 
       expect(screen.getByRole("menu", { name: "Account" })).toBeTruthy();
       expect(screen.getByText("Ada Lovelace")).toBeTruthy();
@@ -83,7 +83,7 @@ describe("UserMenu", () => {
       const user = userEvent.setup();
       render(<UserMenu variant="sidebar" role="owner" businessName="ACME Ltd" />);
 
-      await user.click(screen.getByRole("button", { name: "Account menu" }));
+      await user.click(screen.getByRole("button", { name: /Account menu/ }));
 
       expect(screen.getByText("Role")).toBeTruthy();
       expect(screen.getByText("Owner")).toBeTruthy();
@@ -95,7 +95,7 @@ describe("UserMenu", () => {
       const user = userEvent.setup();
       render(<UserMenu variant="sidebar" role="owner" businessName="ACME Ltd" />);
 
-      await user.click(screen.getByRole("button", { name: "Account menu" }));
+      await user.click(screen.getByRole("button", { name: /Account menu/ }));
 
       expect(screen.getByRole("menuitem", { name: /Change password/ })).toBeTruthy();
       expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeTruthy();
@@ -112,7 +112,7 @@ describe("UserMenu", () => {
       const user = userEvent.setup();
       render(<UserMenu variant="topbar" />);
 
-      await user.click(screen.getByRole("button", { name: "Account menu" }));
+      await user.click(screen.getByRole("button", { name: /Account menu/ }));
       expect(screen.getByText("only@example.com")).toBeTruthy();
     });
   });
@@ -122,7 +122,7 @@ describe("UserMenu", () => {
       const user = userEvent.setup();
       render(<UserMenu variant="sidebar" role="owner" businessName="ACME Ltd" />);
 
-      await user.click(screen.getByRole("button", { name: "Account menu" }));
+      await user.click(screen.getByRole("button", { name: /Account menu/ }));
       await user.click(screen.getByRole("menuitem", { name: /Change password/ }));
 
       expect(screen.getByRole("dialog", { name: /Change your password/ })).toBeTruthy();
@@ -137,7 +137,7 @@ describe("UserMenu", () => {
       const user = userEvent.setup();
       render(<UserMenu variant="sidebar" role="owner" businessName="ACME Ltd" />);
 
-      await user.click(screen.getByRole("button", { name: "Account menu" }));
+      await user.click(screen.getByRole("button", { name: /Account menu/ }));
       await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
 
       await waitFor(() => {

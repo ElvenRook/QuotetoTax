@@ -76,7 +76,7 @@ test.describe("Keyboard operability (Phase 5)", () => {
 
     // Desktop sidebar + mobile header both render a trigger — take the first
     // (sidebar, visible at the default desktop viewport).
-    const trigger = page.locator('button[aria-label="Account menu"]').first();
+    const trigger = page.locator('button[aria-label^="Account menu"]').first();
     await trigger.focus();
     await page.keyboard.press("Enter");
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
@@ -93,7 +93,7 @@ test.describe("Keyboard operability (Phase 5)", () => {
     expect(
       await page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
       "Escape should restore focus to the menu trigger",
-    ).toBe("Account menu");
+    ).toMatch(/^Account menu \(/);
   });
 
   test("confirm dialog traps focus and Escape closes it", async ({ page }) => {

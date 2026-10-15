@@ -120,8 +120,8 @@ Touch targets: **≥44px** (WCAG 2.5.5). Bump icon/row actions to `size-11`/`h-1
 No HTML tables on page (lists use flex/`truncate`/`min-w-0`); forms collapse to `grid-cols-1` at base, expand at `sm`/`md`/`lg`
 
 **Accessibility (WCAG 2.2 AA — standing definition of done, `docs/accessibility-plan.md`):**
-New/changed routes must pass an axe scan with zero `critical`/`serious` violations — `npm run test:a11y` (suite `tests/e2e/a11y.spec.ts`, tags `wcag2a`/`wcag2aa`/`wcag22aa`); add the route to that spec when adding a page
-Labels are programmatically associated (`Field` wires `htmlFor`/`aria-describedby`/`role=alert` — use it, guard `tests/unit/field-a11y.test.tsx`); icon-only controls need an `aria-label`
+New/changed routes must pass an axe scan with zero `critical`/`serious` violations — `npm run test:a11y` (suite `tests/e2e/a11y.spec.ts`, tags `wcag2a`/`wcag2aa`/`wcag21a`/`wcag21aa`/`wcag22aa`, plus axe's `label-content-name-mismatch` rule enabled explicitly — it's experimental so axe skips it by default); add the route to that spec when adding a page
+Labels are programmatically associated (`Field` wires `htmlFor`/`aria-describedby`/`role=alert` — use it, guard `tests/unit/field-a11y.test.tsx`); icon-only controls need an `aria-label` that **contains any visible text on the control** (SC 2.5.3 Label in Name — spoken/visible text must match, e.g. a button showing `Ctrl K` needs `aria-label="… (Ctrl K)"`, not `… (Ctrl+K)"`)
 Menus/custom widgets: arrow keys + Home/End, Escape closes and restores focus, dynamic `aria-expanded` (see `src/components/ui/use-dropdown-keys.ts`); dialogs trap and restore focus
 Contrast: fixed-light bgs (`bg-white`, `bg-{slate,gray,zinc}-*` etc.) do **not** flip in dark — pair text with `dark:text-*` or give the container a `dark:bg-*`; re-verify touched oklch pairs (tailwind palette extraction: `ratios.cjs` pattern in the plan)
 Never block paste or add cognitive-function tests on auth forms (3.3.7/3.3.8)
