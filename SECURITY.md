@@ -190,6 +190,13 @@ then): follow the same pattern, plus these non-negotiable rules —
   - `postcss-selector-parser` (moderate, GHSA-rj75-hqrm-r3gf) — build-time
     only via `@tailwindcss/typography`; parsing attacker-controlled input is
     not a scenario here.
+- ESLint stays on **v9** (9.39.x) for now: `eslint-config-next@16.4.1` hard-depends
+  on `eslint-plugin-import@^2.32.0`, whose peer range caps at ESLint 9. When a
+  newer `eslint-config-next` ships a 10-compatible (or dropped) import plugin,
+  bump `eslint` to v10 in the same PR — typescript-eslint and
+  eslint-plugin-react-hooks already declare ESLint 10 peers. ESLint 9 is still
+  a supported release (N-1 policy), so this is an ecosystem constraint, not a
+  vulnerability.
 - `ignore-scripts` is **not** set globally; instead npm's `allowScripts`
   allowlist in `package.json` gates install scripts — only `prisma`,
   `@prisma/client`, `@prisma/engines`, `esbuild`, `unrs-resolver` and
