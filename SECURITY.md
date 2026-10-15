@@ -5,6 +5,11 @@ architecture diagram below to the concrete implementation in this repository and
 records status for each layer. **Status legend:** ✅ implemented · ⚠️ partial ·
 ⏳ deferred (locked in at deployment) · ❌ not implemented.
 
+> **Organisation-level certification:** readiness pack for UK Cyber Essentials
+> (devices/accounts/cloud inventory, MFA and patching checklists, Danzell
+> question mapping) lives in `docs/cyber-essentials-readiness.md`. This file
+> covers product/application security; CE certifies the organisation's IT.
+
 ```
 INTERNET
    │
@@ -48,7 +53,7 @@ DB Storage  AI
 | Layer | Status | Where it lives |
 |---|---|---|
 | TLS / HTTPS | ✅ (prod) | Terminated by host; `Strict-Transport-Security` header (prod-gated) in `src/lib/security-headers.ts`, applied from `next.config.ts` |
-| WAF / edge rate limiting | ⏳ | Host chosen (Railway + Neon) but no edge WAF yet — Cloudflare free plan recommended ($0), pending a DNS move (see gap 2). Bot challenge (Turnstile) + behavioural guard + app rate limits cover meanwhile |
+| WAF / edge rate limiting | ⏳ | No edge WAF yet — production hosting recommendation is VPS + Caddy (`docs/production-runbook.md`, not yet commissioned); Cloudflare free plan recommended ($0) when DNS moves (see gap 2). Bot challenge (Turnstile) + behavioural guard + app rate limits cover meanwhile |
 | Rate limit (app-level) | ✅ | In-memory, single-instance: AI 30/min, email 10/min, status 30/min, sign-in 5/15min per email+IP, portal magic-link 5/15min per IP |
 | Bot protection | ✅ (optional) | Cloudflare Turnstile on sign-in / sign-up / forgot-password / reset-password **and the portal magic-link request** when `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` are set (`src/server/turnstile.ts`, `TurnstileWidget`); server-verified before Better Auth / any lookup; CSP allows `challenges.cloudflare.com` |
 | Behavioural guard | ✅ | Escalation ladder per address (`src/server/security-guard.ts`): observe → throttle (429 + `Retry-After`) → temporary ban (5min → 30min → 2h → 24h). Signals weighted — repeated auth failures and AI-cost spikes count hardest; a successful sign-in earns a reward; strike history resets after 24h clean. Wired into auth + AI routes; every escalation emits a structured `guard.escalate` warn log (`hits`, `level`, `strikes`, `bans`) |
@@ -56,17 +61,18 @@ DB Storage  AI
 | CSRF / origin checking | ✅ | Layered: `SameSite=lax` on both cookie rails (Better Auth + portal); Better Auth origin-check + form-CSRF on `/api/auth/*` (default-on); **proxy origin check on every unsafe method** (`src/lib/origin.ts` via `src/proxy.ts` — foreign `Origin` → 403, absent `Origin` passes for Stripe webhooks/cron/API clients; §11 BS-02); no state-changing GETs outside the CRON_SECRET-gated cron sweep (§11 BS-03); Stripe return URLs from canonical `APP_URL`, never `Origin` (§11 BS-04) |
 | Browser hardening | ✅ | Static headers from `src/lib/security-headers.ts` (nosniff, XFO DENY, Referrer-Policy, Permissions-Policy, CORP, **COOP `same-origin`, `X-XSS-Protection: 0`** — §11 BS-06; HSTS prod-only) + per-request nonce CSP (below); all 16 `window.open` sites and both `target=_blank` anchors pass `noopener,noreferrer` (§11 BS-05); CORS: zero `Access-Control-*` grants anywhere (same-origin default) |
 | Password reset | ✅ | `forgetPassword`/`resetPassword` pages under `/auth/*`, email via Gmail SMTP, 1h expiry, revokes sessions |
-| Authorisation | ⚠️ | Single-owner model — every mutation server-side guards `requireApiUser()`; no role matrix (single operator by design) |
-| Tenant isolation | ⚠️ | DAO-level: every query scoped by `businessId` from `requireOrg()`. **RLS ⏳** on Neon — its own workstream (schema-wide, needs per-table policy review) |
+| Authorisation | ✅ | RBAC: 6 presets (`invoicing-admin`, `accounts`, `estimator`, `field-worker`, `credit-notes-admin`, `read-only`) + per-member custom permissions (`TeamMemberPermission`); every mutation route calls `authorizeOrg()` (role matrix × custom perms, `src/server/authorize-org.ts` → `src/server/rbac.ts`); grantable-permission allowlist in `src/lib/rbac-grantable.ts`; team permissions API under `/api/team-members/[id]/permissions` |
+| Tenant isolation | ✅ (DAO-level) | Every query scoped by `businessId` from `requireOrg()`; proven by the tenant-isolation integration suite (`tests/integration/isolation.test.ts`, 16 tests — one tenant can never read/write another's rows). **RLS ⏳** as defence-in-depth — own workstream (schema-wide, needs per-table policy review) |
 | Application API | ✅ | Zod validation on every mutation, whitelist `splitPatch` (no mass assignment), money as integer pence, 2 MB body cap |
-| Database | ✅ | Postgres (Neon) in dev and prod. RLS policies deferred (see above). Migration history is PostgreSQL-dialect (single baseline + hand-written migrations; §8 D-01 fixed 2026-09-24). At-rest token split: integration tokens (`OAuthConnection`/`IntegrationConfig`) are AES-256-GCM; better-auth `Account.accessToken/refreshToken/idToken` (Google federated sign-in) are **plaintext by library design** — same accepted boundary as TB-6/T15 (§8 D-07) |
+| Database | ✅ | PostgreSQL 17 (local in dev; production = Postgres container per `docs/production-runbook.md`). RLS policies deferred (see above). Migration history is PostgreSQL-dialect (single baseline + hand-written migrations; §8 D-01 fixed 2026-09-24). At-rest token split: integration tokens (`OAuthConnection`/`IntegrationConfig`) are AES-256-GCM; better-auth `Account.accessToken/refreshToken/idToken` (Google federated sign-in) are **plaintext by library design** — same accepted boundary as TB-6/T15 (§8 D-07) |
 | Storage | ✅ | Logo stored in DB (BLOB); files in local FS under random 24-hex names + `assertSafePath`; magic-byte sniffed type (never client MIME), extension from sniffed type, sanitised filenames/`Content-Disposition`, per-surface size caps, all download routes `requireOrg` + `authorizeOrg` (§12 FU-01…FU-06; AV scanning deferred — §12 FU-07). No object storage |
 | AI | ✅ | OpenAI-compatible JSON only, no tool calling; strict output Zod schemas; AI items unconfirmed until owner reviews; `AiGeneration` audit rows; 30/min rate limit |
 | Audit | ✅ | `AuditEvent` table (nullable `organizationId` since `20260923090000` — pre-auth `auth.*`, guard blocks and system events persist with null tenancy instead of being dropped); all mutation sites + failed/blocked sign-ins; append-only; no PII in metadata; the audit UI's Auth filter includes the null-tenant rows |
 | Monitoring | ✅ | `x-request-id` correlation + structured JSON logs (`src/lib/log.ts`); every `auth.*` / `*.guard_blocked` audit action is mirrored to a structured log line (`warn` for failures/blocks, `info` for successes) so attacks are visible in Railway even if the DB write fails; guard escalations log `guard.escalate`; Sentry-compatible error tracking via `@sentry/nextjs` + GlitchTip (`SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN`), console fallback when unset; uptime: HetrixTools web monitors (1-min interval, London/Amsterdam/Tokyo) alerting to email |
 | Incident response | ⚠️ | Runbook below (severity levels, triage, alerting, evidence, post-incident review) |
-| Supply chain | ✅ | Dependabot + gitleaks + `npm audit` via GitHub Actions |
-| Secrets | ✅ | Validated env access (`src/lib/env.ts`), no committed secrets, `.env` git-ignored, CI secret scan |
+| Supply chain | ✅ (local) | `npm run security:full` = `npm audit` + gitleaks secret scan + semgrep SAST + stryx dep audit (tools installed locally; §11). CI gate (`.github/workflows/ci.yml`) runs lint · typecheck · test · build on every push/PR to `main` — no Dependabot/gitleaks GitHub Actions yet (repo moved off cloud hosting; re-add when a remote is active) |
+| Secrets | ✅ | Validated env access (`src/lib/env.ts`), no committed secrets, `.env` git-ignored; `npm run security:secrets` (gitleaks) as the local secret scan |
+| Backup / restore | ✅ | `npm run db:backup` (pg_dump -Fc + attachment zip, keeps 14) / `npm run db:restore`; **restore drill** (`npm run restore:drill`) restores into a throwaway DB and verifies core tables — run monthly and after backup-method changes (`docs/production-runbook.md` §2–3) |
 
 ## Known gaps (accepted for now)
 

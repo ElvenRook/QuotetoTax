@@ -23,6 +23,7 @@
     "db:purge-retired": "tsx --conditions=react-server scripts/purge-retired-invoices.ts",
     "db:backup": "pwsh -File scripts/backup-pg.ps1",
     "db:restore": "pwsh -File scripts/restore-pg.ps1",
+    "restore:drill": "pwsh -File scripts/restore-drill.ps1",
     "files:backup": "pwsh -File scripts/backup-files.ps1",
     "files:restore": "pwsh -File scripts/restore-files.ps1",
     "db:check-drift": "tsx scripts/check-migration-drift.ts",
