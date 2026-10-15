@@ -44,6 +44,9 @@ export function buildCsp({ nonce, isDev = false, sentryDsn }: CspOptions): strin
     `connect-src ${connectSrc.join(" ")}`,
     "object-src 'none'",
     "base-uri 'self'",
+    // PWA: the offline service worker and web app manifest are same-origin only.
+    "worker-src 'self'",
+    "manifest-src 'self'",
     // Turnstile renders its challenge inside an iframe hosted by Cloudflare.
     // Stripe Checkout also loads in an iframe from *.stripe.com.
     "frame-src https://challenges.cloudflare.com https://*.stripe.com",

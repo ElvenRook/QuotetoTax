@@ -85,6 +85,9 @@ export default defineConfig({
       RESEND_API_KEY: "",
       EMAIL_USER: "",
       EMAIL_PASS: "",
+      // Enable the offline service worker under the e2e server (the prod-only
+      // RegisterSW gate otherwise skips it on the local `next dev` server).
+      NEXT_PUBLIC_PWA_E2E: "1",
       // Locally, the :3000 dev server holds `.next`, so the e2e dev server
       // builds into its own dist dir. In CI there is no :3000 conflict, and
       // the production build must use the default distDir that `next start`

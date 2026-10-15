@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import { CookieBanner } from "@/components/layout/CookieBanner";
+import { RegisterSW } from "@/components/pwa/RegisterSW";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -29,6 +30,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: "#1769aa",
 };
 
 export default async function RootLayout({
@@ -49,6 +51,7 @@ export default async function RootLayout({
         <Providers>
           {children}
           <CookieBanner />
+          <RegisterSW />
         </Providers>
       </body>
     </html>
