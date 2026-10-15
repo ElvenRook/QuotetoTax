@@ -157,9 +157,8 @@ Assessors like concrete artefacts. Most answers already exist in this repo:
 - [ ] Confirm 14-day patching held all year (check update history)
 - [ ] Update §2 inventory (new tools, new devices, decommissioned kit)
 - [ ] Re-apply (fee ~£320+VAT); director re-signs
-- [ ] If we've moved to real cloud hosting by then: re-scope with the
-      IaaS/PaaS/SaaS responsibility split — host hardening is partly theirs,
-      config and access control stay ours (`SECURITY.md` deployment notes)
+- [ ] If the VPS + Coolify production stack is live by then (`docs/production-runbook.md` §1): add the VPS and the Coolify panel to the §2 inventory — both are in-scope devices/services with the 14-day patch clock; re-scope with the
+      IaaS/PaaS/SaaS responsibility split — host OS patching stays ours, Coolify automates container lifecycle (`SECURITY.md` deployment notes)
 
 ## 9. Why bother (tracking note)
 

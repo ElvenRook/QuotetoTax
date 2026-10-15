@@ -1,33 +1,76 @@
 # Production Runbook
 
 Operational procedures for running QuotetoTax in production. Development is
-local-first; this runbook covers the hosting recommendation (VPS + Docker
-Compose + Caddy — not yet commissioned), backups, restore, and incident
-basics. Companion docs: `SECURITY.md` (controls), `docs/gdpr.md` (retention),
+local-first; this runbook covers the hosting recommendation (single VPS +
+Coolify — not yet commissioned), backups, restore, and incident basics.
+Companion docs: `SECURITY.md` (controls), `docs/gdpr.md` (retention),
 `docs/playbook/` (DDoS, alerting).
 
 ---
 
 ## 1. Hosting posture (recommended, not commissioned)
 
-Single VPS + Docker Compose + Caddy. No managed PaaS — keeps the GDPR data
-boundary simple (one jurisdiction, one host, one database) and matches the
-Cyber Essentials self-assessment scope.
+**Decision: single VPS + Coolify** (self-hosted PaaS panel, open-source,
+Apache-2.0). Chosen over raw Docker Compose + Caddy because the GUI matches a
+solo operator's workflow — deploys, domains/HTTPS, logs, healthchecks and
+one-click rollback without SSH or config files. No managed PaaS — keeps the
+GDPR data boundary simple (one jurisdiction, one host, one database) and
+matches the Cyber Essentials self-assessment scope. Everything under Coolify
+is standard Docker, so the escape hatch is a plain compose file if the panel
+ever disappoints.
 
 | Layer | Choice | Notes |
 |---|---|---|
-| Edge / TLS | Caddy | Automatic Let's Encrypt; reverse-proxies to the app |
-| App | Next.js (node) container | `next build` → `next start`; one replica v1 |
-| Database | PostgreSQL 17 container | Named volume; never expose publicly |
-| Backups | `pg_dump -Fc` + attachment zip | Off-host copy (see §2) |
+| Control plane | Coolify (self-hosted, same VPS) | Deploys, env vars, logs, notifications, rollback; built-in proxy (Traefik by default) handles domains + automatic HTTPS |
+| App | Next.js container | Coolify builds from GitHub on push to `main` (auto-deploy); rollout gated on the `/api/health` healthcheck |
+| Database | PostgreSQL 17 | Persistent volume; never expose publicly |
+| Edge / TLS | Coolify proxy (Traefik) | Automatic Let's Encrypt; set the domain in the panel — no proxy config files |
+| Backups | `pg_dump -Fc` + attachment zip | Existing scripts stay the source of truth (§2); optional Coolify S3 DB backup as a second copy |
+| Host OS | Ubuntu LTS + `unattended-upgrades` | Security-only auto-updates (CE 14-day rule) |
+
+**Hardening rules (non-negotiable):**
+
+- **The Coolify panel must never be publicly exposed** — it includes a
+  browser terminal into the server. Reach it via VPN/Tailscale; at minimum a
+  strong unique auth, non-default path, and fail2ban. Panel compromise = server
+  compromise.
+- **VPS resource floor: 4 GB RAM** (Coolify wants ~2 GB itself, plus app +
+  Postgres). Coolify's docs suggest a separate control-plane server — overkill
+  at this scale; one VPS is the normal solo setup.
+- Postgres never listens on a public port; app reaches it over the Docker
+  network.
+- The panel and the host both join the Cyber Essentials inventory (§8 of
+  `docs/cyber-essentials-readiness.md`) with the 14-day patch clock.
+
+**Auto-update chain (why this design):**
+
+```
+advisory → Dependabot PR → CI gates green → auto-merge (patch/minor only)
+  → push to main → Coolify rebuilds → healthcheck gates the swap
+  → one-click rollback if the release misbehaves
+```
+
+Majors (Prisma, Stripe, ESLint majors…) stay manual — Dependabot groups them
+separately; never auto-merge. OS-level patches ride `unattended-upgrades`.
+The Coolify instance itself is patched within 14 days of release. Evidence
+for CE: Dependabot merge history + weekly `npm run security:full` runs.
 
 **Environment:** set `APP_URL` to the canonical public origin, a strong
 `BETTER_AUTH_SECRET` (≥32 chars), `DATABASE_URL` (+ `DATABASE_URL_DIRECT`),
 `EMAIL_*` for password reset, and optionally Turnstile / Sentry. Never commit
-`.env`; inject via Compose env or an env-file outside the repo.
+`.env`; inject via the Coolify panel (env vars are stored there, not in the
+repo).
 
-**Before first deploy:** `npm run db:migrate` (or `db:deploy` in CI), seed an
-owner account, confirm `/api/health` returns `{"status":"ok","db":"up"}`.
+**Commissioning checklist (when ready):**
+
+1. Provision the VPS (≥4 GB), SSH keys, firewall, `unattended-upgrades`
+2. Install Coolify; harden panel access (VPN / strong auth) **before** adding resources
+3. Write the app Dockerfile (repo work — does not exist yet) and connect the GitHub repo
+4. Create the PostgreSQL 17 resource; inject env vars; run `npm run db:migrate`; seed an owner account
+5. Set the domain in the panel; confirm automatic HTTPS and `/api/health` → `{"status":"ok","db":"up"}`
+6. Enable auto-deploy on `main`; turn on Dependabot auto-merge (green CI only, patch/minor)
+7. Wire §2 backups (host cron or Coolify scheduled task) + off-host copy; run a first `restore:drill`
+8. Update the CE inventory (VPS + Coolify rows) and the `SECURITY.md` deployment notes
 
 ---
 
@@ -78,8 +121,8 @@ backup method.
 ## 4. Incident basics
 
 1. **Assess:** `/api/health` (app + DB), host metrics, recent deploys.
-2. **Contain:** take the app down (`docker compose stop app`) rather than
-   leave a compromised or corrupt instance serving.
+2. **Contain:** take the app down (Coolify panel → Stop, or `docker stop` on
+   the host) rather than leave a compromised or corrupt instance serving.
 3. **Preserve:** snapshot the DB volume and logs before cleanup.
 4. **Restore:** `db:restore` + `files:restore` from the newest **known-good**
    off-host backup (verify with `restore:drill` first if unsure).
