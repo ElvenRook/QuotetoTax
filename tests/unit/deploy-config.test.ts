@@ -1,14 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(__dirname, "../..");
 
 describe("local-only deploy config", () => {
-  it("cloud deploy scaffolding stays removed (railway.toml, deploy-note.md, .github)", () => {
+  it("cloud deploy scaffolding stays removed (railway.toml, deploy-note.md)", () => {
     expect(existsSync(path.join(root, "railway.toml"))).toBe(false);
     expect(existsSync(path.join(root, "deploy-note.md"))).toBe(false);
-    expect(existsSync(path.join(root, ".github"))).toBe(false);
+  });
+
+  it(".github holds only the CI quality gate — no deploy workflows", () => {
+    const workflowsDir = path.join(root, ".github/workflows");
+    if (!existsSync(workflowsDir)) return; // no workflows at all is also fine
+    const files = readdirSync(workflowsDir).filter((f) => f.endsWith(".yml") || f.endsWith(".yaml"));
+    // Only the CI gate is allowed; anything else must be a deliberate decision.
+    expect(files.sort()).toEqual(["ci.yml"]);
+    const ci = readFileSync(path.join(workflowsDir, "ci.yml"), "utf-8");
+    // The gate runs lint/typecheck/test/build only — never deploy/push to a
+    // host. Match deploy *tooling* (commands/actions), not the English word
+    // in comments.
+    expect(ci).not.toMatch(/railway|vercel|netlify|fly\.io|docker push|ghcr\.io|npm run deploy/i);
   });
 
   it("prisma/schema.prisma declares directUrl = env(\"DATABASE_URL_DIRECT\")", () => {

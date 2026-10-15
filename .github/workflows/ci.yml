@@ -1,0 +1,68 @@
+name: CI
+
+# Local-first repo (no auto-deploys). This workflow is a quality gate only:
+# it runs the same local gates AGENTS.md recommends before pushing —
+# lint → typecheck → test → build — against a throwaway Postgres. It never
+# deploys, never touches production, and holds no production secrets.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  gate:
+    name: lint · typecheck · test · build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: qtt_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      # Never override shell/runner-set vars (same rule as vitest/playwright).
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/qtt_ci
+      DATABASE_URL_DIRECT: postgresql://postgres:postgres@localhost:5432/qtt_ci
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/qtt_ci
+      # Test-only secret (32+ chars) — assertEnvOk() throws at import without it.
+      BETTER_AUTH_SECRET: ci-only-better-auth-secret-0123456789abcdef
+      # Keep the build deterministic and offline-friendly.
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm run test
+
+      - name: Build
+        run: npm run build
