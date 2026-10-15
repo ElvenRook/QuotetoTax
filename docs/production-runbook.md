@@ -98,6 +98,6 @@ DDoS specifics: `docs/playbook/ddos.md`. Alerting: `docs/playbook/alerting.md`.
 |---|---|
 | Daily | Automated `db:backup` ran; off-host copy succeeded |
 | Weekly | `npm run db:purge-retired` (dry-run first) — GDPR retention |
-| Monthly | `npm run restore:drill`; review `npm run audit` / `security:deps` |
+| Monthly | `npm run restore:drill`; review `npm run audit` / `npm run security:sigs` |
 | Quarterly | Dependency + base-image updates; restore-drill from the off-host copy |
 | On change | Re-run the local gates: `lint · typecheck · test · build` (CI runs these on push) |

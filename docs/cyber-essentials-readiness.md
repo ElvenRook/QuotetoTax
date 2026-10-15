@@ -114,9 +114,10 @@ Policy we can paste into the questionnaire:
 > firmware) are applied within 14 days of release; browser and Node.js
 > runtime updates are applied at least monthly and immediately when rated
 > critical. End-of-life software is removed rather than left running.
-> Dependency updates are surfaced by `npm audit` / Dependabot
-> (`npm run security:full` runs `npm audit`, gitleaks, semgrep and stryx);
-> critical advisories on runtime dependencies are patched the same week.
+> Dependency updates are surfaced by Dependabot (weekly) and `npm audit`
+> (`npm run security:full` runs `npm audit`, gitleaks, semgrep and
+> `npm audit signatures`); critical advisories on runtime dependencies are
+> patched the same week.
 > Local PostgreSQL minor updates are applied within 14 days of release.
 
 Evidence to keep: a screenshot or note of Windows Update history at

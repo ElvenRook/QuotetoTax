@@ -308,17 +308,18 @@ AI rate-limit rejects on `/api/ai`, floor-plan detection and receipt OCR feed th
 | Control | Implementation |
 |---------|----------------|
 | Lock file | `package-lock.json` committed (reproducible installs) |
-| Audit | `npm audit --audit-level=high` in CI |
-| Secret scanning | Gitleaks via GitHub Actions |
-| Dependency updates | Dependabot (weekly) |
+| Audit | `npm audit --omit=dev --audit-level=high` in CI (`ci.yml`) + full informational audit (`security.yml`) |
+| Secret scanning | Gitleaks via GitHub Actions (`security.yml`, weekly + push/PR) and the local pre-commit hook |
+| Dependency updates | Dependabot (weekly npm, monthly github-actions) |
+| Signature verification | `npm audit signatures` locally (`npm run security:sigs`) |
 
 ### Build Security
 
 | Control | Implementation |
 |---------|----------------|
-| Node.js version | 20+ required (CI uses 24) |
+| Node.js version | 20+ required (CI and dev use 24 LTS) |
 | Build isolation | Railway build environment |
-| Source verification | GitHub repository with branch protection |
+| Source verification | GitHub repository; Actions pinned by commit SHA, `postgres:17` pinned by digest |
 
 ---
 

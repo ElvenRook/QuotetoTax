@@ -70,7 +70,7 @@ DB Storage  AI
 | Audit | ✅ | `AuditEvent` table (nullable `organizationId` since `20260923090000` — pre-auth `auth.*`, guard blocks and system events persist with null tenancy instead of being dropped); all mutation sites + failed/blocked sign-ins; append-only; no PII in metadata; the audit UI's Auth filter includes the null-tenant rows |
 | Monitoring | ✅ | `x-request-id` correlation + structured JSON logs (`src/lib/log.ts`); every `auth.*` / `*.guard_blocked` audit action is mirrored to a structured log line (`warn` for failures/blocks, `info` for successes) so attacks are visible in Railway even if the DB write fails; guard escalations log `guard.escalate`; Sentry-compatible error tracking via `@sentry/nextjs` + GlitchTip (`SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN`), console fallback when unset; uptime: HetrixTools web monitors (1-min interval, London/Amsterdam/Tokyo) alerting to email |
 | Incident response | ⚠️ | Runbook below (severity levels, triage, alerting, evidence, post-incident review) |
-| Supply chain | ✅ (local) | `npm run security:full` = `npm audit` + gitleaks secret scan + semgrep SAST + stryx dep audit (tools installed locally; §11). CI gate (`.github/workflows/ci.yml`) runs lint · typecheck · test · build on every push/PR to `main` — no Dependabot/gitleaks GitHub Actions yet (repo moved off cloud hosting; re-add when a remote is active) |
+| Supply chain | ✅ (local + CI) | `npm run security:full` = `npm audit` + gitleaks secret scan + semgrep SAST + `npm audit signatures` (tools installed locally; §11). CI gate (`.github/workflows/ci.yml`) runs lint · typecheck · test · build **and a prod dependency audit (high+)** on every push/PR to `main`; `.github/workflows/security.yml` runs gitleaks (full history) + dependency audits weekly and on push/PR; Dependabot (weekly npm, monthly github-actions) via `.github/dependabot.yml`; Actions pinned by commit SHA, `postgres:17` pinned by digest |
 | Secrets | ✅ | Validated env access (`src/lib/env.ts`), no committed secrets, `.env` git-ignored; `npm run security:secrets` (gitleaks) as the local secret scan |
 | Backup / restore | ✅ | `npm run db:backup` (pg_dump -Fc + attachment zip, keeps 14) / `npm run db:restore`; **restore drill** (`npm run restore:drill`) restores into a throwaway DB and verifies core tables — run monthly and after backup-method changes (`docs/production-runbook.md` §2–3) |
 
@@ -178,12 +178,23 @@ then): follow the same pattern, plus these non-negotiable rules —
 ### 2. Dependencies (supply chain)
 
 - `package-lock.json` is committed — installs are reproducible (`npm ci` in CI).
-- CI runs `npm audit --audit-level=high`, Dependabot (weekly), and a gitleaks
-  secret scan.
-- Local check: `npm run audit`.
-- `ignore-scripts=true` is **not** set globally because `prisma generate` runs
-  in a `postinstall` script; disabling it would break the build. If this
-  becomes a concern, scope it narrowly and add an explicit `prisma generate`.
+- CI (`.github/workflows/ci.yml`) runs `npm audit --omit=dev --audit-level=high`
+  on every push/PR; `.github/workflows/security.yml` adds a full informational
+  `npm audit` plus gitleaks (full history) weekly and on push/PR; Dependabot
+  (weekly npm, monthly github-actions) opens update PRs.
+- Local check: `npm run audit` (prod, high+); `npm run security:sigs`
+  verifies registry signatures/attestations for installed packages.
+- Two accepted-risk findings have no fixed release (re-check monthly):
+  - `braces` (high, GHSA-vfj7-8cjw-p6xm) — dev-only chain through
+    `eslint-config-next`; stack-exhaustion DoS in lint, not reachable in prod.
+  - `postcss-selector-parser` (moderate, GHSA-rj75-hqrm-r3gf) — build-time
+    only via `@tailwindcss/typography`; parsing attacker-controlled input is
+    not a scenario here.
+- `ignore-scripts` is **not** set globally; instead npm's `allowScripts`
+  allowlist in `package.json` gates install scripts — only `prisma`,
+  `@prisma/client`, `@prisma/engines`, `esbuild`, `unrs-resolver` and
+  `@sentry/cli` are permitted (keys are unversioned so version bumps do not
+  silently re-block them).
 
 ### 3. Stored content (XSS / injection)
 
