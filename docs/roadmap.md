@@ -109,11 +109,13 @@
 - [ ] On status → `en_route`, optional auto-SMS to client ("{engineer} is on the way") — reuses A.3 infrastructure
 - **Tests:** unit — one-send-per-transition, toggle, missing phone
 
-### D.3 Offline PWA (1–2 weeks — decide scope first)
-- [ ] **Decision gate:** read-only shell (cache last-viewed lists/detail) vs write queue. Recommend v1 = read-only + queued notes/time entries only
-- [ ] Service worker + manifest, offline fallback page; never cache other tenants' data (cache keyed by session)
-- [ ] Sync conflict strategy for any queued writes: last-write-wins with audit note (match GDPR/audit posture)
-- **Tests:** unit — cache scoping by tenant; e2e — Playwright offline emulation for read paths
+### D.3 Offline PWA — v1 delivered (read-only cache)
+- [x] **Decision gate:** v1 = read-only cache (no write queue; queued notes/time entries deferred to v2)
+- [x] Service worker + manifest + offline fallback page; caches keyed by signed-in user id (per-user runtime cache, no shared/anon bucket — switching users purges the previous user's cache); never caches `/auth`, `/api/auth`, `/portal`, `/offline`, SSE streams
+- [x] SSE (`/api/events`) bypasses the SW entirely (intercepting an infinite stream stalls the worker pipeline)
+- [x] Session identity persists across SW restarts (`qtt-session-v1` cache); SESSION re-posts after client-side sign-in (retry + focus/online)
+- [ ] **v2 (deferred):** queued writes (notes/time entries) with last-write-wins + audit note; offline mutation queue
+- **Tests:** unit (`tests/unit/pwa.test.ts`, cache scoping + rules); e2e (`tests/e2e/pwa.spec.ts`, Chromium — previously visited pages work offline, new pages show the fallback)
 
 ### D.4 Two-way SMS (backlog, 1–2 weeks)
 - [ ] Inbound webhook (`/api/sms/inbound`, signature-verified) → thread view on client; auto-STOP handling

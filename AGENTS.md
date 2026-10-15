@@ -54,6 +54,13 @@
 - **AI:** any OpenAI-compatible API; **without keys the routes don't error** — they fall back to deterministic offline generation (`src/server/ai/offline.ts`, `runOfflineAction`, model name `OFFLINE_MODEL`); privacy mode forces the same path **and blocks the vision endpoints** (floor-plan detect returns 409, receipt OCR returns a local stub — no image leaves the machine). Supports multi-provider fallback chain via `AI_PROVIDERS` JSON env var (see `.env.example`). Provider-backed generations are capped per business per UTC day by `AI_DAILY_LIMIT` (default 200; offline/privacy-mode runs are free). Every action is Zod-validated and audited in `AiGeneration` (`src/server/ai/service.ts`)
 - **Trade spec sheets:** trade-specific measurement fields live as JSON via `src/lib/spec.ts` — informational job notes only; **they never affect totals**, so never wire them into `src/lib/calc/`
 - **Health probe:** `/api/health` is intentionally unauthenticated (200 `{"status":"ok","db":"up"}` / 503 when DB down) — don't wrap it in auth
+- **PWA offline (v1, read-only cache):** `public/sw.js` (vanilla, no build step) + `src/components/pwa/RegisterSW.tsx`. **Registration is prod-only OR `NEXT_PUBLIC_PWA_E2E=1`** (inlined by Turbopack; playwright webServer sets it). Key invariants — keep in sync with the TS mirror `src/lib/pwa.ts` (guarded by `tests/unit/pwa.test.ts`, exercised by `tests/e2e/pwa.spec.ts` chromium-only):
+  - Never cache `/auth`, `/api/auth`, `/portal`, `/offline`, non-GET, non-200, cross-origin, or **SSE streams** (`Accept: text/event-stream` — `/api/events`; intercepting an infinite stream wedges the worker pipeline and all fetches hang).
+  - **No shared/anon runtime cache.** Pages cache only into `qtt-runtime-<userId>-v1` after a `SESSION` message with a valid user id (`runtimeCacheName()` returns null otherwise); switching users purges the previous user's cache; the offline lookup searches only the own cache (never global `caches.match` — cross-user leak).
+  - The owner id is persisted in `qtt-session-v1` so a **restarted** worker (browser kills idle SWs; global state resets) can still find the runtime cache (`restoreOwner()` in the fetch handler).
+  - Install uses best-effort per-URL precache (NOT `cache.addAll` — one failed URL on a cold dev server discards the whole registration).
+  - `RegisterSW` re-posts `SESSION` on `focus`/`online` and retries while signed out — sign-in is a client-side nav, so the root layout never remounts.
+  - The `/offline` page is a server component (metadata) + client `ReloadButton` child — a Server Component `onClick` button breaks dev SSR.
 
 ---
 
