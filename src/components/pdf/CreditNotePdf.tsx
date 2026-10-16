@@ -150,14 +150,16 @@ export function CreditNotePdf({ creditNote, business, client, originalInvoiceNum
                 <Text style={s.totalLabel}>VAT ({vat}) — reverse charge</Text>
                 <Text style={s.totalValue}>£0.00</Text>
               </View>
-            ) : creditNote.isVatRegistered ? (
+            ) : creditNote.isVatRegistered || creditNote.vatAmountPence !== 0 ? (
               <View style={s.totalRow}>
                 <Text style={s.totalLabel}>VAT ({vat})</Text>
                 <Text style={s.totalValue}>{formatPenceAsGBP(creditNote.vatAmountPence)}</Text>
               </View>
             ) : null}
             <View style={s.grandRow}>
-              <Text style={s.grandLabel}>Total credit {creditNote.isVatRegistered ? "(incl. VAT)" : ""}</Text>
+              <Text style={s.grandLabel}>
+                Total credit {creditNote.isVatRegistered || creditNote.vatAmountPence !== 0 ? "(incl. VAT)" : ""}
+              </Text>
               <Text style={s.grandValue}>{formatPenceAsGBP(creditNote.grandTotalPence)}</Text>
             </View>
           </View>

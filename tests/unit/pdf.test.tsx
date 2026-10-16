@@ -9,6 +9,23 @@ import type { InvoiceDto } from "@/server/invoices";
 const TINY_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
+function extractText(node: unknown, out: string[] = []): string[] {
+  if (node === null || node === undefined || typeof node === "boolean") return out;
+  if (typeof node === "string" || typeof node === "number") {
+    out.push(String(node));
+    return out;
+  }
+  if (Array.isArray(node)) {
+    for (const child of node) extractText(child, out);
+    return out;
+  }
+  if (typeof node === "object") {
+    const children = (node as { props?: { children?: unknown } }).props?.children;
+    if (children !== undefined) extractText(children, out);
+  }
+  return out;
+}
+
 function sampleQuote(): QuoteDto {
   return {
     id: "q-1",
@@ -209,8 +226,8 @@ describe("QuotationPdf", () => {
 });
 
 describe("InvoicePdf", () => {
-  it("renders a valid PDF buffer and embeds the business logo", async () => {
-    const invoice: InvoiceDto = {
+  function makeInvoice(): InvoiceDto {
+    return {
       id: "inv-1",
       businessId: "biz-1",
       clientId: "c-1",
@@ -315,6 +332,10 @@ client: {
       ],
       payments: [],
     };
+  }
+
+  it("renders a valid PDF buffer and embeds the business logo", async () => {
+    const invoice = makeInvoice();
 
     const noLogo = Buffer.from(
       await renderToBuffer(
@@ -333,6 +354,39 @@ client: {
     expect(withLogo.subarray(0, 5).toString("latin1")).toBe("%PDF-");
     expect(withLogo.subarray(withLogo.length - 20).toString("latin1")).toContain("%%EOF");
     expect(withLogo.length).toBeGreaterThan(noLogo.length);
+  });
+
+  it("shows the VAT totals row when VAT was charged on an unregistered invoice", () => {
+    const invoice = makeInvoice();
+    invoice.isVatRegistered = false;
+    const text = extractText(
+      InvoicePdf({ invoice, business: { name: "ACME Electrical Ltd" }, client: null }),
+    ).join("");
+    expect(text).toContain("Net total");
+    expect(text).toContain("VAT (20%)");
+    expect(text).toContain("£400.00");
+    expect(text).toContain("Total (incl. VAT)");
+    expect(text).toContain("£2,400.00");
+  });
+
+  it("omits the VAT row and labels the total 'due' when unregistered with no VAT charged", () => {
+    const invoice = makeInvoice();
+    invoice.isVatRegistered = false;
+    invoice.vatAmountPence = 0;
+    invoice.grandTotalPence = invoice.netSubtotalPence;
+    const text = extractText(
+      InvoicePdf({ invoice, business: { name: "ACME Electrical Ltd" }, client: null }),
+    ).join("");
+    expect(text).not.toContain("VAT (20%)");
+    expect(text).toContain("Total due");
+  });
+
+  it("keeps showing the VAT row and inclusive label for registered invoices", () => {
+    const text = extractText(
+      InvoicePdf({ invoice: makeInvoice(), business: { name: "ACME Electrical Ltd" }, client: null }),
+    ).join("");
+    expect(text).toContain("VAT (20%)");
+    expect(text).toContain("Total (incl. VAT)");
   });
 });
 
@@ -511,5 +565,27 @@ describe("CreditNotePdf", () => {
     const bytes = Buffer.from(buf);
     expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
     expect(bytes.length).toBeGreaterThan(500);
+  });
+
+  it("shows the VAT totals row on an unregistered credit note that carries VAT", () => {
+    const cn = makeCreditNote();
+    cn.isVatRegistered = false;
+    const text = extractText(
+      CreditNotePdf({ creditNote: cn, business: { name: "ACME Electrical Ltd" }, client: null }),
+    ).join("");
+    expect(text).toContain("VAT (20%)");
+    expect(text).toContain("Total credit (incl. VAT)");
+  });
+
+  it("omits VAT and the inclusive label on an unregistered credit note without VAT", () => {
+    const cn = makeCreditNote();
+    cn.isVatRegistered = false;
+    cn.vatAmountPence = 0;
+    cn.grandTotalPence = cn.netSubtotalPence;
+    const text = extractText(
+      CreditNotePdf({ creditNote: cn, business: { name: "ACME Electrical Ltd" }, client: null }),
+    ).join("");
+    expect(text).not.toContain("VAT (20%)");
+    expect(text).not.toContain("Total credit (incl. VAT)");
   });
 });

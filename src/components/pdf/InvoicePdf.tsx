@@ -125,14 +125,16 @@ export function InvoicePdf({ invoice, business, client, bankAccountName, bankSor
                 <Text style={s.totalLabel}>VAT ({vat}) — reverse charge</Text>
                 <Text style={s.totalValue}>£0.00</Text>
               </View>
-            ) : invoice.isVatRegistered ? (
+            ) : invoice.isVatRegistered || invoice.vatAmountPence !== 0 ? (
               <View style={s.totalRow}>
                 <Text style={s.totalLabel}>VAT ({vat})</Text>
                 <Text style={s.totalValue}>{formatPenceAsGBP(invoice.vatAmountPence)}</Text>
               </View>
             ) : null}
             <View style={s.grandRow}>
-              <Text style={s.grandLabel}>Total {invoice.isVatRegistered ? "(incl. VAT)" : "due"}</Text>
+              <Text style={s.grandLabel}>
+                Total {invoice.isVatRegistered || invoice.vatAmountPence !== 0 ? "(incl. VAT)" : "due"}
+              </Text>
               <Text style={s.grandValue}>{formatPenceAsGBP(invoice.grandTotalPence)}</Text>
             </View>
             {invoice.payments.length > 0 ? (
