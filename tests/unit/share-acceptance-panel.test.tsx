@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { ShareAcceptancePanel } from "@/components/share/ShareAcceptancePanel";
 
 const baseProps = {
@@ -31,6 +32,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  window.location.hash = "";
 });
 
 describe("ShareAcceptancePanel", () => {
@@ -148,5 +150,23 @@ describe("ShareAcceptancePanel", () => {
 
     expect(await screen.findByText(/please draw your signature to accept/i)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("renders identical first-pass HTML with and without a #sign hash (hydration safety)", () => {
+    window.location.hash = "#sign";
+    const withHash = renderToString(<ShareAcceptancePanel token="tok123" {...baseProps} />);
+    window.location.hash = "";
+    const withoutHash = renderToString(<ShareAcceptancePanel token="tok123" {...baseProps} />);
+
+    expect(withHash).toBe(withoutHash);
+    expect(withHash).toContain("flex flex-col gap-3 sm:flex-row");
+  });
+
+  it("opens the accept form after mount when the link carries a #sign hash", async () => {
+    window.location.hash = "#sign";
+    render(<ShareAcceptancePanel token="tok123" {...baseProps} />);
+
+    expect(await screen.findByPlaceholderText(/type your full name/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /sign & accept/i })).not.toBeInTheDocument();
   });
 });

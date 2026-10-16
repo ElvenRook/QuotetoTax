@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { Check, X, Loader2 } from "lucide-react";
 import { SignaturePad } from "./SignaturePad";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
@@ -129,10 +129,12 @@ function AcceptanceForm({
   businessEmail: string | null;
   businessAddress: string | null;
 }) {
-  const [mode, setMode] = useState<"idle" | "accept" | "decline">(() => {
-    if (typeof window !== "undefined" && window.location.hash === "#sign") return "accept";
-    return "idle";
-  });
+  const [mode, setMode] = useState<"idle" | "accept" | "decline">("idle");
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (window.location.hash === "#sign") setMode("accept");
+  }, []);
   const [name, setName] = useState("");
   const [reason, setReason] = useState("");
   const [loading, setLoading] = useState(false);
