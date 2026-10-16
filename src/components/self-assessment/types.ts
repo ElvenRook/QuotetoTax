@@ -104,6 +104,15 @@ export interface SelfAssessmentResult {
   mileage: MileageBreakdown;
   netProfitPence: number;
   cis: CisSummary;
+
+  // VAT treatment (VAT-registered, cash basis only — see lib/calc/vat-rules)
+  isVatRegistered: boolean;
+  /** Signed net VAT for the year: positive = paid to HMRC (expense), negative = repayment (income). */
+  vatAdjustmentPence: number;
+  vatAdjustmentKind: "expense" | "income" | null;
+  /** Reclaimable input VAT recorded on expenses (informational). */
+  expenseVatReclaimedPence: number;
+
   sa103Boxes: Sa103Box[];
   estimatedTax: EstimatedTax;
   invoiceCount: number;

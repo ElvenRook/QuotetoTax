@@ -22,6 +22,7 @@ export function SelfAssessmentContent({
 
   const et = result.estimatedTax;
   const hasOtherIncome = et.employmentIncomePence > 0 || et.savingsIncomePence > 0 || et.dividendsIncomePence > 0 || et.propertyIncomePence > 0;
+  const isCash = result.accountingMethod === "cash";
 
   return (
     <>
@@ -39,12 +40,54 @@ export function SelfAssessmentContent({
         <SummaryCard label="Total Tax + NIC" value={et.totalTaxBeforeCreditsPence} icon={<Calculator className="size-5" />} />
       </div>
 
+      {/* VAT treatment (VAT-registered only) — explains how VAT reaches the boxes */}
+      {result.isVatRegistered && (
+        <Card className="p-4">
+          <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">VAT treatment</h2>
+          <p className="mt-1 text-xs text-text-muted">
+            {isCash
+              ? "Cash basis: income and expenses include VAT. The net VAT paid to, or repaid by, HMRC for the year is folded into the box values below."
+              : "Traditional (accruals) accounting: income and expenses exclude recoverable VAT, so no net VAT line appears below."}
+          </p>
+          {isCash && result.vatAdjustmentKind && (
+            <div className="mt-3 flex items-center justify-between rounded-lg bg-slate-50 dark:bg-zinc-900/50 px-3 py-2">
+              <span className="text-sm text-slate-700 dark:text-zinc-300">
+                {result.vatAdjustmentKind === "expense"
+                  ? "Net VAT paid to HMRC (box 30)"
+                  : "Net VAT repayment from HMRC (box 16)"}
+              </span>
+              <span className={cn(
+                "text-sm font-semibold tabular-nums",
+                result.vatAdjustmentPence > 0
+                  ? "text-slate-900 dark:text-zinc-100"
+                  : "text-green-700 dark:text-green-400",
+              )}>
+                {result.vatAdjustmentKind === "expense" ? "" : "−"}
+                {formatPenceAsGBP(Math.abs(result.vatAdjustmentPence))}
+              </span>
+            </div>
+          )}
+          {isCash && result.expenseVatReclaimedPence > 0 && (
+            <p className="mt-2 text-xs text-text-muted">
+              Input VAT recorded on your expenses: {formatPenceAsGBP(result.expenseVatReclaimedPence)} (reclaimed via your VAT return — check the VAT page for the net figure).
+            </p>
+          )}
+        </Card>
+      )}
+
       {/* SA103 Box Summary */}
       <Card className="overflow-hidden">
         <div className="border-b border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900/50 px-4 py-3">
           <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">SA103 Short — Box Values</h2>
           <p className="text-xs text-text-muted">
-            {result.taxYearLabel} ({result.startDate.split("T")[0]} to {result.endDate.split("T")[0]}) · Auto-computed from your invoices and expenses
+            {result.taxYearLabel} ({result.startDate.split("T")[0]} to {result.endDate.split("T")[0]}) ·{" "}
+            {isCash ? "Cash basis" : "Traditional (accruals) accounting"}
+            {result.isVatRegistered
+              ? isCash
+                ? " · Turnover includes VAT"
+                : " · Turnover excludes recoverable VAT"
+              : ""}{" "}
+            · Auto-computed from your invoices and expenses
           </p>
         </div>
         <div className="divide-y divide-slate-100 dark:divide-zinc-800">

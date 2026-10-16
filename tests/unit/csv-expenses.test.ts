@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseExpenseCsv, parseAmountToPence } from "@/lib/csv-expenses";
+import { parseExpenseCsv, parseAmountToPence, parseVatRateToBp } from "@/lib/csv-expenses";
 
 describe("parseAmountToPence", () => {
   it("converts '15.99' to 1599", () => {
@@ -94,9 +94,63 @@ describe("parseExpenseCsv", () => {
   });
 
   it("strips BOM from CSV", () => {
-    const csv = "\uFEFFdate,description,amount\n2026-04-10,Paper,15.99";
+    const csv = "﻿date,description,amount\n2026-04-10,Paper,15.99";
     const result = parseExpenseCsv(csv);
     expect(result.errors).toHaveLength(0);
     expect(result.rows).toHaveLength(1);
+  });
+
+  it("maps a vat_rate column and carries values through", () => {
+    const csv = "date,description,amount,vat_rate\n2026-04-10,Office paper,15.99,20\n2026-04-12,Fuel,45.00,20%";
+    const result = parseExpenseCsv(csv);
+    expect(result.errors).toHaveLength(0);
+    expect(result.mapping.vat_rate).toBe("vat_rate");
+    expect(result.rows[0].vat_rate).toBe("20");
+    expect(result.rows[1].vat_rate).toBe("20%");
+  });
+
+  it("maps vat synonyms (vat, vat %)", () => {
+    const csv = "date,description,amount,vat %\n2026-04-10,Coffee,3.50,20";
+    const result = parseExpenseCsv(csv);
+    expect(result.errors).toHaveLength(0);
+    expect(result.rows[0].vat_rate).toBe("20");
+  });
+
+  it("defaults vat_rate to empty when the column is absent", () => {
+    const csv = "date,description,amount\n2026-04-10,Paper,15.99";
+    const result = parseExpenseCsv(csv);
+    expect(result.rows[0].vat_rate).toBe("");
+    expect(result.mapping.vat_rate).toBeNull();
+  });
+
+  it("reports invalid vat_rate values", () => {
+    const csv = "date,description,amount,vat_rate\n2026-04-10,Paper,15.99,twenty";
+    const result = parseExpenseCsv(csv);
+    expect(result.errors.some((e) => e.column === "vat_rate")).toBe(true);
+  });
+});
+
+describe("parseVatRateToBp", () => {
+  it("parses plain percentages to basis points", () => {
+    expect(parseVatRateToBp("20")).toBe(2000);
+    expect(parseVatRateToBp("5")).toBe(500);
+    expect(parseVatRateToBp("0")).toBe(0);
+  });
+
+  it("parses percent-sign values", () => {
+    expect(parseVatRateToBp("20%")).toBe(2000);
+    expect(parseVatRateToBp("5.0%")).toBe(500);
+  });
+
+  it("returns null for empty cells", () => {
+    expect(parseVatRateToBp("")).toBeNull();
+    expect(parseVatRateToBp("   ")).toBeNull();
+  });
+
+  it("returns null for unparseable or out-of-range values", () => {
+    expect(parseVatRateToBp("abc")).toBeNull();
+    expect(parseVatRateToBp("20x")).toBeNull();
+    expect(parseVatRateToBp("-5")).toBeNull();
+    expect(parseVatRateToBp("120")).toBeNull();
   });
 });

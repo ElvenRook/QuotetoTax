@@ -155,7 +155,10 @@ async function aggregateSalesByVatRate(
 
 /**
  * Aggregate supplier bills by VAT rate (purchase-side).
- * Also includes credit notes (negated) for completeness.
+ * Also includes credit notes (negated) and reclaimable input VAT on
+ * recorded expenses (receipted purchases) for completeness — one
+ * definition of input VAT shared by the VAT page, the VAT return CSV
+ * and Self Assessment box 30/16.
  */
 async function aggregatePurchasesByVatRate(
   businessId: string,
@@ -188,6 +191,19 @@ async function aggregatePurchasesByVatRate(
         select: { vatRateBp: true, subtotalPence: true },
       },
     },
+  });
+
+  // Reclaimable input VAT on recorded expenses (BusinessExpense rows).
+  // Only reclaimable rows carry input tax into the return; non-VAT and
+  // non-reclaimable expenses are invisible here.
+  const expenses = await db.businessExpense.findMany({
+    where: {
+      businessId,
+      isVatReclaimable: true,
+      vatAmountPence: { not: null },
+      date: { gte: startDate, lte: endDate },
+    },
+    select: { amountPence: true, vatAmountPence: true, vatRateBp: true },
   });
 
   const byRate: Record<number, { totalNetPence: number; totalVatPence: number; count: number }> = {};
@@ -226,6 +242,25 @@ async function aggregatePurchasesByVatRate(
       byRate[li.vatRateBp].totalVatPence -= vat;
       byRate[li.vatRateBp].count += 1;
     }
+  }
+
+  // Process reclaimable expense input VAT (positive amounts). amountPence
+  // on an expense is the gross cash paid; the stored VAT is the source of
+  // truth (derived from the rate at capture time).
+  for (const exp of expenses) {
+    const vat = Number(exp.vatAmountPence ?? 0);
+    if (vat <= 0) continue;
+    const net = Math.max(Number(exp.amountPence) - vat, 0);
+    const rate = exp.vatRateBp ?? 0;
+    totalNetPence += net;
+    totalVatPence += vat;
+
+    if (!byRate[rate]) {
+      byRate[rate] = { totalNetPence: 0, totalVatPence: 0, count: 0 };
+    }
+    byRate[rate].totalNetPence += net;
+    byRate[rate].totalVatPence += vat;
+    byRate[rate].count += 1;
   }
 
   const breakdown: VatRateBreakdown[] = Object.entries(byRate)
@@ -357,6 +392,31 @@ export async function computeVat(
     }
   }
 
+  // Reclaimable expense transactions (receipted purchases)
+  const purchaseExpenses = await db.businessExpense.findMany({
+    where: {
+      businessId,
+      isVatReclaimable: true,
+      vatAmountPence: { not: null },
+      date: { gte: periodStart, lte: periodEnd },
+    },
+    select: { amountPence: true, vatAmountPence: true, vatRateBp: true, date: true },
+  });
+
+  for (const exp of purchaseExpenses) {
+    const vat = Number(exp.vatAmountPence ?? 0);
+    if (vat <= 0) continue;
+    const net = Math.max(Number(exp.amountPence) - vat, 0);
+    txData.push({
+      computationId: computation.id,
+      type: "PURCHASES",
+      amountPence: BigInt(net),
+      vatAmountPence: BigInt(vat),
+      vatRateBp: exp.vatRateBp ?? 0,
+      date: exp.date,
+    });
+  }
+
   // Credit note transactions (negated)
   const purchaseCreditNotes = await db.invoice.findMany({
     where: {
@@ -394,6 +454,38 @@ export async function computeVat(
   }
 
   return serializeVatComputation(computation);
+}
+
+export interface NetVatPosition {
+  outputVatPence: number;
+  inputVatPence: number;
+  /** Positive = owed to HMRC, negative = repayable (same sign as VatComputationDto.netVatDuePence). */
+  netVatDuePence: number;
+}
+
+/**
+ * Net VAT position with HMRC for a date range (tax-point / issue-date
+ * basis), using the same aggregation as computeVat so Self Assessment
+ * box 30/16 and the VAT page always agree.
+ *
+ * Output = sales VAT; input = supplier-bill VAT + reclaimable expense VAT
+ * (with credit notes netted on the purchase side, matching computeVat).
+ */
+export async function getNetVatPosition(
+  businessId: string,
+  startDate: Date,
+  endDate: Date,
+): Promise<NetVatPosition> {
+  const sales = await aggregateSalesByVatRate(businessId, startDate, endDate);
+  const purchases = await aggregatePurchasesByVatRate(businessId, startDate, endDate);
+
+  const outputVatPence = sales.totalVatPence;
+  const inputVatPence = Math.abs(purchases.totalVatPence);
+  return {
+    outputVatPence,
+    inputVatPence,
+    netVatDuePence: outputVatPence - inputVatPence,
+  };
 }
 
 /**

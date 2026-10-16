@@ -16,6 +16,7 @@
 - Phase 6: time tracking (timer, timesheets, GPS logs, **CSV export at `/api/time-entries/export`** — payroll export done, geofence not)
 - Phase 7.1: purchase orders, suppliers, supplier bills, PO→invoice matching; 7.3 floor-plan takeoff; 7.4 REST API + webhooks (docs still open)
 - Legacy gaps now closed: credit notes, recurring invoices, share-link e-sign acceptance (`ShareAcceptancePanel`), email chaser sweeps (pre-due + overdue), assets + depreciation, bank CSV import, receipt OCR, mileage, quote kanban, dark mode
+- VAT-registered Self Assessment (Oct 2026): HMRC SA103-conformant treatment per accounting basis — cash = gross turnover/expenses + net-VAT adjustment (box 30 expense / box 16 repayment via `getNetVatPosition`, same source as the VAT page); accruals = net of recoverable VAT, no box-30 line; expense VAT capture (form fields, CSV `vat_rate` column, OCR auto-fill when empty); SA transparency card + basis-aware captions; fixed credit notes being dropped from cash-basis turnover (always dated by issue). Unregistered businesses are numerically unchanged (zero-change guarantee). Files: `src/lib/calc/vat-rules.ts`, `src/server/vat.ts`, `src/server/self-assessment.ts`, `src/lib/calc/quarterly.ts`, `src/server/tax-quarters.ts`, expenses form/CSV/OCR pipeline. *Known follow-up:* `computeVat` nets sales credit-note VAT on the purchase side (pre-existing, locked-tested behaviour) — box 30 deliberately matches the VAT page; revisit only if that model is corrected.
 
 **Suite:** 139 unit test files (baseline 1,697 tests, Sep 2026), 13 e2e specs × 6 projects, lint/typecheck clean.
 
@@ -183,6 +184,11 @@
 - Rebuilt this roadmap as Phases A–E covering the full remaining gap register; corrected stale checkboxes (Phase 6 export ✅, share-link e-sign ✅, email chasers ✅)
 - Consolidated 5 conflicting roadmap docs → 2 canonical (this + gap analysis); `ROADMAP.md` and `GAPROADMAP.md` replaced with stubs; `docs/soc2-implementation-roadmap.md` untouched
 
+### Session 2 — VAT-registered Self Assessment (Oct 2026) ✅
+- Shipped HMRC-conformant VAT treatment for Self Assessment (see Current State bullet): `src/lib/calc/vat-rules.ts` (pure rules), basis-aware turnover/expenses in `self-assessment.ts` + `quarterly.ts`, cash-basis net-VAT box 30/16 via `getNetVatPosition` (single source with the VAT page), expense VAT capture end-to-end (form, CSV `vat_rate`, OCR auto-fill), SA transparency UI, credit-note cash-basis fix
+- Suite 2083 → 2123 (`tests/unit/vat-rules.test.ts`, extended `csv-expenses.test.ts`, new DB-backed `tests/integration/self-assessment-vat.test.ts` — first `buildSelfAssessment` E2E)
+- Deferred (out of scope): flat-rate scheme, 9-box MTD-VAT submission, bills→SA bridge, VAT payment-date ledger, purchase-side CN netting model revisit
+
 ---
 
-*Last updated: October 2026 — Phase A planning*
+*Last updated: October 2026 — VAT-registered Self Assessment shipped (Session 2)*

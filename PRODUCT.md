@@ -61,7 +61,7 @@ Related supporting truths (capabilities, not the anchor): the whole quote → jo
 - `docs/master-blueprint.md` — full product/architecture blueprint (§1–100), the product source of truth.
 - `docs/getting-started.md` — complete user guide (rendered at `/help/getting-started`).
 - `docs/competitive-gap-analysis.md`, `docs/roadmap.md` — market position and plans.
-- 2065 passing tests, lint/typecheck clean — functional evidence of maturity.
+- 2123 passing tests, lint/typecheck clean — functional evidence of maturity.
 - **Absences future work must not fabricate:** no customer testimonials, case studies, press coverage, pricing page, user logos, or real-customer screenshots. No production logo asset. Seed demo data (`owner@example.com`) is a demo, not a real customer.
 
 ## Product Principles

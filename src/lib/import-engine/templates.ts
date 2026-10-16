@@ -151,12 +151,13 @@ const templates: Record<ImportType, CsvTemplate> = {
       { label: "Description", required: true },
       { label: "Amount (£)", required: true },
       { label: "HMRC Category", required: false },
+      { label: "VAT Rate", required: false },
     ],
     exampleRows: [
-      ["15/01/2026", "Screwfix materials - roof tiles", "245.50", "Materials"],
-      ["20/01/2026", "Fuel - client visit", "65.00", "Travel costs"],
-      ["01/02/2026", "Phone bill - January", "45.00", "Telephone"],
-      ["15/02/2026", "Software subscription - monthly", "29.99", "Software"],
+      ["15/01/2026", "Screwfix materials - roof tiles", "245.50", "Materials", "20"],
+      ["20/01/2026", "Fuel - client visit", "65.00", "Travel costs", ""],
+      ["01/02/2026", "Phone bill - January", "45.00", "Telephone", "20"],
+      ["15/02/2026", "Software subscription - monthly", "29.99", "Software", ""],
     ],
   },
 
@@ -389,6 +390,7 @@ export function getSynonymMap(type: ImportType): Record<string, string[]> {
       synonymMap.date = [...(synonymMap.date ?? []), "expense date", "transaction date"];
       synonymMap.description = [...(synonymMap.description ?? []), "desc", "detail", "narrative"];
       synonymMap.amount = [...(synonymMap.amount ?? []), "cost", "value", "total", "price"];
+      synonymMap.vat_rate = [...(synonymMap.vat_rate ?? []), "vat", "vat %", "vat percent", "vatrate"];
       break;
   }
 

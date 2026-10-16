@@ -4,6 +4,7 @@ const { mockDb } = vi.hoisted(() => {
   const mockDb = {
     invoice: { findMany: vi.fn().mockResolvedValue([]) },
     supplierBill: { findMany: vi.fn().mockResolvedValue([]) },
+    businessExpense: { findMany: vi.fn().mockResolvedValue([]) },
     business: { findUnique: vi.fn().mockResolvedValue({ id: "biz-1", organizationId: "org-1" }) },
     vatComputation: {
       create: vi.fn().mockImplementation(({ data }) =>

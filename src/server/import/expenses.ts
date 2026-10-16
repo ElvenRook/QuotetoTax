@@ -5,6 +5,8 @@ import { db } from "@/server/db";
 import { parseDate } from "@/lib/import-engine/dates";
 import { parseMoneyToPositivePence } from "@/lib/import-engine/amount";
 import { getHmrcCategories, ensureTaxQuartersForYear } from "@/server/tax-quarters";
+import { parseVatRateToBp } from "@/lib/csv-expenses";
+import { vatComponentOfGrossPence } from "@/lib/calc/vat-rules";
 import type { RowError } from "@/lib/import-engine/types";
 
 // ---------------------------------------------------------------------------
@@ -16,6 +18,8 @@ export const expenseImportSchema = z.object({
   description: z.string().min(1, "Description is required"),
   amount: z.string().min(1, "Amount is required"),
   category: z.string().optional().default(""),
+  // Optional VAT rate cell ("20", "20%", "5"). amount is the GROSS total.
+  vat_rate: z.string().optional().default(""),
 });
 
 export type ExpenseImportRow = z.infer<typeof expenseImportSchema>;
@@ -73,6 +77,9 @@ export async function importExpenses(
     date: Date;
     description: string;
     amountPence: bigint;
+    vatRateBp: number | null;
+    vatAmountPence: bigint | null;
+    isVatReclaimable: boolean;
     hmrcCategoryId: string;
     taxYear: number;
   }[] = [];
@@ -155,6 +162,29 @@ export async function importExpenses(
     const taxYear = getTaxYearForDateForExpense(date);
     yearsNeeded.add(taxYear);
 
+    // VAT (optional): amount is the GROSS total, so the VAT component is
+    // derived from the rate. A rate cell present ⇒ reclaimable input VAT.
+    let vatRateBp: number | null = null;
+    let vatAmountPence: bigint | null = null;
+    let isVatReclaimable = false;
+    if (data.vat_rate.trim()) {
+      const bp = parseVatRateToBp(data.vat_rate);
+      if (bp === null) {
+        errors.push({
+          row: rowNum,
+          column: "vat_rate",
+          message: `"${data.vat_rate}" is not a valid VAT rate (e.g. 20 or 20%)`,
+          value: data.vat_rate,
+        });
+        continue;
+      }
+      vatRateBp = bp;
+      if (bp > 0) {
+        vatAmountPence = BigInt(vatComponentOfGrossPence(amountPence, bp));
+        isVatReclaimable = true;
+      }
+    }
+
     // Dedup check
     const dedupKey = `${dateStr}|${data.description.trim().toLowerCase()}|${amountPence.toString()}`;
     if (existingKeys.has(dedupKey)) {
@@ -168,6 +198,9 @@ export async function importExpenses(
       date,
       description: data.description.trim(),
       amountPence: BigInt(amountPence),
+      vatRateBp,
+      vatAmountPence,
+      isVatReclaimable,
       hmrcCategoryId,
       taxYear,
     });
@@ -206,6 +239,9 @@ export async function importExpenses(
     date: Date;
     description: string;
     amountPence: bigint;
+    vatRateBp: number | null;
+    vatAmountPence: bigint | null;
+    isVatReclaimable: boolean;
   }[] = [];
 
   for (const parsed of parsedRows) {
@@ -227,6 +263,9 @@ export async function importExpenses(
       date: parsed.date,
       description: parsed.description,
       amountPence: parsed.amountPence,
+      vatRateBp: parsed.vatRateBp,
+      vatAmountPence: parsed.vatAmountPence,
+      isVatReclaimable: parsed.isVatReclaimable,
     });
   }
 

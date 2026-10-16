@@ -12,6 +12,11 @@ const createExpenseSchema = z.object({
   description: z.string().refine((v) => v.trim().length > 0, "Description is required"),
   date: z.string().min(1),
   amountPence: z.number().int().min(1),
+  // VAT: amountPence is always the GROSS paid. vatRateBp drives derivation
+  // of the VAT component when vatAmountPence is omitted (see createExpense).
+  vatRateBp: z.number().int().min(0).max(10000).nullable().optional(),
+  vatAmountPence: z.number().int().min(0).nullable().optional(),
+  isVatReclaimable: z.boolean().optional(),
 });
 
 // GET /api/tax-quarters/[id]/expenses — list expenses for a quarter
@@ -58,6 +63,12 @@ export async function POST(
       date: new Date(parsed.data.date),
       description: parsed.data.description,
       amountPence: amountBig,
+      vatRateBp: parsed.data.vatRateBp ?? null,
+      vatAmountPence:
+        parsed.data.vatAmountPence !== null && parsed.data.vatAmountPence !== undefined
+          ? BigInt(parsed.data.vatAmountPence)
+          : null,
+      isVatReclaimable: parsed.data.isVatReclaimable,
     });
 
     await writeAudit({

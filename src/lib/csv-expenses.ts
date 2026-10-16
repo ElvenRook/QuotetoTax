@@ -1,7 +1,8 @@
 /**
  * CSV parser for business expenses.
  *
- * Expects columns: date, description, amount, category (optional).
+ * Expects columns: date, description, amount, category (optional),
+ * vat_rate (optional — "20", "20%", "5"; amount is the GROSS total).
  * Reuses the same Papa.parse pipeline as csv-clients.ts.
  */
 import Papa from "papaparse";
@@ -14,6 +15,8 @@ export interface ExpenseCsvRow {
   description: string;
   amount: string;
   category: string;
+  /** Raw VAT rate cell (e.g. "20", "20%", "5"); empty = no VAT. */
+  vat_rate: string;
   _rowIndex: number;
 }
 
@@ -25,7 +28,13 @@ export interface ExpenseImportError {
 
 export interface ExpenseImportPreview {
   headers: string[];
-  mapping: { date: string | null; description: string | null; amount: string | null; category: string | null };
+  mapping: {
+    date: string | null;
+    description: string | null;
+    amount: string | null;
+    category: string | null;
+    vat_rate: string | null;
+  };
   rows: ExpenseCsvRow[];
   errors: ExpenseImportError[];
 }
@@ -55,6 +64,11 @@ const FIELD_SYNONYMS: Record<string, keyof ExpenseCsvRow> = {
   "expense type": "category",
   "hmrc category": "category",
   "expense category": "category",
+  vat_rate: "vat_rate",
+  vatrate: "vat_rate",
+  vat: "vat_rate",
+  vatpercent: "vat_rate",
+  vatpercentage: "vat_rate",
 };
 
 function normaliseHeader(header: string): string {
@@ -67,27 +81,40 @@ function mapHeaderToField(header: string): keyof ExpenseCsvRow | null {
   return null;
 }
 
+/**
+ * Parse a VAT rate cell to basis points.
+ * Accepts "20", "20%", "5.0", "0"; empty/whitespace → null (no VAT).
+ * Returns null for unparseable or out-of-range values (callers validate).
+ */
+export function parseVatRateToBp(rateStr: string): number | null {
+  const cleaned = rateStr.replace(/[%\s]/g, "");
+  if (cleaned === "") return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+  const bp = Math.round(Number(cleaned) * 100);
+  if (!Number.isFinite(bp) || bp < 0 || bp > 10_000) return null;
+  return bp;
+}
+
 export function parseExpenseCsv(text: string): ExpenseImportPreview {
+  const emptyMapping = { date: null, description: null, amount: null, category: null, vat_rate: null } as ExpenseImportPreview["mapping"];
   const trimmed = text.replace(/^\uFEFF/, ""); // strip BOM
   if (trimmed.length > MAX_EXPENSE_CSV_CHARS) {
-    return { headers: [], mapping: { date: null, description: null, amount: null, category: null }, rows: [], errors: [{ row: 0, column: "_file", message: `File too large (max ${MAX_EXPENSE_CSV_CHARS / 1024 / 1024} MB)` }] };
+    return { headers: [], mapping: { ...emptyMapping }, rows: [], errors: [{ row: 0, column: "_file", message: `File too large (max ${MAX_EXPENSE_CSV_CHARS / 1024 / 1024} MB)` }] };
   }
 
   const result = Papa.parse(trimmed, { skipEmptyLines: "greedy" });
   const data = result.data as string[][];
   if (data.length < 2) {
-    return { headers: [], mapping: { date: null, description: null, amount: null, category: null }, rows: [], errors: [{ row: 0, column: "_file", message: "CSV must have a header row and at least one data row" }] };
+    return { headers: [], mapping: { ...emptyMapping }, rows: [], errors: [{ row: 0, column: "_file", message: "CSV must have a header row and at least one data row" }] };
   }
 
   const rawHeaders = data[0].map((h) => h.trim());
-  const autoMapping: { date: string | null; description: string | null; amount: string | null; category: string | null } = {
-    date: null, description: null, amount: null, category: null,
-  };
+  const autoMapping: ExpenseImportPreview["mapping"] = { ...emptyMapping };
 
   for (let i = 0; i < rawHeaders.length; i++) {
     const field = mapHeaderToField(rawHeaders[i]);
-    if (field && field !== "_rowIndex" && autoMapping[field as keyof typeof autoMapping] === null) {
-      (autoMapping[field as keyof typeof autoMapping] as string | null) = rawHeaders[i];
+    if (field && field !== "_rowIndex" && autoMapping[field] === null) {
+      (autoMapping[field] as string | null) = rawHeaders[i];
     }
   }
 
@@ -103,6 +130,7 @@ export function parseExpenseCsv(text: string): ExpenseImportPreview {
     const descVal = autoMapping.description ? cols[rawHeaders.indexOf(autoMapping.description)]?.trim() ?? "" : "";
     const amtVal = autoMapping.amount ? cols[rawHeaders.indexOf(autoMapping.amount)]?.trim() ?? "" : "";
     const catVal = autoMapping.category ? cols[rawHeaders.indexOf(autoMapping.category)]?.trim() ?? "" : "";
+    const vatRateVal = autoMapping.vat_rate ? cols[rawHeaders.indexOf(autoMapping.vat_rate)]?.trim() ?? "" : "";
 
     if (!dateVal) errors.push({ row: rowIdx, column: "date", message: "Date is required" });
     else if (!/^\d{4}-\d{2}-\d{2}$/.test(dateVal) && !/^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}$/.test(dateVal)) {
@@ -116,12 +144,16 @@ export function parseExpenseCsv(text: string): ExpenseImportPreview {
         errors.push({ row: rowIdx, column: "amount", message: "Amount must be a number" });
       }
     }
+    if (vatRateVal && parseVatRateToBp(vatRateVal) === null) {
+      errors.push({ row: rowIdx, column: "vat_rate", message: "VAT rate must be a percentage (e.g. 20 or 20%)" });
+    }
 
     rows.push({
       date: normaliseDate(dateVal),
       description: descVal,
       amount: amtVal,
       category: catVal,
+      vat_rate: vatRateVal,
       _rowIndex: rowIdx,
     });
   }

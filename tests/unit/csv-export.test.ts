@@ -17,6 +17,7 @@ const makeQuarter = (overrides: Partial<QuarterSummary> = {}): QuarterSummary =>
   status: "SUBMITTED",
   incomePence: 500000, // £5,000.00
   invoiceCount: 3,
+  vatAdjustmentPence: 0,
   expenseCategories: [
     { hmrcCategoryId: "cat1", hmrcCategoryName: "Raw materials", hmrcCategoryCode: "materials", amountPence: 100000 },
     { hmrcCategoryId: "cat2", hmrcCategoryName: "Travel and subsistence", hmrcCategoryCode: "travel", amountPence: 50000 },
@@ -37,6 +38,7 @@ const makeYtd = (): YearToDateSummary => ({
   ],
   totalIncomePence: 2600000,
   totalExpensesPence: 900000,
+  totalVatAdjustmentPence: 0,
   totalNetPence: 1700000,
 });
 
@@ -137,6 +139,7 @@ describe("csv-export", () => {
         ],
         totalIncomePence: 2000000,
         totalExpensesPence: 0,
+        totalVatAdjustmentPence: 0,
         totalNetPence: 2000000,
       };
       const result = exportFlonancialYearToDate(ytd);

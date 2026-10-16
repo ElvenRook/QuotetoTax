@@ -11,6 +11,13 @@ import "server-only";
  */
 import { db } from "@/server/db";
 import { getTaxYearRange, getTaxYearForDate } from "@/server/mileage";
+import { getNetVatPosition } from "@/server/vat";
+import {
+  turnoverAmountPence,
+  expenseDeductiblePence,
+  reclaimableExpenseVatPence,
+  vatAdjustmentFor,
+} from "@/lib/calc/vat-rules";
 
 // ---------------------------------------------------------------------------
 // SA103 (Short) box mapping
@@ -140,6 +147,14 @@ export interface SelfAssessmentResult {
   mileage: MileageBreakdown;
   netProfitPence: number;
   cis: CisSummary;
+
+  // VAT treatment (VAT-registered, cash basis only — see lib/calc/vat-rules)
+  isVatRegistered: boolean;
+  /** Signed net VAT for the year: positive = paid to HMRC (expense), negative = repayment (income). */
+  vatAdjustmentPence: number;
+  vatAdjustmentKind: "expense" | "income" | null;
+  /** Reclaimable input VAT recorded on expenses (informational). */
+  expenseVatReclaimedPence: number;
 
   // SA103 box list for display/export
   sa103Boxes: Sa103Box[];
@@ -764,7 +779,16 @@ export async function buildSelfAssessment(
   // Use the same date field as the quarterly engine
   const dateField = accountingMethod === "cash" ? "paidAt" : "issuedAt";
 
-  // 1. Query paid invoices (income)
+  // VAT registration gates the cash-basis net-VAT adjustment (box 30/16).
+  const settings = await db.businessSettings.findUnique({
+    where: { businessId },
+    select: { isVatRegistered: true },
+  });
+  const isVatRegistered = settings?.isVatRegistered ?? false;
+
+  // 1. Query paid invoices (income) — dated by the accounting basis.
+  //    Basis-aware amount: cash counts the gross (VAT-inclusive) total;
+  //    accruals counts net of recoverable VAT (HMRC SA103 notes).
   const invoices = await db.invoice.findMany({
     where: {
       businessId,
@@ -775,27 +799,33 @@ export async function buildSelfAssessment(
     select: {
       id: true,
       grandTotalPence: true,
+      vatAmountPence: true,
       sourceQuotationId: true,
     },
   });
 
-  // 2. Query credit notes (reduce income)
+  // 2. Query credit notes (reduce income). Always dated by issue: a credit
+  //    note can only be raised against an already-PAID invoice and payments
+  //    cannot be recorded against it (invoices-payments.ts), so issue date
+  //    is the cash-out date. Filtering on paidAt under cash basis silently
+  //    dropped every credit note from turnover.
   const creditNotes = await db.invoice.findMany({
     where: {
       businessId,
       type: "CREDIT_NOTE",
       status: { notIn: ["VOID"] },
-      [dateField]: { gte: start, lte: end },
+      issuedAt: { gte: start, lte: end },
     },
     select: {
       id: true,
       grandTotalPence: true,
+      vatAmountPence: true,
     },
   });
 
   const turnoverPence =
-    invoices.reduce((sum, inv) => sum + Number(inv.grandTotalPence ?? 0), 0) -
-    creditNotes.reduce((sum, cn) => sum + Number(cn.grandTotalPence ?? 0), 0);
+    invoices.reduce((sum, inv) => sum + turnoverAmountPence(inv, accountingMethod), 0) -
+    creditNotes.reduce((sum, cn) => sum + turnoverAmountPence(cn, accountingMethod), 0);
 
   // 3. Query expenses by HMRC category (via TaxQuarter)
   const taxQuarters = await db.taxQuarter.findMany({
@@ -809,16 +839,21 @@ export async function buildSelfAssessment(
     where: taxQuarterIds.length > 0 ? { taxQuarterId: { in: taxQuarterIds } } : { id: "__none__" },
     select: {
       amountPence: true,
+      vatAmountPence: true,
+      isVatReclaimable: true,
       hmrcCategoryId: true,
       hmrcCategory: { select: { id: true, name: true, code: true } },
     },
   });
 
-  // Aggregate expenses by HMRC category
+  // Aggregate expenses by HMRC category using the basis-aware deductible
+  // amount (cash: gross; accruals: net of recoverable VAT).
+  let expenseVatReclaimedPence = 0;
   const expByCategory = new Map<string, { name: string; code: string; amount: number }>();
   for (const exp of allExpenses) {
+    expenseVatReclaimedPence += reclaimableExpenseVatPence(exp);
     const existing = expByCategory.get(exp.hmrcCategoryId);
-    const amt = Number(exp.amountPence);
+    const amt = expenseDeductiblePence(exp, accountingMethod);
     if (existing) {
       existing.amount += amt;
     } else {
@@ -839,7 +874,7 @@ export async function buildSelfAssessment(
     }))
     .sort((a, b) => a.hmrcCategoryCode.localeCompare(b.hmrcCategoryCode));
 
-  const totalExpensesPence = expenseCategories.reduce((s, c) => s + c.amountPence, 0);
+  const expenseTotalPence = expenseCategories.reduce((s, c) => s + c.amountPence, 0);
 
   // 4. Query mileage logs for the tax year
   const mileageLogs = await db.mileageLog.findMany({
@@ -892,21 +927,43 @@ export async function buildSelfAssessment(
     count: cisDeductions.length,
   };
 
-  // 6. Compute net profit
-  const netProfitPence = turnoverPence - totalExpensesPence - mileage.totalAmountPence;
+  // 6. Net VAT position (VAT-registered, cash basis only). HMRC: under the
+  //    cash basis income and expenses include VAT, then the net VAT paid to
+  //    HMRC is deducted as an other business expense (box 30) and a net
+  //    repayment is added as other business income (box 16). Accruals
+  //    excludes VAT from the P&L entirely. Uses the same aggregation as the
+  //    VAT page so box 30 always matches the net VAT due figure.
+  let vatAdjustmentPence = 0;
+  let vatAdjustmentKind: "expense" | "income" | null = null;
+  let vatExpensePence = 0;
+  let vatIncomePence = 0;
+  if (accountingMethod === "cash" && isVatRegistered) {
+    const netVat = await getNetVatPosition(businessId, start, end);
+    const adj = vatAdjustmentFor(netVat.netVatDuePence);
+    vatAdjustmentPence = adj.amountPence;
+    vatAdjustmentKind = adj.kind;
+    vatExpensePence = adj.expensePence;
+    vatIncomePence = adj.incomePence;
+  }
 
-  // 7. Build SA103 box values
+  // Total allowable expenses include the net VAT paid (it lives in box 30).
+  const totalExpensesPence = expenseTotalPence + vatExpensePence;
+
+  // 7. Compute net profit (turnover + other income − expenses − mileage)
+  const netProfitPence = turnoverPence + vatIncomePence - totalExpensesPence - mileage.totalAmountPence;
+
+  // 8. Build SA103 box values
   const sa103Boxes: Sa103Box[] = [];
 
   // Box 9: Turnover
   sa103Boxes.push({ boxNumber: "9", description: "Turnover", amountPence: turnoverPence });
 
-  // Box 10.1: Other business income (always 0 in our system)
-  sa103Boxes.push({ boxNumber: "10.1", description: "Other business income", amountPence: 0 });
+  // Box 10.1: Other business income (net VAT repayment from HMRC, cash basis)
+  sa103Boxes.push({ boxNumber: "10.1", description: "Other business income", amountPence: vatIncomePence });
 
-  // Expense boxes (11-26)
+  // Expense boxes (11-30)
   for (const def of SA103_BOX_DEFINITIONS) {
-    if (def.boxNumber.startsWith("1") || def.boxNumber.startsWith("2")) {
+    if (def.boxNumber.startsWith("1") || def.boxNumber.startsWith("2") || def.boxNumber === "30") {
       // Find the expense category that maps to this box
       const exp = expenseCategories.find((e) => {
         const boxNum = HMRC_CODE_TO_SA103_BOX[e.hmrcCategoryCode];
@@ -915,6 +972,21 @@ export async function buildSelfAssessment(
       if (exp) {
         sa103Boxes.push({ boxNumber: def.boxNumber, description: def.description, amountPence: exp.amountPence });
       }
+    }
+  }
+
+  // Box 30 also carries the net VAT paid to HMRC (SA103F: "net VAT payments"
+  // are included in Other business expenses).
+  if (vatExpensePence > 0) {
+    const box30 = sa103Boxes.find((b) => b.boxNumber === "30");
+    if (box30) {
+      box30.amountPence += vatExpensePence;
+    } else {
+      sa103Boxes.push({
+        boxNumber: "30",
+        description: "Other business expenses",
+        amountPence: vatExpensePence,
+      });
     }
   }
 
@@ -930,7 +1002,7 @@ export async function buildSelfAssessment(
   // Box 36: Net profit or loss
   sa103Boxes.push({ boxNumber: "36", description: "Net profit or loss", amountPence: netProfitPence });
 
-  // 8. Estimated tax (based on net profit, with user-provided adjustments)
+  // 9. Estimated tax (based on net profit, with user-provided adjustments)
   const estimatedTax = calculateEstimatedTax(netProfitPence, taxYear, adjustments);
 
   return {
@@ -940,12 +1012,16 @@ export async function buildSelfAssessment(
     endDate: end.toISOString(),
     accountingMethod,
     turnoverPence,
-    otherBusinessIncomePence: 0,
+    otherBusinessIncomePence: vatIncomePence,
     expenseCategories,
     totalExpensesPence,
     mileage,
     netProfitPence,
     cis,
+    isVatRegistered,
+    vatAdjustmentPence,
+    vatAdjustmentKind,
+    expenseVatReclaimedPence,
     sa103Boxes,
     estimatedTax,
     invoiceCount: invoices.length,

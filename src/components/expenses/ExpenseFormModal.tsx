@@ -7,6 +7,7 @@ import { Input, Select } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 import { MoneyInput } from "@/components/ui/inputs";
 import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
+import { vatComponentOfGrossPence } from "@/lib/calc/vat-rules";
 
 interface HmrcCategory {
   id: string;
@@ -21,6 +22,9 @@ interface Expense {
   date: string;
   description: string;
   amountPence: string;
+  vatRateBp: number | null;
+  vatAmountPence: number | null;
+  isVatReclaimable: boolean;
   receiptPath: string | null;
   hmrcCategory: HmrcCategory;
 }
@@ -30,11 +34,20 @@ interface QuarterInfo {
   endDate: string;
 }
 
+/** Standard UK VAT rates offered on the form (basis points). */
+const VAT_RATE_OPTIONS = [
+  { label: "No VAT", value: "" },
+  { label: "20% (standard)", value: "2000" },
+  { label: "5% (reduced)", value: "500" },
+  { label: "0%", value: "0" },
+];
+
 export function ExpenseFormModal({
   quarterId,
   quarter,
   expense,
   hmrcCategories,
+  isVatRegistered,
   onClose,
   onSaved,
 }: {
@@ -42,6 +55,7 @@ export function ExpenseFormModal({
   quarter: QuarterInfo;
   expense: Expense | null;
   hmrcCategories: HmrcCategory[];
+  isVatRegistered?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -50,6 +64,8 @@ export function ExpenseFormModal({
   const [description, setDescription] = useState(expense?.description ?? "");
   const [hmrcCategoryId, setHmrcCategoryId] = useState(expense?.hmrcCategoryId ?? hmrcCategories[0]?.id ?? "");
   const [amountPence, setAmountPence] = useState<number | null>(expense ? Number(expense.amountPence) : null);
+  const [vatRateBp, setVatRateBp] = useState<number | null>(expense?.vatRateBp ?? null);
+  const [isVatReclaimable, setIsVatReclaimable] = useState(expense?.isVatReclaimable ?? false);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +74,10 @@ export function ExpenseFormModal({
 
   const quarterStart = quarter.startDate.slice(0, 10);
   const quarterEnd = quarter.endDate.slice(0, 10);
+
+  // Live preview of the VAT component of the gross amount.
+  const vatPreviewPence =
+    amountPence && vatRateBp ? vatComponentOfGrossPence(amountPence, vatRateBp) : 0;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -81,6 +101,10 @@ export function ExpenseFormModal({
         date,
         description: description.trim(),
         amountPence,
+        // amountPence is the gross paid; the server derives the VAT component
+        // from the rate when vatAmountPence is omitted.
+        vatRateBp,
+        isVatReclaimable: vatRateBp ? isVatReclaimable : false,
       };
 
       let saved: { id: string };
@@ -163,13 +187,53 @@ export function ExpenseFormModal({
                 placeholder="e.g. Office stationery, fuel receipt"
               />
             </Field>
-            <Field label="Amount (£)" htmlFor="expAmount">
+            <Field label="Amount (£)" htmlFor="expAmount" hint={vatRateBp ? "Gross, including VAT" : undefined}>
               <MoneyInput
                 id="expAmount"
                 valuePence={amountPence}
                 onChange={setAmountPence}
               />
             </Field>
+            {isVatRegistered && (
+              <>
+                <Field label="VAT rate" htmlFor="expVatRate">
+                  <Select
+                    id="expVatRate"
+                    value={vatRateBp === null ? "" : String(vatRateBp)}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      const bp = v === "" ? null : Number(v);
+                      setVatRateBp(bp);
+                      if (bp) setIsVatReclaimable(true);
+                    }}
+                  >
+                    {VAT_RATE_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
+                    ))}
+                  </Select>
+                </Field>
+                {vatRateBp ? (
+                  <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2">
+                    <p className="text-sm text-slate-600 dark:text-zinc-400">
+                      Includes{" "}
+                      <span className="font-medium text-slate-900 dark:text-zinc-100">
+                        £{(vatPreviewPence / 100).toFixed(2)}
+                      </span>{" "}
+                      VAT
+                    </p>
+                    <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-zinc-300">
+                      <input
+                        type="checkbox"
+                        checked={isVatReclaimable}
+                        onChange={(e) => setIsVatReclaimable(e.target.checked)}
+                        className="size-4 rounded border-slate-300"
+                      />
+                      VAT is reclaimable
+                    </label>
+                  </div>
+                ) : null}
+              </>
+            )}
             <Field label="Receipt (optional)" htmlFor="expReceipt">
               <div className="flex items-center gap-2">
                 <input

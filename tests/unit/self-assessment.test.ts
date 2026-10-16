@@ -219,6 +219,10 @@ describe("exportSelfAssessmentCsv", () => {
     },
     netProfitPence: 435_000,
     cis: { totalDeductionsPence: 0, count: 0 },
+    isVatRegistered: false,
+    vatAdjustmentPence: 0,
+    vatAdjustmentKind: null,
+    expenseVatReclaimedPence: 0,
     sa103Boxes: [
       { boxNumber: "9", description: "Turnover", amountPence: 500_000 },
       { boxNumber: "36", description: "Net profit or loss", amountPence: 435_000 },

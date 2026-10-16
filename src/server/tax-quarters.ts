@@ -6,6 +6,7 @@ import { saveAttachmentFile, deleteAttachmentFile } from "@/server/storage";
 import { log } from "@/lib/log";
 import { sniffMimeType } from "@/server/receipts";
 import { getBusinessWithSettings } from "@/server/businesses";
+import { vatComponentOfGrossPence } from "@/lib/calc/vat-rules";
 import type { TaxQuarterStatus } from "@prisma/client";
 
 // ---------------------------------------------------------------------------
@@ -203,9 +204,13 @@ export async function computeTurnoverAndForm(
 ): Promise<{ turnoverPence: number; detectedForm: "SA103S" | "SA103F" }> {
   const business = await getBusinessWithSettings(ownerId, businessId);
   const accountingMethod = business?.settings?.accountingMethod ?? "cash";
-  const dateField = accountingMethod === "cash" ? "paidAt" : "issuedAt";
+  const isCash = accountingMethod === "cash";
   const range = { gte: taxYearStart(taxYear), lte: taxYearEnd(taxYear) };
 
+  // Uses the SAME basis-aware turnover figure as SA box 9 so the form
+  // detection and the on-screen turnover never disagree. Credit notes are
+  // always dated by issue (they can only be raised against PAID invoices
+  // and carry no payments) — see buildSelfAssessment.
   const [invoices, creditNotes] = await Promise.all([
     db.invoice.aggregate({
       where: {
@@ -213,23 +218,27 @@ export async function computeTurnoverAndForm(
         type: "INVOICE",
         status: { notIn: ["VOID", "DRAFT"] },
         grandTotalPence: { gt: 0 },
-        ...(dateField === "paidAt" ? { paidAt: range } : { issuedAt: range }),
+        ...(isCash ? { paidAt: range } : { issuedAt: range }),
       },
-      _sum: { grandTotalPence: true },
+      _sum: { grandTotalPence: true, vatAmountPence: true },
     }),
     db.invoice.aggregate({
       where: {
         businessId,
         type: "CREDIT_NOTE",
         status: { notIn: ["VOID"] },
-        ...(dateField === "paidAt" ? { paidAt: range } : { issuedAt: range }),
+        issuedAt: range,
       },
-      _sum: { grandTotalPence: true },
+      _sum: { grandTotalPence: true, vatAmountPence: true },
     }),
   ]);
 
-  const turnoverPence =
-    Number(invoices._sum.grandTotalPence ?? 0) - Number(creditNotes._sum.grandTotalPence ?? 0);
+  const net = (row: { grandTotalPence: unknown; vatAmountPence: unknown }) =>
+    isCash
+      ? Number(row.grandTotalPence ?? 0)
+      : Number(row.grandTotalPence ?? 0) - Number(row.vatAmountPence ?? 0);
+
+  const turnoverPence = net(invoices._sum) - net(creditNotes._sum);
   const detectedForm = turnoverPence >= 90_000_00 ? "SA103F" : "SA103S";
   return { turnoverPence, detectedForm };
 }
@@ -246,6 +255,9 @@ function serializeExpense(expense: {
   date: Date;
   description: string;
   amountPence: bigint;
+  vatRateBp: number | null;
+  vatAmountPence: bigint | null;
+  isVatReclaimable: boolean;
   receiptPath: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -254,6 +266,7 @@ function serializeExpense(expense: {
   return {
     ...expense,
     amountPence: Number(expense.amountPence),
+    vatAmountPence: expense.vatAmountPence !== null ? Number(expense.vatAmountPence) : null,
   };
 }
 
@@ -281,6 +294,12 @@ export async function createExpense(
     date: Date;
     description: string;
     amountPence: bigint;
+    /** Input VAT rate in basis points; null/undefined = no VAT. */
+    vatRateBp?: number | null;
+    /** Explicit VAT amount in pence; derived from amountPence + vatRateBp when omitted. */
+    vatAmountPence?: bigint | null;
+    /** Whether the VAT on this expense is reclaimable (default true when a rate is set). */
+    isVatReclaimable?: boolean;
     receiptPath?: string;
   },
 ) {
@@ -302,6 +321,18 @@ export async function createExpense(
     throw new ApiError("Expense date must fall within the quarter dates", 400);
   }
 
+  // amountPence is the GROSS paid. When a VAT rate is given without an
+  // explicit amount, derive the VAT component as gross − round(gross×10000/
+  // (10000+bp)) so the gross is never under/overstated (integer pence).
+  // See lib/calc/vat-rules.ts. A rate of 0 / null means no VAT at all.
+  const vatRateBp = data.vatRateBp && data.vatRateBp > 0 ? data.vatRateBp : null;
+  let vatAmountPence: bigint | null = data.vatAmountPence ?? null;
+  if (vatRateBp === null) {
+    vatAmountPence = null;
+  } else if (vatAmountPence === null) {
+    vatAmountPence = BigInt(vatComponentOfGrossPence(Number(data.amountPence), vatRateBp));
+  }
+
   const created = await db.businessExpense.create({
     data: {
       businessId,
@@ -310,6 +341,9 @@ export async function createExpense(
       date: data.date,
       description: data.description.trim(),
       amountPence: data.amountPence,
+      vatRateBp,
+      vatAmountPence,
+      isVatReclaimable: data.isVatReclaimable ?? vatRateBp !== null,
       receiptPath: data.receiptPath ?? null,
     },
     include: { hmrcCategory: true },
@@ -325,6 +359,12 @@ export async function updateExpense(
     date?: Date;
     description?: string;
     amountPence?: bigint;
+    /** Input VAT rate in basis points. null clears the rate; undefined leaves it untouched. */
+    vatRateBp?: number | null;
+    /** Explicit VAT amount in pence. null clears; undefined = derive from rate + amount. */
+    vatAmountPence?: bigint | null;
+    /** Whether the VAT is reclaimable. */
+    isVatReclaimable?: boolean;
     receiptPath?: string | null;
   },
 ) {
@@ -349,6 +389,27 @@ export async function updateExpense(
   if (data.description) updateData.description = data.description.trim();
   if (data.amountPence !== undefined) updateData.amountPence = data.amountPence;
   if (data.receiptPath !== undefined) updateData.receiptPath = data.receiptPath;
+
+  if (data.vatRateBp !== undefined) {
+    const vatRateBp = data.vatRateBp && data.vatRateBp > 0 ? data.vatRateBp : null;
+    updateData.vatRateBp = vatRateBp;
+    // Recompute the VAT component unless an explicit amount was supplied.
+    if (data.vatAmountPence !== undefined && data.vatAmountPence !== null) {
+      updateData.vatAmountPence = data.vatAmountPence;
+    } else if (vatRateBp === null) {
+      updateData.vatAmountPence = null;
+    } else {
+      const gross = Number(data.amountPence ?? expense.amountPence);
+      updateData.vatAmountPence = BigInt(vatComponentOfGrossPence(gross, vatRateBp));
+    }
+    if (data.isVatReclaimable === undefined) {
+      updateData.isVatReclaimable = vatRateBp !== null;
+    }
+  }
+  if (data.vatAmountPence !== undefined && data.vatRateBp === undefined) {
+    updateData.vatAmountPence = data.vatAmountPence;
+  }
+  if (data.isVatReclaimable !== undefined) updateData.isVatReclaimable = data.isVatReclaimable;
 
   const updated = await db.businessExpense.update({
     where: { id: expenseId },

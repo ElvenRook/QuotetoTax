@@ -470,15 +470,16 @@ describe("quarterly aggregation", () => {
 
   it("buildQuarterSummary computes correct Q1 totals (cash basis)", async () => {
     const summary = await quarterly.buildQuarterSummary(businessId, TAX_YEAR, 1, "cash");
-    // Under cash basis: Invoice A (£800) + Invoice B (£400) = £1200
-    // Credit note has no paidAt, so NOT included under cash basis
-    expect(summary.incomePence).toBe(120000);
+    // Under cash basis: Invoice A (£800) + Invoice B (£400) − CN (£100) = £1100.
+    // Credit notes are always dated by issue: they can only be raised against
+    // already-PAID invoices and carry no payments of their own.
+    expect(summary.incomePence).toBe(110000);
     expect(summary.invoiceCount).toBe(2);
     // Expenses: office (£50) + travel (£30) = £80
     expect(summary.totalExpensesPence).toBe(8000);
     expect(summary.expenseCount).toBe(2);
-    // Net: £1200 - £80 = £1120
-    expect(summary.netPence).toBe(112000);
+    // Net: £1100 - £80 = £1020
+    expect(summary.netPence).toBe(102000);
   });
 
   it("buildQuarterSummary has correct expense categories", async () => {
@@ -514,12 +515,12 @@ describe("quarterly aggregation", () => {
   it("buildYearToDateSummary aggregates all quarters (cash)", async () => {
     const ytd = await quarterly.buildYearToDateSummary(businessId, TAX_YEAR, "cash");
     expect(ytd.quarters).toHaveLength(4);
-    // Q1 cash: £1200 (2 invoices), Q2 cash: £600 (Q2-paid invoice), Q3: £0, Q4: £0
-    // Total: £1800
-    expect(ytd.totalIncomePence).toBe(180000);
+    // Q1 cash: £1100 (2 invoices − £100 CN), Q2 cash: £600 (Q2-paid invoice)
+    // Total: £1700
+    expect(ytd.totalIncomePence).toBe(170000);
     // Expenses only in Q1: £80
     expect(ytd.totalExpensesPence).toBe(8000);
-    expect(ytd.totalNetPence).toBe(172000);
+    expect(ytd.totalNetPence).toBe(162000);
   });
 
   it("buildYearToDateSummary aggregates all quarters (accruals)", async () => {
@@ -587,9 +588,9 @@ describe("CSV export end-to-end", () => {
   it("CSV amounts are formatted as pounds with 2 decimal places", async () => {
     const summary = await quarterly.buildQuarterSummary(businessId, TAX_YEAR, 1, "cash");
     const result = csvExport.exportCsv(summary, "flonancial");
-    // Cash Q1 income = 80000 + 40000 = 120000 pence = £1200.00
+    // Cash Q1 income = 80000 + 40000 − 10000 CN = 110000 pence = £1100.00
     const turnoverLine = result.csv.split(/\r?\n/).find((l) => l.startsWith("Turnover,"));
-    expect(turnoverLine).toBe("Turnover,1200.00");
+    expect(turnoverLine).toBe("Turnover,1100.00");
   });
 
   it("CSV uses CRLF line endings", async () => {

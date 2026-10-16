@@ -49,6 +49,10 @@ function mockSa(overrides: Partial<SelfAssessmentResult> = {}): SelfAssessmentRe
     },
     netProfitPence: 4782000,
     cis: { count: 2, totalDeductionsPence: 34000 },
+    isVatRegistered: false,
+    vatAdjustmentPence: 0,
+    vatAdjustmentKind: null,
+    expenseVatReclaimedPence: 0,
     sa103Boxes: [
       { boxNumber: "91", description: "Turnover", amountPence: 5000000 },
       { boxNumber: "97", description: "Total expenses", amountPence: 230000 },

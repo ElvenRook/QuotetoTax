@@ -7,7 +7,7 @@ import { Select } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 import { Card, Spinner } from "@/components/ui/display";
 import { clientApi } from "@/lib/client-api";
-import { parseExpenseCsv, parseAmountToPence } from "@/lib/csv-expenses";
+import { parseExpenseCsv, parseAmountToPence, parseVatRateToBp } from "@/lib/csv-expenses";
 
 interface HmrcCategory {
   id: string;
@@ -91,6 +91,8 @@ export function CsvImportModal({
       }
 
       try {
+        // Optional vat_rate column ("20", "20%"); amount is the gross total.
+        const vatRateBp = row.vat_rate ? parseVatRateToBp(row.vat_rate) : null;
         await clientApi(`/api/tax-quarters/${quarterId}/expenses`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -100,6 +102,7 @@ export function CsvImportModal({
             date: row.date,
             description: row.description,
             amountPence: parseAmountToPence(row.amount),
+            vatRateBp,
           }),
         });
         imported++;
@@ -132,8 +135,8 @@ export function CsvImportModal({
           {step === "upload" && (
             <div className="space-y-4">
               <p className="text-sm text-slate-600">
-                Upload a CSV with columns: <strong>date</strong>, <strong>description</strong>, <strong>amount</strong>, and optionally <strong>category</strong>.
-                Dates should be YYYY-MM-DD or DD/MM/YYYY. Amounts in pounds (e.g. 25.50).
+                Upload a CSV with columns: <strong>date</strong>, <strong>description</strong>, <strong>amount</strong>, and optionally <strong>category</strong> and <strong>vat_rate</strong>.
+                Dates should be YYYY-MM-DD or DD/MM/YYYY. Amounts in pounds (e.g. 25.50), inclusive of VAT. vat_rate is a percentage (e.g. 20 or 20%).
               </p>
 
               <div className="flex items-center gap-3">
@@ -205,6 +208,7 @@ export function CsvImportModal({
                       <th className="px-3 py-2">Description</th>
                       <th className="px-3 py-2 text-right">Amount</th>
                       <th className="px-3 py-2">Category</th>
+                      {preview.mapping.vat_rate && <th className="px-3 py-2">VAT</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -214,6 +218,9 @@ export function CsvImportModal({
                         <td className="px-3 py-1.5 truncate max-w-[200px]">{row.description}</td>
                         <td className="px-3 py-1.5 text-right whitespace-nowrap">{row.amount}</td>
                         <td className="px-3 py-1.5 text-slate-500 dark:text-zinc-400">{row.category || "—"}</td>
+                        {preview.mapping.vat_rate && (
+                          <td className="px-3 py-1.5 text-slate-500 dark:text-zinc-400">{row.vat_rate || "—"}</td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

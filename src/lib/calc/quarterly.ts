@@ -15,6 +15,7 @@ import "server-only";
  */
 import { db } from "@/server/db";
 import { quarterDefinitions } from "@/server/tax-quarters";
+import { turnoverAmountPence, expenseDeductiblePence, reclaimableExpenseVatPence } from "@/lib/calc/vat-rules";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -40,6 +41,13 @@ export interface QuarterSummary {
   /** Number of invoices contributing to income. */
   invoiceCount: number;
 
+  /**
+   * Net VAT for the quarter (VAT-registered, cash basis only): positive =
+   * owed to HMRC (treated as a box-30 style expense), negative = repayment
+   * (other business income). 0 for accruals or unregistered businesses.
+   */
+  vatAdjustmentPence: number;
+
   /** Expenses broken down by HMRC category. */
   expenseCategories: HmrcCategoryTotal[];
   /** Total expenses across all categories. */
@@ -47,7 +55,7 @@ export interface QuarterSummary {
   /** Number of individual expense items. */
   expenseCount: number;
 
-  /** Net = income − expenses. */
+  /** Net = income − expenses − net VAT. */
   netPence: number;
 }
 
@@ -58,6 +66,8 @@ export interface YearToDateSummary {
   totalIncomePence: number;
   /** Cumulative expenses across all quarters. */
   totalExpensesPence: number;
+  /** Cumulative net VAT position across all quarters. */
+  totalVatAdjustmentPence: number;
   /** Cumulative net. */
   totalNetPence: number;
 }
@@ -191,29 +201,33 @@ async function loadQuarterSummaries(
   quarters: Array<{ quarter: number; startDate: Date; endDate: Date; deadline: Date }>,
   accountingMethod: string,
 ): Promise<QuarterSummary[]> {
-  const dateField = accountingMethod === "cash" ? "paidAt" : "issuedAt";
   const rangeStart = new Date(Math.min(...quarters.map((q) => q.startDate.getTime())));
   const rangeEnd = new Date(Math.max(...quarters.map((q) => q.endDate.getTime())));
   const dateFilter = { gte: rangeStart, lte: rangeEnd };
+  const isCash = accountingMethod === "cash";
 
-  const [invoices, creditNotes, mappings, taxQuarters] = await Promise.all([
+  const [invoices, creditNotes, mappings, taxQuarters, settings] = await Promise.all([
     db.invoice.findMany({
       where: {
         businessId,
         type: "INVOICE",
         status: { notIn: ["VOID", "DRAFT"] },
-        ...(dateField === "paidAt" ? { paidAt: dateFilter } : { issuedAt: dateFilter }),
+        ...(isCash ? { paidAt: dateFilter } : { issuedAt: dateFilter }),
       },
-      select: { grandTotalPence: true, sourceQuotationId: true, paidAt: true, issuedAt: true },
+      select: { grandTotalPence: true, vatAmountPence: true, sourceQuotationId: true, paidAt: true, issuedAt: true },
     }),
+    // Credit notes are always dated by issue: they can only be raised
+    // against already-PAID invoices and payments cannot be recorded against
+    // them, so paidAt filtering silently dropped every credit note under
+    // the cash basis (same fix as buildSelfAssessment).
     db.invoice.findMany({
       where: {
         businessId,
         type: "CREDIT_NOTE",
         status: { notIn: ["VOID"] },
-        ...(dateField === "paidAt" ? { paidAt: dateFilter } : { issuedAt: dateFilter }),
+        issuedAt: dateFilter,
       },
-      select: { grandTotalPence: true, paidAt: true, issuedAt: true },
+      select: { grandTotalPence: true, vatAmountPence: true, paidAt: true, issuedAt: true },
     }),
     db.lineItemCategoryMapping.findMany({
       where: { businessId },
@@ -223,7 +237,27 @@ async function loadQuarterSummaries(
       where: { businessId, taxYear, quarter: { in: quarters.map((q) => q.quarter) } },
       select: { id: true, quarter: true, status: true },
     }),
+    db.businessSettings.findUnique({
+      where: { businessId },
+      select: { isVatRegistered: true },
+    }),
   ]);
+
+  const isVatRegistered = settings?.isVatRegistered ?? false;
+  const computeVatAdj = isCash && isVatRegistered;
+
+  // Supplier bills feed the input side of the net-VAT adjustment (tax-point
+  // date = issue date, independent of the income-tax basis).
+  const bills = computeVatAdj
+    ? await db.supplierBill.findMany({
+        where: {
+          businessId,
+          status: { in: ["RECEIVED", "VERIFIED", "PAID"] },
+          dateIssued: dateFilter,
+        },
+        select: { vatAmountPence: true, dateIssued: true },
+      })
+    : [];
 
   const sourceIds = [
     ...new Set(invoices.map((inv) => inv.sourceQuotationId).filter((id): id is string => !!id)),
@@ -264,14 +298,15 @@ async function loadQuarterSummaries(
 
   const inQuarter = (date: Date | null | undefined, q: { startDate: Date; endDate: Date }) =>
     !!date && date >= q.startDate && date <= q.endDate;
-  const dateOf = (row: { paidAt: Date | null; issuedAt: Date | null }) =>
-    dateField === "paidAt" ? row.paidAt : row.issuedAt;
 
   const summaries: QuarterSummary[] = [];
 
   for (const q of quarters) {
-    const qInvoices = invoices.filter((inv) => inQuarter(dateOf(inv), q));
-    const qCreditNotes = creditNotes.filter((cn) => inQuarter(dateOf(cn), q));
+    // Invoices: dated by the accounting basis. Credit notes: always issuedAt.
+    const qInvoices = invoices.filter((inv) =>
+      inQuarter(isCash ? inv.paidAt : inv.issuedAt, q),
+    );
+    const qCreditNotes = creditNotes.filter((cn) => inQuarter(cn.issuedAt, q));
 
     // For each invoice, try to get the source quotation line items for distribution
     const invoiceDistros: Array<Array<{ hmrcCategoryId: string | null; amountPence: number }>> = [];
@@ -279,7 +314,7 @@ async function loadQuarterSummaries(
       const lineItems = inv.sourceQuotationId
         ? (lineItemsByQuotation.get(inv.sourceQuotationId) ?? [])
         : [];
-      const total = Number(inv.grandTotalPence ?? 0);
+      const total = turnoverAmountPence(inv, accountingMethod);
       if (total > 0) {
         invoiceDistros.push(distributeInvoiceIncome(total, lineItems, mappings));
       }
@@ -289,9 +324,9 @@ async function loadQuarterSummaries(
     const incomeByCategory = mergeCategoryDistributions(invoiceDistros);
     const incomePence = incomeByCategory.reduce((s, c) => s + c.amountPence, 0);
 
-    // Subtract credit notes
+    // Subtract credit notes (same basis-aware amount as invoices)
     const creditNoteTotal = qCreditNotes.reduce(
-      (sum, cn) => sum + Number(cn.grandTotalPence ?? 0),
+      (sum, cn) => sum + turnoverAmountPence(cn, accountingMethod),
       0,
     );
     const netIncome = incomePence - creditNoteTotal;
@@ -308,12 +343,13 @@ async function loadQuarterSummaries(
 
       expenseCount = quarterExpenses.length;
 
-      // Aggregate expenses by HMRC category
+      // Aggregate expenses by HMRC category using the basis-aware
+      // deductible amount (cash: gross; accruals: net of recoverable VAT).
       const expByCategory = new Map<string, { name: string; code: string; amount: number }>();
       for (const exp of quarterExpenses) {
         const catId = exp.hmrcCategoryId;
         const existing = expByCategory.get(catId);
-        const amt = Number(exp.amountPence);
+        const amt = expenseDeductiblePence(exp, accountingMethod);
         if (existing) {
           existing.amount += amt;
         } else {
@@ -334,6 +370,24 @@ async function loadQuarterSummaries(
       totalExpensesPence = expenseCategories.reduce((s, c) => s + c.amountPence, 0);
     }
 
+    // Net VAT for the quarter (VAT-registered, cash basis only). Output =
+    // sales VAT less credit-note VAT; input = supplier-bill VAT plus
+    // reclaimable expense VAT. Mirrors the SA box-30 treatment per quarter.
+    let vatAdjustmentPence = 0;
+    if (computeVatAdj) {
+      const outputVat =
+        qInvoices.reduce((s, inv) => s + Number(inv.vatAmountPence ?? 0), 0) -
+        qCreditNotes.reduce((s, cn) => s + Number(cn.vatAmountPence ?? 0), 0);
+      const billVat = bills
+        .filter((b) => inQuarter(b.dateIssued, q))
+        .reduce((s, b) => s + Number(b.vatAmountPence ?? 0), 0);
+      const expenseVat = (taxQuarter
+        ? (expensesByQuarterId.get(taxQuarter.id) ?? [])
+        : []
+      ).reduce((s, exp) => s + reclaimableExpenseVatPence(exp), 0);
+      vatAdjustmentPence = outputVat - billVat - expenseVat;
+    }
+
     summaries.push({
       taxYear,
       quarter: q.quarter,
@@ -343,10 +397,11 @@ async function loadQuarterSummaries(
       status: quarterStatus,
       incomePence: netIncome,
       invoiceCount: qInvoices.length,
+      vatAdjustmentPence,
       expenseCategories,
       totalExpensesPence,
       expenseCount,
-      netPence: netIncome - totalExpensesPence,
+      netPence: netIncome - totalExpensesPence - vatAdjustmentPence,
     });
   }
 
@@ -386,12 +441,14 @@ export async function buildYearToDateSummary(
 
   const totalIncomePence = quarterSummaries.reduce((s, qs) => s + qs.incomePence, 0);
   const totalExpensesPence = quarterSummaries.reduce((s, qs) => s + qs.totalExpensesPence, 0);
+  const totalVatAdjustmentPence = quarterSummaries.reduce((s, qs) => s + qs.vatAdjustmentPence, 0);
 
   return {
     taxYear,
     quarters: quarterSummaries,
     totalIncomePence,
     totalExpensesPence,
-    totalNetPence: totalIncomePence - totalExpensesPence,
+    totalVatAdjustmentPence,
+    totalNetPence: totalIncomePence - totalExpensesPence - totalVatAdjustmentPence,
   };
 }

@@ -4,6 +4,7 @@ import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { saveAttachmentFile, deleteAttachmentFile } from "@/server/storage";
 import { sanitizeFilename } from "@/lib/files";
+import { deriveExpenseVat } from "@/lib/calc/vat-rules";
 import { log } from "@/lib/log";
 
 // ---------------------------------------------------------------------------
@@ -289,6 +290,36 @@ export async function matchReceiptToExpense(
   });
   if (!expense) throw new ApiError("Expense not found", 404);
 
+  // Auto-apply VAT from the receipt's OCR extraction when the expense has
+  // no VAT of its own yet. deriveExpenseVat snaps to standard UK rates
+  // (20%/5%) only, and is a no-op for anything it can't confidently parse.
+  let vatUpdate: {
+    vatRateBp: number;
+    vatAmountPence: bigint;
+    isVatReclaimable: boolean;
+  } | null = null;
+  if (expense.vatRateBp === null && receipt.ocrStatus === "COMPLETE" && receipt.ocrResultJson) {
+    try {
+      const ocr = JSON.parse(receipt.ocrResultJson) as {
+        totalPence?: number | null;
+        vatPence?: number | null;
+      };
+      const derived =
+        ocr.totalPence && ocr.vatPence
+          ? deriveExpenseVat(ocr.totalPence, ocr.vatPence)
+          : null;
+      if (derived) {
+        vatUpdate = {
+          vatRateBp: derived.vatRateBp,
+          vatAmountPence: BigInt(derived.vatAmountPence),
+          isVatReclaimable: true,
+        };
+      }
+    } catch {
+      // Malformed OCR JSON — skip auto-fill, still link the receipt.
+    }
+  }
+
   const updated = await db.$transaction(async (tx) => {
     const r = await tx.receipt.update({
       where: { id: receiptId },
@@ -298,7 +329,7 @@ export async function matchReceiptToExpense(
     // Also update the expense's legacy receiptPath for backwards compat
     await tx.businessExpense.update({
       where: { id: expenseId },
-      data: { receiptPath: receipt.imagePath },
+      data: { receiptPath: receipt.imagePath, ...(vatUpdate ?? {}) },
     });
 
     return r;

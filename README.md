@@ -152,7 +152,7 @@ src/
 ## Testing
 
 ```bash
-npm run test          # 2065 unit & integration tests
+npm run test          # 2123 unit & integration tests
 npm run test:e2e      # cross-browser E2E (Chrome, Firefox, Safari, Android, iOS)
 ```
 

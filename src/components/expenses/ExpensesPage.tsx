@@ -40,6 +40,9 @@ interface Expense {
   date: string;
   description: string;
   amountPence: string;
+  vatRateBp: number | null;
+  vatAmountPence: number | null;
+  isVatReclaimable: boolean;
   receiptPath: string | null;
   hmrcCategory: HmrcCategory;
 }
@@ -54,6 +57,7 @@ export function ExpensesPage() {
   const [selectedQuarterId, setSelectedQuarterId] = useState<string>("");
   const [opError, setOpError] = useState<string | null>(null);
   const [loadingQuarters, setLoadingQuarters] = useState(true);
+  const [isVatRegistered, setIsVatRegistered] = useState(false);
 
   // Filters
   const [filterCategory, setFilterCategory] = useState("");
@@ -69,13 +73,16 @@ export function ExpensesPage() {
     let cancelled = false;
     async function loadData() {
       try {
-        const [quartersRes, catsRes] = await Promise.all([
+        const [quartersRes, catsRes, bizRes] = await Promise.all([
           clientApi<{ quarters: TaxQuarter[]; currentYear: number; currentQuarter: number }>("/api/tax-quarters"),
           clientApi<HmrcCategory[]>("/api/hmrc-categories"),
+          // VAT registration gates the expense VAT fields on the form.
+          clientApi<{ settings: { isVatRegistered?: boolean } | null }>("/api/business"),
         ]);
         if (cancelled) return;
         setQuarters(quartersRes.quarters);
         setHmrcCategories(catsRes);
+        setIsVatRegistered(Boolean(bizRes.settings?.isVatRegistered));
         const current = quartersRes.quarters.find((q) => q.status === "CURRENT");
         if (current) {
           setSelectedQuarterId(current.id);
@@ -268,6 +275,8 @@ export function ExpensesPage() {
                     <p className="text-xs text-text-muted">
                       {new Date(expense.date).toLocaleDateString("en-GB")} · {expense.hmrcCategory.name}
                       {expense.receiptPath ? " · 📎" : ""}
+                      {expense.vatRateBp ? ` · VAT ${expense.vatRateBp / 100}%` : ""}
+                      {expense.vatRateBp && expense.isVatReclaimable ? " (reclaimable)" : ""}
                     </p>
                   </div>
                   <p className="whitespace-nowrap text-sm font-medium text-slate-900 dark:text-zinc-100">
@@ -305,6 +314,7 @@ export function ExpensesPage() {
           quarter={selectedQuarter!}
           expense={editingExpense}
           hmrcCategories={hmrcCategories}
+          isVatRegistered={isVatRegistered}
           onClose={() => { setShowAddModal(false); setEditingExpense(null); }}
           onSaved={handleExpenseSaved}
         />
