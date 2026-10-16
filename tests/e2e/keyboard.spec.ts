@@ -93,7 +93,7 @@ test.describe("Keyboard operability (Phase 5)", () => {
     expect(
       await page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
       "Escape should restore focus to the menu trigger",
-    ).toMatch(/^Account menu \(/);
+    ).toMatch(/^Account menu/);
   });
 
   test("confirm dialog traps focus and Escape closes it", async ({ page }) => {

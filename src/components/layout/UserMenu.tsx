@@ -82,7 +82,7 @@ export function UserMenu({
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Account menu (${initials})`}
+        aria-label={`Account menu, ${initials}`}
         className={cn(
           "flex h-9 items-center gap-2 text-sm text-slate-500 dark:text-zinc-400 transition-colors hover:text-slate-900",
           "dark:text-zinc-400 dark:hover:text-zinc-100",
@@ -107,7 +107,7 @@ export function UserMenu({
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Account menu (${initials})`}
+        aria-label={`Account menu, ${initials}`}
         className={cn(
           "flex size-11 items-center justify-center rounded-lg transition-colors",
           "hover:bg-slate-100 dark:hover:bg-zinc-800",

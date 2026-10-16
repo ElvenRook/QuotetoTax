@@ -42,8 +42,8 @@ export function JobFields({
           <Field label="Site address line 1" htmlFor="site-a1" className="sm:col-span-2">
             <Input id="site-a1" value={quote.siteAddressLine1 ?? ""} onChange={(e) => onPatch({ siteAddressLine1: e.target.value || null })} placeholder="e.g. 12 High Street" required />
           </Field>
-          <Field label="Site address line 2" htmlFor="site-a2" className="sm:col-span-2">
-            <Input id="site-a2" value={quote.siteAddressLine2 ?? ""} onChange={(e) => onPatch({ siteAddressLine2: e.target.value || null })} placeholder="Flat, suite, building (optional)" />
+          <Field label="Site address line 2" htmlFor="site-a2" optional className="sm:col-span-2">
+            <Input id="site-a2" value={quote.siteAddressLine2 ?? ""} onChange={(e) => onPatch({ siteAddressLine2: e.target.value || null })} placeholder="Flat, suite, or building" />
           </Field>
           <Field label="Site city" htmlFor="site-city">
             <Input id="site-city" value={quote.siteCity ?? ""} onChange={(e) => onPatch({ siteCity: e.target.value || null })} required />

@@ -63,17 +63,17 @@ export function ComplianceSummaryCard({ className }: { className?: string }) {
       </div>
 
       <div className="mt-4 grid grid-cols-3 gap-3">
-        <div className="rounded-lg bg-emerald-50 p-3 text-center">
+        <div className="rounded-lg bg-emerald-50 p-3 text-center dark:bg-emerald-950">
           <div className="text-lg font-bold text-emerald-700 dark:text-emerald-400">{summary.active}</div>
-          <div className="text-xs text-gray-500 dark:text-zinc-400">Active</div>
+          <div className="text-xs text-gray-600 dark:text-zinc-400">Active</div>
         </div>
-        <div className="rounded-lg bg-amber-50 p-3 text-center">
+        <div className="rounded-lg bg-amber-50 p-3 text-center dark:bg-amber-950">
           <div className="text-lg font-bold text-amber-700 dark:text-amber-400">{summary.expiring}</div>
-          <div className="text-xs text-gray-500 dark:text-zinc-400">Expiring</div>
+          <div className="text-xs text-gray-600 dark:text-zinc-400">Expiring</div>
         </div>
-        <div className="rounded-lg bg-red-50 p-3 text-center">
+        <div className="rounded-lg bg-red-50 p-3 text-center dark:bg-red-950">
           <div className="text-lg font-bold text-red-600 dark:text-red-400">{summary.expired}</div>
-          <div className="text-xs text-gray-500 dark:text-zinc-400">Expired</div>
+          <div className="text-xs text-gray-600 dark:text-zinc-400">Expired</div>
         </div>
       </div>
 
