@@ -143,6 +143,13 @@ test.describe("Accessibility (axe, WCAG 2.2 AA)", () => {
           await expectNoSeriousViolations(page, theme);
         });
 
+        test("credit note picker", async ({ page }) => {
+          test.setTimeout(90_000);
+          await gotoStable(page, "/credit-notes/new");
+          await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+          await expectNoSeriousViolations(page, theme);
+        });
+
         test("public share page", async ({ page }) => {
           test.setTimeout(120_000);
           await gotoNewQuote(page);
