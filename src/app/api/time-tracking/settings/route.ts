@@ -1,10 +1,22 @@
 import { NextRequest } from "next/server";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
-import { getOrCreateTimeTrackingSettings, updateTimeTrackingSettings } from "@/server/time-tracking";
+import {
+  getOrCreateTimeTrackingSettings,
+  updateTimeTrackingSettings,
+  type TimeTrackingSettingsData,
+} from "@/server/time-tracking";
 import { handleApiError, jsonOk, readJson } from "@/server/api-utils";
 import { timeTrackingSettingsPatchSchema } from "@/lib/validators";
 import { rateLimitHeaders } from "@/server/rate-limit";
+
+function serializeSettings(settings: TimeTrackingSettingsData) {
+  return {
+    ...settings,
+    defaultLabourRatePence: settings.defaultLabourRatePence?.toString() ?? null,
+    gdprConsentAt: settings.gdprConsentAt?.toISOString() ?? null,
+  };
+}
 
 // GET /api/time-tracking/settings
 export async function GET() {
@@ -13,7 +25,7 @@ export async function GET() {
     authorizeOrg(orgCtx, "settings:read");
 
     const settings = await getOrCreateTimeTrackingSettings(orgCtx.businessId);
-    return jsonOk(settings);
+    return jsonOk(serializeSettings(settings));
   } catch (e) {
     return handleApiError(e);
   }
@@ -34,7 +46,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     const settings = await updateTimeTrackingSettings(orgCtx.businessId, parsed.data);
-    return jsonOk(settings);
+    return jsonOk(serializeSettings(settings));
   } catch (e) {
     return handleApiError(e);
   }

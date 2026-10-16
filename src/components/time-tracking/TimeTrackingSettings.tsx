@@ -5,7 +5,7 @@ import { Clock, MapPin, Wifi, WifiOff, Shield } from "lucide-react";
 import { Card } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
-import { Input, Select } from "@/components/ui/inputs";
+import { MoneyInput, Select } from "@/components/ui/inputs";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 
@@ -21,18 +21,6 @@ interface TimeTrackingSettingsData {
   defaultLabourRatePence: string | null;
   gdprNoticeShown: boolean;
   gdprConsentAt: string | null;
-}
-
-function penceToDisplay(pence: string | null): string {
-  if (!pence) return "";
-  const num = Number(pence);
-  return (num / 100).toFixed(2);
-}
-
-function displayToPence(display: string): string | null {
-  const num = parseFloat(display);
-  if (isNaN(num)) return null;
-  return String(Math.round(num * 100));
 }
 
 export function TimeTrackingSettingsComponent() {
@@ -288,14 +276,16 @@ export function TimeTrackingSettingsComponent() {
           Fallback rate when not specified on the quotation. Leave empty to use the global default.
         </p>
         <Field label="Rate per hour (£)">
-          <Input
-            type="number"
-            step="0.01"
-            min="0"
-            placeholder="0.00"
-            value={penceToDisplay(settings.defaultLabourRatePence)}
-            onChange={(e) => update({ defaultLabourRatePence: displayToPence(e.target.value) })}
+          <MoneyInput
+            valuePence={settings.defaultLabourRatePence === null ? null : Number(settings.defaultLabourRatePence)}
+            onChange={(pence) => {
+              const current = settings.defaultLabourRatePence === null ? null : Number(settings.defaultLabourRatePence);
+              if (pence !== current) {
+                void update({ defaultLabourRatePence: pence });
+              }
+            }}
             disabled={saving}
+            placeholder="0.00"
           />
         </Field>
       </Card>
