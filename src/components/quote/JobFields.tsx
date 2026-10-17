@@ -58,7 +58,14 @@ export function JobFields({
             <Input id="start" type="date" value={toISODate(quote.startDate ? new Date(quote.startDate) : null)} onChange={(e) => onPatch({ startDate: e.target.value || null })} required />
           </Field>
           <Field label="Estimated completion date" htmlFor="complete">
-            <Input id="complete" type="date" value={toISODate(quote.completionDate ? new Date(quote.completionDate) : null)} onChange={(e) => onPatch({ completionDate: e.target.value || null })} required />
+            <div className="group relative">
+              <Input id="complete" type="date" value={toISODate(quote.completionDate ? new Date(quote.completionDate) : null)} onChange={(e) => onPatch({ completionDate: e.target.value || null })} required />
+              {!quote.completionDate && (
+                <span aria-hidden="true" className="pointer-events-none absolute inset-y-px left-px right-11 flex items-center rounded-[7px] bg-white px-3 text-base text-slate-500 group-focus-within:hidden dark:bg-zinc-900 dark:text-zinc-400">
+                  estimated
+                </span>
+              )}
+            </div>
           </Field>
           <Field label="Number of workers" htmlFor="workers">
             <Input id="workers" type="number" min={0} inputMode="numeric" value={quote.numWorkers ?? ""} onChange={(e) => onPatch({ numWorkers: e.target.value === "" ? null : parseInt(e.target.value, 10) })} placeholder="e.g. 2" required />
