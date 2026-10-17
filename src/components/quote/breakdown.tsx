@@ -67,7 +67,7 @@ export function BreakdownPanel({
         <Row label="Materials" value={breakdown.materialSubtotalPence} />
         <Row label="Equipment / tools" value={breakdown.equipmentSubtotalPence} />
         <Row label="Subcontractors" value={breakdown.subcontractorSubtotalPence} />
-        <Row label="Travel / call-out" value={breakdown.travelSubtotalPence} />
+        <Row label="Travel / call-out / mileage" value={breakdown.travelSubtotalPence} />
         <Row label="Waste / disposal" value={breakdown.disposalSubtotalPence} />
         <Row label="Other" value={breakdown.otherSubtotalPence} />
         <Row label="Markups" value={breakdown.markupTotalPence} />

@@ -48,9 +48,11 @@ export function computeBreakdown(
   const materialSubtotalPence = sumByCategory(confirmedItems, "MATERIAL");
   const equipmentSubtotalPence = sumByCategory(confirmedItems, "EQUIPMENT");
   const subcontractorSubtotalPence = sumByCategory(confirmedItems, "SUBCONTRACTOR");
-  const travelSubtotalPence = sumByCategory(confirmedItems, "TRAVEL");
+  // MILEAGE rolls into the travel bucket and CAPITAL_ALLOWANCES into other so
+  // every confirmed pound is visible in the breakdown panel's stored subtotals.
+  const travelSubtotalPence = sumByCategory(confirmedItems, "TRAVEL") + sumByCategory(confirmedItems, "MILEAGE");
   const disposalSubtotalPence = sumByCategory(confirmedItems, "DISPOSAL");
-  const otherSubtotalPence = sumByCategory(confirmedItems, "OTHER");
+  const otherSubtotalPence = sumByCategory(confirmedItems, "OTHER") + sumByCategory(confirmedItems, "CAPITAL_ALLOWANCES");
 
   const markupTotalPence = sum(confirmedItems.map((r) => r.markupPence));
   const baseSubtotalPence = sum(confirmedItems.map((r) => r.totalPence));

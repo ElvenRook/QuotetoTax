@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { optionalText, optionalEmail, clientSchema, quotationPatchSchema, invoicePatchSchema } from "@/lib/validators";
+import { optionalText, optionalEmail, clientSchema, quotationPatchSchema, invoicePatchSchema, lineItemsSchema } from "@/lib/validators";
 
 describe("optionalText", () => {
   it("accepts a normal string and trims it", () => {
@@ -175,5 +175,21 @@ describe("assignedToId dormancy (M-02)", () => {
     const result = invoicePatchSchema.safeParse({ title: "x", assignedToId: "user-foreign" });
     expect(result.success).toBe(true);
     expect(result.success && "assignedToId" in result.data).toBe(false);
+  });
+});
+
+describe("lineItemsSchema categories", () => {
+  const base = { description: "Site to job", quantity: 120, unit: "miles", unitCostPence: 45 };
+
+  it("accepts MILEAGE items (previously 400'd autosave — stale enum)", () => {
+    expect(lineItemsSchema.safeParse([{ ...base, category: "MILEAGE" }]).success).toBe(true);
+  });
+
+  it("accepts CAPITAL_ALLOWANCES items", () => {
+    expect(lineItemsSchema.safeParse([{ ...base, category: "CAPITAL_ALLOWANCES" }]).success).toBe(true);
+  });
+
+  it("still rejects unknown categories", () => {
+    expect(lineItemsSchema.safeParse([{ ...base, category: "FUEL" }]).success).toBe(false);
   });
 });

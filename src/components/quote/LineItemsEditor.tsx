@@ -11,18 +11,22 @@ import { Input, Select, MoneyInput, PercentInput } from "@/components/ui/inputs"
 import { cn } from "@/lib/cn";
 import type { SpecAttribute } from "@/lib/spec";
 
-const UNITS = ["", "hrs", "day", "m", "m²", "m³", "kg", "no.", "unit", "call-out"] as const;
+const UNITS = ["", "hrs", "day", "m", "m²", "m³", "kg", "no.", "unit", "call-out", "miles"] as const;
 
 const COLLAPSE_THRESHOLD = 5;
 
+/** HMRC-style default rate (45p/mile) shown when adding a mileage line — editable. */
+const DEFAULT_MILEAGE_RATE_PENCE = 45;
+
 export function newItem(category: LineItemCategory, sortOrder: number): LineItemDto {
+  const isMileage = category === "MILEAGE";
   return {
     id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     category,
     description: "",
     quantity: 1,
-    unit: category === "LABOUR" ? "hrs" : "unit",
-    unitCostPence: null,
+    unit: category === "LABOUR" ? "hrs" : isMileage ? "miles" : "unit",
+    unitCostPence: isMileage ? DEFAULT_MILEAGE_RATE_PENCE : null,
     labourHours: null,
     labourRatePencePerHour: null,
     markupBp: null,
@@ -139,6 +143,7 @@ const LineItemRow = memo(function LineItemRow({
   onToggleOpen: (id: string) => void;
 }) {
   const isLabour = it.category === "LABOUR";
+  const isMileage = it.category === "MILEAGE";
   const amount = previewAmount(it);
 
   return (
@@ -181,7 +186,12 @@ const LineItemRow = memo(function LineItemRow({
             <Select
               aria-label="Category"
               value={it.category}
-              onChange={(e) => onPatch(it.id, { category: e.target.value as LineItemCategory })}
+              onChange={(e) => {
+                const next = e.target.value as LineItemCategory;
+                // Keep the unit sensible when moving in/out of mileage.
+                if (next === "MILEAGE") onPatch(it.id, { category: next, unit: "miles" });
+                else onPatch(it.id, { category: next, ...(it.unit === "miles" ? { unit: "unit" } : {}) });
+              }}
               className="md:col-span-3"
             >
               {CATEGORY_OPTIONS.map((c) => (
@@ -234,6 +244,26 @@ const LineItemRow = memo(function LineItemRow({
                   placeholder="rate £/hr"
                   className="md:col-span-9"
                 />
+              </>
+            ) : isMileage ? (
+              <>
+                <NumericInput
+                  ariaLabel="Miles"
+                  value={it.quantity}
+                  onValue={(n) => onPatch(it.id, { quantity: n })}
+                  placeholder="miles"
+                  className="md:col-span-4"
+                />
+                <MoneyInput
+                  aria-label="Rate per mile"
+                  valuePence={it.unitCostPence}
+                  onChange={(p) => onPatch(it.id, { unitCostPence: p })}
+                  placeholder="£ per mile"
+                  className="md:col-span-8"
+                />
+                <p className="md:col-span-12 text-xs text-text-muted dark:text-zinc-400">
+                  Miles × rate per mile (default 45p — HMRC reference rate). Charging travel time? Add it as Labour hours instead.
+                </p>
               </>
             ) : (
               <>

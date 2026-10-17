@@ -231,7 +231,7 @@ export const specAttributeSchema = z.object({
 
 export const lineItemSchema = z.object({
   id: z.string().optional(),
-  category: z.enum(["LABOUR", "MATERIAL", "EQUIPMENT", "SUBCONTRACTOR", "TRAVEL", "DISPOSAL", "OTHER"]),
+  category: z.enum(["LABOUR", "MATERIAL", "EQUIPMENT", "SUBCONTRACTOR", "TRAVEL", "DISPOSAL", "OTHER", "MILEAGE", "CAPITAL_ALLOWANCES"]),
   description: z.string().trim().max(500),
   quantity: z.number().min(0).max(1_000_000_000).finite(),
   unit: z.string().trim().max(32).default(""),

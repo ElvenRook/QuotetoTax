@@ -184,4 +184,27 @@ describe("computeBreakdown — edge cases", () => {
     );
     expect(r.netSubtotalPence).toBeGreaterThanOrEqual(0);
   });
+
+  it("rolls MILEAGE into the travel bucket and CAPITAL_ALLOWANCES into other", () => {
+    const zeroOverheads = {
+      ...referenceConfig,
+      vatRateBp: 0,
+      overheadPctBp: 0,
+      profitPctBp: 0,
+      contingencyPctBp: 0,
+      discountValueBp: 0,
+    };
+    const r = computeBreakdown(
+      [
+        item({ category: "TRAVEL", quantity: 1, unitCostPence: 4000 }),
+        item({ category: "MILEAGE", quantity: 100, unit: "miles", unitCostPence: 45 }),
+        item({ category: "CAPITAL_ALLOWANCES", quantity: 1, unitCostPence: 20_000 }),
+      ],
+      zeroOverheads,
+    );
+    expect(r.travelSubtotalPence).toBe(4000 + 4500);
+    expect(r.otherSubtotalPence).toBe(20_000);
+    // Everything still lands in the base subtotal.
+    expect(r.baseSubtotalPence).toBe(4000 + 4500 + 20_000);
+  });
 });
