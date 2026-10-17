@@ -159,6 +159,7 @@
 | Sync failure handling | Never block invoicing; badge + retry | Bookkeeping continuity > sync perfection |
 | Appointment SMS quiet hours | 08:00–20:00 local, per-business override | Compliance/tone |
 | Offline scope (D.3) | v1 read-only + minimal queued writes | Avoid conflict-engine complexity before demand proof |
+| Workers for Hire (Session 3) | Both regimes first-class; app records user's status determination (disclaimer + CEST link) and never declares status itself; PAID payments auto-post gross to job costing + MTD expenses | HMRC misclassification penalty risk sits with the hanger; deterministic CIS maths only, no AI |
 
 *(Carried forward from Sept: team scoping hard-scope + "All Teams"; org role as permission ceiling; portal separate session type; Stripe platform-managed Connect Express; typed-name e-sign under Electronic Communications Act 2000.)*
 
@@ -189,6 +190,13 @@
 - Suite 2083 → 2123 (`tests/unit/vat-rules.test.ts`, extended `csv-expenses.test.ts`, new DB-backed `tests/integration/self-assessment-vat.test.ts` — first `buildSelfAssessment` E2E)
 - Deferred (out of scope): flat-rate scheme, 9-box MTD-VAT submission, bills→SA bridge, VAT payment-date ledger, purchase-side CN netting model revisit
 
+### Session 3 — Workers for Hire (Oct 2026) ✅
+- Shipped `/workers`: casual-labour tracking for both regimes (PAYE casual ↔ CIS subcontractor) — status checklist wizard with disclaimer + CEST link (app records the user's determination, never declares status), shifts, draft→approve→paid payment runs with deterministic CIS maths (tax months 6th→5th, floored deductions, disregards), job-costing + MTD expense auto-post on PAID (`JobCostEntry` type LABOUR/SUBCONTRACTOR + `BusinessExpense` in `cis`/`staff` categories), payroll CSV export
+- Conscious partial reversal of the old "CIS simplified" note: contractor-side CIS is now real (deductions, bands, verification refs) — CIS300 CSV export + P&D statement PDFs remain Phase-2 follow-ups
+- Files: `prisma/schema.prisma` (Worker/Assessment/Shift/Payment models), `src/lib/worker-calc.ts` (pure maths), `src/server/workers.ts`, `src/app/api/workers/**`, `src/components/workers/**`, RBAC wired in 5 files + `workers:visibility`
+- Suite 2123 → 2177 (`tests/unit/worker-calc.test.ts` 28 tests incl. a caught `cisTaxMonth` boundary bug; worker rows added to the tenant-isolation suite)
+- Deferred (out of scope): RTI/payroll maths, HMRC e-filing, Xero push of worker costs, worker portal, TimeEntry↔shift sync
+
 ---
 
-*Last updated: October 2026 — VAT-registered Self Assessment shipped (Session 2)*
+*Last updated: October 2026 — Workers for Hire shipped (Session 3)*

@@ -3,7 +3,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { buildCsp } from "./lib/csp";
 import { isTrustedWriteOrigin, isWriteMethod } from "./lib/origin";
 
-const protectedPrefixes = ["/dashboard", "/quotations", "/invoices", "/clients", "/calendar", "/settings", "/onboarding", "/expenses", "/mileage", "/jobs", "/cis", "/vat", "/bank-imports", "/receipts", "/self-assessment", "/suppliers", "/purchase-orders", "/certificates", "/import", "/time-tracking", "/supplier-bills", "/recurring-invoices", "/credit-notes", "/assets", "/help"];
+const protectedPrefixes = ["/dashboard", "/quotations", "/invoices", "/clients", "/calendar", "/settings", "/onboarding", "/expenses", "/mileage", "/jobs", "/cis", "/vat", "/bank-imports", "/receipts", "/self-assessment", "/suppliers", "/purchase-orders", "/certificates", "/import", "/time-tracking", "/supplier-bills", "/recurring-invoices", "/credit-notes", "/assets", "/help", "/workers"];
 const authPrefixes = ["/auth"];
   // Client Self-Service Portal — uses its own session system (qtt.portal-session),
 // NOT Better Auth. Must NOT be in protectedPrefixes (would redirect to /auth/signin)

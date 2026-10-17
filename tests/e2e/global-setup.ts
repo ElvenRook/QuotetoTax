@@ -57,6 +57,7 @@ export default async function globalSetup(config: FullConfig) {
     "/credit-notes",
     "/recurring-invoices",
     "/calendar",
+    "/workers",
     "/settings",
     "/help",
   ];

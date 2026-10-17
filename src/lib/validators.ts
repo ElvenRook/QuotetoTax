@@ -556,3 +556,95 @@ export const sendInvoiceSmsSchema = z.object({
 export const testSmsSchema = z.object({
   to: e164Recipient,
 });
+
+// ---------------------------------------------------------------------------
+// Workers for Hire — casual labour (employee ↔ CIS subcontractor)
+// ---------------------------------------------------------------------------
+
+export const WORKER_STATUSES = ["UNDETERMINED", "SELF_EMPLOYED", "EMPLOYEE"] as const;
+export const CIS_RATE_BANDS = ["STANDARD", "HIGHER", "GROSS"] as const;
+export const WORKER_RATE_UNITS = ["HOUR", "DAY", "WEEK", "JOB"] as const;
+export const WORKER_PAYMENT_STATUSES = ["DRAFT", "APPROVED", "PAID", "CANCELLED"] as const;
+
+const workerStatusSchema = z.enum(WORKER_STATUSES);
+const cisRateBandSchema = z.enum(CIS_RATE_BANDS);
+const workerRateUnitSchema = z.enum(WORKER_RATE_UNITS);
+const workerPaymentStatusSchema = z.enum(WORKER_PAYMENT_STATUSES);
+
+export const workerCreateSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  phone: nullablePhone,
+  email: nullableEmail,
+  addressLine1: nullableText(120),
+  addressLine2: nullableText(120),
+  city: nullableText(80),
+  county: nullableText(80),
+  postcode: nullableText(16),
+  utr: nullableText(20),
+  nationalInsuranceNumber: nullableText(20),
+  verificationReference: nullableText(40),
+  cisRateBand: cisRateBandSchema.nullable().optional(),
+  defaultRatePence: penceInt.min(0).nullable().optional(),
+  defaultRateUnit: workerRateUnitSchema.nullable().optional(),
+  rightToWorkCheckedAt: z.coerce.date().nullable().optional(),
+  notes: nullableText(4000),
+});
+
+export const workerUpdateSchema = workerCreateSchema.extend({
+  status: workerStatusSchema.optional(),
+  verifiedAt: z.coerce.date().nullable().optional(),
+}).partial();
+
+export const workerAssessmentSchema = z.object({
+  answers: z.object({
+    control: z.boolean(),
+    substitution: z.boolean(),
+    ownTools: z.boolean(),
+    hirerPlant: z.boolean(),
+    financialRisk: z.boolean(),
+    paymentByResults: z.boolean(),
+    integrated: z.boolean(),
+  }),
+  outcome: z.enum(["SELF_EMPLOYED", "EMPLOYEE"]),
+  disclaimerAccepted: z.boolean().refine((v) => v === true, {
+    message: "You must accept the disclaimer to record an assessment",
+  }),
+  cestUrl: z.string().url().max(2048).optional(),
+});
+
+export const workerShiftCreateSchema = z.object({
+  date: z.coerce.date(),
+  hours: z.number().positive().max(24 * 7).safe(),
+  ratePence: penceInt.min(0),
+  jobId: z.string().trim().max(64).nullable().optional(),
+  note: nullableText(500),
+});
+
+export const workerShiftUpdateSchema = workerShiftCreateSchema.partial();
+
+export const workerPaymentLineSchema = z.object({
+  workerId: z.string().trim().min(1).max(64),
+  hours: z.number().positive().max(24 * 31).safe().optional(),
+  ratePence: penceInt.min(0).optional(),
+  /** Explicit gross overrides hours × rate when both absent. */
+  grossPence: penceInt.min(0).optional(),
+  cisDisregardsPence: penceInt.min(0).optional(),
+  shiftIds: z.array(z.string().trim().min(1).max(64)).max(200).optional(),
+});
+
+export const workerPaymentRunSchema = z.object({
+  periodStart: z.coerce.date(),
+  periodEnd: z.coerce.date(),
+  jobId: z.string().trim().max(64).nullable().optional(),
+  method: z.enum(["CASH", "BANK", "OTHER"]).nullable().optional(),
+  notes: nullableText(1000),
+  lines: z.array(workerPaymentLineSchema).min(1).max(100),
+}).refine((v) => v.periodEnd >= v.periodStart, {
+  message: "Period end must be on or after period start",
+  path: ["periodEnd"],
+});
+
+export const workerPaymentTransitionSchema = z.object({
+  status: workerPaymentStatusSchema,
+  method: z.enum(["CASH", "BANK", "OTHER"]).nullable().optional(),
+});

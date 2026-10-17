@@ -701,6 +701,18 @@ Depending on the work and the circumstances, CIS rules may apply.
 
 You can keep relevant subcontractor information in their record.
 
+The Workers section is also where you track anyone you bring in casually — labourers and CIS subcontractors alike.
+
+Each worker gets a record with their contact details, an employment-status checklist, their shifts, and payments.
+
+You decide whether someone is treated as self-employed (CIS) or as a casual employee (PAYE).
+
+QuotetoTax records your determination and your reasoning, but it does not decide employment status for you.
+
+If you are unsure, HMRC's free CEST tool can help, and the app links to it from the checklist.
+
+When you mark a CIS payment as paid, the deduction is worked out using the subcontractor's rate band, and the payment is added to your job costs and tax-quarter expenses automatically.
+
 ---
 
 # **29\. CIS — In Simple English**

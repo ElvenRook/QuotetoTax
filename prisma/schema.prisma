@@ -443,6 +443,10 @@ model Organization {
   notifications            Notification[]
   purchaseOrders           PurchaseOrder[]
   supplierBills            SupplierBill[]
+  workers                  Worker[]
+  workerStatusAssessments  WorkerStatusAssessment[]
+  workerShifts             WorkerShift[]
+  workerPayments           WorkerPayment[]
 }
 
 // ---------------------------------------------------------------------------
@@ -535,6 +539,10 @@ model Business {
   importJobs               ImportJob[]
   xeroSyncLinks            XeroSyncLink[]
   pushJobs                 PushJob[]
+  workers                  Worker[]
+  workerStatusAssessments  WorkerStatusAssessment[]
+  workerShifts             WorkerShift[]
+  workerPayments           WorkerPayment[]
 
   @@index([ownerId])
   @@index([organizationId])
@@ -2207,10 +2215,13 @@ model JobCostEntry {
   notes       String?
   assetId     String?
   asset       Asset?     @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  workerId    String?
+  worker      Worker?    @relation(fields: [workerId], references: [id], onDelete: SetNull)
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
 
   @@index([jobId, date])
+  @@index([workerId])
 }
 
 // ---------------------------------------------------------------------------
@@ -2825,4 +2836,166 @@ model AppBranding {
   updatedBy   String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Workers for Hire — casual labour tracking (employee ↔ CIS subcontractor)
+// ---------------------------------------------------------------------------
+
+enum WorkerStatus {
+  UNDETERMINED // no assessment recorded yet
+  SELF_EMPLOYED // eligible for CIS treatment (user-confirmed)
+  EMPLOYEE // PAYE-casual treatment (user-confirmed)
+}
+
+enum CisRateBand {
+  STANDARD // 20% = 2000bp
+  HIGHER // 30% = 3000bp
+  GROSS // 0% — unverified / no UTR = gross payment
+}
+
+enum WorkerRegime {
+  CIS_SUBCONTRACTOR
+  PAYE_CASUAL
+}
+
+enum WorkerRateUnit {
+  HOUR
+  DAY
+  WEEK
+  JOB
+}
+
+enum WorkerPaymentStatus {
+  DRAFT
+  APPROVED
+  PAID
+  CANCELLED
+}
+
+model Worker {
+  id                    String       @id @default(cuid())
+  businessId            String
+  business              Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId        String?
+  organization          Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name                  String
+  phone                 String?
+  email                 String?
+  addressLine1          String?
+  addressLine2          String?
+  city                  String?
+  county                String?
+  postcode              String?
+  status                WorkerStatus @default(UNDETERMINED)
+  utr                   String?
+  nationalInsuranceNumber String?
+  verificationReference String?
+  verifiedAt            DateTime?
+  cisRateBand           CisRateBand?
+  defaultRatePence      BigInt?
+  defaultRateUnit       WorkerRateUnit?
+  rightToWorkCheckedAt  DateTime?
+  notes                 String?
+  deletedAt             DateTime?
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+
+  assessments WorkerStatusAssessment[]
+  shifts      WorkerShift[]
+  payments    WorkerPayment[]
+  costEntries JobCostEntry[]
+
+  @@index([businessId, name])
+  @@index([businessId, deletedAt])
+  @@index([organizationId])
+}
+
+model WorkerStatusAssessment {
+  id                    String       @id @default(cuid())
+  workerId              String
+  worker                Worker       @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  businessId            String
+  business              Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId        String?
+  organization          Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  answersJson           String // JSON of checklist answers { control, substitution, ownTools, hirerPlant, financialRisk, paymentBasis, integration }
+  outcome               WorkerStatus // SELF_EMPLOYED | EMPLOYEE — never UNDETERMINED
+  disclaimerAcceptedAt  DateTime
+  cestUrl               String?
+  assessedAt            DateTime     @default(now())
+  assessedById          String?
+
+  @@index([workerId, assessedAt])
+  @@index([businessId])
+  @@index([organizationId])
+}
+
+model WorkerShift {
+  id             String          @id @default(cuid())
+  workerId       String
+  worker         Worker          @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  businessId     String
+  business       Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization?   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  jobId          String? // bare scalar, matches TimeEntry.jobId — JobCosting verified in DAO
+  date           DateTime
+  hours          Float
+  ratePenceAtTime BigInt
+  note           String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  paymentLinks WorkerPaymentShift[]
+
+  @@index([businessId, date])
+  @@index([workerId, date])
+  @@index([jobId])
+  @@index([organizationId])
+}
+
+model WorkerPayment {
+  id                   String              @id @default(cuid())
+  workerId             String
+  worker               Worker              @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  businessId           String
+  business             Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId       String?
+  organization         Organization?       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  jobId                String? // bare scalar — JobCosting verified in DAO
+  periodStart          DateTime
+  periodEnd            DateTime
+  regime               WorkerRegime
+  grossPence           BigInt
+  cisDisregardsPence   BigInt              @default(0) // materials etc. paid by the sub — not CIS-liable
+  cisRateBp            Int? // snapshot of the rate applied (bp); null for PAYE_CASUAL
+  cisDeductionPence    BigInt              @default(0)
+  netPence             BigInt
+  status               WorkerPaymentStatus @default(DRAFT)
+  approvedAt           DateTime?
+  paidAt               DateTime?
+  method               String? // CASH | BANK | OTHER
+  jobCostEntryId       String? @unique // mirror into JobCostEntry on PAID
+  expenseId            String? // mirror into BusinessExpense on PAID
+  notes                String?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  shiftLinks WorkerPaymentShift[]
+
+  @@index([businessId, status])
+  @@index([businessId, paidAt])
+  @@index([workerId])
+  @@index([organizationId])
+}
+
+model WorkerPaymentShift {
+  paymentId String
+  payment   WorkerPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  shiftId   String
+  shift     WorkerShift   @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+
+  @@id([paymentId, shiftId])
+  @@index([shiftId])
 }

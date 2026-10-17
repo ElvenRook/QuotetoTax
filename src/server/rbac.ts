@@ -15,6 +15,7 @@ export const MATRIX: Record<AppRole, Permission[]> = {
     "team:*", "expense:*", "mileage:*", "job:*", "asset:*", "bank:*",
     "receipt:*", "vat:*", "cis:*", "tax:*", "recurringInvoice:*", "floorPlan:*",
     "audit:*", "notification:*", "certificate:*", "timeTracking:*",
+    "worker:*",
     "email:test",
     // Visibility — owner sees everything
     "dashboard:visibility", "quotations:visibility", "invoices:visibility",
@@ -23,6 +24,7 @@ export const MATRIX: Record<AppRole, Permission[]> = {
     "jobs:visibility", "assets:visibility", "certificates:visibility",
     "cis:visibility", "vat:visibility", "selfAssessment:visibility",
     "clients:visibility", "settings:visibility", "help:visibility",
+    "workers:visibility",
   ],
   admin: [
     "quotation:*", "invoice:*", "client:*", "calendar:*", "settings:read",
@@ -31,6 +33,7 @@ export const MATRIX: Record<AppRole, Permission[]> = {
     "receipt:*", "vat:*", "cis:*", "tax:read",
     "recurringInvoice:*", "floorPlan:*",
     "audit:read", "notification:*", "certificate:*", "timeTracking:*",
+    "worker:*",
     "email:test",
     // Visibility — admin sees everything by default
     "dashboard:visibility", "quotations:visibility", "invoices:visibility",
@@ -39,6 +42,7 @@ export const MATRIX: Record<AppRole, Permission[]> = {
     "jobs:visibility", "assets:visibility", "certificates:visibility",
     "cis:visibility", "vat:visibility", "selfAssessment:visibility",
     "clients:visibility", "settings:visibility", "help:visibility",
+    "workers:visibility",
   ],
   member: [
     "quotation:create", "quotation:read", "quotation:update",
@@ -59,6 +63,8 @@ export const MATRIX: Record<AppRole, Permission[]> = {
     "floorPlan:create", "floorPlan:read", "floorPlan:update",
     "certificate:create", "certificate:read", "certificate:update",
     "timeTracking:create", "timeTracking:read", "timeTracking:update",
+    "worker:create", "worker:read", "worker:update", "worker:pay",
+    "workers:visibility",
   ],
 };
 

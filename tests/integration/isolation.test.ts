@@ -24,6 +24,7 @@ let clients: Module<typeof import("@/server/clients")>;
 let quotations: Module<typeof import("@/server/quotations")>;
 let invoices: Module<typeof import("@/server/invoices")>;
 let calendar: Module<typeof import("@/server/calendar")>;
+let workers: Module<typeof import("@/server/workers")>;
 let email: Module<typeof import("@/server/email")>;
 let pdf: Module<typeof import("@/server/pdf")>;
 let seed: Module<typeof import("./helpers/seed")>;
@@ -43,6 +44,7 @@ beforeAll(async () => {
     quotations,
     invoices,
     calendar,
+    workers,
     email,
     pdf,
     seed,
@@ -53,6 +55,7 @@ beforeAll(async () => {
     import("@/server/quotations"),
     import("@/server/invoices"),
     import("@/server/calendar"),
+    import("@/server/workers"),
     import("@/server/email"),
     import("@/server/pdf"),
     import("./helpers/seed"),
@@ -78,12 +81,14 @@ describe("tenant isolation: reads", () => {
     await rejectsWith(pdf.renderQuotePdf(fixtures.ownerA, fixtures.businessA, fixtures.quoteB), 404);
     await rejectsWith(pdf.renderInvoicePdf(fixtures.ownerA, fixtures.businessA, fixtures.invoiceB), 404);
     await rejectsWith(invoices.exportClientData(fixtures.ownerA, fixtures.businessA, fixtures.clientB), 404);
+    await rejectsWith(workers.getWorker(fixtures.businessA, fixtures.workerB), 404);
   });
 
   it("mirrors the boundary in the other direction", async () => {
     await rejectsWith(clients.getClientForOwner(fixtures.businessB, fixtures.clientA), 404);
     await rejectsWith(quotations.getQuoteForOwner(fixtures.ownerB, fixtures.businessB, fixtures.quoteA), 404);
     await rejectsWith(invoices.getInvoiceForOwner(fixtures.ownerB, fixtures.businessB, fixtures.invoiceA), 404);
+    await rejectsWith(workers.getWorker(fixtures.businessB, fixtures.workerA), 404);
   });
 });
 
@@ -134,6 +139,22 @@ describe("tenant isolation: writes", () => {
     expect(events.some((e) => e.kind === "event" && e.id === fixtures.eventB)).toBe(true);
   });
 
+  it("rejects cross-tenant worker mutations and leaves rows untouched", async () => {
+    await rejectsWith(workers.updateWorker(fixtures.businessA, fixtures.workerB, { name: "hacked" }), 404);
+    await rejectsWith(workers.softDeleteWorker(fixtures.businessA, fixtures.workerB), 404);
+    await rejectsWith(
+      workers.createWorkerShift(fixtures.businessA, fixtures.workerB, {
+        date: new Date("2026-10-01T09:00:00.000Z"),
+        hours: 8,
+        ratePence: 2000,
+      }),
+      404,
+    );
+
+    const after = await workers.getWorker(fixtures.businessB, fixtures.workerB);
+    expect(after.name).toBe("Worker B");
+  });
+
   it("rejects cross-tenant email sends (before any SMTP work)", async () => {
     await rejectsWith(email.sendQuoteEmail(fixtures.ownerA, fixtures.businessA, fixtures.quoteB, {}), 404);
     await rejectsWith(email.sendInvoiceEmail(fixtures.ownerA, fixtures.businessA, fixtures.invoiceB, {}), 404);
@@ -170,6 +191,9 @@ describe("tenant isolation: lists", () => {
 
     const events = await calendar.listCalendarItems(fixtures.ownerA, fixtures.businessA, "2026-01-01", "2026-12-31");
     expect(events.filter((e) => e.kind === "event").map((e) => e.id)).toEqual([fixtures.eventA]);
+
+    const workerList = await workers.listWorkers(fixtures.businessA);
+    expect(workerList.map((w) => w.id)).toEqual([fixtures.workerA]);
   });
 });
 

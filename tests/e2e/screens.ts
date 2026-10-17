@@ -16,6 +16,8 @@ export const APP_SCREENS = [
   "/expenses",
   "/mileage",
   "/jobs",
+  "/workers",
+  "/workers/new",
   "/bank-imports",
   "/receipts",
   "/import",

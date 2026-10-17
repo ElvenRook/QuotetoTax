@@ -63,6 +63,7 @@ const ac = createAccessControl({
   // got 403 and members could never be evicted (audit R-02).
   member: ["create", "update", "delete"],
   timeTracking: ["create", "read", "update", "delete"],
+  worker: ["create", "read", "update", "delete", "pay"],
 });
 
 export const roles = {
@@ -88,6 +89,7 @@ export const roles = {
     invitation: ["create", "cancel"],
     member: ["create", "update", "delete"],
     timeTracking: ["create", "read", "update", "delete"],
+    worker: ["create", "read", "update", "delete", "pay"],
   }),
   admin: ac.newRole({
     quotation: ["create", "read", "update", "delete"],
@@ -110,6 +112,7 @@ export const roles = {
     audit: ["read"],
     invitation: ["create", "cancel"],
     timeTracking: ["create", "read", "update", "delete"],
+    worker: ["create", "read", "update", "delete", "pay"],
   }),
   member: ac.newRole({
     quotation: ["create", "read", "update"],
@@ -131,6 +134,7 @@ export const roles = {
     floorPlan: ["create", "read", "update"],
     invitation: [],
     timeTracking: ["create", "read", "update"],
+    worker: ["create", "read", "update", "pay"],
   }),
 };
 

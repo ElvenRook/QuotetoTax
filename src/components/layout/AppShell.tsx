@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, CircleHelp, Wallet, Car, Briefcase, Landmark, Calculator, FileImage, FileSpreadsheet, ClipboardList, Package, Search, Truck, ShoppingCart, Shield, Clock, Database } from "lucide-react";
+import { LayoutDashboard, FileText, ReceiptText, CreditCard, RefreshCw, Users, Settings, CalendarDays, Plus, CircleHelp, Wallet, Car, Briefcase, Landmark, Calculator, FileImage, FileSpreadsheet, ClipboardList, Package, Search, Truck, ShoppingCart, Shield, Clock, Database, HardHat } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { can, toAppRole } from "@/lib/rbac-utils";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -27,6 +27,7 @@ const NAV = [
   { href: "/mileage", label: "Mileage", icon: Car, permission: "mileage:visibility" },
   { href: "/time-tracking", label: "Time Tracking", icon: Clock, permission: "timeTracking:visibility" },
   { href: "/jobs", label: "Jobs", icon: Briefcase, permission: "jobs:visibility" },
+  { href: "/workers", label: "Workers", icon: HardHat, permission: "workers:visibility" },
   { href: "/suppliers", label: "Suppliers", icon: Truck, permission: "jobs:visibility" },
   { href: "/purchase-orders", label: "Purchase Orders", icon: ShoppingCart, permission: "jobs:visibility" },
   { href: "/assets", label: "Assets", icon: Package, permission: "assets:visibility" },

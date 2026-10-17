@@ -136,6 +136,13 @@ test.describe("Accessibility (axe, WCAG 2.2 AA)", () => {
           await expectNoSeriousViolations(page, theme);
         });
 
+        test("workers", async ({ page }) => {
+          test.setTimeout(90_000);
+          await gotoStable(page, "/workers");
+          await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+          await expectNoSeriousViolations(page, theme);
+        });
+
         test("settings", async ({ page }) => {
           test.setTimeout(90_000);
           await gotoStable(page, "/settings");

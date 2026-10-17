@@ -27,6 +27,8 @@ export interface IsolationFixtures {
   eventA: string;
   eventB: string;
   emailRecordA: string;
+  workerA: string;
+  workerB: string;
 }
 
 export async function seedIsolationFixtures(): Promise<IsolationFixtures> {
@@ -139,6 +141,13 @@ export async function seedIsolationFixtures(): Promise<IsolationFixtures> {
     },
   });
 
+  const workerA = await db.worker.create({
+    data: { businessId: businessA.id, name: "Worker A", utr: "1111111111", status: "SELF_EMPLOYED" },
+  });
+  const workerB = await db.worker.create({
+    data: { businessId: businessB.id, name: "Worker B", utr: "2222222222", status: "SELF_EMPLOYED" },
+  });
+
   return {
     ownerA: ownerA.id,
     ownerB: ownerB.id,
@@ -156,5 +165,7 @@ export async function seedIsolationFixtures(): Promise<IsolationFixtures> {
     eventA: eventA.id,
     eventB: eventB.id,
     emailRecordA: emailRecordA.id,
+    workerA: workerA.id,
+    workerB: workerB.id,
   };
 }

@@ -63,10 +63,12 @@ export const RBAC_PRESETS: RbacPreset[] = [
       "selfAssessment:read",
       // Audit trail
       "audit:read",
+      // Workers (read-only — review casual labour costs)
+      "worker:read",
       // Visibility
       "dashboard:visibility", "invoices:visibility", "vat:visibility",
       "cis:visibility", "selfAssessment:visibility", "expenses:visibility",
-      "bank-imports:visibility", "settings:visibility",
+      "bank-imports:visibility", "workers:visibility", "settings:visibility",
     ],
   },
   {
@@ -108,9 +110,12 @@ export const RBAC_PRESETS: RbacPreset[] = [
       "calendar:create", "calendar:read", "calendar:update",
       // Receipts
       "receipt:create", "receipt:read",
+      // Workers (casual labour — log shifts, record payments)
+      "worker:create", "worker:read", "worker:update", "worker:pay",
       // Visibility
       "calendar:visibility", "jobs:visibility", "expenses:visibility",
-      "mileage:visibility", "timeTracking:visibility", "settings:visibility",
+      "mileage:visibility", "timeTracking:visibility", "workers:visibility",
+      "settings:visibility",
     ],
   },
   {

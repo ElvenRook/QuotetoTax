@@ -69,6 +69,10 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     permissions: ["cis:read", "cis:create", "cis:update", "cis:delete"],
   },
   {
+    label: "Workers",
+    permissions: ["worker:create", "worker:read", "worker:update", "worker:delete", "worker:pay"],
+  },
+  {
     label: "Tax & Self Assessment",
     permissions: ["tax:read", "tax:create", "tax:update", "tax:delete"],
   },
@@ -99,6 +103,7 @@ export const VISIBILITY_GROUP: PermissionGroup = {
     "jobs:visibility", "assets:visibility", "certificates:visibility",
     "cis:visibility", "vat:visibility", "selfAssessment:visibility",
     "clients:visibility", "settings:visibility", "help:visibility",
+    "workers:visibility",
   ],
 };
 
