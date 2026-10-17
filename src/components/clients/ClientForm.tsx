@@ -6,7 +6,9 @@ import { Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
+import { AddressLookup, type AddressCandidate } from "@/components/ui/AddressLookup";
 import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
+import { isLikelyPostcode } from "@/lib/distance";
 import type { ClientFormValues } from "@/lib/client-form-values";
 import { useToast } from "@/lib/use-toast";
 import { cn } from "@/lib/cn";
@@ -67,6 +69,44 @@ export function ClientForm({
     });
   }
 
+  /** Autofill address parts from a picked search candidate (nothing saved yet). */
+  function applyAddress(candidate: AddressCandidate) {
+    setForm((f) => ({
+      ...f,
+      addressLine1: candidate.line1 || f.addressLine1,
+      addressLine2: candidate.line2 ?? f.addressLine2,
+      city: candidate.city ?? f.city,
+      county: candidate.county ?? f.county,
+      postcode: candidate.postcode ?? f.postcode,
+    }));
+    toast.success("Address filled in — check it before saving.");
+  }
+
+  /**
+   * Postcode-only convenience: on blur of a valid full postcode, fill empty
+   * city/county/postcode from Postcodes.io. Never overwrites typed values.
+   */
+  async function enrichFromPostcode() {
+    const pc = form.postcode.trim();
+    if (!isLikelyPostcode(pc)) return;
+    if (form.city.trim() && form.county.trim()) return; // nothing to fill
+    try {
+      const data = await clientApi<{ results: AddressCandidate[] }>(
+        `/api/address-search?q=${encodeURIComponent(pc)}`,
+      );
+      const hit = data.results?.[0];
+      if (!hit) return;
+      setForm((f) => ({
+        ...f,
+        city: f.city.trim() ? f.city : (hit.city ?? f.city),
+        county: f.county.trim() ? f.county : (hit.county ?? f.county),
+        postcode: f.postcode.trim() ? f.postcode : (hit.postcode ?? f.postcode),
+      }));
+    } catch {
+      // Non-critical convenience — silent fallback to manual entry
+    }
+  }
+
   async function saveTeamAssignments(clientId: string) {
     try {
       await clientApi(`/api/clients/${clientId}/teams`, {
@@ -122,6 +162,12 @@ export function ClientForm({
       <Field label="Company name" htmlFor="c-company" optional className="sm:col-span-2" error={fieldErr?.companyName?.[0]}>
         <Input id="c-company" invalid={!!fieldErr?.companyName} autoComplete="organization" value={form.companyName} onChange={(e) => set("companyName", e.target.value)} placeholder="Smith Properties Ltd" />
       </Field>
+      <div className="rounded-lg border border-dashed border-slate-200 p-3 dark:border-zinc-700 sm:col-span-2">
+        <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+          Find address (optional)
+        </p>
+        <AddressLookup onSelect={applyAddress} />
+      </div>
       <Field label="Address line 1" htmlFor="c-a1" optional className="sm:col-span-2" error={fieldErr?.addressLine1?.[0]}>
         <Input id="c-a1" invalid={!!fieldErr?.addressLine1} autoComplete="address-line1" value={form.addressLine1} onChange={(e) => set("addressLine1", e.target.value)} placeholder="14 Rosewood Avenue" />
       </Field>
@@ -135,7 +181,7 @@ export function ClientForm({
         <Input id="c-county" invalid={!!fieldErr?.county} autoComplete="address-level1" value={form.county} onChange={(e) => set("county", e.target.value)} placeholder="Somerset" />
       </Field>
       <Field label="Postcode" htmlFor="c-pc" optional error={fieldErr?.postcode?.[0]}>
-        <Input id="c-pc" invalid={!!fieldErr?.postcode} autoComplete="postal-code" value={form.postcode} onChange={(e) => set("postcode", e.target.value)} placeholder="BS1 4DJ" />
+        <Input id="c-pc" invalid={!!fieldErr?.postcode} autoComplete="postal-code" value={form.postcode} onChange={(e) => set("postcode", e.target.value)} onBlur={() => void enrichFromPostcode()} placeholder="BS1 4DJ" />
       </Field>
       <Field label="Phone" htmlFor="c-phone" optional error={fieldErr?.phone?.[0]}>
         <Input id="c-phone" invalid={!!fieldErr?.phone} type="tel" autoComplete="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="0117 496 0000" />
