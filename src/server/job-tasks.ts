@@ -5,9 +5,16 @@ import { ApiError } from "@/server/errors";
 import {
   canTransitionTask,
   compareTasks,
+  templateToTaskDrafts,
   type JobTaskPriority,
   type JobTaskStatus,
 } from "@/lib/job-pm";
+import {
+  SNAG_TEMPLATE,
+  checklistTemplateById,
+  matchTemplatesForTrade,
+  parseChecklistTemplates,
+} from "@/lib/checklist-templates";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -22,6 +29,8 @@ export interface JobTaskDto {
   priority: JobTaskPriority;
   dueAt: string | null;
   position: number;
+  checklistName: string | null;
+  checklistTemplateId: string | null;
   assigneeId: string | null;
   assigneeName: string | null;
   completedAt: string | null;
@@ -65,6 +74,8 @@ interface TaskRow {
   priority: JobTaskPriority;
   dueAt: Date | null;
   position: number;
+  checklistName: string | null;
+  checklistTemplateId: string | null;
   assigneeId: string | null;
   assignee: { name: string | null } | null;
   completedAt: Date | null;
@@ -83,6 +94,8 @@ function serializeTask(t: TaskRow): JobTaskDto {
     priority: t.priority,
     dueAt: t.dueAt?.toISOString() ?? null,
     position: t.position,
+    checklistName: t.checklistName,
+    checklistTemplateId: t.checklistTemplateId,
     assigneeId: t.assigneeId,
     assigneeName: t.assignee?.name || null,
     completedAt: t.completedAt?.toISOString() ?? null,
@@ -135,6 +148,8 @@ const TASK_SELECT = {
   priority: true,
   dueAt: true,
   position: true,
+  checklistName: true,
+  checklistTemplateId: true,
   assigneeId: true,
   assignee: { select: { name: true } },
   completedAt: true,
@@ -236,6 +251,7 @@ export interface JobTaskCreateInput {
   priority?: JobTaskPriority;
   dueAt?: Date | null;
   assigneeId?: string | null;
+  checklistName?: string | null;
 }
 
 export interface JobTaskUpdateInput {
@@ -282,6 +298,7 @@ export async function createJobTask(
       description: input.description?.trim() || null,
       priority: input.priority ?? "NORMAL",
       dueAt: input.dueAt ?? null,
+      checklistName: input.checklistName?.trim() || null,
       assigneeId: input.assigneeId ?? null,
       position: (maxPos._max.position ?? -1) + 1,
     },
@@ -386,6 +403,206 @@ export async function deleteJobTask(businessId: string, taskId: string, actorId:
     actorId,
     metadata: { taskId, title: existing.title },
   });
+}
+
+// ---------------------------------------------------------------------------
+// PM-2 checklists
+// ---------------------------------------------------------------------------
+
+export interface ChecklistSpawnInput {
+  name: string;
+  templateId?: string;
+  items?: Array<{ title: string; description?: string | null }>;
+}
+
+export interface ChecklistPickerDto {
+  templates: Array<{ id: string; name: string; tradeType: string | null; itemCount: number }>;
+  tradeType: string | null;
+  lineItemCount: number;
+}
+
+/** Resolve template items — supports the built-in snag list and settings templates. */
+async function resolveTemplateDrafts(
+  businessId: string,
+  templateId: string,
+): Promise<Array<{ title: string; description: string | null }>> {
+  if (templateId === SNAG_TEMPLATE.id) {
+    return templateToTaskDrafts(SNAG_TEMPLATE.items);
+  }
+  const settings = await db.businessSettings.findUnique({
+    where: { businessId },
+    select: { checklistTemplatesJson: true },
+  });
+  const template = checklistTemplateById(
+    parseChecklistTemplates(settings?.checklistTemplatesJson),
+    templateId,
+  );
+  if (!template) throw new ApiError("Checklist template not found", 404);
+  return templateToTaskDrafts(template.items);
+}
+
+/**
+ * Spawn a checklist onto a job: one JobTask per item, sequential positions,
+ * one TASK_CREATED activity row per item (checklist name in metadata).
+ * Explicit `items` win over `templateId` resolution.
+ */
+export async function createChecklist(
+  businessId: string,
+  jobId: string,
+  actorId: string,
+  input: ChecklistSpawnInput,
+): Promise<JobTaskDto[]> {
+  const job = await assertJob(businessId, jobId);
+  const name = input.name.trim();
+  if (!name) throw new ApiError("Checklist name is required", 400);
+
+  const drafts = input.items?.length
+    ? templateToTaskDrafts(input.items)
+    : input.templateId
+      ? await resolveTemplateDrafts(businessId, input.templateId)
+      : [];
+  if (drafts.length === 0) throw new ApiError("Checklist has no items", 400);
+
+  const maxPos = await db.jobTask.aggregate({
+    where: { jobId, businessId },
+    _max: { position: true },
+  });
+  let position = (maxPos._max.position ?? -1) + 1;
+
+  const created: JobTaskDto[] = [];
+  for (const draft of drafts) {
+    const row = await db.jobTask.create({
+      data: {
+        businessId,
+        organizationId: job.organizationId,
+        jobId,
+        title: draft.title,
+        description: draft.description,
+        priority: "NORMAL",
+        checklistName: name,
+        checklistTemplateId: input.templateId ?? null,
+        position: position++,
+      },
+      select: TASK_SELECT,
+    });
+    await recordJobActivity({
+      businessId,
+      organizationId: job.organizationId,
+      jobId,
+      type: "TASK_CREATED",
+      actorId,
+      metadata: { taskId: row.id, title: row.title, checklistName: name },
+    });
+    created.push(serializeTask(row));
+  }
+  return created;
+}
+
+/**
+ * Spawn a checklist from the job's parent quotation confirmed line items —
+ * one task per line item (description → title), ordered by sortOrder.
+ */
+export async function spawnChecklistFromLineItems(
+  businessId: string,
+  jobId: string,
+  actorId: string,
+  name?: string,
+): Promise<JobTaskDto[]> {
+  const job = await db.jobCosting.findFirst({
+    where: { id: jobId, businessId },
+    select: {
+      id: true,
+      organizationId: true,
+      quotation: {
+        select: {
+          lineItems: {
+            where: { isConfirmed: true },
+            orderBy: { sortOrder: "asc" },
+            select: { description: true, attributesJson: true },
+          },
+        },
+      },
+    },
+  });
+  if (!job) throw new ApiError("Job not found", 404);
+
+  const items = job.quotation.lineItems
+    .map((li) => ({ title: li.description.trim() }))
+    .filter((i) => i.title.length > 0);
+  if (items.length === 0) {
+    throw new ApiError("This job's quotation has no confirmed line items to spawn", 400);
+  }
+
+  return createChecklist(businessId, jobId, actorId, {
+    name: (name?.trim() || "Quote scope").slice(0, 120),
+    items,
+  });
+}
+
+/** Delete many tasks in one job — every id must belong to the job or 404. */
+export async function deleteJobTasks(
+  businessId: string,
+  jobId: string,
+  actorId: string,
+  taskIds: string[],
+): Promise<{ deleted: number }> {
+  const job = await assertJob(businessId, jobId);
+  const rows = await db.jobTask.findMany({
+    where: { id: { in: taskIds }, jobId, businessId },
+    select: { id: true, title: true },
+  });
+  if (rows.length !== new Set(taskIds).size) {
+    throw new ApiError("One or more tasks not found", 404);
+  }
+  await db.jobTask.deleteMany({ where: { id: { in: rows.map((r) => r.id) }, jobId, businessId } });
+  for (const row of rows) {
+    await recordJobActivity({
+      businessId,
+      organizationId: job.organizationId,
+      jobId,
+      type: "TASK_DELETED",
+      actorId,
+      metadata: { taskId: row.id, title: row.title },
+    });
+  }
+  return { deleted: rows.length };
+}
+
+/** Data for the job-detail "Add checklist" picker: trade-sorted templates + line-item count. */
+export async function getChecklistPickerData(
+  businessId: string,
+  jobId: string,
+): Promise<ChecklistPickerDto> {
+  const job = await db.jobCosting.findFirst({
+    where: { id: jobId, businessId },
+    select: {
+      quotation: {
+        select: {
+          tradeType: true,
+          lineItems: { where: { isConfirmed: true }, select: { id: true } },
+        },
+      },
+    },
+  });
+  if (!job) throw new ApiError("Job not found", 404);
+
+  const settings = await db.businessSettings.findUnique({
+    where: { businessId },
+    select: { checklistTemplatesJson: true },
+  });
+  const saved = parseChecklistTemplates(settings?.checklistTemplatesJson);
+  const all = matchTemplatesForTrade([SNAG_TEMPLATE, ...saved], job.quotation.tradeType);
+
+  return {
+    templates: all.map((t) => ({
+      id: t.id,
+      name: t.name,
+      tradeType: t.tradeType ?? null,
+      itemCount: t.items.length,
+    })),
+    tradeType: job.quotation.tradeType ?? null,
+    lineItemCount: job.quotation.lineItems.length,
+  };
 }
 
 // ---------------------------------------------------------------------------

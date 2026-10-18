@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   canTransitionTask,
   compareTasks,
+  groupTasksByChecklist,
   isTaskOverdue,
   progressSummary,
   taskSortKey,
+  templateToTaskDrafts,
   JOB_TASK_PRIORITIES,
   JOB_TASK_STATUSES,
   type TaskSortable,
@@ -132,5 +134,64 @@ describe("isTaskOverdue", () => {
 
   it("treats an unparseable due date as not overdue", () => {
     expect(isTaskOverdue({ status: "OPEN", dueAt: "not-a-date" }, now)).toBe(false);
+  });
+});
+
+describe("groupTasksByChecklist", () => {
+  type G = TaskSortable & { checklistName: string | null };
+  const t = (checklistName: string | null, overrides: Partial<G> = {}): G => ({
+    checklistName,
+    status: "OPEN",
+    priority: "NORMAL",
+    dueAt: null,
+    position: 0,
+    createdAt: "2026-10-01T09:00:00.000Z",
+    ...overrides,
+  });
+
+  it("orders named groups alphabetically with ungrouped tasks last", () => {
+    const groups = groupTasksByChecklist([
+      t(null, { position: 0 }),
+      t("Snag list", { position: 1 }),
+      t("First fix", { position: 2 }),
+    ]);
+    expect(groups.map((g) => g.name)).toEqual(["First fix", "Snag list", null]);
+  });
+
+  it("sorts tasks inside each group with compareTasks and summarises progress", () => {
+    const done = t("Wiring", { status: "DONE", priority: "HIGH", position: 1 });
+    const openHigh = t("Wiring", { status: "OPEN", priority: "HIGH", position: 0 });
+    const [group] = groupTasksByChecklist([done, openHigh]);
+    expect(group!.tasks).toEqual([openHigh, done]);
+    expect(group!.progress).toEqual({ total: 2, done: 1, open: 1, pctBp: 5000 });
+  });
+
+  it("treats blank checklist names as ungrouped", () => {
+    const groups = groupTasksByChecklist([t("   ")]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]!.name).toBeNull();
+  });
+
+  it("returns an empty array for no tasks", () => {
+    expect(groupTasksByChecklist([])).toEqual([]);
+  });
+});
+
+describe("templateToTaskDrafts", () => {
+  it("trims titles, keeps optional descriptions, and drops empty titles", () => {
+    const drafts = templateToTaskDrafts([
+      { title: "  Survey  ", description: " note " },
+      { title: "Flush", description: null },
+      { title: "   " },
+    ]);
+    expect(drafts).toEqual([
+      { title: "Survey", description: "note" },
+      { title: "Flush", description: null },
+    ]);
+  });
+
+  it("caps at 100 drafts", () => {
+    const many = Array.from({ length: 120 }, (_, i) => ({ title: `Item ${i}` }));
+    expect(templateToTaskDrafts(many)).toHaveLength(100);
   });
 });

@@ -37,6 +37,7 @@ const ACTION_TO_TYPE: Record<AiAction, AiGenerationType> = {
   draftInvoice: "DRAFT_INVOICE",
   draftChaser: "DRAFT_CHASER",
   summarizeReceivables: "SUMMARIZE_RECEIVABLES",
+  generateChecklist: "GENERATE_CHECKLIST",
 };
 
 export function aiTypeForAction(action: AiAction): AiGenerationType {
@@ -64,6 +65,7 @@ const ACTION_TO_PERMISSION: Record<AiAction, string> = {
   draftInvoice: "invoice:read",
   draftChaser: "invoice:read",
   summarizeReceivables: "invoice:read",
+  generateChecklist: "job:update",
 };
 
 export function aiPermissionForAction(action: AiAction): string {
@@ -82,6 +84,7 @@ const TYPE_LABEL: Record<AiAction, string> = {
   draftInvoice: "a draft invoice",
   draftChaser: "a payment chaser email",
   summarizeReceivables: "a receivables summary",
+  generateChecklist: "a job checklist draft",
 };
 
 const SYSTEM_PROMPT = `You are a quotation assistant for UK trade businesses (electricians, plumbers, builders, etc).

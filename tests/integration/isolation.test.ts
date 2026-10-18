@@ -392,4 +392,52 @@ describe("tenant isolation: job tasks + activity", () => {
     const bFeed = await jobTasks.listJobActivity(fixtures.businessB, fixtures.jobB);
     expect(bFeed.every((e) => e.jobId === fixtures.jobB)).toBe(true);
   });
+
+  it("rejects cross-tenant checklist spawns and picker reads with 404", async () => {
+    await rejectsWith(
+      jobTasks.createChecklist(fixtures.businessB, fixtures.jobA, fixtures.ownerB, {
+        name: "Hacked list",
+        items: [{ title: "sneak" }],
+      }),
+      404,
+    );
+    await rejectsWith(
+      jobTasks.spawnChecklistFromLineItems(fixtures.businessB, fixtures.jobA, fixtures.ownerB),
+      404,
+    );
+    await rejectsWith(jobTasks.getChecklistPickerData(fixtures.businessB, fixtures.jobA), 404);
+    await rejectsWith(jobTasks.getChecklistPickerData(fixtures.businessA, fixtures.jobB), 404);
+
+    const rows = await db.jobTask.findMany({ where: { checklistName: "Hacked list" } });
+    expect(rows).toHaveLength(0);
+  });
+
+  it("spawns own checklists with checklistName and rejects foreign batch deletes", async () => {
+    // Quote-scope spawn on B's own job (fixture quotes have confirmed line items).
+    const scopeTasks = await jobTasks.spawnChecklistFromLineItems(fixtures.businessB, fixtures.jobB, fixtures.ownerB);
+    expect(scopeTasks.length).toBeGreaterThan(0);
+    expect(scopeTasks[0]!.checklistName).toBe("Quote scope");
+    expect(scopeTasks[0]!.jobId).toBe(fixtures.jobB);
+
+    const snagTasks = await jobTasks.createChecklist(fixtures.businessB, fixtures.jobB, fixtures.ownerB, {
+      name: "Snag list",
+      items: [{ title: "Paint touch-up" }, { title: "Door adjustment" }],
+    });
+    expect(snagTasks).toHaveLength(2);
+    expect(snagTasks.every((t) => t.checklistName === "Snag list")).toBe(true);
+
+    const ids = [...scopeTasks, ...snagTasks].map((t) => t.id);
+    // A cannot batch-delete B's tasks — via B's job (cross-tenant) or A's job (wrong-job ids).
+    await rejectsWith(jobTasks.deleteJobTasks(fixtures.businessA, fixtures.jobB, fixtures.ownerA, ids), 404);
+    await rejectsWith(jobTasks.deleteJobTasks(fixtures.businessA, fixtures.jobA, fixtures.ownerA, ids), 404);
+
+    const after = await db.jobTask.findMany({ where: { id: { in: ids } } });
+    expect(after).toHaveLength(ids.length);
+
+    // The owner can batch-delete their own checklist.
+    const result = await jobTasks.deleteJobTasks(fixtures.businessB, fixtures.jobB, fixtures.ownerB, ids);
+    expect(result.deleted).toBe(ids.length);
+    const gone = await db.jobTask.findMany({ where: { id: { in: ids } } });
+    expect(gone).toHaveLength(0);
+  });
 });

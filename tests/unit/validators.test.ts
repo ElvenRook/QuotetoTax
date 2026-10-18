@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { optionalText, optionalEmail, clientSchema, quotationPatchSchema, invoicePatchSchema, lineItemsSchema } from "@/lib/validators";
+import {
+  optionalText,
+  optionalEmail,
+  clientSchema,
+  quotationPatchSchema,
+  invoicePatchSchema,
+  lineItemsSchema,
+  jobTaskCreateSchema,
+  jobChecklistSpawnSchema,
+  jobChecklistFromLineItemsSchema,
+  taskBatchDeleteSchema,
+  checklistTemplatesSchema,
+} from "@/lib/validators";
 
 describe("optionalText", () => {
   it("accepts a normal string and trims it", () => {
@@ -191,5 +203,47 @@ describe("lineItemsSchema categories", () => {
 
   it("still rejects unknown categories", () => {
     expect(lineItemsSchema.safeParse([{ ...base, category: "FUEL" }]).success).toBe(false);
+  });
+});
+
+describe("PM-2 checklist validators", () => {
+  it("accepts a checklistName on jobTaskCreateSchema and allows null", () => {
+    expect(jobTaskCreateSchema.safeParse({ title: "x", checklistName: "First fix" }).success).toBe(true);
+    expect(jobTaskCreateSchema.safeParse({ title: "x", checklistName: null }).success).toBe(true);
+    expect(jobTaskCreateSchema.safeParse({ title: "x", checklistName: "" }).success).toBe(false);
+    expect(jobTaskCreateSchema.safeParse({ title: "x", checklistName: "n".repeat(121) }).success).toBe(false);
+  });
+
+  it("requires a templateId or items to spawn a checklist", () => {
+    expect(jobChecklistSpawnSchema.safeParse({ name: "Snag list" }).success).toBe(false);
+    expect(jobChecklistSpawnSchema.safeParse({ name: "Snag list", templateId: "snag" }).success).toBe(true);
+    expect(
+      jobChecklistSpawnSchema.safeParse({ name: "Quote scope", items: [{ title: "Survey" }] }).success,
+    ).toBe(true);
+    expect(
+      jobChecklistSpawnSchema.safeParse({ name: "Quote scope", items: [{ title: "" }] }).success,
+    ).toBe(false);
+  });
+
+  it("defaults the from-line-items name to optional", () => {
+    expect(jobChecklistFromLineItemsSchema.safeParse({}).success).toBe(true);
+    expect(jobChecklistFromLineItemsSchema.safeParse({ name: "Quote scope" }).success).toBe(true);
+    expect(jobChecklistFromLineItemsSchema.safeParse({ name: "" }).success).toBe(false);
+  });
+
+  it("bounds batch-delete ids", () => {
+    expect(taskBatchDeleteSchema.safeParse({ taskIds: [] }).success).toBe(false);
+    expect(taskBatchDeleteSchema.safeParse({ taskIds: ["a"] }).success).toBe(true);
+    expect(taskBatchDeleteSchema.safeParse({ taskIds: Array.from({ length: 201 }, (_, i) => `t${i}`) }).success).toBe(false);
+  });
+
+  it("caps saved checklist templates at 50", () => {
+    const one = { id: "a", name: "A", items: [{ title: "x" }] };
+    expect(checklistTemplatesSchema.safeParse([]).success).toBe(true);
+    expect(checklistTemplatesSchema.safeParse([one]).success).toBe(true);
+    expect(
+      checklistTemplatesSchema.safeParse(Array.from({ length: 51 }, (_, i) => ({ ...one, id: `t${i}`, name: `T${i}` })))
+        .success,
+    ).toBe(false);
   });
 });

@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { toE164 } from "@/lib/phone";
 import { JOB_TASK_PRIORITIES } from "@/lib/job-pm";
+import {
+  MAX_CHECKLIST_NAME,
+  MAX_CHECKLIST_TEMPLATES,
+  MAX_TEMPLATE_ITEMS,
+} from "@/lib/checklist-templates";
 
 // ---------------------------------------------------------------------------
 // Shared request schemas — all server routes validate against these.
@@ -660,6 +665,8 @@ export const jobTaskCreateSchema = z.object({
   priority: z.enum(JOB_TASK_PRIORITIES).optional(),
   dueAt: z.coerce.date().nullable().optional(),
   assigneeId: z.string().trim().min(1).max(64).nullable().optional(),
+  /** PM-2: group the task into a named checklist (null/absent = free task). */
+  checklistName: z.string().trim().min(1).max(MAX_CHECKLIST_NAME).nullable().optional(),
 });
 
 export const jobTaskUpdateSchema = jobTaskCreateSchema
@@ -671,3 +678,45 @@ export const jobTaskUpdateSchema = jobTaskCreateSchema
 export const jobNoteSchema = z.object({
   body: z.string().trim().min(1).max(2000),
 });
+
+// ---------------------------------------------------------------------------
+// PM-2 checklists
+// ---------------------------------------------------------------------------
+
+export const checklistItemInputSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(1000).nullable().optional(),
+});
+
+/** Spawn a checklist onto a job: raw items, or a saved template id (or both — items win). */
+export const jobChecklistSpawnSchema = z
+  .object({
+    name: z.string().trim().min(1).max(MAX_CHECKLIST_NAME),
+    templateId: z.string().trim().min(1).max(64).optional(),
+    items: z.array(checklistItemInputSchema).min(1).max(100).optional(),
+  })
+  .refine((v) => Boolean(v.templateId) || Boolean(v.items?.length), {
+    message: "Provide a templateId or at least one item",
+  });
+
+export const jobChecklistFromLineItemsSchema = z.object({
+  name: z.string().trim().min(1).max(MAX_CHECKLIST_NAME).optional(),
+});
+
+export const taskBatchDeleteSchema = z.object({
+  taskIds: z.array(z.string().trim().min(1).max(64)).min(1).max(200),
+});
+
+export const checklistItemTemplateSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(1000).nullable().optional(),
+});
+
+export const checklistTemplateSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  name: z.string().trim().min(1).max(MAX_CHECKLIST_NAME),
+  tradeType: z.string().trim().max(120).nullable().optional(),
+  items: z.array(checklistItemTemplateSchema).max(MAX_TEMPLATE_ITEMS),
+});
+
+export const checklistTemplatesSchema = z.array(checklistTemplateSchema).max(MAX_CHECKLIST_TEMPLATES);

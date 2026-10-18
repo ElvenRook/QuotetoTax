@@ -92,6 +92,9 @@ export function runOfflineAction<A extends AiAction>(
     case "summarizeReceivables":
       output = summarizeReceivables(input);
       break;
+    case "generateChecklist":
+      output = draftChecklist(brief, title, description);
+      break;
     default:
       throw new AiValidationError(undefined, `Offline AI does not support action "${action}".`);
   }
@@ -563,6 +566,132 @@ function draftChaser(input: Record<string, unknown>): AiOutput<"draftChaser"> {
     message,
     urgency,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Checklist drafts (offline starter)
+// ---------------------------------------------------------------------------
+
+/** Trade-flavoured checklist bases (pre-start → on-site → completion). */
+const CHECKLIST_BASES: Record<Trade, string[]> = {
+  boiler: [
+    "Survey system, record model/serial and condition of existing pipework",
+    "Isolate gas and power; flush and drain system",
+    "Remove old boiler, flue and obsolete controls",
+    "Install new boiler, flue and condensate to manufacturer instructions",
+    "Flush system, fit magnetic filter and add inhibitor",
+    "Commission and test; record benchmark and gas safe notification",
+    "Complete Building Regulations notification where required",
+    "Demonstrate controls to the customer and hand over documentation",
+  ],
+  electrical: [
+    "Isolate supply and prove dead at the consumer unit",
+    "Survey existing installation and note any defects",
+    "Install / alter circuits and accessories to BS 7671",
+    "Install and label the consumer unit (if in scope)",
+    "Test and inspect: continuity, insulation resistance, polarity, earth loop, RCD",
+    "Complete and issue the EIC / minor works certificate",
+    "Notify Building Control (Part P) where required",
+    "Hand over certificates and demonstrate operation",
+  ],
+  plumbing: [
+    "Shut off and isolate water supply; drain down as required",
+    "Protect floors, furniture and access routes",
+    "First fix: pipework, valves and connections",
+    "Pressure test and record results",
+    "Second fix: fittings, sanitaryware and connections",
+    "Commission and check for leaks under full flow",
+    "Making good: plaster / sealant as required",
+    "Leave site clean and tidy; hand over to customer",
+  ],
+  roof: [
+    "Confirm access and scaffold / ladder arrangement",
+    "Strip existing roof covering and inspect structure",
+    "Replace any damaged battens or felt",
+    "Tile / slate to match existing; cut and fit around fittings",
+    "Leadwork to abutments, valleys and flashings",
+    "Clear gutters and downpipes; check flow",
+    "Remove all waste and leave site tidy",
+    "Photograph completed work for the job record",
+  ],
+  paint: [
+    "Protect furniture, floors and fittings with dust sheets",
+    "Prepare surfaces: fill, sand and caulk as required",
+    "Apply primer / mist coat where needed",
+    "Apply two coats of finish to walls and ceilings",
+    "Cut in edges and apply finish to woodwork",
+    "Remove masking, clean edges and touch up defects",
+    "Remove protection and leave property clean and tidy",
+    "Walk through with the customer for snagging",
+  ],
+  build: [
+    "Survey and set out; confirm dimensions with the customer",
+    "Strip out and remove waste to skip",
+    "Groundworks / foundations (if in scope)",
+    "Structural works: walls, lintels, beams",
+    "First fix services: electrical and plumbing routes",
+    "Plasterboard and skim; make good openings",
+    "Second fix and finishes",
+    "Snagging, completion certificate and site handover",
+  ],
+  garden: [
+    "Clear the site: waste, old materials and greenery",
+    "Set out levels and boundaries with the customer",
+    "Groundworks: dig, level and prepare base",
+    "Install features (patio, fence, deck, shed) per the quote",
+    "Check drainage falls and run-off",
+    "Turf, planting and top dressing (if in scope)",
+    "Clear all waste; leave the garden tidy",
+    "Walk through with the customer",
+  ],
+  general: [
+    "Confirm scope, access and working hours with the customer",
+    "Survey site and note any constraints or defects",
+    "Prepare and protect the work area",
+    "Carry out the works to the agreed specification",
+    "Quality check against the quotation scope",
+    "Walk through with the customer and record any snags",
+    "Leave the site clean and tidy; remove all waste",
+    "Photograph completed work for the job record",
+  ],
+};
+
+function draftChecklist(
+  brief: QuoteBrief,
+  title: string,
+  description: string,
+): AiOutput<"generateChecklist"> {
+  const trades = detectTrades(`${brief.title ?? ""} ${description ?? ""}`);
+  const primary = trades[0];
+  const base = CHECKLIST_BASES[primary] ?? CHECKLIST_BASES.general;
+
+  const items: Array<{ title: string; description?: string | null }> = [];
+  const seen = new Set<string>();
+  const push = (t: string) => {
+    const key = t.toLowerCase();
+    if (seen.has(key) || items.length >= 50) return;
+    seen.add(key);
+    items.push({ title: t });
+  };
+
+  for (const t of base) push(t);
+  for (const li of brief.lineItems ?? []) {
+    const d = li.description?.trim();
+    if (d) push(`Complete: ${d}`);
+  }
+
+  const tradeLabel: Record<Trade, string> = {
+    boiler: "Heating",
+    electrical: "Electrical",
+    plumbing: "Plumbing",
+    roof: "Roofing",
+    paint: "Decoration",
+    build: "Building",
+    garden: "Garden",
+    general: "",
+  };
+  const name = tradeLabel[primary] ? `${tradeLabel[primary]} checklist` : title.trim() || "Job checklist";
+  return { name: name.slice(0, 120), items };
 }
 
 function summarizeReceivables(input: Record<string, unknown>): AiOutput<"summarizeReceivables"> {

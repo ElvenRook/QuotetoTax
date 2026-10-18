@@ -147,7 +147,23 @@
 - [x] **UI:** Tasks card (progress strip, add form with priority/due/assignee, toggle/delete) + activity feed (note composer, typed timeline) on job detail; job `<Select>` on worker shift form + job link on shift rows
 - [x] **RBAC:** reused existing `job:read`/`job:update` (no new resource; member preset already has them)
 - [x] **Tests:** `tests/unit/job-pm.test.ts`; job-task/activity rows added to the tenant-isolation suite (cross-tenant job/task/note/assignee all 404)
-- **Deferred (designed, not built):** change orders (scoped variations on a job — separate PM-2 proposal), task comments/attachments, task ordering drag-drop, notifications on assign
+- **Deferred (designed, not built):** task comments/attachments, task ordering drag-drop, notifications on assign
+
+**Gate:** `lint → typecheck → test → build`.
+
+---
+
+## Phase F.2 — Job Checklists & Templates (PM-2) ✅ shipped Oct 2026
+
+**Goal:** Group job tasks into named checklists, spawn them from reusable per-business templates (or the quotation's confirmed line items), keep a snag list, and draft checklists with the AI assistant (draft-only, always reviewable). Still no new models — a checklist is a group of `JobTask`s sharing a `checklistName`.
+
+- [x] **Schema:** `JobTask` += `checklistName`/`checklistTemplateId` (soft ref, no FK) + `@@index([jobId, checklistName])`; `BusinessSettings.checklistTemplatesJson`; `AiGenerationType.GENERATE_CHECKLIST`; migration `20261018130000_job_checklists`
+- [x] **Domain logic:** `src/lib/checklist-templates.ts` (JSON shape, caps 50×100, built-in snag list, trade-sorted matching) + `groupTasksByChecklist`/`templateToTaskDrafts` in `src/lib/job-pm.ts`
+- [x] **DAO:** `createChecklist` (transactional positions + per-item activity), `spawnChecklistFromLineItems` (confirmed quote lines → "Quote scope"), `deleteJobTasks` (batch, every id must belong to the job), `getChecklistPickerData` — all tenant-scoped 404
+- [x] **API:** `GET/POST /api/jobs/[id]/checklists`, `POST …/checklists/from-line-items`, `POST …/tasks/batch-delete`; settings PATCH whitelist += `checklistTemplatesJson`
+- [x] **AI edge:** `generateChecklist` action (schema + service maps + permission `job:update` + offline trade-aware draft) via the existing generic `/api/ai` route — never auto-persisted; preview dialog is editable before spawn
+- [x] **UI:** grouped task rendering with per-group progress strips + checklist delete; "Add checklist" panel (template picker, from-quote-scope, draft with AI) on job detail; Settings → Job checklists template editor
+- [x] **Tests:** unit (grouping, templates, validators, offline AI draft) + isolation (cross-tenant spawn/batch-delete)
 
 **Gate:** `lint → typecheck → test → build`.
 
@@ -221,6 +237,11 @@
 - Files: `prisma/schema.prisma` (JobTask/JobActivity), `prisma/migrations/20261018*`, `src/lib/job-pm.ts`, `src/server/job-tasks.ts`, `src/app/api/jobs/[id]/{tasks,activity}/**`, `src/components/jobs/{JobTasksCard,JobActivityFeed,job-pm-ui}.tsx`, `src/components/workers/WorkerDetail.tsx`, hooks in `src/server/job-costing.ts`
 - Isolation suite extended (cross-tenant job/task/note/assignee 404s); change orders designed-but-deferred (PM-2)
 
+### Session 5 — Job Checklists & Templates PM-2 (Oct 2026) ✅
+- Shipped Phase F.2: grouped `JobTask` checklists (`checklistName` + soft `checklistTemplateId`, no new models), reusable per-business templates in `BusinessSettings.checklistTemplatesJson` (caps 50×100, built-in snag list, trade-sorted picker), spawn from template / confirmed quote line items ("Quote scope") / batch delete, `generateChecklist` AI action on the generic `/api/ai` route with an editable draft-preview dialog (never auto-applied), grouped task UI with per-group progress + Settings → Job checklists editor
+- Files: `prisma/schema.prisma` + `prisma/migrations/20261018130000_job_checklists`, `src/lib/checklist-templates.ts`, `src/lib/job-pm.ts`, `src/lib/validators.ts`, `src/server/job-tasks.ts`, `src/server/businesses.ts` (settings whitelist), `src/server/ai/{schemas,service,offline}.ts`, `src/app/api/jobs/[id]/{checklists,checklists/from-line-items,tasks/batch-delete}/**`, `src/components/jobs/{JobTasksCard,ChecklistDraftDialog,job-pm-ui}.tsx`, `src/components/jobs/JobDetailPage.tsx`, `src/components/settings/{Settings,ChecklistTemplatesSection}.tsx`
+- Corrected PM numbering: checklists = PM-2 (this session); change orders = PM-3 (parked, designed)
+
 ---
 
-*Last updated: October 2026 — Job Project Management shipped (Session 4)*
+*Last updated: October 2026 — Job Checklists & Templates shipped (Session 5)*

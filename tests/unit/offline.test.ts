@@ -124,3 +124,45 @@ describe("offline AI — keyless starter generator", () => {
     expect(withAttrs[0].attributes?.[0].label).toBeTruthy();
   });
 });
+
+describe("offline AI — generateChecklist", () => {
+  it("produces a schema-valid trade-flavoured checklist draft", () => {
+    const { output, raw } = runOfflineAction("generateChecklist", boilerBrief, {});
+    expect(AI_SCHEMAS.generateChecklist.safeParse(output).success).toBe(true);
+    expect(typeof raw).toBe("string");
+
+    const draft = output as { name: string; items: Array<{ title: string }> };
+    expect(draft.name).toBe("Heating checklist");
+    expect(draft.items.length).toBeGreaterThan(0);
+    expect(draft.items.some((i) => /gas safe|commission/i.test(i.title))).toBe(true);
+    expect(draft.items.every((i) => i.title.trim().length > 0)).toBe(true);
+  });
+
+  it("appends confirmed line items from the brief and caps the list at 50", () => {
+    const lineItems = Array.from({ length: 60 }, (_, i) => ({
+      description: `Scope item ${i}`,
+      category: "LABOUR",
+      quantity: 1,
+      unit: "no.",
+      unitCostPence: null,
+    }));
+    const { output } = runOfflineAction("generateChecklist", { ...boilerBrief, lineItems }, {});
+    const draft = output as { items: Array<{ title: string }> };
+    expect(draft.items).toHaveLength(50);
+    expect(draft.items.some((i) => i.title.startsWith("Complete: Scope item"))).toBe(true);
+  });
+
+  it("drafts electrical content for an electrical brief", () => {
+    const { output } = runOfflineAction("generateChecklist", { description: "Consumer unit replacement and EICR testing." }, {});
+    const draft = output as { name: string; items: Array<{ title: string }> };
+    expect(draft.name).toBe("Electrical checklist");
+    expect(draft.items.some((i) => /BS 7671|EIC/i.test(i.title))).toBe(true);
+  });
+
+  it("falls back to a general checklist for an empty brief", () => {
+    const { output } = runOfflineAction("generateChecklist", {}, {});
+    expect(AI_SCHEMAS.generateChecklist.safeParse(output).success).toBe(true);
+    const draft = output as { items: Array<{ title: string }> };
+    expect(draft.items.length).toBeGreaterThan(0);
+  });
+});

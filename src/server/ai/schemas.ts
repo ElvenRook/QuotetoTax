@@ -179,6 +179,21 @@ export const aiSummarizeReceivablesSchema = z.object({
   summary: z.string().trim().min(1).max(2000),
 });
 
+/** A single drafted checklist item. */
+export const aiChecklistItemSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(1000).nullish(),
+});
+
+/**
+ * Draft job checklist from the quote scope — never applied without review.
+ * The client shows this as an editable preview before spawning tasks.
+ */
+export const aiChecklistDraftSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  items: z.array(aiChecklistItemSchema).min(1).max(50),
+});
+
 /** Receipt OCR extraction — vendor, date, line items, VAT, total. */
 export const aiReceiptOcrSchema = z.object({
   vendorName: z.string().trim().min(1).max(200).nullish(),
@@ -211,6 +226,7 @@ export const AI_SCHEMAS = {
   draftInvoice: aiDraftInvoiceSchema,
   draftChaser: aiDraftChaserSchema,
   summarizeReceivables: aiSummarizeReceivablesSchema,
+  generateChecklist: aiChecklistDraftSchema,
 } as const;
 
 export type AiAction = keyof typeof AI_SCHEMAS;

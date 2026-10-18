@@ -77,3 +77,65 @@ export function isTaskOverdue(
   const due = Date.parse(task.dueAt);
   return Number.isFinite(due) && due < now.getTime();
 }
+
+// ---------------------------------------------------------------------------
+// PM-2 checklists — a checklist is a group of tasks sharing a checklistName.
+// ---------------------------------------------------------------------------
+
+export interface ChecklistGroupable extends TaskSortable {
+  checklistName: string | null;
+}
+
+export interface ChecklistGroup<T extends ChecklistGroupable> {
+  /** null = free-standing tasks (not part of a checklist). */
+  name: string | null;
+  tasks: T[];
+  progress: TaskProgress;
+}
+
+/**
+ * Group tasks into checklists: named groups first (alphabetical), ungrouped
+ * tasks last; tasks inside each group ordered by the standard task sort.
+ */
+export function groupTasksByChecklist<T extends ChecklistGroupable>(
+  tasks: ReadonlyArray<T>,
+): Array<ChecklistGroup<T>> {
+  const byName = new Map<string, T[]>();
+  const loose: T[] = [];
+  for (const t of tasks) {
+    const name = t.checklistName?.trim() || null;
+    if (name === null) {
+      loose.push(t);
+      continue;
+    }
+    const bucket = byName.get(name);
+    if (bucket) bucket.push(t);
+    else byName.set(name, [t]);
+  }
+
+  const groups: Array<ChecklistGroup<T>> = [];
+  for (const name of [...byName.keys()].sort((a, b) => a.localeCompare(b))) {
+    const group = (byName.get(name) ?? []).slice().sort(compareTasks);
+    groups.push({ name, tasks: group, progress: progressSummary(group) });
+  }
+  if (loose.length > 0) {
+    const sorted = loose.slice().sort(compareTasks);
+    groups.push({ name: null, tasks: sorted, progress: progressSummary(sorted) });
+  }
+  return groups;
+}
+
+/** Map template/line-item items to bare task drafts (title + optional description). */
+export function templateToTaskDrafts(
+  items: ReadonlyArray<{ title: string; description?: string | null }>,
+): Array<{ title: string; description: string | null }> {
+  const out: Array<{ title: string; description: string | null }> = [];
+  for (const item of items) {
+    const title = item.title.trim();
+    if (!title) continue;
+    const description = item.description?.trim() || null;
+    out.push(description ? { title, description } : { title, description: null });
+    if (out.length >= 100) break;
+  }
+  return out;
+}

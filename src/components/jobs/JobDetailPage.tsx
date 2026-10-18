@@ -33,6 +33,7 @@ interface Job {
   id: string;
   title: string;
   status: string;
+  quotationId: string;
   quotationNumber: string;
   clientName: string | null;
   invoiceId: string | null;
@@ -270,7 +271,7 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
 
       {/* Tasks + activity — job project management */}
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <JobTasksCard jobId={jobId} />
+        <JobTasksCard jobId={jobId} quotationId={job.quotationId} />
         <JobActivityFeed jobId={jobId} />
       </div>
 

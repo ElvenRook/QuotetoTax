@@ -14,6 +14,8 @@ export interface JobTask {
   priority: JobTaskPriority;
   dueAt: string | null;
   position: number;
+  checklistName: string | null;
+  checklistTemplateId: string | null;
   assigneeId: string | null;
   assigneeName: string | null;
   completedAt: string | null;

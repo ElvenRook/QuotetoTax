@@ -157,6 +157,7 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch, b
     "bankAutoMatchEnabled",
     "accountingMethod",
     "reminderConfigJson",
+    "checklistTemplatesJson",
     "mileageRateConfig",
     "bankPaymentReference",
     "gasSafeRegistrationNumber",

@@ -101,6 +101,7 @@ enum AiGenerationType {
   DETECT_FLOOR_PLAN
   GENERATE_TRADE_ITEMS
   RECEIPT_OCR
+  GENERATE_CHECKLIST
 }
 
 enum TemplateKind {
@@ -650,6 +651,9 @@ model BusinessSettings {
 
   // Automated payment reminder config (JSON: { intervalDays: number[], maxReminders: number })
   reminderConfigJson String?
+
+  // PM-2 reusable job checklist templates (JSON: [{ id, name, tradeType?, items: [{ title, description? }] }])
+  checklistTemplatesJson String?
 
   // Mileage rate config (JSON: { tiers: [{ upToKm: number, ratePence: number }], defaultRatePence: number })
   // HMRC approved rates: 45p first 10k miles, 25p thereafter (2025/26).
@@ -3049,6 +3053,11 @@ model JobTask {
   priority       JobTaskPriority  @default(NORMAL)
   dueAt          DateTime?
   position       Int              @default(0)
+  // PM-2 checklists: a checklist is a group of tasks sharing a checklistName.
+  // null = free-standing task. Provenance is a soft string ref into the
+  // business's checklistTemplatesJson (templates have string ids, no FK).
+  checklistName       String?
+  checklistTemplateId String?
   assigneeId     String?
   assignee       User?            @relation("job_task_assignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   completedAt    DateTime?
@@ -3058,6 +3067,7 @@ model JobTask {
   updatedAt      DateTime         @updatedAt
 
   @@index([jobId, status])
+  @@index([jobId, checklistName])
   @@index([assigneeId])
   @@index([businessId])
   @@index([organizationId])

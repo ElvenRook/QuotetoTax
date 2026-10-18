@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ShieldEllipsis, Sparkles, CalendarDays, Bell, Users, Clock, CreditCard, Monitor, Plug, ChevronDown, ImagePlus } from "lucide-react";
+import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ShieldEllipsis, Sparkles, CalendarDays, Bell, Users, Clock, CreditCard, Monitor, Plug, ChevronDown, ImagePlus, ClipboardList } from "lucide-react";
 import { Card, Spinner } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { PrivacySection } from "@/components/settings/PrivacySection";
 import { TaxQuartersSection } from "@/components/settings/TaxQuartersSection";
 import { ReminderConfigSection } from "@/components/settings/ReminderConfigSection";
+import { ChecklistTemplatesSection } from "@/components/settings/ChecklistTemplatesSection";
 import { ProfileSection } from "@/components/settings/ProfileSection";
 import { DefaultsSection } from "@/components/settings/DefaultsSection";
 import { TermsSection } from "@/components/settings/TermsSection";
@@ -21,7 +22,7 @@ import { useRealtimeSync } from "@/components/ui/useRealtimeSync";
 import { cn } from "@/lib/cn";
 import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
 
-type Section = "profile" | "defaults" | "terms" | "bank" | "payments" | "privacy" | "tax" | "reminders" | "integrations" | "notifications" | "branding";
+type Section = "profile" | "defaults" | "terms" | "bank" | "payments" | "privacy" | "tax" | "reminders" | "checklists" | "integrations" | "notifications" | "branding";
 
 const SECTION_OPTIONS: Array<{ key: Section; label: string; icon: typeof Building2 }> = [
   { key: "profile", label: "Business profile", icon: Building2 },
@@ -30,6 +31,7 @@ const SECTION_OPTIONS: Array<{ key: Section; label: string; icon: typeof Buildin
   { key: "bank", label: "Bank details", icon: Landmark },
   { key: "payments", label: "Online payments", icon: CreditCard },
   { key: "reminders", label: "Payment reminders", icon: Bell },
+  { key: "checklists", label: "Job checklists", icon: ClipboardList },
   { key: "notifications", label: "Notification settings", icon: Bell },
   { key: "tax", label: "Tax quarters", icon: CalendarDays },
   { key: "privacy", label: "Data & privacy", icon: ShieldEllipsis },
@@ -93,6 +95,7 @@ interface BusinessData {
     recurringInvoiceRemindDays: number;
     accountingMethod: string;
     reminderConfigJson: string | null;
+    checklistTemplatesJson: string | null;
     mileageRateConfig: string | null;
     stripeAccountId: string | null;
     stripeEnabled: boolean;
@@ -179,6 +182,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
           recurringInvoiceRemindDays: d.settings.recurringInvoiceRemindDays,
           accountingMethod: d.settings.accountingMethod ?? "cash",
           reminderConfigJson: d.settings.reminderConfigJson ?? null,
+          checklistTemplatesJson: d.settings.checklistTemplatesJson ?? null,
           mileageRateConfig: d.settings.mileageRateConfig ?? null,
           stripeAccountId: d.settings.stripeAccountId ?? null,
           stripeEnabled: d.settings.stripeEnabled,
@@ -309,6 +313,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
       recurringInvoiceRemindDays: numOr(settings.recurringInvoiceRemindDays, 3),
       accountingMethod: settings.accountingMethod || "cash",
       reminderConfigJson: settings.reminderConfigJson || null,
+      checklistTemplatesJson: settings.checklistTemplatesJson || null,
       stripeAccountId: settings.stripeAccountId || null,
       stripeEnabled: Boolean(settings.stripeEnabled),
       bankPaymentReference: settings.bankPaymentReference || null,
@@ -467,6 +472,13 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
             {section === "privacy" ? <PrivacySection aiPrivacyMode={Boolean(settings.aiPrivacyMode)} onChangeAiPrivacyMode={(v) => setS("aiPrivacyMode", v)} /> : null}
 
             {section === "reminders" ? <ReminderConfigSection reminderConfigJson={String(settings.reminderConfigJson ?? "")} onChange={(v) => setS("reminderConfigJson", v)} /> : null}
+
+            {section === "checklists" ? (
+              <ChecklistTemplatesSection
+                checklistTemplatesJson={String(settings.checklistTemplatesJson ?? "")}
+                onChange={(v) => setS("checklistTemplatesJson", v)}
+              />
+            ) : null}
 
             {section === "notifications" ? <NotificationPreferencesSection /> : null}
 
