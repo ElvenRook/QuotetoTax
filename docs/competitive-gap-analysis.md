@@ -108,6 +108,7 @@ Evidence-verified against the codebase. Ordered by priority: competitor impact �
 | 8 | **Offline field mode (PWA)** | Cloud-only (`tests/unit/offline.test.ts` covers offline *AI*, not PWA) | PN, Commusoft |
 | 9 | **Two-way SMS / in-app chat** | One-way manual send only | Jobber, Commusoft SMS+ |
 | 10 | **Google Calendar / Sheets sync** | No `googleapis` calendar module, no Sheets export | GAPROADMAP Phase 10, never built |
+| 11 | **Job project management (PM-1)** | `JobCosting` built (money side), but no assignable tasks, activity feed/notes, or worker-shift→job wiring in the UI | Jobber (job tasks/checklists), Commusoft, Buildxact, Tradify — **shipped Oct 2026 (Phase F)**: `JobTask` + `JobActivity` models, task CRUD API, tasks/activity cards on job detail, shift job picker |
 
 ### ⚪ Backlog (P3)
 

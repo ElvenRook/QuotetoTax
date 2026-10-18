@@ -7,7 +7,7 @@ import { CalendarRange, Edit3, Trash2, ClipboardList, PoundSterling } from "luci
 import { PageHeader, Card, Spinner, EmptyState } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
-import { Input, MoneyInput } from "@/components/ui/inputs";
+import { Input, MoneyInput, Select } from "@/components/ui/inputs";
 import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
@@ -229,6 +229,14 @@ function ShiftsCard({
   const [hours, setHours] = useState("");
   const [ratePence, setRatePence] = useState<number | null>(worker.defaultRatePence);
   const [note, setNote] = useState("");
+  const [jobId, setJobId] = useState("");
+
+  const { data: jobsData } = useAsyncData<{ jobs: Array<{ id: string; title: string }> }>(
+    async (signal) => clientApi("/api/jobs", { signal }),
+    [],
+  );
+  const jobs = jobsData?.jobs ?? [];
+  const jobTitleById = new Map(jobs.map((j) => [j.id, j.title]));
 
   function addShift(e: FormEvent) {
     e.preventDefault();
@@ -243,11 +251,18 @@ function ShiftsCard({
         await clientApi(`/api/workers/${worker.id}/shifts`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ date: new Date(date).toISOString(), hours: h, ratePence, note: note.trim() || null }),
+          body: JSON.stringify({
+            date: new Date(date).toISOString(),
+            hours: h,
+            ratePence,
+            note: note.trim() || null,
+            jobId: jobId || null,
+          }),
         });
         toast.success("Shift added");
         setHours("");
         setNote("");
+        setJobId("");
         onChanged();
       } catch (err) {
         const fe = fieldErrors(err);
@@ -311,6 +326,14 @@ function ShiftsCard({
         <Field label="Rate / hour" htmlFor="sh-rate" required>
           <MoneyInput id="sh-rate" valuePence={ratePence} onChange={setRatePence} required />
         </Field>
+        <Field label="Job" htmlFor="sh-job" optional>
+          <Select id="sh-job" value={jobId} onChange={(e) => setJobId(e.target.value)}>
+            <option value="">No job</option>
+            {jobs.map((j) => (
+              <option key={j.id} value={j.id}>{j.title}</option>
+            ))}
+          </Select>
+        </Field>
         <Field label="Note" htmlFor="sh-note" optional>
           <Input id="sh-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
         </Field>
@@ -341,9 +364,14 @@ function ShiftsCard({
                 <div className="text-sm font-medium text-slate-900 dark:text-zinc-100">
                   {fmtDate(s.date)} · {s.hours}h · {formatPenceAsGBP(s.ratePenceAtTime)}/hr
                 </div>
-                {s.note ? (
-                  <div className="truncate text-sm text-slate-500 dark:text-zinc-400">{s.note}</div>
-                ) : null}
+                <div className="flex flex-wrap gap-x-2 text-sm text-slate-500 dark:text-zinc-400">
+                  {s.jobId ? (
+                    <Link href={`/jobs/${s.jobId}`} className="truncate text-primary-700 hover:underline dark:text-primary-400">
+                      {jobTitleById.get(s.jobId) ?? "View job"}
+                    </Link>
+                  ) : null}
+                  {s.note ? <span className="truncate">{s.note}</span> : null}
+                </div>
               </div>
               <div className="flex items-center gap-3">
                 <span className="text-sm font-medium text-slate-900 dark:text-zinc-100">

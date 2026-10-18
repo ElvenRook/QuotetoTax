@@ -14,6 +14,9 @@ const dbMock = vi.hoisted(() => ({
     findMany: vi.fn(),
     delete: vi.fn(),
   },
+  jobActivity: {
+    create: vi.fn(),
+  },
   quotation: {
     findFirst: vi.fn(),
   },

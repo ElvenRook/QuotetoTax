@@ -15,6 +15,8 @@ import { cn } from "@/lib/cn";
 import { CostEntryForm } from "@/components/jobs/CostEntryForm";
 import { CostBreakdownDonut } from "@/components/jobs/CostBreakdownDonut";
 import { CostComparison } from "@/components/jobs/CostComparison";
+import { JobTasksCard } from "@/components/jobs/JobTasksCard";
+import { JobActivityFeed } from "@/components/jobs/JobActivityFeed";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 interface CostEntry {
@@ -265,6 +267,12 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
       {error && (
         <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
       )}
+
+      {/* Tasks + activity — job project management */}
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <JobTasksCard jobId={jobId} />
+        <JobActivityFeed jobId={jobId} />
+      </div>
 
       {/* Cost distribution chart */}
       {Object.keys(costBreakdown).length > 0 && (

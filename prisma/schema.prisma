@@ -248,6 +248,9 @@ model User {
   notifications    Notification[]
   notificationsAsActor Notification[] @relation("NotificationActor")
   statusLogs       CalendarEventStatusLog[] @relation("status_log_actor")
+  jobTaskAssigns   JobTask[]          @relation("job_task_assignee")
+  jobTaskCompletions JobTask[]        @relation("job_task_completer")
+  jobActivityActs  JobActivity[]      @relation("job_activity_actor")
 }
 
 model Session {
@@ -427,6 +430,8 @@ model Organization {
   reminderSchedules        ReminderSchedule[]
   mileageLogs              MileageLog[]
   jobCostings              JobCosting[]
+  jobTasks                 JobTask[]
+  jobActivities            JobActivity[]
   assets                   Asset[]
   certificates            Certificate[]
   cisDeductions            CisDeduction[]
@@ -543,6 +548,8 @@ model Business {
   workerStatusAssessments  WorkerStatusAssessment[]
   workerShifts             WorkerShift[]
   workerPayments           WorkerPayment[]
+  jobTasks                 JobTask[]
+  jobActivities            JobActivity[]
 
   @@index([ownerId])
   @@index([organizationId])
@@ -2197,6 +2204,8 @@ model JobCosting {
   jobAssets     JobAsset[]
   purchaseOrders PurchaseOrder[]
   supplierBills  SupplierBill[]
+  tasks         JobTask[]
+  activity      JobActivity[]
 
   @@index([businessId, status])
   @@index([businessId, createdAt])
@@ -2998,4 +3007,78 @@ model WorkerPaymentShift {
 
   @@id([paymentId, shiftId])
   @@index([shiftId])
+}
+
+// ---------------------------------------------------------------------------
+// Job Project Management — tasks + activity feed on the job (PM-1)
+// ---------------------------------------------------------------------------
+
+enum JobTaskStatus {
+  OPEN
+  DONE
+}
+
+enum JobTaskPriority {
+  LOW
+  NORMAL
+  HIGH
+}
+
+enum JobActivityType {
+  NOTE
+  TASK_CREATED
+  TASK_COMPLETED
+  TASK_REOPENED
+  TASK_UPDATED
+  TASK_DELETED
+  JOB_STATUS_CHANGED
+  COST_ADDED
+}
+
+model JobTask {
+  id             String           @id @default(cuid())
+  businessId     String
+  business       Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization?    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  jobId          String
+  job            JobCosting       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  title          String
+  description    String?
+  status         JobTaskStatus    @default(OPEN)
+  priority       JobTaskPriority  @default(NORMAL)
+  dueAt          DateTime?
+  position       Int              @default(0)
+  assigneeId     String?
+  assignee       User?            @relation("job_task_assignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  completedAt    DateTime?
+  completedById  String?
+  completedBy    User?            @relation("job_task_completer", fields: [completedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@index([jobId, status])
+  @@index([assigneeId])
+  @@index([businessId])
+  @@index([organizationId])
+}
+
+model JobActivity {
+  id             String          @id @default(cuid())
+  businessId     String
+  business       Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization?   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  jobId          String
+  job            JobCosting      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  type           JobActivityType
+  body           String?
+  actorId        String?
+  actor          User?           @relation("job_activity_actor", fields: [actorId], references: [id], onDelete: SetNull)
+  metadataJson   String?
+  createdAt      DateTime        @default(now())
+
+  @@index([jobId, createdAt])
+  @@index([businessId])
+  @@index([organizationId])
 }

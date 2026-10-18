@@ -4,6 +4,7 @@ import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { dispatchWebhookEvent } from "@/server/webhooks";
 import { computeInvoiceTotals } from "@/lib/calc/invoice";
+import { recordJobActivity } from "@/server/job-tasks";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -239,6 +240,20 @@ export async function addCostEntry(
     },
   });
 
+  await recordJobActivity({
+    businessId,
+    organizationId: job.organizationId,
+    jobId,
+    type: "COST_ADDED",
+    actorId: ownerId,
+    metadata: {
+      entryId: entry.id,
+      type: entry.type,
+      description: entry.description,
+      amountPence: Number(entry.amountPence),
+    },
+  });
+
   // If the job already has an invoice, add a matching line item and recompute totals
   if (job.invoiceId) {
     const invoice = await db.invoice.findFirst({
@@ -471,6 +486,15 @@ export async function updateJobStatus(
     where: { id: jobId },
     data: updateData,
     include: JOB_INCLUDE,
+  });
+
+  await recordJobActivity({
+    businessId,
+    organizationId: job.organizationId,
+    jobId,
+    type: "JOB_STATUS_CHANGED",
+    actorId: ownerId,
+    metadata: { from: job.status, to: status },
   });
 
   // Fire-and-forget: dispatch webhook event
@@ -756,6 +780,15 @@ export async function convertJobToInvoice(
       invoiceId: invoice.id,
       invoiceNumber: invoice.invoiceNumber,
     };
+  });
+
+  await recordJobActivity({
+    businessId,
+    organizationId: job.organizationId,
+    jobId,
+    type: "JOB_STATUS_CHANGED",
+    actorId: ownerId,
+    metadata: { from: job.status, to: "INVOICED", invoiceId: result.invoiceId },
   });
 
   // Fire-and-forget: dispatch webhook events

@@ -29,6 +29,8 @@ export interface IsolationFixtures {
   emailRecordA: string;
   workerA: string;
   workerB: string;
+  jobA: string;
+  jobB: string;
 }
 
 export async function seedIsolationFixtures(): Promise<IsolationFixtures> {
@@ -148,6 +150,18 @@ export async function seedIsolationFixtures(): Promise<IsolationFixtures> {
     data: { businessId: businessB.id, name: "Worker B", utr: "2222222222", status: "SELF_EMPLOYED" },
   });
 
+  // Job costing + PM fixtures (one job per tenant, owners as org members so
+  // assignee validation has a happy path).
+  await db.member.create({ data: { organizationId: orgA.id, userId: ownerA.id, role: "owner" } });
+  await db.member.create({ data: { organizationId: orgB.id, userId: ownerB.id, role: "owner" } });
+
+  const jobA = await db.jobCosting.create({
+    data: { businessId: businessA.id, organizationId: orgA.id, quotationId: quoteA.id, title: "Job A" },
+  });
+  const jobB = await db.jobCosting.create({
+    data: { businessId: businessB.id, organizationId: orgB.id, quotationId: quoteB.id, title: "Job B" },
+  });
+
   return {
     ownerA: ownerA.id,
     ownerB: ownerB.id,
@@ -167,5 +181,7 @@ export async function seedIsolationFixtures(): Promise<IsolationFixtures> {
     emailRecordA: emailRecordA.id,
     workerA: workerA.id,
     workerB: workerB.id,
+    jobA: jobA.id,
+    jobB: jobB.id,
   };
 }

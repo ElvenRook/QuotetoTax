@@ -135,9 +135,27 @@
 
 ---
 
+## Phase F — Job Project Management (PM-1) ✅ shipped Oct 2026
+
+**Goal:** Turn `JobCosting` from a costing ledger into a lightweight project: assignable tasks, an activity feed, and worker-shift job wiring. No new "Project" entity — PM depth lives on the existing `JobCosting` row; no money fields on tasks.
+
+- [x] **Schema:** `JobTask` (status OPEN/DONE, priority LOW/NORMAL/HIGH, assignee → `User` via org `Member` check, position, dueAt) + `JobActivity` (append-only, type, body, metadataJson, actor); migration `20261018100000_job_project_management` (plus `20261018090000_app_branding_sync` drift repair)
+- [x] **Domain logic:** `src/lib/job-pm.ts` pure functions (transition guard, sort key, progress summary, overdue check) + unit tests
+- [x] **DAO:** `src/server/job-tasks.ts` — list/create/update/status/delete tasks, list activity, post note; tenant-scoped `findFirst({id, businessId}) → 404`; assignee must be an org `Member` (mirrors calendar)
+- [x] **API:** `GET/POST /api/jobs/[id]/tasks`, `PATCH/DELETE /api/jobs/[id]/tasks/[taskId]` (status transitions via `status` field), `GET/POST /api/jobs/[id]/activity`
+- [x] **Activity hooks:** `job-costing.ts` writes `JOB_STATUS_CHANGED` (incl. convert-to-invoice) and `COST_ADDED` rows
+- [x] **UI:** Tasks card (progress strip, add form with priority/due/assignee, toggle/delete) + activity feed (note composer, typed timeline) on job detail; job `<Select>` on worker shift form + job link on shift rows
+- [x] **RBAC:** reused existing `job:read`/`job:update` (no new resource; member preset already has them)
+- [x] **Tests:** `tests/unit/job-pm.test.ts`; job-task/activity rows added to the tenant-isolation suite (cross-tenant job/task/note/assignee all 404)
+- **Deferred (designed, not built):** change orders (scoped variations on a job — separate PM-2 proposal), task comments/attachments, task ordering drag-drop, notifications on assign
+
+**Gate:** `lint → typecheck → test → build`.
+
+---
+
 ## Testing Strategy
 
-| Layer | Focus for phases A–E |
+| Layer | Focus for phases A–F |
 |---|---|
 | Unit | Sweep idempotency & channel selection, e-sign audit fields, sync DTO mapping (money boundaries), geofence math |
 | Integration | Tenant isolation for every new portal/sync DAO (`tests/integration/` pattern — `findFirst({id, businessId}) → 404`) |
@@ -197,6 +215,12 @@
 - Suite 2123 → 2177 (`tests/unit/worker-calc.test.ts` 28 tests incl. a caught `cisTaxMonth` boundary bug; worker rows added to the tenant-isolation suite)
 - Deferred (out of scope): RTI/payroll maths, HMRC e-filing, Xero push of worker costs, worker portal, TimeEntry↔shift sync
 
+### Session 4 — Job Project Management PM-1 (Oct 2026) ✅
+- Shipped Phase F: assignable `JobTask`s + append-only `JobActivity` feed on the existing `JobCosting` (no new Project model), full CRUD API under `/api/jobs/[id]/tasks` + `/activity`, activity hooks in `updateJobStatus`/`addCostEntry`/`convertJobToInvoice`, tasks+activity cards on job detail, worker-shift job picker + job link on shift rows
+- Fixed pre-existing migration drift: `AppBranding` + corrected `BusinessSettings` defaults were in schema with no migration (`20261018090000_app_branding_sync`); zero-drift verified via shadow-DB `migrate diff`
+- Files: `prisma/schema.prisma` (JobTask/JobActivity), `prisma/migrations/20261018*`, `src/lib/job-pm.ts`, `src/server/job-tasks.ts`, `src/app/api/jobs/[id]/{tasks,activity}/**`, `src/components/jobs/{JobTasksCard,JobActivityFeed,job-pm-ui}.tsx`, `src/components/workers/WorkerDetail.tsx`, hooks in `src/server/job-costing.ts`
+- Isolation suite extended (cross-tenant job/task/note/assignee 404s); change orders designed-but-deferred (PM-2)
+
 ---
 
-*Last updated: October 2026 — Workers for Hire shipped (Session 3)*
+*Last updated: October 2026 — Job Project Management shipped (Session 4)*

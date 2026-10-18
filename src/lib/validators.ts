@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { toE164 } from "@/lib/phone";
+import { JOB_TASK_PRIORITIES } from "@/lib/job-pm";
 
 // ---------------------------------------------------------------------------
 // Shared request schemas — all server routes validate against these.
@@ -647,4 +648,26 @@ export const workerPaymentRunSchema = z.object({
 export const workerPaymentTransitionSchema = z.object({
   status: workerPaymentStatusSchema,
   method: z.enum(["CASH", "BANK", "OTHER"]).nullable().optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Job project management (PM-1) — tasks + activity notes
+// ---------------------------------------------------------------------------
+
+export const jobTaskCreateSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  description: nullableText(2000),
+  priority: z.enum(JOB_TASK_PRIORITIES).optional(),
+  dueAt: z.coerce.date().nullable().optional(),
+  assigneeId: z.string().trim().min(1).max(64).nullable().optional(),
+});
+
+export const jobTaskUpdateSchema = jobTaskCreateSchema
+  .extend({
+    position: z.number().int().min(0).max(10_000).optional(),
+  })
+  .partial();
+
+export const jobNoteSchema = z.object({
+  body: z.string().trim().min(1).max(2000),
 });

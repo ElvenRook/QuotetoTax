@@ -25,6 +25,7 @@ let quotations: Module<typeof import("@/server/quotations")>;
 let invoices: Module<typeof import("@/server/invoices")>;
 let calendar: Module<typeof import("@/server/calendar")>;
 let workers: Module<typeof import("@/server/workers")>;
+let jobTasks: Module<typeof import("@/server/job-tasks")>;
 let email: Module<typeof import("@/server/email")>;
 let pdf: Module<typeof import("@/server/pdf")>;
 let seed: Module<typeof import("./helpers/seed")>;
@@ -45,6 +46,7 @@ beforeAll(async () => {
     invoices,
     calendar,
     workers,
+    jobTasks,
     email,
     pdf,
     seed,
@@ -56,6 +58,7 @@ beforeAll(async () => {
     import("@/server/invoices"),
     import("@/server/calendar"),
     import("@/server/workers"),
+    import("@/server/job-tasks"),
     import("@/server/email"),
     import("@/server/pdf"),
     import("./helpers/seed"),
@@ -307,5 +310,86 @@ describe("email webhook", () => {
       }),
       404,
     );
+  });
+});
+
+describe("tenant isolation: job tasks + activity", () => {
+  it("rejects cross-tenant job, task, and activity reads with 404", async () => {
+    await rejectsWith(jobTasks.listJobTasks(fixtures.businessA, fixtures.jobB), 404);
+    await rejectsWith(jobTasks.listJobActivity(fixtures.businessA, fixtures.jobB), 404);
+    await rejectsWith(jobTasks.listJobTasks(fixtures.businessB, fixtures.jobA), 404);
+    await rejectsWith(jobTasks.listJobActivity(fixtures.businessB, fixtures.jobA), 404);
+  });
+
+  it("rejects cross-tenant task creates and never writes a row", async () => {
+    await rejectsWith(
+      jobTasks.createJobTask(fixtures.businessB, fixtures.jobA, fixtures.ownerB, { title: "hacked" }),
+      404,
+    );
+    const rows = await db.jobTask.findMany({ where: { jobId: fixtures.jobA } });
+    expect(rows).toHaveLength(0);
+  });
+
+  it("rejects an assignee from another tenant with 404", async () => {
+    await rejectsWith(
+      jobTasks.createJobTask(fixtures.businessA, fixtures.jobA, fixtures.ownerA, {
+        title: "Assign outsider",
+        assigneeId: fixtures.ownerB,
+      }),
+      404,
+    );
+  });
+
+  it("creates own-tenant tasks stamped with the caller's business and an activity row", async () => {
+    const task = await jobTasks.createJobTask(fixtures.businessA, fixtures.jobA, fixtures.ownerA, {
+      title: "First fix",
+      priority: "HIGH",
+      assigneeId: fixtures.ownerA,
+    });
+    expect(task.jobId).toBe(fixtures.jobA);
+
+    const row = await db.jobTask.findUnique({ where: { id: task.id } });
+    expect(row?.businessId).toBe(fixtures.businessA);
+    expect(row?.organizationId).toBe(fixtures.orgA);
+    expect(row?.assigneeId).toBe(fixtures.ownerA);
+
+    const activity = await db.jobActivity.findFirst({ where: { jobId: fixtures.jobA, type: "TASK_CREATED" } });
+    expect(activity?.businessId).toBe(fixtures.businessA);
+  });
+
+  it("rejects cross-tenant task updates, status transitions, and deletes; rows stay untouched", async () => {
+    const taskB = await jobTasks.createJobTask(fixtures.businessB, fixtures.jobB, fixtures.ownerB, {
+      title: "Task B",
+    });
+
+    await rejectsWith(jobTasks.updateJobTask(fixtures.businessA, taskB.id, fixtures.ownerA, { title: "hacked" }), 404);
+    await rejectsWith(jobTasks.setJobTaskStatus(fixtures.businessA, taskB.id, fixtures.ownerA, "DONE"), 404);
+    await rejectsWith(jobTasks.deleteJobTask(fixtures.businessA, taskB.id, fixtures.ownerA), 404);
+
+    // Mirror direction: B can't touch A's task either.
+    const taskA = await db.jobTask.findFirst({ where: { jobId: fixtures.jobA } });
+    expect(taskA).not.toBeNull();
+    await rejectsWith(jobTasks.updateJobTask(fixtures.businessB, taskA!.id, fixtures.ownerB, { title: "hacked" }), 404);
+    await rejectsWith(jobTasks.deleteJobTask(fixtures.businessB, taskA!.id, fixtures.ownerB), 404);
+
+    const after = await db.jobTask.findUnique({ where: { id: taskB.id } });
+    expect(after?.title).toBe("Task B");
+    expect(after?.status).toBe("OPEN");
+  });
+
+  it("rejects cross-tenant job notes with 404", async () => {
+    await rejectsWith(jobTasks.createJobNote(fixtures.businessA, fixtures.jobB, fixtures.ownerA, "secret note"), 404);
+    const rows = await db.jobActivity.findMany({ where: { jobId: fixtures.jobB, type: "NOTE" } });
+    expect(rows).toHaveLength(0);
+  });
+
+  it("keeps activity listings scoped to the caller's tenant", async () => {
+    await jobTasks.createJobNote(fixtures.businessA, fixtures.jobA, fixtures.ownerA, "note A");
+    const aFeed = await jobTasks.listJobActivity(fixtures.businessA, fixtures.jobA);
+    expect(aFeed.length).toBeGreaterThan(0);
+    expect(aFeed.every((e) => e.jobId === fixtures.jobA)).toBe(true);
+
+    const bFeed = await jobTasks.listJobActivity(fixtures.businessB, fixtures.jobB);
+    expect(bFeed.every((e) => e.jobId === fixtures.jobB)).toBe(true);
   });
 });
