@@ -2,87 +2,74 @@ import "server-only";
 
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
-import { toISODate } from "@/lib/format";
-import type { QuoteStatus } from "@prisma/client";
+import { parseISODate, toISODate } from "@/lib/format";
 
 /**
- * Route planning — generates Google Maps deep links from scheduled jobs.
+ * Route planning — builds Google Maps deep links from today's calendar events.
  * Free, no API key needed.
+ *
+ * Dates are UK-local calendar days: the window is local-midnight to
+ * local-midnight (DST-safe via setDate), matching how the Calendar stores
+ * event dates through `parseISODate`. Never use UTC-midnight boundaries here —
+ * that leaks a job dated tomorrow (local midnight = 23:00Z the day before in
+ * BST) into today's route.
  */
-
-const ROUTE_JOB_STATUSES: QuoteStatus[] = ["DRAFT", "SENT", "ACCEPTED"];
 
 export interface RouteStop {
   address: string;
   label: string;
-  quotationId: string;
-  quoteNumber: string;
+  eventId: string;
   time?: string;
 }
 
-/** Build a formatted address string from a quotation's site address fields. */
-function formatSiteAddress(q: {
-  siteAddressLine1?: string | null;
-  siteAddressLine2?: string | null;
-  siteCity?: string | null;
-  sitePostcode?: string | null;
-  client?: { addressLine1?: string | null; addressLine2?: string | null; city?: string | null; postcode?: string | null } | null;
-}): string | null {
-  const parts = [
-    q.siteAddressLine1,
-    q.siteAddressLine2,
-    q.siteCity,
-    q.sitePostcode,
-  ].filter(Boolean);
-  if (parts.length > 0) return parts.join(", ");
-
-  // Fallback to client address
-  const clientParts = [
-    q.client?.addressLine1,
-    q.client?.addressLine2,
-    q.client?.city,
-    q.client?.postcode,
-  ].filter(Boolean);
-  if (clientParts.length > 0) return clientParts.join(", ");
-
-  return null;
+/** UK-local day window [start of day, start of next day). */
+function dayWindow(date: string): { start: Date; end: Date } {
+  const start = parseISODate(date);
+  if (!start) throw new ApiError("Invalid date", 400);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  return { start, end };
 }
 
-/** Get job stops for a specific date. */
+function formatTimeOfDay(value: Date | null): string | undefined {
+  if (!value) return undefined;
+  const h = String(value.getHours()).padStart(2, "0");
+  const m = String(value.getMinutes()).padStart(2, "0");
+  return `${h}:${m}`;
+}
+
+/** Get route stops (located, non-cancelled calendar events) for a specific date. */
 export async function getJobStops(
   businessId: string,
   date: string,
 ): Promise<RouteStop[]> {
-  const targetDate = new Date(date + "T00:00:00.000Z");
-  const nextDay = new Date(targetDate.getTime() + 86_400_000);
+  const { start, end } = dayWindow(date);
 
-  const quotations = await db.quotation.findMany({
+  const events = await db.calendarEvent.findMany({
     where: {
       businessId,
-      status: { in: ROUTE_JOB_STATUSES },
-      startDate: { gte: targetDate, lt: nextDay },
+      date: { gte: start, lt: end },
+      status: { not: "CANCELLED" },
+      location: { not: null },
     },
-    include: { client: true },
-    orderBy: { startDate: "asc" },
+    orderBy: [{ startTime: { sort: "asc", nulls: "last" } }, { date: "asc" }],
   });
 
   const stops: RouteStop[] = [];
-  for (const q of quotations) {
-    const address = formatSiteAddress(q);
-    if (!address) continue;
+  for (const e of events) {
+    if (!e.location) continue;
     stops.push({
-      address,
-      label: q.title || q.quoteNumber,
-      quotationId: q.id,
-      quoteNumber: q.quoteNumber,
-      time: q.startDate ? toISODate(q.startDate) : undefined,
+      address: e.location,
+      label: e.title,
+      eventId: e.id,
+      time: formatTimeOfDay(e.startTime),
     });
   }
 
   return stops;
 }
 
-/** Get today's job stops. */
+/** Get today's route stops (UK-local calendar day). */
 export async function getTodaysStops(businessId: string): Promise<RouteStop[]> {
   const today = toISODate(new Date());
   return getJobStops(businessId, today);
@@ -114,27 +101,27 @@ export function buildRouteUrl(stops: RouteStop[]): string {
   return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
 
-/** Get available dates with scheduled jobs in a month. */
+/** Get available dates with scheduled events in a month (UK-local month bounds). */
 export async function getMonthJobDates(
   businessId: string,
   year: number,
   month: number,
 ): Promise<string[]> {
-  const startDate = new Date(Date.UTC(year, month - 1, 1));
-  const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59));
+  const startDate = new Date(year, month - 1, 1);
+  const endDate = new Date(year, month, 1);
 
-  const quotations = await db.quotation.findMany({
+  const events = await db.calendarEvent.findMany({
     where: {
       businessId,
-      status: { in: ROUTE_JOB_STATUSES },
-      startDate: { gte: startDate, lte: endDate },
+      date: { gte: startDate, lt: endDate },
+      status: { not: "CANCELLED" },
     },
-    select: { startDate: true },
+    select: { date: true },
   });
 
   const dates = new Set<string>();
-  for (const q of quotations) {
-    if (q.startDate) dates.add(toISODate(q.startDate));
+  for (const e of events) {
+    dates.add(toISODate(e.date));
   }
 
   return Array.from(dates).sort();

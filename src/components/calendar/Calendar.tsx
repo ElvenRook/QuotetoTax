@@ -32,13 +32,14 @@ import type { QuoteStatus } from "@prisma/client";
 type CalendarItem =
   | {
       kind: "event";
-      id: string;
-      title: string;
-      date: string;
-      endDate?: string;
-      notes?: string;
-      assignedToId?: string | null;
-      assignedTo?: { id: string; name: string } | null;
+        id: string;
+        title: string;
+        date: string;
+        endDate?: string;
+        notes?: string;
+        location?: string | null;
+        assignedToId?: string | null;
+        assignedTo?: { id: string; name: string } | null;
     }
   | {
       kind: "job";
@@ -354,6 +355,7 @@ interface EventFormValues {
   title: string;
   date: string;
   endDate: string;
+  location: string;
   notes: string;
   assignedToId: string;
 }
@@ -405,7 +407,7 @@ function DayPanel({
 
   function openCreate() {
     setEditing(null);
-    setValues({ title: "", date: selected, endDate: "", notes: "", assignedToId: "" });
+    setValues({ title: "", date: selected, endDate: "", location: "", notes: "", assignedToId: "" });
     setFormOpen(true);
   }
 
@@ -416,6 +418,7 @@ function DayPanel({
       title: item.title,
       date: item.date,
       endDate: item.endDate ?? "",
+      location: item.location ?? "",
       notes: item.notes ?? "",
       assignedToId: item.assignedToId ?? "",
     });
@@ -431,6 +434,7 @@ function DayPanel({
         title: values.title.trim(),
         date: values.date,
         endDate: values.endDate || null,
+        location: values.location.trim() || null,
         notes: values.notes.trim() || null,
         assignedToId: values.assignedToId || null,
       };
@@ -525,6 +529,17 @@ function DayPanel({
                     onChange={(e) => setValues((v) => (v ? { ...v, endDate: e.target.value } : v))}
                   />
                 </div>
+              </div>
+              <div>
+                <label htmlFor="ev-location" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                  Location <span className="font-normal text-text-muted">(optional)</span>
+                </label>
+                <Input
+                  id="ev-location"
+                  value={values?.location ?? ""}
+                  onChange={(e) => setValues((v) => (v ? { ...v, location: e.target.value } : v))}
+                  placeholder="e.g. 1 High Street, London"
+                />
               </div>
               <div>
                 <label htmlFor="ev-notes" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-zinc-300">

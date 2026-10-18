@@ -11,8 +11,7 @@ import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 interface RouteStop {
   address: string;
   label: string;
-  quotationId: string;
-  quoteNumber: string;
+  eventId: string;
   time?: string;
 }
 
@@ -62,7 +61,7 @@ export function TodayRouteCard({ className }: { className?: string }) {
       {!loading && data && data.count > 0 ? (
         <div className="mt-3 space-y-2">
           {data.stops.map((stop, i) => (
-            <div key={stop.quotationId} className="flex items-start gap-2 text-sm">
+            <div key={stop.eventId} className="flex items-start gap-2 text-sm">
               <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-semibold text-blue-700">
                 {i + 1}
               </span>
@@ -70,7 +69,9 @@ export function TodayRouteCard({ className }: { className?: string }) {
                 <p className="truncate font-medium text-slate-800 dark:text-zinc-200">{stop.label}</p>
                 <p className="truncate text-xs text-slate-500 dark:text-zinc-400">{stop.address}</p>
               </div>
-              <span className="shrink-0 text-xs text-slate-500 dark:text-zinc-400">{stop.quoteNumber}</span>
+              {stop.time ? (
+                <span className="shrink-0 text-xs text-slate-500 dark:text-zinc-400">{stop.time}</span>
+              ) : null}
             </div>
           ))}
         </div>
