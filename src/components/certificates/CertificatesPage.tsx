@@ -388,6 +388,8 @@ export function CertificatesPage() {
                       size="sm"
                       onClick={() => handleShare(cert.id)}
                       title="Share"
+                      aria-label={`Share ${cert.certificateNumber}`}
+                      className="h-11 w-11 p-0"
                     >
                       <Link2 className="h-4 w-4" />
                     </Button>
@@ -396,6 +398,8 @@ export function CertificatesPage() {
                       size="sm"
                       onClick={() => router.push(`/certificates/${cert.id}`)}
                       title="View"
+                      aria-label={`View ${cert.certificateNumber}`}
+                      className="h-11 w-11 p-0"
                     >
                       <ExternalLink className="h-4 w-4" />
                     </Button>
@@ -406,6 +410,8 @@ export function CertificatesPage() {
                         onClick={() => handleDelete(cert.id)}
                         disabled={deletingId === cert.id}
                         title="Delete"
+                        aria-label={`Delete ${cert.certificateNumber}`}
+                        className="h-11 w-11 p-0"
                       >
                         {deletingId === cert.id ? (
                           <Spinner className="h-4 w-4" />

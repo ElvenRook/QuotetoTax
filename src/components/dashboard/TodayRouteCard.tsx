@@ -50,7 +50,7 @@ export function TodayRouteCard({ className }: { className?: string }) {
         {data?.routeUrl ? (
           <Button
             variant="secondary"
-            size="sm"
+            size="md"
             onClick={() => window.open(data.routeUrl!, "_blank", "noopener,noreferrer")}
           >
             <ExternalLink className="mr-1.5 size-3.5" aria-hidden />

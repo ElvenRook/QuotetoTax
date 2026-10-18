@@ -10,6 +10,7 @@ test("quick-added client with a phone enables WhatsApp on the quotation", async 
 
   await gotoNewQuote(page);
   await fillStable(page.locator("#q-title"), quoteTitle);
+  await fillStable(page.locator("#q-desc"), "WA quick-add job description");
 
   await page.getByRole("button", { name: "Select a client" }).click();
   await page.getByRole("button", { name: /Add a new client/ }).click();
@@ -18,6 +19,17 @@ test("quick-added client with a phone enables WhatsApp on the quotation", async 
   await page.getByRole("button", { name: "Add and select" }).click();
 
   await expect(page.getByText("+44 7700 900123")).toBeVisible();
+
+  await fillStable(page.locator("#site-a1"), "12 E2E Street");
+  await fillStable(page.locator("#site-city"), "Bristol");
+  await fillStable(page.locator("#site-pc"), "BS1 4DJ");
+  await fillStable(page.locator("#site-contact"), "Site manager");
+  await fillStable(page.locator("#start"), "2026-09-01");
+  await fillStable(page.locator("#complete"), "2026-09-30");
+  await fillStable(page.locator("#workers"), "1");
+  await fillStable(page.locator("#manhours"), "8");
+  await fillStable(page.locator("#hours"), "08:00 - 17:00");
+  await fillStable(page.locator("#sched"), "Access via front door");
 
   await page.getByRole("button", { name: "3. Line items" }).click();
   await page.getByRole("button", { name: "Add line" }).click();
@@ -45,6 +57,7 @@ test("add a phone to an existing client from the quotation editor", async ({ pag
 
   await gotoNewQuote(page);
   await fillStable(page.locator("#q-title"), quoteTitle);
+  await fillStable(page.locator("#q-desc"), "WA inline-phone job description");
 
   await page.getByRole("button", { name: "Select a client" }).click();
   await fillStable(page.getByLabel("Search clients"), clientName);
@@ -53,6 +66,17 @@ test("add a phone to an existing client from the quotation editor", async ({ pag
   await fillStable(page.getByLabel("Client phone"), "+44 7700 900456");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("+44 7700 900456")).toBeVisible();
+
+  await fillStable(page.locator("#site-a1"), "12 E2E Street");
+  await fillStable(page.locator("#site-city"), "Bristol");
+  await fillStable(page.locator("#site-pc"), "BS1 4DJ");
+  await fillStable(page.locator("#site-contact"), "Site manager");
+  await fillStable(page.locator("#start"), "2026-09-01");
+  await fillStable(page.locator("#complete"), "2026-09-30");
+  await fillStable(page.locator("#workers"), "1");
+  await fillStable(page.locator("#manhours"), "8");
+  await fillStable(page.locator("#hours"), "08:00 - 17:00");
+  await fillStable(page.locator("#sched"), "Access via front door");
 
   await page.getByRole("button", { name: "3. Line items" }).click();
   await page.getByRole("button", { name: "Add line" }).click();

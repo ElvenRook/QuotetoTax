@@ -15,6 +15,7 @@ test("money-flow journey: client → quotation → accepted → invoice → paid
 
   await gotoNewQuote(page);
   await fillStable(page.locator("#q-title"), quoteTitle);
+  await fillStable(page.locator("#q-desc"), "E2E journey job description");
 
   await page.getByRole("button", { name: "Select a client" }).click();
   await fillStable(page.getByLabel("Search clients"), clientName);

@@ -10,6 +10,7 @@ import { Input, Select, MoneyInput, Textarea } from "@/components/ui/inputs";
 import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
 import { useToast } from "@/lib/use-toast";
 import { suggestStatus, CEST_URL, type StatusAnswers } from "@/lib/worker-calc";
+import { cn } from "@/lib/cn";
 import { WorkerStatusChip, type WorkerDto } from "@/components/workers/worker-ui";
 
 const STEPS = ["Details", "Employment status", "Pay rates"] as const;
@@ -185,13 +186,14 @@ export function WorkerForm({ worker }: { worker?: WorkerDto | null }) {
             onClick={() => i < step && setStep(i)}
             disabled={i > step}
             aria-current={i === step ? "step" : undefined}
-            className={
+            className={cn(
+              "flex min-h-11 items-center gap-1.5 rounded-full px-4 py-2 text-sm",
               i === step
-                ? "rounded-full bg-primary-700 px-4 py-2 text-sm font-medium text-white dark:bg-primary-700"
+                ? "bg-primary-700 font-medium text-white dark:bg-primary-700"
                 : i < step
-                  ? "flex min-h-11 items-center gap-1.5 rounded-full border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                  : "rounded-full border border-slate-200 px-4 py-2 text-sm text-slate-400 dark:border-zinc-800 dark:text-zinc-600"
-            }
+                  ? "border border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  : "border border-slate-200 text-slate-400 dark:border-zinc-800 dark:text-zinc-600",
+            )}
           >
             {i < step ? <CheckCircle2 aria-hidden className="size-4" /> : null}
             {i + 1}. {label}

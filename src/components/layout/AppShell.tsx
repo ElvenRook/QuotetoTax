@@ -90,9 +90,12 @@ export function AppShell({
 
   return (
     <div className="min-h-screen supports-[min-height:100dvh]:min-h-dvh bg-slate-50 dark:bg-zinc-950">
-      {/* Skip link — first tabbable element; reveals itself on keyboard focus */}
+      {/* Skip link — first tabbable element; reveals itself on keyboard focus.
+          tabIndex={0} is required: WebKit (Playwright + Safari with default
+          settings) skips plain anchors in sequential focus navigation. */}
       <a
         href="#main"
+        tabIndex={0}
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-primary-700 focus:px-4 focus:py-3 focus:text-sm focus:font-medium focus:text-white focus:shadow-lg"
       >
         Skip to main content

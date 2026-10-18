@@ -28,6 +28,7 @@ test.describe("Invoice share workflow", () => {
 
   await gotoNewQuote(page);
   await fillStable(page.locator("#q-title"), `E2E Share Quote ${s}`);
+  await fillStable(page.locator("#q-desc"), "E2E share journey job description");
 
     await page.getByRole("button", { name: "Select a client" }).click();
     await fillStable(page.getByLabel("Search clients"), clientName);

@@ -148,7 +148,7 @@ export function SupplierList() {
                   variant="ghost"
                   size="sm"
                   onClick={() => router.push(`/suppliers/${supplier.id}`)}
-                  className="h-8 w-8 p-0"
+                  className="h-11 w-11 p-0"
                 >
                   <Pencil className="size-4" />
                 </Button>
@@ -156,7 +156,7 @@ export function SupplierList() {
                   variant="ghost"
                   size="sm"
                   onClick={() => handleDelete(supplier.id, supplier.name)}
-                  className="h-8 w-8 p-0"
+                  className="h-11 w-11 p-0"
                 >
                   <Trash2 className="size-4 text-red-500" />
                 </Button>

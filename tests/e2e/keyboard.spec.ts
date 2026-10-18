@@ -74,9 +74,9 @@ test.describe("Keyboard operability (Phase 5)", () => {
     await signIn(page);
     await gotoStable(page, "/dashboard");
 
-    // Desktop sidebar + mobile header both render a trigger — take the first
-    // (sidebar, visible at the default desktop viewport).
-    const trigger = page.locator('button[aria-label^="Account menu"]').first();
+    // Desktop sidebar + mobile header both render a trigger — pick whichever
+    // is visible at the current viewport (the sidebar is hidden <1024px).
+    const trigger = page.locator('button[aria-label^="Account menu"]:visible').first();
     await trigger.focus();
     await page.keyboard.press("Enter");
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
