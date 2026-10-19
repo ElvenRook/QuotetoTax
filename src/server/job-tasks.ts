@@ -47,7 +47,11 @@ export type JobActivityType =
   | "TASK_UPDATED"
   | "TASK_DELETED"
   | "JOB_STATUS_CHANGED"
-  | "COST_ADDED";
+  | "COST_ADDED"
+  | "VARIATION_CREATED"
+  | "VARIATION_SENT"
+  | "VARIATION_APPROVED"
+  | "VARIATION_DECLINED";
 
 export interface JobActivityDto {
   id: string;

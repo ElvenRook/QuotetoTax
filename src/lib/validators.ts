@@ -235,9 +235,23 @@ export const specAttributeSchema = z.object({
   value: z.string().trim().max(500),
 });
 
+/** Shared LineItemCategory enum values (quotation + invoice line items,
+ *  job variation billing categories). */
+export const lineItemCategoryEnum = z.enum([
+  "LABOUR",
+  "MATERIAL",
+  "EQUIPMENT",
+  "SUBCONTRACTOR",
+  "TRAVEL",
+  "DISPOSAL",
+  "OTHER",
+  "MILEAGE",
+  "CAPITAL_ALLOWANCES",
+]);
+
 export const lineItemSchema = z.object({
   id: z.string().optional(),
-  category: z.enum(["LABOUR", "MATERIAL", "EQUIPMENT", "SUBCONTRACTOR", "TRAVEL", "DISPOSAL", "OTHER", "MILEAGE", "CAPITAL_ALLOWANCES"]),
+  category: lineItemCategoryEnum,
   description: z.string().trim().max(500),
   quantity: z.number().min(0).max(1_000_000_000).finite(),
   unit: z.string().trim().max(32).default(""),
@@ -720,3 +734,29 @@ export const checklistTemplateSchema = z.object({
 });
 
 export const checklistTemplatesSchema = z.array(checklistTemplateSchema).max(MAX_CHECKLIST_TEMPLATES);
+
+// ---------------------------------------------------------------------------
+// Job variations (change orders) — PM-3
+// ---------------------------------------------------------------------------
+
+/** Net (ex-VAT) agreed amount in integer pence: > 0, ≤ £100m. */
+export const variationAmountPence = penceInt
+  .refine((v) => v > 0, { message: "Amount must be greater than zero" })
+  .refine((v) => v <= 10_000_000_000, { message: "Amount exceeds the maximum" });
+
+export const variationCreateSchema = z.object({
+  title: z.string().trim().min(3).max(200),
+  description: nullableText(2000),
+  category: lineItemCategoryEnum.optional(),
+  amountPence: variationAmountPence,
+});
+
+export const variationUpdateSchema = variationCreateSchema.partial();
+
+export const variationApproveSchema = z.object({
+  name: z.string().trim().min(1, "Name is required to accept").max(120),
+});
+
+export const variationDeclineSchema = z.object({
+  reason: optionalText(1000),
+});

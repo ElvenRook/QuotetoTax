@@ -169,6 +169,44 @@ test.describe("Accessibility (axe, WCAG 2.2 AA)", () => {
           await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
           await expectNoSeriousViolations(page, theme);
         });
+
+        test("public variation share page", async ({ page }) => {
+          test.setTimeout(180_000);
+          await gotoNewQuote(page);
+          const quoteId = new URL(page.url()).pathname.split("/").pop()!;
+
+          // Variations hang off JobCosting — build the accepted-quote → job path
+          // via API (startDate is required before acceptance-to-job).
+          const startRes = await page.request.patch(`/api/quotations/${quoteId}`, {
+            data: { fields: { startDate: "2026-10-26" } },
+          });
+          expect(startRes.ok(), await startRes.text()).toBe(true);
+          for (const status of ["SENT", "ACCEPTED"] as const) {
+            const statusRes = await page.request.post(`/api/quotations/${quoteId}/status`, {
+              data: { status },
+            });
+            expect(statusRes.ok(), await statusRes.text()).toBe(true);
+          }
+          const jobRes = await page.request.post(`/api/quotations/${quoteId}/accept-to-job`);
+          expect(jobRes.ok(), await jobRes.text()).toBe(true);
+          const jobId = (await jobRes.json()).data.job.id;
+
+          const variationRes = await page.request.post(`/api/jobs/${jobId}/variations`, {
+            data: { title: `A11y variation ${stamp()}`, amountPence: 10_000 },
+          });
+          expect(variationRes.ok(), await variationRes.text()).toBe(true);
+          const variationId = (await variationRes.json()).data.variation.id;
+
+          const sendRes = await page.request.post(
+            `/api/jobs/${jobId}/variations/${variationId}/send`,
+          );
+          expect(sendRes.ok(), await sendRes.text()).toBe(true);
+          const shareUrl = new URL((await sendRes.json()).data.url, "http://localhost:3100").href;
+
+          await gotoStable(page, shareUrl);
+          await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+          await expectNoSeriousViolations(page, theme);
+        });
       });
     });
   }

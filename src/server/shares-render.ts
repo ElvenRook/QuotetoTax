@@ -4,7 +4,38 @@ import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { toNum, logoDataUri } from "@/lib/utils";
 import { getShareLink } from "./shares-core";
-import type { ShareDocumentType } from "@prisma/client";
+import { QUOTE_INCLUDE } from "./quotations-types";
+import { projectVariationForQuote } from "./variations";
+import type { LineItemCategory, ShareDocumentType } from "@prisma/client";
+import type { VariationStatus } from "@/lib/variations";
+
+/** Customer-facing payload for a shared variation link (documentType VARIATION).
+ *  Carries the exact figures approving commits the customer to — projected with
+ *  the same calc engine that writes the totals (no drift, see variations.ts). */
+export interface VariationShareView {
+  id: string;
+  title: string;
+  description: string | null;
+  category: LineItemCategory;
+  amountPence: number;
+  status: VariationStatus;
+  sentAt: string | null;
+  acceptedAt: string | null;
+  acceptedByName: string | null;
+  declinedAt: string | null;
+  declineReason: string | null;
+  /** Parent contract reference (quote number of the job this varies). */
+  quoteNumber: string;
+  jobTitle: string | null;
+  beforeGrandTotalPence: number;
+  afterGrandTotalPence: number;
+  netDeltaPence: number;
+  vatDeltaPence: number;
+  grandDeltaPence: number;
+  contractGrandTotalPence: number;
+  /** True when the job already has an issued invoice — approving won't change it. */
+  invoiceIssued: boolean;
+}
 
 export interface ShareViewDto {
   documentType: ShareDocumentType;
@@ -98,8 +129,10 @@ export interface ShareViewDto {
   revision: number;
   // Credit note specific
   creditNoteOfNumber: string | null;
+  // Variation share (documentType "VARIATION") — only present for variation links.
+  variation?: VariationShareView;
   creditNoteReason: string | null;
-}
+  }
 
 /** Read-only view of a shared document for the public /s/[token] page. */
 export async function getShare(token: string): Promise<ShareViewDto> {
@@ -303,6 +336,11 @@ export async function getShare(token: string): Promise<ShareViewDto> {
       creditNoteOfNumber: null,
       creditNoteReason: null,
     };
+  }
+
+  // VARIATION branch — customer approval view for a job variation link.
+  if (link.documentType === "VARIATION") {
+    return getVariationShareView(link);
   }
 
   // CREDIT_NOTE branch
@@ -787,5 +825,185 @@ async function getCertificateShareView(link: { certificateId: string | null; bus
     revision: 0,
     creditNoteOfNumber: null,
     creditNoteReason: null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Variation share view — what the customer sees on /s/<token> for a
+// documentType VARIATION link. Top-level totals describe the variation itself
+// (net/VAT/grand contribution); the `variation` block adds the projected
+// contract totals before/after approval, computed with the same engine that
+// would write them (src/server/quote-calc.ts → applyTotals).
+// ---------------------------------------------------------------------------
+
+type ShareLinkRow = Awaited<ReturnType<typeof getShareLink>>;
+
+async function getVariationShareView(link: ShareLinkRow): Promise<ShareViewDto> {
+  if (!link.variationId) throw new ApiError("Invalid share link", 400);
+
+  const variation = await db.jobVariation.findFirst({
+    where: { id: link.variationId, businessId: link.businessId },
+  });
+  if (!variation) throw new ApiError("Document not found", 404);
+
+  const job = await db.jobCosting.findFirst({
+    where: { id: variation.jobId, businessId: link.businessId },
+    select: { title: true, invoiceId: true, quotationId: true },
+  });
+  if (!job) throw new ApiError("Document not found", 404);
+
+  const quote = await db.quotation.findFirst({
+    where: { id: job.quotationId, businessId: link.businessId },
+    include: QUOTE_INCLUDE,
+  });
+  if (!quote) throw new ApiError("Document not found", 404);
+
+  const business = await db.business.findFirst({
+    where: { id: link.businessId },
+    select: {
+      name: true,
+      phone: true,
+      email: true,
+      addressLine1: true,
+      addressLine2: true,
+      city: true,
+      county: true,
+      postcode: true,
+      contactName: true,
+      website: true,
+      registrationNo: true,
+      vatNumber: true,
+      logoData: true,
+      logoMimeType: true,
+      settings: {
+        select: {
+          defaultTermsAndConditions: true,
+          includeCancellationNotice: true,
+          defaultDepositPercentBp: true,
+          requireDeposit: true,
+          defaultVariationClause: true,
+          businessHours: true,
+          brandColor: true,
+        },
+      },
+    },
+  });
+  if (!business) throw new ApiError("Business not found", 404);
+
+  const projection = projectVariationForQuote(quote, variation);
+  const settings = business.settings;
+  const businessAddress =
+    [business.addressLine1, business.addressLine2, business.city, business.county, business.postcode]
+      .filter(Boolean)
+      .join(", ") || null;
+
+  return {
+    documentType: "VARIATION",
+    number: quote.quoteNumber,
+    title: variation.title,
+    status: variation.status,
+    currency: quote.currency,
+    issuedAt: variation.createdAt.toISOString(),
+    validUntil: link.expiresAt.toISOString(),
+    dueAt: null,
+    paymentTerms: null,
+    // Top-level totals describe THIS variation's contribution, not the contract.
+    netSubtotalPence: Number(variation.amountPence),
+    vatAmountPence: projection.vatDeltaPence,
+    grandTotalPence: projection.grandDeltaPence,
+    outstandingPence: null,
+    business: {
+      name: business.name,
+      phone: business.phone,
+      email: business.email,
+      logoDataUri: logoDataUri(business.logoData, business.logoMimeType),
+      contactName: business.contactName ?? null,
+      addressLine1: business.addressLine1 ?? null,
+      addressLine2: business.addressLine2 ?? null,
+      city: business.city ?? null,
+      postcode: business.postcode ?? null,
+      website: business.website ?? null,
+      businessHours: settings?.businessHours ?? null,
+      registrationNo: business.registrationNo ?? null,
+      vatNumber: business.vatNumber ?? null,
+      brandColor: settings?.brandColor ?? null,
+    },
+    client: quote.client
+      ? {
+          name: quote.client.name,
+          companyName: quote.client.companyName,
+          addressLine1: null,
+          city: null,
+          postcode: null,
+        }
+      : null,
+    lineItems: [],
+    bankAccountName: null,
+    bankSortCode: null,
+    bankAccountNumber: null,
+    bankName: null,
+    customerAcceptedAt: variation.acceptedAt ? variation.acceptedAt.toISOString() : null,
+    customerDeclinedAt: variation.declinedAt ? variation.declinedAt.toISOString() : null,
+    customerDeclineReason: variation.declineReason,
+    acceptedByName: variation.acceptedByName,
+    termsAndConditions: settings?.defaultTermsAndConditions ?? null,
+    showCancellationNotice: settings?.includeCancellationNotice ?? false,
+    businessEmail: business.email,
+    businessAddress,
+    earlyStartConsent: false,
+    earlyStartConsentDate: null,
+    earlyStartConsentIp: null,
+    depositPercentBp: null,
+    paymentScheduleJson: null,
+    settings: {
+      defaultDepositPercentBp: settings?.defaultDepositPercentBp ?? null,
+      requireDeposit: settings?.requireDeposit ?? false,
+    },
+    description: null,
+    scopeOfWork: null,
+    siteAddressLine1: null,
+    siteCity: null,
+    sitePostcode: null,
+    startDate: null,
+    completionDate: null,
+    tradeType: null,
+    specFieldsJson: null,
+    methodStatement: null,
+    riskAssessmentJson: null,
+    scheduleJson: null,
+    assumptionsJson: null,
+    exclusionsJson: null,
+    variationClause: settings?.defaultVariationClause ?? null,
+    dayRatePence: null,
+    calloutRatePence: null,
+    priceFixPeriodDays: null,
+    priceFluctuationThresholdBp: null,
+    discountPence: null,
+    discountType: null,
+    revision: quote.revision,
+    creditNoteOfNumber: null,
+    creditNoteReason: null,
+    variation: {
+      id: variation.id,
+      title: variation.title,
+      description: variation.description,
+      category: variation.category,
+      amountPence: Number(variation.amountPence),
+      status: variation.status,
+      sentAt: variation.sentAt ? variation.sentAt.toISOString() : null,
+      acceptedAt: variation.acceptedAt ? variation.acceptedAt.toISOString() : null,
+      acceptedByName: variation.acceptedByName,
+      declinedAt: variation.declinedAt ? variation.declinedAt.toISOString() : null,
+      declineReason: variation.declineReason,
+      quoteNumber: quote.quoteNumber,
+      jobTitle: job.title,
+      beforeGrandTotalPence: projection.beforeGrandTotalPence,
+      afterGrandTotalPence: projection.afterGrandTotalPence,
+      netDeltaPence: projection.netDeltaPence,
+      vatDeltaPence: projection.vatDeltaPence,
+      grandDeltaPence: projection.grandDeltaPence,
+      contractGrandTotalPence: toNum(quote.grandTotalPence) ?? 0,
+      invoiceIssued: Boolean(job.invoiceId),
+    },
   };
 }

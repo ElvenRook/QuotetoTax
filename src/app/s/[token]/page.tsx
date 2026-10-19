@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getShare } from "@/server/shares";
 import { formatPenceAsGBP } from "@/lib/money";
 import { ShareAcceptancePanel } from "@/components/share/ShareAcceptancePanel";
+import { VariationShareView } from "@/components/share/VariationShareView";
 import { BankDetailsCard } from "@/components/share/BankDetailsCard";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
@@ -77,6 +78,12 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
   const isCreditNote = share.documentType === "CREDIT_NOTE";
   const isCertificate = share.documentType === "CERTIFICATE";
   const currency = share.currency === "GBP" ? "GBP" : share.currency;
+
+  // Variations get a dedicated customer view (approve/decline by typed name).
+  // The guard also narrows ShareDocumentType below for ShareAcceptancePanel.
+  if (share.documentType === "VARIATION") {
+    return <VariationShareView share={share} token={token} />;
+  }
 
   return (
     <main className="min-h-dvh bg-gray-50 px-4 py-8 sm:py-12">

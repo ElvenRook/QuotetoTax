@@ -42,9 +42,13 @@ export const ACTIVITY_TYPE_LABELS: Record<string, string> = {
   TASK_COMPLETED: "Task completed",
   TASK_REOPENED: "Task reopened",
   TASK_DELETED: "Task deleted",
-  JOB_STATUS_CHANGED: "Status changed",
-  COST_ADDED: "Cost added",
-};
+    JOB_STATUS_CHANGED: "Status changed",
+    COST_ADDED: "Cost added",
+    VARIATION_CREATED: "Variation raised",
+    VARIATION_SENT: "Variation sent",
+    VARIATION_APPROVED: "Variation approved",
+    VARIATION_DECLINED: "Variation declined",
+  };
 
 export function statusChipClasses(status: JobTaskStatus): string {
   return status === "DONE"

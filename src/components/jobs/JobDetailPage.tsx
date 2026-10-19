@@ -17,6 +17,7 @@ import { CostBreakdownDonut } from "@/components/jobs/CostBreakdownDonut";
 import { CostComparison } from "@/components/jobs/CostComparison";
 import { JobTasksCard } from "@/components/jobs/JobTasksCard";
 import { JobActivityFeed } from "@/components/jobs/JobActivityFeed";
+import { VariationsCard } from "@/components/jobs/VariationsCard";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
 interface CostEntry {
@@ -274,6 +275,9 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
         <JobTasksCard jobId={jobId} quotationId={job.quotationId} />
         <JobActivityFeed jobId={jobId} />
       </div>
+
+      {/* Change orders — approved amounts flow into the quotation */}
+      <VariationsCard jobId={jobId} invoiceIssued={Boolean(job.invoiceId)} />
 
       {/* Cost distribution chart */}
       {Object.keys(costBreakdown).length > 0 && (

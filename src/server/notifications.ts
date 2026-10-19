@@ -14,6 +14,8 @@ export const NOTIFICATION_TYPES = {
   CALENDAR_EVENT_STATUS_CHANGED: "calendar.status_changed",
   TEAM_INVITE: "team.invite",
   TEAM_JOINED: "team.joined",
+  VARIATION_APPROVED: "variation.approved",
+  VARIATION_DECLINED: "variation.declined",
 } as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];
@@ -29,6 +31,8 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   "calendar.status_changed": "Calendar event status changed",
   "team.invite": "Team invitation",
   "team.joined": "Team member joined",
+  "variation.approved": "Variation approved",
+  "variation.declined": "Variation declined",
 };
 
 export interface NotificationPreferences {

@@ -64,9 +64,13 @@ describe("isNotificationEnabled", () => {
 });
 
 describe("NOTIFICATION_TYPES", () => {
-  it("has all 9 notification types", () => {
+  it("has all 11 notification types", () => {
     const types = Object.values(NOTIFICATION_TYPES);
-    expect(types).toHaveLength(9);
+    expect(types).toHaveLength(11);
+    expect(NOTIFICATION_TYPES).toMatchObject({
+      VARIATION_APPROVED: "variation.approved",
+      VARIATION_DECLINED: "variation.declined",
+    });
   });
 
   it("all types have corresponding labels", () => {
@@ -79,9 +83,11 @@ describe("NOTIFICATION_TYPES", () => {
 });
 
 describe("NOTIFICATION_TYPE_LABELS", () => {
-  it("maps all 9 types to human-readable labels", () => {
+  it("maps all 11 types to human-readable labels", () => {
     const labels = Object.keys(NOTIFICATION_TYPE_LABELS) as NotificationType[];
-    expect(labels).toHaveLength(9);
+    expect(labels).toHaveLength(11);
+    expect(NOTIFICATION_TYPE_LABELS["variation.approved"]).toBeTypeOf("string");
+    expect(NOTIFICATION_TYPE_LABELS["variation.declined"]).toBeTypeOf("string");
     for (const label of labels) {
       expect(typeof NOTIFICATION_TYPE_LABELS[label]).toBe("string");
     }

@@ -6,7 +6,7 @@ import { resolveBusiness } from "@/server/businesses";
 import { NOTIFICATION_TYPES, notifyAssignedUser } from "@/server/notifications";
 import { renderQuoteNumber } from "@/lib/calc/numbering";
 import { computeBreakdown } from "@/lib/calc/quote";
-import type { CalcConfig, CalcLineItemInput } from "@/lib/calc/types";
+import { calcConfigFromQuote, calcInputsFromItems } from "@/server/quote-calc";
 import { addDays } from "@/lib/utils";
 import { log } from "@/lib/log";
 import { retainUntilFor as retentionDate } from "@/lib/retention";
@@ -315,32 +315,19 @@ export async function updateQuote(
   return result;
 }
 
-async function applyTotals(
+/** Recompute every stored money column from the current line items via the
+ *  integer calc engine (the ONLY writer of *Pence columns — callers must have
+ *  written line items inside the same transaction first). Exported for the
+ *  variation-approval path (src/server/variations.ts), which appends a line
+ *  and needs the same recompute + per-line cached totals refresh. */
+export async function applyTotals(
   tx: Prisma.TransactionClient,
   quoteId: string,
   current: Prisma.QuotationGetPayload<{ include: typeof QUOTE_INCLUDE }>,
 ) {
   const items = current.lineItems;
-  const config: CalcConfig = {
-    vatRateBp: current.vatRateBp,
-    labourMarkupBp: current.labourMarkupBp,
-    materialMarkupBp: current.materialMarkupBp,
-    overheadPctBp: current.overheadPctBp,
-    profitPctBp: current.profitPctBp,
-    contingencyPctBp: current.contingencyPctBp,
-    discountType: current.discountType,
-    discountValueBp: current.discountValueBp,
-  };
-  const inputs: CalcLineItemInput[] = items.map((li) => ({
-    category: li.category,
-    quantity: li.quantity,
-    unit: li.unit,
-    unitCostPence: li.unitCostPence !== null ? Number(li.unitCostPence) : null,
-    labourHours: li.labourHours,
-    labourRatePencePerHour: li.labourRatePencePerHour !== null ? Number(li.labourRatePencePerHour) : null,
-    markupBp: li.markupBp,
-    isConfirmed: li.isConfirmed,
-  }));
+  const config = calcConfigFromQuote(current);
+  const inputs = calcInputsFromItems(items);
   const b = computeBreakdown(inputs, config);
 
   await tx.quotation.update({

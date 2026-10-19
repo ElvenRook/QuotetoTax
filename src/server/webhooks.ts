@@ -45,6 +45,8 @@ export const WEBHOOK_EVENTS = {
   "quotation.sent": "Quotation sent",
   "quotation.accepted": "Quotation accepted",
   "quotation.rejected": "Quotation rejected",
+  "variation.approved": "Variation approved",
+  "variation.declined": "Variation declined",
   "invoice.created": "Invoice created",
   "invoice.sent": "Invoice sent",
   "invoice.paid": "Invoice paid",

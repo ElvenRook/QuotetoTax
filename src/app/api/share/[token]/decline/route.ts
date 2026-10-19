@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
-import { declineQuote } from "@/server/shares";
+import { declineQuote, getShareLink } from "@/server/shares";
+import { declineVariationViaShare } from "@/server/variations";
+import { broadcast } from "@/server/broadcast";
 import { handleApiError, jsonOk, jsonError, getClientIp, readJson } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { z } from "zod";
@@ -22,11 +24,26 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       return jsonError("Invalid input", 400, parsed.error.flatten().fieldErrors);
     }
 
+    const ipAddress = getClientIp(req);
+    const userAgent = req.headers.get("user-agent")?.slice(0, 200) ?? null;
+
+    const link = await getShareLink(token);
+    if (link.documentType === "VARIATION") {
+      const result = await declineVariationViaShare(token, {
+        name: parsed.data.name,
+        reason: parsed.data.reason,
+        ipAddress,
+        userAgent,
+      });
+      broadcast(link.businessId, { type: "data-changed", domain: "jobs", id: result.jobId });
+      return jsonOk(result);
+    }
+
     const result = await declineQuote(token, {
       name: parsed.data.name,
       reason: parsed.data.reason,
-      ipAddress: getClientIp(req),
-      userAgent: req.headers.get("user-agent")?.slice(0, 200) ?? null,
+      ipAddress,
+      userAgent,
     });
 
     return jsonOk(result);

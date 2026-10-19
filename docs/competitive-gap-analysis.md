@@ -50,6 +50,7 @@ All five top competitors now ship AI — the September claim that "nobody has AI
 | Purchase orders + suppliers | ✅ Full | 🟡 Plus | ❌ | ⚠️ | ✅ | ✅ |
 | Time tracking + GPS | ✅ Timer, timesheets, GPS logs, export | ✅ | ✅ Live GPS | ✅ | ✅ Fleet+ | ❌ |
 | Quote e-signature acceptance | ✅ Share links + audit trail | ❌ | ⚠️ Hub | ✅ | ❌ | ✅ |
+| **Change orders / variations** | ✅ Approve → append to quote (share link or in-person e-sign) | ❌ | ❌ | ❌ | ✅ On-site Variations & Defects | ✅ Full module + Onsite mobile |
 | Credit notes | ✅ Full lifecycle | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Automated email chasers | ✅ Pre-due + overdue sweeps | ✅ Pro | ✅ Core | ✅ Premium | ✅ | ✅ |
 | **Automated SMS chasers** | ❌ Transport built, unwired | ✅ Pro | ✅ | ✅ Premium | ✅ SMS+ | ❌ |
@@ -109,6 +110,7 @@ Evidence-verified against the codebase. Ordered by priority: competitor impact �
 | 9 | **Two-way SMS / in-app chat** | One-way manual send only | Jobber, Commusoft SMS+ |
 | 10 | **Google Calendar / Sheets sync** | No `googleapis` calendar module, no Sheets export | GAPROADMAP Phase 10, never built |
 | 11 | **Job project management (PM-1/PM-2)** | `JobCosting` built (money side), but no assignable tasks, activity feed/notes, or worker-shift→job wiring in the UI | Jobber (job tasks/checklists), Commusoft, Buildxact, Tradify — **shipped Oct 2026 (Phase F + F.2)**: `JobTask` + `JobActivity` models, task CRUD API, tasks/activity cards on job detail, shift job picker, grouped checklists with reusable templates / quote-scope spawn / snag list / AI checklist drafts |
+| 12 | **Change orders / variations (PM-3)** | No mid-job customer approval flow — extra work had no path from discussion → customer sign-off → quotation line | Commusoft (on-site Variations & Defects), Buildxact (full Variations/Change Orders module, client approval + invoicing, Onsite mobile); Jobber still requested-only (community threads confirm unbuilt) — **shipped Oct 2026 (Phase F.3)**: revocable 30-day share link or in-person typed-name e-sign approves a variation, which appends exactly one line item to the quotation via `QuotationRevision` snapshot + integer-engine recompute; declines never touch money; issued invoices immutable |
 
 ### ⚪ Backlog (P3)
 

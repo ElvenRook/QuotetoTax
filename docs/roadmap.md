@@ -17,6 +17,7 @@
 - Phase 7.1: purchase orders, suppliers, supplier bills, PO→invoice matching; 7.3 floor-plan takeoff; 7.4 REST API + webhooks (docs still open)
 - Legacy gaps now closed: credit notes, recurring invoices, share-link e-sign acceptance (`ShareAcceptancePanel`), email chaser sweeps (pre-due + overdue), assets + depreciation, bank CSV import, receipt OCR, mileage, quote kanban, dark mode
 - VAT-registered Self Assessment (Oct 2026): HMRC SA103-conformant treatment per accounting basis — cash = gross turnover/expenses + net-VAT adjustment (box 30 expense / box 16 repayment via `getNetVatPosition`, same source as the VAT page); accruals = net of recoverable VAT, no box-30 line; expense VAT capture (form fields, CSV `vat_rate` column, OCR auto-fill when empty); SA transparency card + basis-aware captions; fixed credit notes being dropped from cash-basis turnover (always dated by issue). Unregistered businesses are numerically unchanged (zero-change guarantee). Files: `src/lib/calc/vat-rules.ts`, `src/server/vat.ts`, `src/server/self-assessment.ts`, `src/lib/calc/quarterly.ts`, `src/server/tax-quarters.ts`, expenses form/CSV/OCR pipeline. *Known follow-up:* `computeVat` nets sales credit-note VAT on the purchase side (pre-existing, locked-tested behaviour) — box 30 deliberately matches the VAT page; revisit only if that model is corrected.
+- Job PM depth (Oct 2026): PM-1 assignable tasks + activity feed, PM-2 checklists/templates, PM-3 change orders — Phases F/F.2/F.3 below; variations approved by the customer (share link or in-person typed-name e-sign) append exactly one line item to the quotation via revision snapshot + integer-engine recompute
 
 **Suite:** 139 unit test files (baseline 1,697 tests, Sep 2026), 13 e2e specs × 6 projects, lint/typecheck clean.
 
@@ -169,6 +170,24 @@
 
 ---
 
+## Phase F.3 — Job Variations / Change Orders (PM-3) ✅ shipped Oct 2026
+
+**Goal:** Let a customer approve extra work mid-job — through a revocable 30-day share link or in person with a typed-name e-sign — and land it on the accepted quotation as **ONE** appended line item via the house money path (quote-row lock → `QuotationRevision` snapshot → integer-engine recompute). Issued invoices are never mutated; variations stay allowed after invoicing (UI shows an amber notice).
+
+- [x] **Schema:** `JobVariation` (status DRAFT/SENT/APPROVED/DECLINED, `amountPence BigInt`, e-sign capture name/IP/UA, `quotationLineItemId` + `revisionNumber` back-pointers, `createdById`); `ShareDocumentType.VARIATION` + `ShareLink.variationId` (FK, `onDelete: Cascade`); `JobActivityType` += `VARIATION_CREATED|SENT|APPROVED|DECLINED`; migration `20261019120000_job_variations`
+- [x] **Domain logic:** `src/lib/variations.ts` — transition table (SENT → DRAFT = revoke; APPROVED/DECLINED terminal), edit/delete guards (DRAFT only; APPROVED deletions blocked as audit trail), `variationLineDescription` provenance prefix, `projectVariationImpact` before/after projection run through the same integer engine that writes totals; `src/server/quote-calc.ts` single config/item mapper shared by writer and projection
+- [x] **DAO:** `src/server/variations.ts` — list (cross-tenant 404 via job), CRUD, send/revoke link lifecycle, `approveVariation` in ONE `$transaction`: claim `updateMany({status:"SENT"})` → lock quote row + consume revision (`kind:"variation"` snapshot with before/projected figures) → append confirmed line (`Variation: <title>`, qty 1, `markupBp: null`) → `applyTotals` → back-pointers + `txActivity`; `declineVariation` claims only (no revision, no line, no totals). Broadcast stays at route level (`data-changed`, domain `jobs`)
+- [x] **API:** `GET/POST /api/jobs/[id]/variations`, `PATCH/DELETE …/[variationId]`, `…/send`, `…/revoke`, `…/approve`, `…/decline` — each: `requireOrg` → `authorizeOrg` (`job:read`/`job:update`) → rate limit → zod → DAO → audit → broadcast; share path dispatches `documentType === "VARIATION"` at route level in `/api/share/[token]/accept|decline` (pre-`getShareLink`; sign/PDF routes already reject variation links, `shares-accept.ts` untouched)
+- [x] **Customer surface:** `/s/[token]` renders `VariationShareView` + `VariationAcceptancePanel` (projected grand-total delta, required typed name, consent note); token = capability, 30-day expiry, owner-revocable; typed name only — no signature/PDF for variations (v1)
+- [x] **UI:** `VariationsCard` on job detail — create/edit draft, send → copy-link result panel, inline approve (money summary + name) / decline (optional name + reason), invoice-issued amber notice, ≥44px targets; activity-feed labels for the four VARIATION_* types
+- [x] **Notifications/webhooks:** `VARIATION_APPROVED/DECLINED` owner notifications (share source only, best-effort, `actorId: null`); webhook events `variation.approved`/`variation.declined`; audit actions `variation.approved_by_customer|in_person`, `variation.declined_by_customer|owner`
+- [x] **Tests:** `tests/unit/variations.test.ts` (12 — status machine, provenance prefix, hand-computed projections incl. category markup/overhead/profit, quote-calc mappers) + `tests/integration/variations.test.ts` (12 — send/revoke/resend, owner + share approvals land exactly one line/one revision with correct integer totals, decline leaves money untouched, cross-tenant 404s, non-variation token 400, concurrent-approval race → exactly one 409 and one line); `tests/unit/notifications.test.ts` updated 9→11 types
+- **Deferred:** portal + variation emails (v1: in-app notification + activity feed), signature/PDF for variations
+
+**Gate:** `lint → typecheck → test → build`.
+
+---
+
 ## Testing Strategy
 
 | Layer | Focus for phases A–F |
@@ -242,6 +261,12 @@
 - Files: `prisma/schema.prisma` + `prisma/migrations/20261018130000_job_checklists`, `src/lib/checklist-templates.ts`, `src/lib/job-pm.ts`, `src/lib/validators.ts`, `src/server/job-tasks.ts`, `src/server/businesses.ts` (settings whitelist), `src/server/ai/{schemas,service,offline}.ts`, `src/app/api/jobs/[id]/{checklists,checklists/from-line-items,tasks/batch-delete}/**`, `src/components/jobs/{JobTasksCard,ChecklistDraftDialog,job-pm-ui}.tsx`, `src/components/jobs/JobDetailPage.tsx`, `src/components/settings/{Settings,ChecklistTemplatesSection}.tsx`
 - Corrected PM numbering: checklists = PM-2 (this session); change orders = PM-3 (parked, designed)
 
+### Session 6 — Job Variations / Change Orders PM-3 (Oct 2026) ✅
+- Shipped Phase F.3: customer-approved change orders on `JobCosting` — revocable 30-day `ShareDocumentType.VARIATION` links (`/s/[token]`) plus in-person typed-name e-sign; approval appends exactly ONE confirmed line item to the quotation inside one transaction (status claim → quote-row lock → `QuotationRevision` snapshot → `applyTotals` integer recompute), declines never touch money; variations stay allowed after invoicing (amber notice, issued invoices immutable)
+- Projection and writer share one mapper (`src/server/quote-calc.ts`), so the grand-total delta shown to the customer is computed by the same engine that stores it; race safety via `updateMany({status:"SENT"})` claim (concurrent second approval409s with zero partial writes)
+- Files: `prisma/schema.prisma` + `prisma/migrations/20261019120000_job_variations`, `src/lib/variations.ts`, `src/lib/validators.ts`, `src/server/{variations,quote-calc,shares-render,shares-core,notifications,webhooks,job-tasks,quotations}.ts`, `src/app/api/jobs/[id]/variations/**` (6 routes), `src/app/api/share/[token]/{accept,decline}/route.ts`, `src/app/s/[token]/page.tsx`, `src/components/share/{VariationShareView,VariationAcceptancePanel}.tsx`, `src/components/jobs/{VariationsCard,JobDetailPage,job-pm-ui}.tsx`
+- Tests: new `tests/unit/variations.test.ts` (12) + `tests/integration/variations.test.ts` (12); `tests/unit/notifications.test.ts` count updated 9→11 for VARIATION_APPROVED/DECLINED
+
 ---
 
-*Last updated: October 2026 — Job Checklists & Templates shipped (Session 5)*
+*Last updated: October 2026 — Job Variations / Change Orders shipped (Session 6)*

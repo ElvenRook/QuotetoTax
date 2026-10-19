@@ -42,6 +42,7 @@ enum ShareDocumentType {
   INVOICE
   CREDIT_NOTE
   CERTIFICATE
+  VARIATION
 }
 
 enum LineItemCategory {
@@ -252,6 +253,7 @@ model User {
   jobTaskAssigns   JobTask[]          @relation("job_task_assignee")
   jobTaskCompletions JobTask[]        @relation("job_task_completer")
   jobActivityActs  JobActivity[]      @relation("job_activity_actor")
+  jobVariationCreations JobVariation[] @relation("job_variation_creator")
 }
 
 model Session {
@@ -433,6 +435,7 @@ model Organization {
   jobCostings              JobCosting[]
   jobTasks                 JobTask[]
   jobActivities            JobActivity[]
+  jobVariations            JobVariation[]
   assets                   Asset[]
   certificates            Certificate[]
   cisDeductions            CisDeduction[]
@@ -511,6 +514,7 @@ model Business {
   reminderSchedules        ReminderSchedule[]
   mileageLogs              MileageLog[]
   jobCostings              JobCosting[]
+  jobVariations            JobVariation[]
   assets                   Asset[]
   cisDeductions            CisDeduction[]
   vatComputations          VatComputation[]
@@ -987,6 +991,8 @@ model QuotationLineItem {
   totalPence             BigInt?
   createdAt              DateTime         @default(now())
   updatedAt              DateTime         @updatedAt
+  // Set when this line was appended by an approved job variation (PM-3).
+  jobVariation           JobVariation?
 
   @@index([quotationId, sortOrder])
 }
@@ -1308,7 +1314,9 @@ model ShareLink {
   invoiceId      String?
   invoice        Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   certificateId  String?
-  certificate    Certificate?      @relation(fields: [certificateId], references: [id], onDelete: Cascade)
+  certificate    Certificate? @relation(fields: [certificateId], references: [id], onDelete: Cascade)
+  variationId    String?
+  variation      JobVariation? @relation(fields: [variationId], references: [id], onDelete: Cascade)
   // 192-bit random token — the share URL's capability: unguessable, expires
   // after 30 days, and revocable. Never rendered in any client UI.
   token          String            @unique
@@ -1330,6 +1338,7 @@ model ShareLink {
   @@index([businessId, createdAt])
   @@index([quotationId])
   @@index([invoiceId])
+  @@index([variationId])
   @@index([organizationId])
 }
 
@@ -2210,6 +2219,7 @@ model JobCosting {
   supplierBills  SupplierBill[]
   tasks         JobTask[]
   activity      JobActivity[]
+  variations    JobVariation[]
 
   @@index([businessId, status])
   @@index([businessId, createdAt])
@@ -3037,6 +3047,10 @@ enum JobActivityType {
   TASK_DELETED
   JOB_STATUS_CHANGED
   COST_ADDED
+  VARIATION_CREATED
+  VARIATION_SENT
+  VARIATION_APPROVED
+  VARIATION_DECLINED
 }
 
 model JobTask {
@@ -3090,5 +3104,65 @@ model JobActivity {
 
   @@index([jobId, createdAt])
   @@index([businessId])
+  @@index([organizationId])
+}
+
+enum VariationStatus {
+  DRAFT
+  SENT
+  APPROVED
+  DECLINED
+}
+
+// ---------------------------------------------------------------------------
+// Job variations (change orders) — PM-3. Extra work agreed on a live job:
+//   DRAFT → SENT → APPROVED | DECLINED
+// On approval the agreed amount is appended as a confirmed line item on the
+// accepted quotation (revision snapshotted first, totals recomputed by the
+// integer calc engine — never hand-edited). Declined variations never touch
+// money: actual costs stay on JobCostEntry as entered.
+// ---------------------------------------------------------------------------
+model JobVariation {
+  id             String           @id @default(cuid())
+  businessId     String
+  business       Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization?    @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  jobId          String
+  job            JobCosting       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  title          String
+  description    String?
+  // Billing category for the appended quotation line (drives cost-comparison buckets).
+  category       LineItemCategory @default(OTHER)
+  // Net (ex-VAT) agreed amount — VAT/markups/overhead follow the parent
+  // quotation's stored config via the calc engine.
+  amountPence    BigInt
+  status         VariationStatus  @default(DRAFT)
+
+  sentAt     DateTime?
+  // Typed-name e-signature captured at approval (share link or in-person).
+  acceptedAt   DateTime?
+  acceptedByName String?
+  acceptedByIp   String?
+  acceptedByUa   String?
+  declinedAt     DateTime?
+  declineReason  String?
+
+  // Audit linkage: the quotation line item appended on approval + the
+  // QuotationRevision snapshot consumed for it.
+  quotationLineItemId String?           @unique
+  quotationLineItem   QuotationLineItem? @relation(fields: [quotationLineItemId], references: [id], onDelete: SetNull)
+  revisionNumber      Int?
+
+  createdById String?
+  createdBy   User?   @relation("job_variation_creator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shareLinks ShareLink[]
+
+  @@index([businessId, status])
+  @@index([jobId, createdAt])
   @@index([organizationId])
 }
