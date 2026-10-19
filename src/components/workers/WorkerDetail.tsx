@@ -378,7 +378,7 @@ function ShiftsCard({
                   {formatPenceAsGBP(Math.round(s.hours * s.ratePenceAtTime))}
                 </span>
                 {s.paymentId ? (
-                  <span className="text-xs text-slate-400 dark:text-zinc-500">On a run</span>
+                  <span className="text-xs text-slate-500 dark:text-zinc-400">On a run</span>
                 ) : (
                   <Button
                     variant="ghost"

@@ -137,7 +137,7 @@ export function WorkersPage() {
                 {w.defaultRatePence != null ? (
                   <span className="text-sm text-slate-600 dark:text-zinc-300">
                     {formatPenceAsGBP(w.defaultRatePence)}
-                    <span className="text-slate-400 dark:text-zinc-500">
+                    <span className="text-slate-500 dark:text-zinc-400">
                       /{w.defaultRateUnit === "DAY" ? "day" : w.defaultRateUnit === "WEEK" ? "week" : w.defaultRateUnit === "JOB" ? "job" : "hr"}
                     </span>
                   </span>

@@ -186,7 +186,7 @@ export function AddressLookup({
       ) : null}
 
       {/* OSM attribution — required by Nominatim usage policy whenever results are shown. */}
-      <p className="text-xs text-slate-400 dark:text-zinc-500">
+      <p className="text-xs text-slate-500 dark:text-zinc-400">
         <a
           href="https://www.openstreetmap.org/copyright"
           target="_blank"
