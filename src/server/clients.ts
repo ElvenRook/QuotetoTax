@@ -26,7 +26,6 @@ export interface ClientInput {
   vatNumber?: string | null;
   notes?: string | null;
   emailChaserOptOut?: boolean;
-  smsChaserOptOut?: boolean;
   /** Custom field values keyed by ClientCustomField id; null clears (update only). */
   customValues?: Record<string, string> | null;
 }

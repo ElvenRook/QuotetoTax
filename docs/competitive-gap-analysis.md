@@ -10,7 +10,7 @@
 
 QuotetoTax (QM) is a full-lifecycle business management platform for UK trade businesses. The September 2026 analysis identified eight critical/medium gaps; **six are now built** (multi-user teams, dispatch board, client portal, Stripe payments, purchase orders/suppliers, compliance certificates — plus time tracking with GPS and share-link e-signature acceptance).
 
-QM now occupies the **top-right quadrant** of depth × breadth: it pairs the UK-specific tax/compliance moat with the operational breadth trades expect. Two table-stakes gaps remain open: **accounting push sync** (Xero/QuickBooks are import-only) and **automated SMS chasers** (transport is built but never wired — email chasers already work). The closest direct competitor is **Powered Now**, which shipped the most in 2026 (HMRC MTD Income Tax submission, portal, AI receipt capture); **Jobber** still owns client-facing automation.
+QM now occupies the **top-right quadrant** of depth × breadth: it pairs the UK-specific tax/compliance moat with the operational breadth trades expect. Two table-stakes gaps remain open: **accounting push sync** (Xero/QuickBooks are import-only) and **automated SMS chasers** (QM deliberately sends SMS from the user's own phone via `sms:` links instead of a server-side provider — email chasers already work). The closest direct competitor is **Powered Now**, which shipped the most in 2026 (HMRC MTD Income Tax submission, portal, AI receipt capture); **Jobber** still owns client-facing automation.
 
 All five top competitors now ship AI — the September claim that "nobody has AI" is withdrawn. QM's differentiator is **AI that works without API keys** (deterministic offline fallback), which none of them match.
 
@@ -53,7 +53,7 @@ All five top competitors now ship AI — the September claim that "nobody has AI
 | **Change orders / variations** | ✅ Approve → append to quote (share link or in-person e-sign) | ❌ | ❌ | ❌ | ✅ On-site Variations & Defects | ✅ Full module + Onsite mobile |
 | Credit notes | ✅ Full lifecycle | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Automated email chasers | ✅ Pre-due + overdue sweeps | ✅ Pro | ✅ Core | ✅ Premium | ✅ | ✅ |
-| **Automated SMS chasers** | ❌ Transport built, unwired | ✅ Pro | ✅ | ✅ Premium | ✅ SMS+ | ❌ |
+| **Automated SMS chasers** | ➖ By design — user sends from own phone (`sms:` links) | ✅ Pro | ✅ | ✅ Premium | ✅ SMS+ | ❌ |
 | Accounting sync | 🟡 Import only (Xero/QBO/FreeAgent) | ✅ Two-way push | ⚠️ QBO only | 🟡 New | ✅ Push | ⚠️ |
 | Receipt OCR | ✅ | ❌ | ❌ | ✅ Premium | ❌ | ❌ |
 | Bank reconciliation (CSV) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
@@ -89,7 +89,7 @@ Evidence-verified against the codebase. Ordered by priority: competitor impact �
 
 | # | Gap | Evidence | Who has it |
 |---|---|---|---|
-| 1 | **Automated SMS chasers** | `sendPaymentReminderSms` (`src/server/sms-senders.ts:165`) has **zero callers**; `sweepReminders` sends email only | Tradify Pro, Jobber, Powered Now Premium, Commusoft |
+| 1 | **Automated SMS chasers** | Server-side SMS **removed** (2026-10-19, Twilio/`SmsRecord` deleted); `sweepReminders` sends email only; the send panels open an `sms:` deep link so the user texts from their own phone | Tradify Pro, Jobber, Powered Now Premium, Commusoft |
 | 2 | **Scheduled quote follow-ups** | Manual follow-up exists (`email-senders.ts`); sweeps cover invoices only — a SENT quote never chases itself | Jobber (killer feature), Tradify |
 | 3 | **Portal accept/decline + PDF** | Portal quote page says "View and accept" but has no action (`src/app/portal/quotes/[id]/page.tsx`); acceptance only on share links | Jobber Client Hub, Commusoft, PN Premium |
 
@@ -105,9 +105,9 @@ Evidence-verified against the codebase. Ordered by priority: competitor impact �
 | # | Gap | Evidence | Who has it |
 |---|---|---|---|
 | 6 | **Geofence auto check-in** | Timer + GPS logs built; no geofence | Jobber, Commusoft Fleet+, PN staff location |
-| 7 | **Appointment/dispatch SMS** | Dispatch board built; customers get no notifications | Jobber, PN |
+| 7 | **Appointment/dispatch SMS** | Dispatch board built; no automated customer notification (SMS is sent by hand from the user's own phone) | Jobber, PN |
 | 8 | **Offline field mode (PWA)** | Cloud-only (`tests/unit/offline.test.ts` covers offline *AI*, not PWA) | PN, Commusoft |
-| 9 | **Two-way SMS / in-app chat** | One-way manual send only | Jobber, Commusoft SMS+ |
+| 9 | **Two-way SMS / in-app chat** | No server-side SMS at all (removed); messaging happens on the user's own phone | Jobber, Commusoft SMS+ |
 | 10 | **Google Calendar / Sheets sync** | No `googleapis` calendar module, no Sheets export | GAPROADMAP Phase 10, never built |
 | 11 | **Job project management (PM-1/PM-2)** | `JobCosting` built (money side), but no assignable tasks, activity feed/notes, or worker-shift→job wiring in the UI | Jobber (job tasks/checklists), Commusoft, Buildxact, Tradify — **shipped Oct 2026 (Phase F + F.2)**: `JobTask` + `JobActivity` models, task CRUD API, tasks/activity cards on job detail, shift job picker, grouped checklists with reusable templates / quote-scope spawn / snag list / AI checklist drafts |
 | 12 | **Change orders / variations (PM-3)** | No mid-job customer approval flow — extra work had no path from discussion → customer sign-off → quotation line | Commusoft (on-site Variations & Defects), Buildxact (full Variations/Change Orders module, client approval + invoicing, Onsite mobile); Jobber still requested-only (community threads confirm unbuilt) — **shipped Oct 2026 (Phase F.3)**: revocable 30-day share link or in-person typed-name e-sign approves a variation, which appends exactly one line item to the quotation via `QuotationRevision` snapshot + integer-engine recompute; declines never touch money; issued invoices immutable |
@@ -134,7 +134,7 @@ BREADTH      │  Commusoft         Tradify           │
              └──────────────────────────────────────┘
 ```
 
-**Current position:** high depth AND high breadth. The two P0/P1 gaps (SMS chasers, push sync) are the difference between *matching* the quadrant leaders and *leading* it.
+**Current position:** high depth AND high breadth. The remaining P0/P1 gap is **push sync** — the difference between *matching* the quadrant leaders and *leading* it. Automated platform-side SMS was consciously dropped (2026-10-19): QM's SMS story is "send from your own phone", which costs self-hosters nothing.
 
 **Closest rivals:** Powered Now (UK, MTD, CIS, certificates, offline — moved fastest in 2026); Jobber (client automation, AI breadth — but USD-only, no UK tax depth).
 
@@ -156,7 +156,7 @@ BREADTH      │  Commusoft         Tradify           │
 
 ## Decision Points
 
-1. **SMS cost model:** SMS charges land on the platform, not the self-hoster. Gate SMS chasers behind an explicit per-business opt-in (default off) and document Twilio cost expectations. [Decided: opt-in, default off — see `docs/roadmap.md` Phase A]
+1. **SMS cost model:** *Superseded 2026-10-19* — server-side SMS (Twilio/HTTP) was removed entirely; SMS is sent by the user from their own phone via `sms:` deep links, so the platform never pays per message. [Decided: no server-side SMS — see `docs/roadmap.md` Phase A.1]
 2. **Push sync direction:** one-way (QM → Xero/QBO) only; Xero/QBO remain the source of truth for accounting. [Decided: one-way push]
 3. **Offline PWA scope:** read-only cache vs full write queue. [Open — Phase D]
 4. **Mobile app:** PWA (Phase D) vs native React Native/Expo. [Open — revisit after PWA]

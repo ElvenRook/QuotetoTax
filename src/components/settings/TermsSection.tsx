@@ -4,7 +4,6 @@ import { Input, Textarea, PercentInput } from "@/components/ui/inputs";
 import { Field } from "@/components/ui/Field";
 import { MarkdownEditor } from "@/components/ui/MarkdownEditor";
 import { EmailStatusCard } from "@/components/settings/EmailStatusCard";
-import { SmsStatusCard } from "@/components/settings/SmsStatusCard";
 import { RefreshCw, Landmark } from "lucide-react";
 
 function numOr(v: unknown, fallback: number): number {
@@ -17,7 +16,6 @@ export function TermsSection({ settings, setS, businessEmail }: { settings: Reco
   return (
     <div className="grid grid-cols-1 gap-4">
       <EmailStatusCard businessEmail={businessEmail} />
-      <SmsStatusCard />
       <Field label="Standard terms and conditions" htmlFor="tc" hint="Printed at the foot of every quotation PDF. Markdown formatting is supported.">
         <MarkdownEditor
           id="tc"

@@ -23,7 +23,6 @@ export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; 
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [smsSent, setSmsSent] = useState(false);
   const [sendingSms, setSendingSms] = useState(false);
   const { applyDefaults, markSubjectTouched, markMessageTouched } = useEmailDefaults();
 
@@ -106,7 +105,6 @@ export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; 
 
   async function shareSms() {
     setError(null);
-    setSmsSent(false);
     const phone = toE164(quote.client?.phone);
     if (!phone) {
       setError(
@@ -120,19 +118,9 @@ export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; 
     try {
       const url = await createShare();
       if (!url) return;
-      await clientApi(`/api/quotations/${quote.id}/sms`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          to: phone,
-          shareUrl: url,
-          quoteNumber: quote.quoteNumber,
-          totalPence: quote.grandTotalPence,
-        }),
-      });
-      setSmsSent(true);
-    } catch (e) {
-      setError(errorMessage(e, "Could not send SMS"));
+      const clientName = quote.client?.companyName || quote.client?.name || "there";
+      const text = shareText(clientName, `quotation ${quote.quoteNumber}`, url);
+      window.open(`sms:${phone}?&body=${encodeURIComponent(text)}`, "_blank");
     } finally {
       setSendingSms(false);
     }
@@ -153,11 +141,6 @@ export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; 
       {sent ? (
         <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-xs text-green-700">
           Email sent — status: {sent}.
-        </p>
-      ) : null}
-      {smsSent ? (
-        <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-xs text-green-700">
-          SMS sent successfully.
         </p>
       ) : null}
 
@@ -220,13 +203,13 @@ export function EmailSendPanel({ quote, aiPending = false }: { quote: QuoteDto; 
               WhatsApp
             </Button>
           </ButtonTooltip>
-          <ButtonTooltip label="SMS requires a Twilio account in Settings > Integrations. Most users send from their phone for free.">
+          <ButtonTooltip label="SMS opens your phone's messaging app with the share link pre-filled — you send it yourself.">
             <Button
               type="button"
               variant="secondary"
               onClick={() => void shareSms()}
               loading={sendingSms}
-              loadingLabel="Sending…"
+              loadingLabel="Preparing…"
               icon={<MessageSquare className="size-4" aria-hidden />}
               disabled={aiPending}
             >

@@ -32,7 +32,6 @@ export function InvoiceEmailPanel({
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [smsSent, setSmsSent] = useState(false);
   const [sendingSms, setSendingSms] = useState(false);
   const { applyDefaults, markSubjectTouched, markMessageTouched } = useEmailDefaults();
 
@@ -118,7 +117,6 @@ export function InvoiceEmailPanel({
 
   async function shareSms() {
     setError(null);
-    setSmsSent(false);
     const phone = toE164(invoice.client?.phone);
     if (!phone) {
       setError(
@@ -132,19 +130,9 @@ export function InvoiceEmailPanel({
     try {
       const url = await createShare();
       if (!url) return;
-      await clientApi(`/api/invoices/${invoice.id}/sms`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          to: phone,
-          shareUrl: url,
-          invoiceNumber: invoice.invoiceNumber,
-          totalPence: invoice.grandTotalPence,
-        }),
-      });
-      setSmsSent(true);
-    } catch (e) {
-      setError(errorMessage(e, "Could not send SMS"));
+      const clientName = invoice.client?.companyName || invoice.client?.name || "there";
+      const text = shareText(clientName, `invoice ${invoice.invoiceNumber}`, url);
+      window.open(`sms:${phone}?&body=${encodeURIComponent(text)}`, "_blank");
     } finally {
       setSendingSms(false);
     }
@@ -208,11 +196,6 @@ export function InvoiceEmailPanel({
           Email sent — status: {sent}.
         </p>
       ) : null}
-      {smsSent ? (
-        <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-xs text-green-700">
-          SMS sent successfully.
-        </p>
-      ) : null}
 
       <div className="mt-3 space-y-3">
         <Field label="To (recipient)">
@@ -256,13 +239,13 @@ export function InvoiceEmailPanel({
                   WhatsApp
                 </Button>
               </ButtonTooltip>
-              <ButtonTooltip label="SMS requires a Twilio account in Settings > Integrations. Most users send from their phone for free.">
+              <ButtonTooltip label="SMS opens your phone's messaging app with the share link pre-filled — you send it yourself.">
                 <Button
                   type="button"
                   variant="secondary"
                   onClick={() => void shareSms()}
                   loading={sendingSms}
-                  loadingLabel="Sending…"
+                  loadingLabel="Preparing…"
                   icon={<MessageSquare className="size-4" aria-hidden />}
                 >
                   SMS

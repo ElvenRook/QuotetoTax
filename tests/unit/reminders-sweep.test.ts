@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
-// Phase A — channel-aware reminder sweep: invoice chasers (email/SMS/both),
-// opt-out cancellation, and quotation follow-up schedules.
+// Reminder sweep: invoice chasers (email only), opt-out cancellation,
+// and quotation follow-up schedules. Server-side SMS was removed —
+// users send SMS from their own phones.
 
 vi.mock("server-only", () => ({}));
 
@@ -21,18 +22,6 @@ const emailMocks = vi.hoisted(() => ({
   sendQuoteFollowUp: vi.fn(),
 }));
 vi.mock("@/server/email", () => emailMocks);
-
-const smsMocks = vi.hoisted(() => ({
-  sendPaymentReminderSms: vi.fn(),
-  sendQuoteFollowUpSms: vi.fn(),
-}));
-vi.mock("@/server/sms-senders", () => smsMocks);
-
-const transportMock = vi.hoisted(() => ({ getTransportForBusiness: vi.fn() }));
-vi.mock("@/server/sms-transport", () => transportMock);
-
-const sharesMock = vi.hoisted(() => ({ createShareLink: vi.fn() }));
-vi.mock("@/server/shares-core", () => sharesMock);
 
 vi.mock("@/server/invoices", () => ({ getInvoiceForOwner: vi.fn() }));
 const auditMock = vi.hoisted(() => ({ writeAudit: vi.fn() }));
@@ -68,7 +57,6 @@ function overdueSchedule(overrides: Record<string, unknown> = {}) {
         phone: null,
         mobile: null,
         emailChaserOptOut: false,
-        smsChaserOptOut: false,
       },
     },
     quotation: null,
@@ -102,7 +90,6 @@ function quoteSchedule(overrides: Record<string, unknown> = {}, quoteOverrides: 
         phone: null,
         mobile: null,
         emailChaserOptOut: false,
-        smsChaserOptOut: false,
       },
       ...quoteOverrides,
     },
@@ -124,25 +111,20 @@ beforeEach(() => {
   dbMock.reminderSchedule.findFirst.mockResolvedValue(null);
   dbMock.reminderSchedule.create.mockResolvedValue({} as never);
   dbMock.reminderSchedule.update.mockResolvedValue({} as never);
-  transportMock.getTransportForBusiness.mockResolvedValue({ name: "twilio" });
-  sharesMock.createShareLink.mockResolvedValue({ url: "http://localhost:3000/s/tok" });
   emailMocks.sendInvoiceEmail.mockResolvedValue({ record: { id: "er-1" } });
   emailMocks.sendPreDueReminder.mockResolvedValue({ record: { id: "er-2" } });
   emailMocks.sendQuoteFollowUp.mockResolvedValue({ record: { id: "er-3" } });
-  smsMocks.sendPaymentReminderSms.mockResolvedValue({ record: { id: "sm-1" } });
-  smsMocks.sendQuoteFollowUpSms.mockResolvedValue({ record: { id: "sm-2" } });
   auditMock.writeAudit.mockResolvedValue(undefined);
 });
 
 describe("sweepReminders — invoice chasers", () => {
-  it("sends an email chaser on the default email channel and advances the schedule", async () => {
+  it("sends an email chaser and advances the schedule", async () => {
     dbMock.reminderSchedule.findMany.mockResolvedValue([overdueSchedule()]);
 
     const result = await sweepReminders("biz-1");
 
     expect(result.remindersSent).toBe(1);
     expect(emailMocks.sendInvoiceEmail).toHaveBeenCalledWith("owner-1", "biz-1", "inv-1", { isChaser: true });
-    expect(smsMocks.sendPaymentReminderSms).not.toHaveBeenCalled();
     expect(dbMock.reminderSchedule.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "rs-1" },
@@ -154,32 +136,8 @@ describe("sweepReminders — invoice chasers", () => {
     );
   });
 
-  it("sends SMS only (with a share link) when channel=sms", async () => {
+  it("sends email even when stored config carries a legacy SMS channel", async () => {
     setConfig(JSON.stringify({ channel: "sms" }));
-    const schedule = overdueSchedule();
-    (schedule.invoice as { client: Record<string, unknown> }).client.phone = "07700900123";
-    dbMock.reminderSchedule.findMany.mockResolvedValue([schedule]);
-
-    const result = await sweepReminders("biz-1");
-
-    expect(result.remindersSent).toBe(1);
-    expect(emailMocks.sendInvoiceEmail).not.toHaveBeenCalled();
-    expect(sharesMock.createShareLink).toHaveBeenCalledWith("biz-1", { invoiceId: "inv-1" });
-    expect(smsMocks.sendPaymentReminderSms).toHaveBeenCalledWith(
-      "biz-1",
-      "inv-1",
-      "07700900123",
-      "INV-00001",
-      125000,
-      "http://localhost:3000/s/tok",
-    );
-    expect(dbMock.reminderSchedule.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ sentCount: 1 }) }),
-    );
-  });
-
-  it("sends both email and SMS when channel=both", async () => {
-    setConfig(JSON.stringify({ channel: "both" }));
     const schedule = overdueSchedule();
     (schedule.invoice as { client: Record<string, unknown> }).client.phone = "07700900123";
     dbMock.reminderSchedule.findMany.mockResolvedValue([schedule]);
@@ -188,23 +146,36 @@ describe("sweepReminders — invoice chasers", () => {
 
     expect(result.remindersSent).toBe(1);
     expect(emailMocks.sendInvoiceEmail).toHaveBeenCalled();
-    expect(smsMocks.sendPaymentReminderSms).toHaveBeenCalled();
+    expect(dbMock.reminderSchedule.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ sentCount: 1 }) }),
+    );
   });
 
-  it("cancels the schedule when the client opted out of every configured channel", async () => {
-    setConfig(JSON.stringify({ channel: "both" }));
+  it("cancels the schedule when the client opted out of email", async () => {
     const schedule = overdueSchedule();
     const client = schedule.invoice.client as Record<string, unknown>;
     client.emailChaserOptOut = true;
-    client.smsChaserOptOut = true;
-    client.phone = "07700900123";
     dbMock.reminderSchedule.findMany.mockResolvedValue([schedule]);
 
     const result = await sweepReminders("biz-1");
 
     expect(result.remindersSent).toBe(0);
     expect(emailMocks.sendInvoiceEmail).not.toHaveBeenCalled();
-    expect(smsMocks.sendPaymentReminderSms).not.toHaveBeenCalled();
+    expect(dbMock.reminderSchedule.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "rs-1" }, data: { status: "CANCELLED" } }),
+    );
+  });
+
+  it("cancels the schedule when the client has no email address", async () => {
+    const schedule = overdueSchedule();
+    const client = schedule.invoice.client as Record<string, unknown>;
+    client.email = null;
+    dbMock.reminderSchedule.findMany.mockResolvedValue([schedule]);
+
+    const result = await sweepReminders("biz-1");
+
+    expect(result.remindersSent).toBe(0);
+    expect(emailMocks.sendInvoiceEmail).not.toHaveBeenCalled();
     expect(dbMock.reminderSchedule.update).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: "rs-1" }, data: { status: "CANCELLED" } }),
     );
@@ -213,19 +184,6 @@ describe("sweepReminders — invoice chasers", () => {
   it("leaves the schedule untouched when an email attempt throws (retry next sweep)", async () => {
     emailMocks.sendInvoiceEmail.mockRejectedValue(new Error("smtp down"));
     dbMock.reminderSchedule.findMany.mockResolvedValue([overdueSchedule()]);
-
-    const result = await sweepReminders("biz-1");
-
-    expect(result.remindersSent).toBe(0);
-    expect(dbMock.reminderSchedule.update).not.toHaveBeenCalled();
-  });
-
-  it("retries when SMS-only delivery fails (no advance, no cancel)", async () => {
-    setConfig(JSON.stringify({ channel: "sms" }));
-    smsMocks.sendPaymentReminderSms.mockResolvedValue(null);
-    const schedule = overdueSchedule();
-    (schedule.invoice as { client: Record<string, unknown> }).client.phone = "07700900123";
-    dbMock.reminderSchedule.findMany.mockResolvedValue([schedule]);
 
     const result = await sweepReminders("biz-1");
 
@@ -242,7 +200,6 @@ describe("sweepReminders — quotation follow-ups", () => {
 
     expect(result.remindersSent).toBe(1);
     expect(emailMocks.sendQuoteFollowUp).toHaveBeenCalledWith("owner-1", "biz-1", "q-1");
-    expect(smsMocks.sendQuoteFollowUpSms).not.toHaveBeenCalled();
     expect(dbMock.reminderSchedule.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "rs-q" },
@@ -251,27 +208,6 @@ describe("sweepReminders — quotation follow-ups", () => {
     );
     expect(auditMock.writeAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "reminder.sent", quotationId: "q-1" }),
-    );
-  });
-
-  it("sends the follow-up by SMS with a share link when channel=sms", async () => {
-    setConfig(JSON.stringify({ channel: "sms" }));
-    const schedule = quoteSchedule();
-    (schedule.quotation as { client: Record<string, unknown> }).client.phone = "07700900123";
-    dbMock.reminderSchedule.findMany.mockResolvedValue([schedule]);
-
-    const result = await sweepReminders("biz-1");
-
-    expect(result.remindersSent).toBe(1);
-    expect(emailMocks.sendQuoteFollowUp).not.toHaveBeenCalled();
-    expect(sharesMock.createShareLink).toHaveBeenCalledWith("biz-1", { quotationId: "q-1" });
-    expect(smsMocks.sendQuoteFollowUpSms).toHaveBeenCalledWith(
-      "biz-1",
-      "q-1",
-      "07700900123",
-      "QT-00001",
-      500000,
-      "http://localhost:3000/s/tok",
     );
   });
 
@@ -284,7 +220,6 @@ describe("sweepReminders — quotation follow-ups", () => {
 
     expect(result.remindersSent).toBe(0);
     expect(emailMocks.sendQuoteFollowUp).not.toHaveBeenCalled();
-    expect(smsMocks.sendQuoteFollowUpSms).not.toHaveBeenCalled();
     expect(dbMock.reminderSchedule.update).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: "rs-q" }, data: { status: "CANCELLED" } }),
     );
@@ -319,7 +254,6 @@ describe("sweepReminders — quotation follow-ups", () => {
         phone: null,
         mobile: null,
         emailChaserOptOut: false,
-        smsChaserOptOut: false,
       },
     });
 
@@ -362,8 +296,7 @@ describe("scheduleFollowUpsForQuotation", () => {
     expect(dbMock.reminderSchedule.create).not.toHaveBeenCalled();
   });
 
-  it("skips when no configured channel can reach the client", async () => {
-    setConfig(JSON.stringify({ channel: "email" }));
+  it("skips when the client cannot be emailed", async () => {
     dbMock.reminderSchedule.findFirst.mockResolvedValue(null);
     dbMock.quotation.findFirst.mockResolvedValue({
       status: "SENT",
@@ -376,7 +309,26 @@ describe("scheduleFollowUpsForQuotation", () => {
         phone: "07700900123",
         mobile: null,
         emailChaserOptOut: false,
-        smsChaserOptOut: false,
+      },
+    });
+
+    expect(await scheduleFollowUpsForQuotation("biz-1", "q-1")).toBeNull();
+    expect(dbMock.reminderSchedule.create).not.toHaveBeenCalled();
+  });
+
+  it("skips when the client opted out of email chasers", async () => {
+    dbMock.reminderSchedule.findFirst.mockResolvedValue(null);
+    dbMock.quotation.findFirst.mockResolvedValue({
+      status: "SENT",
+      sentAt: new Date(),
+      clientId: "cl-1",
+      client: {
+        name: "Ada",
+        companyName: null,
+        email: "ada@example.com",
+        phone: null,
+        mobile: null,
+        emailChaserOptOut: true,
       },
     });
 

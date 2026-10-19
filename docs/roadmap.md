@@ -29,31 +29,24 @@
 
 **Goal:** Close the #1 competitor gap (automated client chasing) cheaply — the transport layer already exists.
 
-### A.1 SMS payment chasers (2–3 days)
-- [x] Wire `sendPaymentReminderSms()` into `sweepReminders()` (`src/server/reminders.ts`) — alongside the existing email chaser
-- [x] Channel selection in `reminderConfigJson` (`src/lib/reminder-config.ts`): `email | sms | both`, default **`email`** (SMS is a per-business opt-in — platform/owner pays Twilio)
-- [x] Respect existing guards: `emailChaserOptOut` → skips both channels; add SMS equivalent check (client has phone + not opted out)
-- [x] Skip silently (log, never throw) when `SMS_PROVIDER` unset or client has no phone — sweep must not fail
-- [x] Surface send failures in `ReminderDto` history (channel + status per attempt)
-- **Files:** `src/server/reminders.ts`, `src/server/sms-senders.ts`, `src/lib/reminder-config.ts`, settings UI (`PaymentReminders` section)
-- **Tests:** unit — channel selection, opt-out, missing phone, no-provider skip, mixed-channel sweep; integration — sweep sends both without double-counting `sentCount`
+### A.1 SMS payment chasers — ❌ removed 2026-10-19
+- Originally shipped in Phase A (channel selection, Twilio/HTTP transport, `SmsRecord` log); the **entire server-side SMS integration was then removed** — transport, senders, `/api/.../sms` routes, `SmsRecord`/`SmsConfig` tables, settings card, sweep channel logic and `appointmentSms` config
+- Replacement (by design): the quote/invoice send panels keep an **SMS button that opens the user's own messaging app** (`sms:` deep link with the secure share link pre-filled) — no provider, no per-message cost, nothing sent from the server
+- Email is now the only automated reminder channel (`reminderConfigJson` carries only intervals/max — legacy `channel`/`appointmentSms` keys are ignored)
 
 ### A.2 Scheduled quote follow-up sweeps (2–3 days)
 - [x] New `QuoteFollowUpSchedule` model (or reuse `ReminderSchedule` with a nullable `quotationId` — prefer reuse to avoid a parallel subsystem)
 - [x] Auto-schedule when a quote hits SENT: n days configurable (default 3, 7, 14), max 3 chasers, `reminderConfigJson` extension
 - [x] Sweep calls existing `sendQuoteFollowUp()` (`src/server/email-senders.ts:729`); cancel on ACCEPTED/DECLINED/VOID
-- [x] SMS variant reuses A.1 channel config when quote has client phone
+- [x] ~~SMS variant reuses A.1 channel config~~ — removed with A.1 (2026-10-19); follow-ups are email-only
 - [x] Status UI on quote detail: "Next follow-up: <date>" + manual trigger (mirrors invoice reminders)
 - **Tests:** unit — schedule lifecycle, cancel-on-status-change, cap enforcement; e2e — SENT quote appears in upcoming-chasers view
 
-### A.3 Appointment SMS from dispatch (2–3 days)
-- [x] Day-before + morning-of SMS for calendar events with `assignedTo` + client phone
-- [x] Hook into existing cron/scheduler (`src/server/scheduler.ts`) — same idempotent sweep pattern as reminders
-- [x] Per-business toggle (default off), template with event time + business name (existing `fillTemplate`)
-- [x] Quiet-hours guard (no sends before 08:00 / after 20:00 local — PECR/BCAP courtesy)
-- **Tests:** unit — timing windows, idempotency (one send per event per slot), toggle-off, missing phone
+### A.3 Appointment SMS from dispatch — ❌ removed 2026-10-19
+- Originally shipped (day-before/morning-of texts via the same sweep); removed with the server-side SMS integration — `CalendarEvent.sms*SentAt` columns, `sweepAppointmentSms()` and the settings toggle are gone
+- Appointment reminders are not sent by any channel today; revisit only if a provider-free path appears
 
-**Gate:** `lint → typecheck → test → build`. E2E: settings toggle → sweep fires → message recorded in `SmsRecord`.
+**Gate:** `lint → typecheck → test → build`.
 
 ---
 
@@ -107,9 +100,8 @@
 - [ ] Battery-conscious: watch only while a timer is running; document in help guide
 - **Tests:** unit — radius math, prompt suppression (already checked in), permission-denied fallback
 
-### D.2 Appointment SMS — customer "engineer en route" (2–3 days)
-- [ ] On status → `en_route`, optional auto-SMS to client ("{engineer} is on the way") — reuses A.3 infrastructure
-- **Tests:** unit — one-send-per-transition, toggle, missing phone
+### D.2 Appointment "engineer en route" notification — dropped 2026-10-19
+- ~~Optional auto-SMS on status → `en_route`~~ — cancelled with the server-side SMS removal (A.1/A.3); revisit if a provider-free channel (e.g. push/e-mail) is wanted
 
 ### D.3 Offline PWA — v1 delivered (read-only cache)
 - [x] **Decision gate:** v1 = read-only cache (no write queue; queued notes/time entries deferred to v2)
@@ -119,9 +111,8 @@
 - [ ] **v2 (deferred):** queued writes (notes/time entries) with last-write-wins + audit note; offline mutation queue
 - **Tests:** unit (`tests/unit/pwa.test.ts`, cache scoping + rules); e2e (`tests/e2e/pwa.spec.ts`, Chromium — previously visited pages work offline, new pages show the fallback)
 
-### D.4 Two-way SMS (backlog, 1–2 weeks)
-- [ ] Inbound webhook (`/api/sms/inbound`, signature-verified) → thread view on client; auto-STOP handling
-- [ ] Only after A.1 proves SMS volume/costs acceptable
+### D.4 Two-way SMS — dropped 2026-10-19
+- ~~Inbound webhook + thread view~~ — cancelled with the server-side SMS removal; SMS happens on the user's own phone by design
 
 ---
 
@@ -192,10 +183,10 @@
 
 | Layer | Focus for phases A–F |
 |---|---|
-| Unit | Sweep idempotency & channel selection, e-sign audit fields, sync DTO mapping (money boundaries), geofence math |
+| Unit | Sweep idempotency, e-sign audit fields, sync DTO mapping (money boundaries), geofence math |
 | Integration | Tenant isolation for every new portal/sync DAO (`tests/integration/` pattern — `findFirst({id, businessId}) → 404`) |
-| E2E | Settings toggle → sweep fires; portal accept flow; dispatch → en-route SMS record; sync badge retry |
-| Security | New routes go through `authorizeOrg()`; portal routes through `requirePortalSession()`; inbound webhook signature verification (Phase D.4) |
+| E2E | Reminder config → sweep fires; portal accept flow; sync badge retry |
+| Security | New routes go through `authorizeOrg()`; portal routes through `requirePortalSession()` |
 
 **Order (repo rule):** `lint → typecheck → test → audit → build`. Mobile: verify 375/390/768 px on any UI touched (`tests/unit/mobile-compat.test.tsx` must stay green).
 
@@ -205,12 +196,11 @@
 
 | Decision | Choice | Rationale |
 |---|---|---|
-| SMS default | Off; per-business opt-in, email default | Self-hosters pay Twilio; PECR courtesy; email already works |
+| SMS delivery | User's own phone (`sms:` deep link from send panels); no server-side SMS provider (removed 2026-10-19) | Zero per-message cost to self-hosters; no PECR exposure; email already covers automation |
 | Chaser channel config | Single `reminderConfigJson` for invoices + quotes | Avoid parallel reminder subsystems |
 | Portal vs share-link accept | One shared acceptance function, two auth contexts | Single audit path; no behaviour drift |
 | Push sync direction | One-way QM → Xero/QBO; external system wins conflicts | Import feature already establishes OAuth; pull-back risks money-field clobbering |
 | Sync failure handling | Never block invoicing; badge + retry | Bookkeeping continuity > sync perfection |
-| Appointment SMS quiet hours | 08:00–20:00 local, per-business override | Compliance/tone |
 | Offline scope (D.3) | v1 read-only + minimal queued writes | Avoid conflict-engine complexity before demand proof |
 | Workers for Hire (Session 3) | Both regimes first-class; app records user's status determination (disclaimer + CEST link) and never declares status itself; PAID payments auto-post gross to job costing + MTD expenses | HMRC misclassification penalty risk sits with the hanger; deterministic CIS maths only, no AI |
 
@@ -222,8 +212,7 @@
 
 | Risk | Mitigation |
 |---|---|
-| SMS costs surprise self-hosters | Default off, docs with Twilio cost estimates, per-business cap setting |
-| Reminder sweep grows slow with SMS | Keep sweep idempotent + interval-throttled (existing 10-min guard); batch sends |
+| Reminder sweep grows slow | Keep sweep idempotent + interval-throttled (existing 10-min guard) |
 | Portal accept exposes state-change surface | Shared function with existing share-link tests; strict client+business scoping; integration suite |
 | Xero/QBO OAuth token refresh edge cases | Reuse import feature's refresh path; surface "connection expired" in UI, don't fail silently |
 | PWA cache leaks cross-tenant data | Cache key includes session/tenant; e2e offline test asserts scoping |
@@ -267,6 +256,12 @@
 - Files: `prisma/schema.prisma` + `prisma/migrations/20261019120000_job_variations`, `src/lib/variations.ts`, `src/lib/validators.ts`, `src/server/{variations,quote-calc,shares-render,shares-core,notifications,webhooks,job-tasks,quotations}.ts`, `src/app/api/jobs/[id]/variations/**` (6 routes), `src/app/api/share/[token]/{accept,decline}/route.ts`, `src/app/s/[token]/page.tsx`, `src/components/share/{VariationShareView,VariationAcceptancePanel}.tsx`, `src/components/jobs/{VariationsCard,JobDetailPage,job-pm-ui}.tsx`
 - Tests: new `tests/unit/variations.test.ts` (12) + `tests/integration/variations.test.ts` (12); `tests/unit/notifications.test.ts` count updated 9→11 for VARIATION_APPROVED/DECLINED
 
+### Session 7 — SMS/Twilio removal (Oct 2026) ✅
+- Removed the entire server-side SMS integration built in Phase A: `sms-transport`/`sms-config`/`sms-senders`/`appointment-sms` modules, the five `/api/**/sms|test-sms|sms-config|sms-status` routes, `SmsStatusCard`/`SmsProviderCard` settings UI, channel selection + `appointmentSms` toggle, sweep channel-eligibility logic and appointment text automation; dropped `SmsRecord` + `SmsConfig` tables and SMS-only columns (`Client.smsChaserOptOut`, `CalendarEvent.sms*SentAt`) via `20261019170000_remove_sms` (DB backed up first)
+- **SMS by design:** quote/invoice send panels keep an SMS button that opens the user's own messaging app with the secure share link pre-filled (`sms:` deep link, same pattern as WhatsApp) — no provider, no per-message cost; email is the only automated reminder channel
+- Docs updated: this roadmap (A.1/A.3/D.2/D.4 + decisions/risks), `competitive-gap-analysis.md` (SMS reclassified "by design"), `AGENTS.md`/`.env.example` drop `SMS_*` vars, `security.md` retention table drops `SmsRecord`
+- Tests: reminder sweep/config tests rewritten email-only (legacy `channel` key asserted ignored); suite green — lint · typecheck · 2245 tests · build · a11y 23/23
+
 ---
 
-*Last updated: October 2026 — Job Variations / Change Orders shipped (Session 6)*
+*Last updated: October 2026 — SMS/Twilio integration removed (Session 7)*

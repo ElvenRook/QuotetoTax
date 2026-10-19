@@ -224,7 +224,6 @@ AI rate-limit rejects on `/api/ai`, floor-plan detection and receipt OCR feed th
 |-------|---------|
 | `AuditEvent` | User actions, mutations, auth events, security events |
 | `EmailRecord` | All sent emails with status tracking |
-| `SmsRecord` | All sent SMS messages |
 | `AiGeneration` | All AI interactions with prompts and outcomes |
 
 **Captured events:**

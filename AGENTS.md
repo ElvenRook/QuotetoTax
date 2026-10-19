@@ -156,7 +156,6 @@ Never block paste or add cognitive-function tests on auth forms (3.3.7/3.3.8)
   - `XERO_CLIENT_ID` / `XERO_CLIENT_SECRET` / `XERO_REDIRECT_URI` (Xero import)
   - `QUICKBOOKS_CLIENT_ID` / `QUICKBOOKS_CLIENT_SECRET` / `QUICKBOOKS_REDIRECT_URI` / `QUICKBOOKS_ENVIRONMENT` (QuickBooks import)
   - `FREEAGENT_CLIENT_ID` / `FREEAGENT_CLIENT_SECRET` / `FREEAGENT_REDIRECT_URI` (FreeAgent import)
-  - `SMS_PROVIDER` (`twilio` default | `http`) + `TWILIO_ACCOUNT_SID/AUTH_TOKEN/FROM_NUMBER` or `SMS_HTTP_URL/SMS_HTTP_TOKEN` (SMS notifications)
 
 ---
 

@@ -9,7 +9,7 @@
  * multiple times without side effects.
  */
 import { PrismaClient } from "@prisma/client";
-import { parseReminderConfig, channelSendsEmail, channelSendsSms } from "@/lib/reminder-config";
+import { parseReminderConfig } from "@/lib/reminder-config";
 
 const db = new PrismaClient();
 
@@ -73,17 +73,13 @@ async function scheduleRemindersForInvoice(businessId: string, invoiceId: string
   });
   const config = parseReminderConfig(settings?.reminderConfigJson);
 
-  // Channel eligibility — only schedule when a configured channel can reach
-  // this client (transport is validated again at send time).
+  // Email eligibility — only schedule when email can reach this client.
   if (invoice.clientId) {
     const client = await db.client.findFirst({
       where: { id: invoice.clientId, businessId },
-      select: { email: true, phone: true, mobile: true, emailChaserOptOut: true, smsChaserOptOut: true },
+      select: { email: true, emailChaserOptOut: true },
     });
-    const emailOk = channelSendsEmail(config.channel) && !!client?.email && !client.emailChaserOptOut;
-    const phone = client?.mobile?.trim() || client?.phone?.trim() || null;
-    const smsOk = channelSendsSms(config.channel) && !!phone && !client?.smsChaserOptOut;
-    if (!emailOk && !smsOk) return null;
+    if (!client?.email || client.emailChaserOptOut) return null;
   }
 
   const firstInterval = config.intervalDays[0] ?? 7;

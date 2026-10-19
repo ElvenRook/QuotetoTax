@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { toE164 } from "@/lib/phone";
 import { JOB_TASK_PRIORITIES } from "@/lib/job-pm";
 import {
   MAX_CHECKLIST_NAME,
@@ -195,7 +194,6 @@ export const clientSchema = z.object({
   vatNumber: nullableText(32),
   notes: nullableText(4000),
   emailChaserOptOut: z.boolean().optional(),
-  smsChaserOptOut: z.boolean().optional(),
   portalEnabled: z.boolean().optional(),
 });
 
@@ -545,36 +543,6 @@ export const timeEntryStopSchema = z.object({
   endLongitude: z.number().min(-180).max(180).optional(),
   endAccuracy: z.number().min(0).optional(),
   notes: z.string().max(2000).optional(),
-});
-
-// ---------------------------------------------------------------------------
-// SMS — IV-03: recipient must normalise to E.164, numbers are bounded, and
-// shareUrl is intentionally NOT accepted: the server always mints the share
-// link itself (createShareLink), so a client-supplied URL can never reach
-// the message body.
-// ---------------------------------------------------------------------------
-
-/** Normalise via toE164 (UK-aware; idempotent on already-normalised input),
- *  then require an E.164-shaped value: optional +, 8–15 digits, no leading 0. */
-const e164Recipient = z.preprocess(
-  (v) => (typeof v === "string" ? (toE164(v) ?? v) : v),
-  z.string().regex(/^\+?[1-9]\d{7,14}$/, "Invalid phone number"),
-);
-
-export const sendQuoteSmsSchema = z.object({
-  to: e164Recipient,
-  quoteNumber: z.string().max(64).optional(),
-  totalPence: z.number().int().min(0).optional(),
-});
-
-export const sendInvoiceSmsSchema = z.object({
-  to: e164Recipient,
-  invoiceNumber: z.string().max(64).optional(),
-  totalPence: z.number().int().min(0).optional(),
-});
-
-export const testSmsSchema = z.object({
-  to: e164Recipient,
 });
 
 // ---------------------------------------------------------------------------

@@ -3,15 +3,10 @@ import "server-only";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { sendInvoiceEmail, sendPreDueReminder, sendQuoteFollowUp } from "@/server/email";
-import { sendPaymentReminderSms, sendQuoteFollowUpSms } from "@/server/sms-senders";
-import { getTransportForBusiness } from "@/server/sms-transport";
-import { createShareLink } from "@/server/shares-core";
 import { getInvoiceForOwner } from "@/server/invoices";
 import { writeAudit } from "@/server/audit";
 import {
   parseReminderConfig,
-  channelSendsEmail,
-  channelSendsSms,
   type ReminderConfig,
   DEFAULT_REMINDER_CONFIG,
 } from "@/lib/reminder-config";
@@ -43,7 +38,6 @@ const CLIENT_CONTACT_SELECT = {
   phone: true,
   mobile: true,
   emailChaserOptOut: true,
-  smsChaserOptOut: true,
 } as const;
 
 interface ClientContact {
@@ -53,25 +47,11 @@ interface ClientContact {
   phone?: string | null;
   mobile?: string | null;
   emailChaserOptOut?: boolean;
-  smsChaserOptOut?: boolean;
 }
 
-/**
- * Which delivery channels are usable for this client under the business's
- * configured channel, before transport checks. SMS additionally needs a
- * configured transport (checked once per sweep and passed in).
- */
-function eligibleChannels(
-  config: ReminderConfig,
-  client: ClientContact | null | undefined,
-  smsTransportOk: boolean,
-): { emailOk: boolean; smsOk: boolean; phone: string | null } {
-  const emailOk =
-    channelSendsEmail(config.channel) && !!client?.email && !client.emailChaserOptOut;
-  const phone = client?.mobile?.trim() || client?.phone?.trim() || null;
-  const smsOk =
-    channelSendsSms(config.channel) && smsTransportOk && !!phone && !client?.smsChaserOptOut;
-  return { emailOk, smsOk, phone };
+/** Whether email can reach this client (client email present, no opt-out). */
+function canEmail(client: ClientContact | null | undefined): boolean {
+  return !!client?.email && !client.emailChaserOptOut;
 }
 
 // ---------------------------------------------------------------------------
@@ -110,15 +90,13 @@ export async function scheduleRemindersForInvoice(businessId: string, invoiceId:
 
   const config = await getReminderConfig(businessId);
 
-  // Channel eligibility — only schedule if at least one configured channel
-  // can reach this client (transport is validated again at sweep time).
+  // Email eligibility — only schedule when email can reach this client.
   if (invoice.clientId) {
     const client = await db.client.findFirst({
       where: { id: invoice.clientId, businessId },
       select: CLIENT_CONTACT_SELECT,
     });
-    const { emailOk, smsOk } = eligibleChannels(config, client, true);
-    if (!emailOk && !smsOk) return null;
+    if (!canEmail(client)) return null;
   }
 
   const firstInterval = config.intervalDays[0] ?? 7;
@@ -153,7 +131,7 @@ export async function cancelRemindersForInvoice(invoiceId: string) {
 /**
  * Create a follow-up schedule for a SENT quotation (first follow-up fires
  * `quoteIntervalDays[0]` days after sentAt). Idempotent; skips quotes that
- * are not SENT or that no configured channel can reach.
+ * are not SENT or that email cannot reach.
  */
 export async function scheduleFollowUpsForQuotation(businessId: string, quotationId: string) {
   const existing = await db.reminderSchedule.findFirst({
@@ -173,8 +151,7 @@ export async function scheduleFollowUpsForQuotation(businessId: string, quotatio
   if (!quote || quote.status !== "SENT" || !quote.sentAt) return null;
 
   const config = await getReminderConfig(businessId);
-  const { emailOk, smsOk } = eligibleChannels(config, quote.client, true);
-  if (!emailOk && !smsOk) return null;
+  if (!canEmail(quote.client)) return null;
 
   const firstInterval = config.quoteIntervalDays[0] ?? 3;
   const nextSendAt = new Date(quote.sentAt);
@@ -219,9 +196,7 @@ export async function schedulePreDueReminder(businessId: string, invoiceId: stri
   });
   if (existing) return existing;
 
-  const config = await getReminderConfig(businessId);
-
-  // Channel eligibility (see scheduleRemindersForInvoice)
+  // Email eligibility (see scheduleRemindersForInvoice)
   const invoice = await db.invoice.findFirst({
     where: { id: invoiceId, businessId },
     select: { clientId: true },
@@ -231,8 +206,7 @@ export async function schedulePreDueReminder(businessId: string, invoiceId: stri
       where: { id: invoice.clientId, businessId },
       select: CLIENT_CONTACT_SELECT,
     });
-    const { emailOk, smsOk } = eligibleChannels(config, client, true);
-    if (!emailOk && !smsOk) return null;
+    if (!canEmail(client)) return null;
   }
 
   const nextSendAt = new Date(dueAt);
@@ -277,8 +251,7 @@ export async function cancelReminder(reminderId: string, businessId: string) {
 /**
  * Lazy sweep: find overdue invoices without active schedules and create them,
  * likewise for SENT quotations, then send any due reminders (pre-due, overdue
- * chasers and quote follow-ups) on every channel the business has enabled
- * that the client is eligible for.
+ * chasers and quote follow-ups) to every client email can reach.
  * Called from sweepOverdue or a cron-like trigger.
  */
 export async function sweepReminders(businessId: string): Promise<{ remindersSent: number }> {
@@ -310,11 +283,6 @@ export async function sweepReminders(businessId: string): Promise<{ remindersSen
   for (const q of sentQuotes) {
     await scheduleFollowUpsForQuotation(businessId, q.id);
   }
-
-  // 3. SMS transport availability — checked once per sweep, not per message
-  const smsTransportOk = channelSendsSms(config.channel)
-    ? !!(await getTransportForBusiness(businessId))
-    : false;
 
   // Owner (for the email chasers) — fetched once
   const business = await db.business.findFirst({
@@ -371,33 +339,16 @@ export async function sweepReminders(businessId: string): Promise<{ remindersSen
           continue;
         }
 
-        const { emailOk, smsOk, phone } = eligibleChannels(config, quote.client, smsTransportOk);
-        if (!emailOk && !smsOk) {
+        if (!canEmail(quote.client)) {
           await db.reminderSchedule.update({
             where: { id: schedule.id },
             data: { status: "CANCELLED" },
           });
           continue;
         }
+        if (!business) continue; // no owner to send from — retry next sweep
 
-        let delivered = false;
-        if (emailOk && business) {
-          await sendQuoteFollowUp(business.ownerId, businessId, quote.id);
-          delivered = true;
-        }
-        if (smsOk && phone) {
-          const share = await createShareLink(businessId, { quotationId: quote.id });
-          const sent = await sendQuoteFollowUpSms(
-            businessId,
-            quote.id,
-            phone,
-            quote.quoteNumber,
-            Number(quote.grandTotalPence ?? 0),
-            share.url,
-          );
-          if (sent) delivered = true;
-        }
-        if (!delivered) continue; // transient SMS failure — retry next sweep
+        await sendQuoteFollowUp(business.ownerId, businessId, quote.id);
 
         const newSentCount = schedule.sentCount + 1;
         const nextIntervalIndex = newSentCount;
@@ -420,7 +371,7 @@ export async function sweepReminders(businessId: string): Promise<{ remindersSen
           action: "reminder.sent",
           businessId,
           quotationId: quote.id,
-          metadata: { reminderId: schedule.id, sentCount: newSentCount, channel: config.channel },
+          metadata: { reminderId: schedule.id, sentCount: newSentCount },
         });
         remindersSent++;
         continue;
@@ -432,8 +383,7 @@ export async function sweepReminders(businessId: string): Promise<{ remindersSen
       const invoice = schedule.invoice;
       if (!invoice || !schedule.invoiceId) continue; // cascade should prevent this
 
-      const { emailOk, smsOk, phone } = eligibleChannels(config, invoice.client, smsTransportOk);
-      if (!emailOk && !smsOk) {
+      if (!canEmail(invoice.client)) {
         await db.reminderSchedule.update({
           where: { id: schedule.id },
           data: { status: "CANCELLED" },
@@ -441,30 +391,13 @@ export async function sweepReminders(businessId: string): Promise<{ remindersSen
         continue;
       }
 
-      let delivered = false;
       if (isPreDue) {
-        if (emailOk) {
-          await sendPreDueReminder(businessId, {
-            invoiceNumber: invoice.invoiceNumber,
-            grandTotalPence: Number(invoice.grandTotalPence),
-            dueAt: invoice.dueAt,
-            client: invoice.client,
-          });
-          delivered = true;
-        }
-        if (smsOk && phone) {
-          const share = await createShareLink(businessId, { invoiceId: invoice.id });
-          const sent = await sendPaymentReminderSms(
-            businessId,
-            invoice.id,
-            phone,
-            invoice.invoiceNumber,
-            Number(invoice.grandTotalPence ?? 0),
-            share.url,
-          );
-          if (sent) delivered = true;
-        }
-        if (!delivered) continue;
+        await sendPreDueReminder(businessId, {
+          invoiceNumber: invoice.invoiceNumber,
+          grandTotalPence: Number(invoice.grandTotalPence),
+          dueAt: invoice.dueAt,
+          client: invoice.client,
+        });
 
         // Pre-due reminders are always single-shot
         await db.reminderSchedule.update({
@@ -476,30 +409,15 @@ export async function sweepReminders(businessId: string): Promise<{ remindersSen
           action: "reminder.sent",
           businessId,
           invoiceId: invoice.id,
-          metadata: { reminderId: schedule.id, isPreDue: true, sentCount: 1, channel: config.channel },
+          metadata: { reminderId: schedule.id, isPreDue: true, sentCount: 1 },
         });
         remindersSent++;
         continue;
       }
 
       // Overdue chaser
-      if (emailOk && business) {
-        await sendInvoiceEmail(business.ownerId, businessId, invoice.id, { isChaser: true });
-        delivered = true;
-      }
-      if (smsOk && phone) {
-        const share = await createShareLink(businessId, { invoiceId: invoice.id });
-        const sent = await sendPaymentReminderSms(
-          businessId,
-          invoice.id,
-          phone,
-          invoice.invoiceNumber,
-          Number(invoice.grandTotalPence ?? 0),
-          share.url,
-        );
-        if (sent) delivered = true;
-      }
-      if (!delivered) continue;
+      if (!business) continue; // no owner to send from — retry next sweep
+      await sendInvoiceEmail(business.ownerId, businessId, invoice.id, { isChaser: true });
 
       const newSentCount = schedule.sentCount + 1;
       const nextIntervalIndex = newSentCount;
@@ -529,7 +447,7 @@ export async function sweepReminders(businessId: string): Promise<{ remindersSen
         action: "reminder.sent",
         businessId,
         invoiceId: invoice.id,
-        metadata: { reminderId: schedule.id, isPreDue: false, sentCount: newSentCount, channel: config.channel },
+        metadata: { reminderId: schedule.id, isPreDue: false, sentCount: newSentCount },
       });
       remindersSent++;
     } catch {

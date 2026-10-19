@@ -410,7 +410,6 @@ model Organization {
   invoicePayments          InvoicePayment[]
   aiGenerations            AiGeneration[]
   emailRecords             EmailRecord[]
-  smsRecords               SmsRecord[]
   shareLinks               ShareLink[]
   calendarEvents           CalendarEvent[]
   templates                Template[]
@@ -502,7 +501,6 @@ model Business {
   templates                Template[]
   attachments              Attachment[]
   emailRecords             EmailRecord[]
-  smsRecords               SmsRecord[]
   shareLinks               ShareLink[]
   aiGenerations            AiGeneration[]
   auditEvents              AuditEvent[]
@@ -545,7 +543,6 @@ model Business {
   timeEntries              TimeEntry[]
   oauthConnections         OAuthConnection[]
   integrationConfigs       IntegrationConfig[]
-  smsConfig                SmsConfig?
   importJobs               ImportJob[]
   xeroSyncLinks            XeroSyncLink[]
   pushJobs                 PushJob[]
@@ -736,8 +733,6 @@ model Client {
   customValues      Json?
   // PECR/UK GDPR: client opted out of AI-generated payment chaser emails.
   emailChaserOptOut Boolean      @default(false)
-  // Client opted out of automated SMS chasers/reminders (service messages).
-  smsChaserOptOut   Boolean      @default(false)
   // Client Self-Service Portal — when enabled, the client can log in via magic
   // link and view their own quotations, invoices and calendar events.
   portalEnabled     Boolean      @default(false)
@@ -946,9 +941,8 @@ model Quotation {
   lineItems     QuotationLineItem[]
   revisions     QuotationRevision[]
    emailRecords  EmailRecord[]
-   smsRecords    SmsRecord[]
-   aiGenerations AiGeneration[]
-   attachments   Attachment[]
+    aiGenerations AiGeneration[]
+    attachments   Attachment[]
   floorPlans    FloorPlan[]
   auditEvents   AuditEvent[]
   invoices      Invoice[]
@@ -1096,10 +1090,9 @@ model Invoice {
   lineItems         InvoiceLineItem[]
   payments          InvoicePayment[]
   revisions         InvoiceRevision[]
-   emailRecords      EmailRecord[]
-   smsRecords        SmsRecord[]
-   aiGenerations     AiGeneration[]
-   auditEvents       AuditEvent[]
+    emailRecords      EmailRecord[]
+    aiGenerations     AiGeneration[]
+    auditEvents       AuditEvent[]
   shareLinks        ShareLink[]
   reminderSchedules ReminderSchedule[]
   cisDeductions     CisDeduction[]
@@ -1260,46 +1253,6 @@ model EmailRecord {
   @@index([invoiceId])
   @@index([providerMessageId])
   @@index([organizationId])
-}
-
-model SmsRecord {
-  id                String       @id @default(cuid())
-  businessId        String
-  business          Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  organizationId    String
-  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  quotationId       String?
-  quotation         Quotation?   @relation(fields: [quotationId], references: [id], onDelete: SetNull)
-  invoiceId         String?
-  invoice           Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
-  to                String       // E.164 phone number
-  body              String
-  provider          String       // "twilio" | "http"
-  providerMessageId String?
-  status            SmsStatus    @default(PENDING)
-  error             String?
-  attempts          Int          @default(0)
-  sentAt            DateTime?
-  deliveredAt       DateTime?
-  failedAt          DateTime?
-  // UK GDPR: retained alongside the linked quotation/invoice
-  retainedUntil     DateTime?
-  createdAt         DateTime     @default(now())
-  updatedAt         DateTime     @updatedAt
-
-  @@index([businessId, createdAt])
-  @@index([quotationId])
-  @@index([invoiceId])
-  @@index([providerMessageId])
-  @@index([organizationId])
-}
-
-enum SmsStatus {
-  PENDING
-  SENDING
-  SENT
-  DELIVERED
-  FAILED
 }
 
 model ShareLink {
@@ -1491,10 +1444,6 @@ model CalendarEvent {
   arrivalLongitude  Float?
   departureLatitude Float?
   departureLongitude Float?
-  // Appointment SMS idempotency — stamped when the day-before / morning-of
-  // customer reminder has been attempted (see appointment-sms.ts).
-  smsDayBeforeSentAt  DateTime?
-  smsMorningOfSentAt  DateTime?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
 
@@ -2834,21 +2783,6 @@ model PushJob {
 
   @@index([businessId, status])
   @@index([businessId, createdAt])
-}
-
-model SmsConfig {
-  id          String   @id @default(cuid())
-  businessId  String
-  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  provider    String   @default("twilio") // "twilio" | "http"
-  accountSid  String   // TODO: encrypt at rest — see security-audit.md F12
-  authToken   String   // TODO: encrypt at rest — see security-audit.md F12
-  fromNumber  String   // E.164 phone number (Twilio) or empty (HTTP)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@unique([businessId])
-  @@index([businessId])
 }
 
 model AppBranding {

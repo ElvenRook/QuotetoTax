@@ -84,7 +84,7 @@ However, 5 critical operational controls are missing that would block SOC 2 cert
 
 | Step | File(s) | Action | Effort |
 |------|---------|--------|--------|
-| 1. Create vendor risk register | `docs/vendor-risk-register.md` | List all vendors (Stripe, Resend, Neon, Google, Xero, QuickBooks, FreeAgent, Twilio, Sentry, Cloudflare); data access level; security posture; DPA status; risk rating | 0.5 day |
+| 1. Create vendor risk register | `docs/vendor-risk-register.md` | List all vendors (Stripe, Resend, Neon, Google, Xero, QuickBooks, FreeAgent, Sentry, Cloudflare); data access level; security posture; DPA status; risk rating | 0.5 day |
 | 2. Request SOC 2 reports | Email contacts | Contact Stripe (security@stripe.com), Resend (security@resend.com), Neon (support@neon.tech) for SOC 2 Type II reports | 0.25 day |
 | 3. Execute DPAs | Legal docs folder | Obtain and execute DPAs with vendors processing EU/UK customer data | 0.5 day |
 | 4. Document annual review process | `docs/vendor-review-template.md` | Create template for annual vendor security reviews | 0.25 day |

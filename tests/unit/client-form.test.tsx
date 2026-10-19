@@ -40,7 +40,6 @@ const empty: ClientFormValues = {
   notes: "",
   portalEnabled: false,
   emailChaserOptOut: false,
-  smsChaserOptOut: false,
   customValues: {},
   teamIds: [],
 };

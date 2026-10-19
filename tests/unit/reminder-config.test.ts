@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   parseReminderConfig,
   DEFAULT_REMINDER_CONFIG,
-  channelSendsEmail,
-  channelSendsSms,
 } from "@/lib/reminder-config";
 
 describe("parseReminderConfig", () => {
@@ -23,16 +21,7 @@ describe("parseReminderConfig", () => {
     const cfg = parseReminderConfig(JSON.stringify({ intervalDays: [5, 10, 20], maxReminders: 5 }));
     expect(cfg.intervalDays).toEqual([5, 10, 20]);
     expect(cfg.maxReminders).toBe(5);
-    expect(cfg.channel).toBe("email");
     expect(cfg.quoteIntervalDays).toEqual([3, 7, 14]);
-    expect(cfg.appointmentSms).toBe(false);
-  });
-
-  it("parses the channel and falls back on unknown values", () => {
-    expect(parseReminderConfig(JSON.stringify({ channel: "sms" })).channel).toBe("sms");
-    expect(parseReminderConfig(JSON.stringify({ channel: "both" })).channel).toBe("both");
-    expect(parseReminderConfig(JSON.stringify({ channel: "carrier-pigeon" })).channel).toBe("email");
-    expect(parseReminderConfig(JSON.stringify({ channel: 7 })).channel).toBe("email");
   });
 
   it("parses quote follow-up intervals, dropping non-positive/NaN entries", () => {
@@ -42,12 +31,6 @@ describe("parseReminderConfig", () => {
     expect(cfg.quoteIntervalDays).toEqual([2, 9]);
     expect(parseReminderConfig(JSON.stringify({ quoteIntervalDays: [] })).quoteIntervalDays).toEqual([3, 7, 14]);
     expect(parseReminderConfig(JSON.stringify({ quoteIntervalDays: "soon" })).quoteIntervalDays).toEqual([3, 7, 14]);
-  });
-
-  it("treats appointmentSms as opt-in (only literal true enables it)", () => {
-    expect(parseReminderConfig(JSON.stringify({ appointmentSms: true })).appointmentSms).toBe(true);
-    expect(parseReminderConfig(JSON.stringify({ appointmentSms: "true" })).appointmentSms).toBe(false);
-    expect(parseReminderConfig(JSON.stringify({})).appointmentSms).toBe(false);
   });
 
   it("caps maxReminders at 10 and rejects non-positive values", () => {
@@ -64,21 +47,16 @@ describe("parseReminderConfig", () => {
       intervalDays: [4],
     });
   });
-});
 
-describe("channel helpers", () => {
-  it("email channel sends email only", () => {
-    expect(channelSendsEmail("email")).toBe(true);
-    expect(channelSendsSms("email")).toBe(false);
-  });
-
-  it("sms channel sends SMS only", () => {
-    expect(channelSendsEmail("sms")).toBe(false);
-    expect(channelSendsSms("sms")).toBe(true);
-  });
-
-  it("both channel sends on each", () => {
-    expect(channelSendsEmail("both")).toBe(true);
-    expect(channelSendsSms("both")).toBe(true);
+  it("ignores legacy channel and appointmentSms keys", () => {
+    const cfg = parseReminderConfig(
+      JSON.stringify({ channel: "sms", appointmentSms: true, intervalDays: [6] }),
+    );
+    expect(cfg).toEqual({
+      ...DEFAULT_REMINDER_CONFIG,
+      intervalDays: [6],
+    });
+    expect("channel" in cfg).toBe(false);
+    expect("appointmentSms" in cfg).toBe(false);
   });
 });
