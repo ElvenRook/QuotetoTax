@@ -139,7 +139,7 @@ DDoS specifics: `docs/playbook/ddos.md`. Alerting: `docs/playbook/alerting.md`.
 
 | Cadence | Task |
 |---|---|
-| Daily | Automated `db:backup` ran; off-host copy succeeded |
+| Daily | Automated `db:backup` ran; off-host copy succeeded. The backup-verifier agent checks this and pages Telegram on failure (`docs/ops/agents.md`) |
 | Weekly | `npm run db:purge-retired` (dry-run first) — GDPR retention |
 | Monthly | `npm run restore:drill`; review `npm run audit` / `npm run security:sigs` |
 | Quarterly | Dependency + base-image updates; restore-drill from the off-host copy |

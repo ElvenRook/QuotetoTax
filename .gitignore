@@ -104,3 +104,6 @@ next-env.d.ts
 
 # impeccable live-mode runtime state (design.json is tracked)
 /.impeccable/live/
+
+# ops agent runtime state (secrets + logs — see ops/.gitignore)
+/ops/logs/

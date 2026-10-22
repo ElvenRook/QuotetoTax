@@ -1,0 +1,3 @@
+# Ops runtime state — never commit
+.env
+logs/
