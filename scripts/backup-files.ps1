@@ -3,8 +3,8 @@
 # Keeps the 14 most recent file backups. Cost-free: plain zip on local disk.
 #
 # Note: this backs up files on the machine where it runs (local dev, or a
-# self-hosted deployment). Production attachments live on the Railway volume
-# at /data/attachments — see docs/security.md for that path.
+# self-hosted deployment). Production attachments live in STORAGE_DIR on the
+# deployment host — see docs/production-runbook.md.
 
 $ErrorActionPreference = "Stop"
 
