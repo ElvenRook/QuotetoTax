@@ -23,14 +23,15 @@ export const metadata: Metadata = {
   },
   description:
     "Create accurate, professional UK quotations for local service businesses in under a minute.",
-  icons: { icon: "/api/app-branding/icon" },
+  // Tab/home-screen icons come from the baked-in file conventions:
+  // src/app/favicon.ico + src/app/apple-icon.png (the QT brand mark).
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#1769aa",
+  themeColor: "#1d4ed8",
 };
 
 export default async function RootLayout({
