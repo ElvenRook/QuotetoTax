@@ -2,6 +2,7 @@ import "server-only";
 
 import { db } from "@/server/db";
 import { getValidAccessToken } from "@/server/oauth";
+import { getIntegrationConfig } from "@/server/integrations";
 import { log } from "@/lib/log";
 
 // ---------------------------------------------------------------------------
@@ -11,11 +12,26 @@ import { log } from "@/lib/log";
 const QB_SANDBOX_BASE = "https://sandbox-quickbooks.api.intuit.com/v3/company";
 const QB_PROD_BASE = "https://quickbooks.api.intuit.com/v3/company";
 
-function getQbApiBase(_businessId: string): string {
-  // The environment is per-app, not per-connection, but we determine it from
-  // whether the token looks like a sandbox token. For simplicity, use env.
-  const env = process.env.QUICKBOOKS_ENVIRONMENT;
-  return env === "production" ? QB_PROD_BASE : QB_SANDBOX_BASE;
+/**
+ * Pinned QBO minor version. Intuit deprecates old minor versions over time;
+ * bump deliberately and re-run the push/import test suites when doing so.
+ */
+export const QB_MINOR_VERSION = "75";
+
+/**
+ * Resolve the QBO API base URL for a business.
+ * Precedence: per-connection IntegrationConfig.environment (settings UI) →
+ * process env QUICKBOOKS_ENVIRONMENT → sandbox (safe default).
+ */
+export async function getQbApiBase(businessId: string): Promise<string> {
+  let environment = process.env.QUICKBOOKS_ENVIRONMENT;
+  try {
+    const config = await getIntegrationConfig(businessId, "quickbooks");
+    if (config?.environment) environment = config.environment;
+  } catch {
+    // IntegrationConfig read failed — fall back to process env.
+  }
+  return environment === "production" ? QB_PROD_BASE : QB_SANDBOX_BASE;
 }
 
 export class QuickBooksClient {
@@ -27,11 +43,17 @@ export class QuickBooksClient {
     this.realmId = realmId;
   }
 
-  async get<T>(path: string, params?: Record<string, string>): Promise<T> {
+  private async request<T>(
+    method: "GET" | "POST",
+    path: string,
+    params?: Record<string, string>,
+    body?: unknown,
+  ): Promise<T> {
     const token = await getValidAccessToken(this.businessId, "quickbooks");
-    const base = getQbApiBase(this.businessId);
+    const base = await getQbApiBase(this.businessId);
 
     const url = new URL(`${base}/${this.realmId}/${path}`);
+    url.searchParams.set("minorversion", QB_MINOR_VERSION);
     if (params) {
       for (const [key, value] of Object.entries(params)) {
         url.searchParams.set(key, value);
@@ -39,24 +61,45 @@ export class QuickBooksClient {
     }
 
     const response = await fetch(url.toString(), {
+      method,
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: "application/json",
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
     });
 
     if (response.status === 429) {
       const retryAfter = parseInt(response.headers.get("Retry-After") ?? "60", 10);
       await new Promise((resolve) => setTimeout(resolve, retryAfter * 1000));
-      return this.get<T>(path, params);
+      return this.request<T>(method, path, params, body);
     }
 
     if (!response.ok) {
       const error = await response.text();
-      throw new Error(`QuickBooks API error ${response.status}: ${error}`);
+      const err = new Error(`QuickBooks API error ${response.status}: ${error}`) as Error & {
+        status?: number;
+        body?: string;
+      };
+      err.status = response.status;
+      err.body = error.slice(0, 500);
+      throw err;
     }
 
     return response.json() as Promise<T>;
+  }
+
+  async get<T>(path: string, params?: Record<string, string>): Promise<T> {
+    return this.request<T>("GET", path, params);
+  }
+
+  /**
+   * POST to a QBO entity endpoint. Use params `{ operation: "update" }` to
+   * update an existing entity by including its `Id` + `SyncToken` in the body.
+   */
+  async post<T>(path: string, body: unknown, params?: Record<string, string>): Promise<T> {
+    return this.request<T>("POST", path, params, body);
   }
 }
 

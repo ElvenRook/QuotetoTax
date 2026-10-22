@@ -169,6 +169,8 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch, b
     "brandColor",
     "xeroPushEnabled",
     "xeroAccountMappingJson",
+    "qboPushEnabled",
+    "qboAccountMappingJson",
   ]);
   const cleaned = sanitizeNumbers(allowed, [
     "vatRateBp",

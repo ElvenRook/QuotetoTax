@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { Card, PageHeader, StatusBadge, InvoiceStatusBadge } from "@/components/ui/display";
 import { ClientForm } from "@/components/clients/ClientForm";
 import { XeroSyncBadge } from "@/components/integrations/XeroSyncBadge";
+import { QboSyncBadge } from "@/components/integrations/QboSyncBadge";
 import { toFormValues } from "@/lib/client-form-values";
 import { requireBusiness } from "@/server/session";
 import { getClientForOwnerWithStats, listCustomFields } from "@/server/clients";
@@ -36,7 +37,10 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
         <ArrowLeft className="size-4" aria-hidden /> Back to clients
       </Link>
       <PageHeader title="Edit client" description={client.name} />
-      <XeroSyncBadge entity="client" id={client.id} className="mt-4" />
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <XeroSyncBadge entity="client" id={client.id} />
+        <QboSyncBadge entity="client" id={client.id} />
+      </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-[2fr_1fr]">
         <Card className="p-5 sm:p-6">
           <ClientForm

@@ -11,6 +11,7 @@ import { clientApi } from "@/lib/client-api";
 import { DraftEditor } from "./DraftInvoiceEditor";
 import { SentView } from "./SentInvoiceView";
 import { XeroSyncBadge } from "@/components/integrations/XeroSyncBadge";
+import { QboSyncBadge } from "@/components/integrations/QboSyncBadge";
 import type { InvoiceDto } from "@/server/invoices";
 
 // Re-export for external consumers
@@ -85,7 +86,10 @@ export function InvoiceEditor({ invoiceId }: { invoiceId: string }) {
           <InvoiceStatusBadge status={invoice.status} />
         </div>
         <div className="flex flex-col items-end gap-2">
-          <XeroSyncBadge entity="invoice" id={invoice.id} />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <XeroSyncBadge entity="invoice" id={invoice.id} />
+            <QboSyncBadge entity="invoice" id={invoice.id} />
+          </div>
           <RevisionHistory endpoint={`/api/invoices/${invoice.id}/revisions`} />
           {pendingAi ? (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">

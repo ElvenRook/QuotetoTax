@@ -9,6 +9,11 @@ import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/inputs";
 import { cn } from "@/lib/cn";
 import { clientApi, errorMessage } from "@/lib/client-api";
+import {
+  QboPushCard,
+  QboAccountMappingCard,
+  type QboPushHealth,
+} from "@/components/integrations/QboSettingsCards";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -554,6 +559,7 @@ function XeroPushCard({
 export function IntegrationsSection() {
   const [configs, setConfigs] = useState<IntegrationConfig[]>([]);
   const [xeroPush, setXeroPush] = useState<XeroPushHealth | null>(null);
+  const [qboPush, setQboPush] = useState<QboPushHealth | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -561,12 +567,15 @@ export function IntegrationsSection() {
     let cancelled = false;
     void (async () => {
       try {
-        const data = await clientApi<{ configs: IntegrationConfig[]; xeroPush?: XeroPushHealth }>(
-          "/api/settings/integrations",
-        );
+        const data = await clientApi<{
+          configs: IntegrationConfig[];
+          xeroPush?: XeroPushHealth;
+          qboPush?: QboPushHealth;
+        }>("/api/settings/integrations");
         if (!cancelled) {
           setConfigs(data.configs);
           setXeroPush(data.xeroPush ?? null);
+          setQboPush(data.qboPush ?? null);
         }
       } catch {
         // Silently handle — cards will show "not configured"
@@ -597,6 +606,10 @@ export function IntegrationsSection() {
       <XeroPushCard health={xeroPush} onSaved={() => setRefreshKey((k) => k + 1)} />
 
       {xeroPush?.enabled ? <XeroAccountCodesCard /> : null}
+
+      <QboPushCard health={qboPush} onSaved={() => setRefreshKey((k) => k + 1)} />
+
+      {qboPush?.enabled ? <QboAccountMappingCard connected={qboPush.connected} /> : null}
 
       <div className="space-y-3">
         {PROVIDER_KEYS.map((key) => (

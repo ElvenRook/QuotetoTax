@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createCipheriv, createDecipheriv, randomBytes, createHash } from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes, createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { db } from "@/server/db";
 import { env } from "@/lib/env";
 import { getIntegrationConfig } from "@/server/integrations";
@@ -95,7 +95,7 @@ function buildProviderConfig(
   clientId: string,
   clientSecret: string,
   redirectUriOverride?: string,
-  environment?: string,
+  _environment?: string, // QBO sandbox/production only selects the API base, not these URLs
 ): ProviderConfig | null {
   if (!clientId || !clientSecret) return null;
 
@@ -125,10 +125,11 @@ function buildProviderConfig(
         redirectUri: redirectUriOverride || `${env.appUrl}/api/import/xero/callback`,
       };
     case "quickbooks":
+      // The Intuit authorize/token URLs are identical for sandbox and
+      // production — environment only selects the API base (see
+      // getQbApiBase in src/server/import/quickbooks.ts).
       return {
-        authorizeUrl: environment === "production"
-          ? "https://appcenter.intuit.com/connect/oauth2"
-          : "https://appcenter.intuit.com/connect/oauth2",
+        authorizeUrl: "https://appcenter.intuit.com/connect/oauth2",
         tokenUrl: "https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer",
         scopes: ["com.intuit.quickbooks.accounting"],
         clientId,
@@ -165,12 +166,85 @@ function getEnvProviderConfig(provider: OAuthProvider): ProviderConfig | null {
 }
 
 // ---------------------------------------------------------------------------
+// OAuth state (CSRF) — signed, stateless, expiring
+// ---------------------------------------------------------------------------
+//
+// The state parameter is an HMAC-signed token binding {businessId, provider,
+// nonce, expiry} to this deployment's BETTER_AUTH_SECRET. Verification is
+// constant-time, fails on tamper/expiry/mismatch, and requires no DB writes
+// (the previous implementation used SQLite-dialect SQL that threw on
+// Postgres and never value-compared the state — audit A-03).
+
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+
+function oauthStateKey(): Buffer {
+  return createHash("sha256").update(`${env.authSecret}:oauth-state`).digest();
+}
+
+function signStatePayload(payload: string): string {
+  return createHmac("sha256", oauthStateKey()).update(payload).digest("base64url");
+}
+
+/**
+ * Create a signed OAuth state token for a business + provider.
+ */
+export function createOAuthState(businessId: string, provider: OAuthProvider): string {
+  const payload = Buffer.from(
+    JSON.stringify({
+      b: businessId,
+      p: provider,
+      n: randomBytes(16).toString("base64url"),
+      e: Date.now() + OAUTH_STATE_TTL_MS,
+    }),
+  ).toString("base64url");
+  return `${payload}.${signStatePayload(payload)}`;
+}
+
+/**
+ * Verify a signed OAuth state token. Throws on missing/tampered/expired
+ * state or when the state was issued for a different business/provider.
+ */
+export function verifyOAuthState(
+  businessId: string,
+  provider: OAuthProvider,
+  state: string,
+): void {
+  const sep = state.lastIndexOf(".");
+  if (sep <= 0) {
+    throw new Error("Invalid or expired OAuth state. Please try again.");
+  }
+  const payload = state.slice(0, sep);
+  const signature = state.slice(sep + 1);
+
+  const expected = signStatePayload(payload);
+  const a = Buffer.from(signature);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    throw new Error("Invalid or expired OAuth state. Please try again.");
+  }
+
+  let parsed: { b?: string; p?: string; e?: number };
+  try {
+    parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  } catch {
+    throw new Error("Invalid or expired OAuth state. Please try again.");
+  }
+
+  if (parsed.b !== businessId || parsed.p !== provider) {
+    throw new Error("Invalid or expired OAuth state. Please try again.");
+  }
+  if (typeof parsed.e !== "number" || parsed.e < Date.now()) {
+    throw new Error("OAuth state expired. Please try again.");
+  }
+}
+
+// ---------------------------------------------------------------------------
 // OAuth authorization URL generation
 // ---------------------------------------------------------------------------
 
 /**
  * Generate the authorization URL for a provider.
- * Stores state (CSRF token) in the DB for verification on callback.
+ * The state parameter is a signed token verified on callback.
  */
 export async function createAuthorizationUrl(
   businessId: string,
@@ -181,7 +255,7 @@ export async function createAuthorizationUrl(
     throw new Error(`${provider} is not configured. Set the required environment variables.`);
   }
 
-  const state = randomBytes(32).toString("base64url");
+  const state = createOAuthState(businessId, provider);
 
   const params = new URLSearchParams({
     response_type: "code",
@@ -195,17 +269,6 @@ export async function createAuthorizationUrl(
   if (provider === "xero") {
     params.set("audience", "api://accounting");
   }
-
-  // Store the state for verification (we'll use OAuthConnection as temporary state storage)
-  // On callback, we verify the state matches before exchanging the code
-  await db.$executeRawUnsafe(
-    `INSERT OR REPLACE INTO "OAuthConnection" ("id", "businessId", "provider", "providerUserId", "accessToken", "refreshToken", "expiresAt", "scope", "createdAt", "updatedAt")
-     VALUES (?, ?, ?, '', '', '', datetime('now'), ?, datetime('now'), datetime('now'))`,
-    `_state_${businessId}_${provider}`,
-    businessId,
-    provider,
-    state,
-  );
 
   return `${config.authorizeUrl}?${params.toString()}`;
 }
@@ -234,27 +297,14 @@ export async function exchangeCodeForTokens(
   businessId: string,
   provider: OAuthProvider,
   code: string,
-  _state: string,
+  state: string,
 ): Promise<{ providerUserId: string }> {
   const config = await getProviderConfig(provider, businessId);
   if (!config) throw new Error(`${provider} is not configured`);
 
-  // Verify state (CSRF protection) — the state parameter is stored as the "scope" field
-  // during createAuthorizationUrl, so we verify it matches
-  const storedState = await db.$executeRawUnsafe(
-    `SELECT "scope" FROM "OAuthConnection" WHERE "id" = ? AND "businessId" = ? AND "provider" = ?`,
-    `_state_${businessId}_${provider}`,
-    businessId,
-    provider,
-  );
-  if (!storedState) {
-    throw new Error("Invalid or expired OAuth state. Please try again.");
-  }
-  // Delete the state record
-  await db.$executeRawUnsafe(
-    `DELETE FROM "OAuthConnection" WHERE "id" = ?`,
-    `_state_${businessId}_${provider}`,
-  );
+  // Verify the signed state (CSRF protection) before exchanging the code.
+  // Throws on tamper, expiry, or business/provider mismatch.
+  verifyOAuthState(businessId, provider, state);
 
   // Exchange code for tokens
   const body = new URLSearchParams({

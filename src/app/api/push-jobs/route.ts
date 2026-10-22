@@ -12,7 +12,17 @@ import {
   serializePushJob,
   type PushJobPeriodInput,
 } from "@/server/xero-batch";
-import { enqueueXeroPushJob } from "@/server/queue";
+import {
+  assertQboPushReady,
+  createQboPushJob,
+  findActiveQboPushJob,
+  findLatestQboPushJob,
+  resolveQboPushPeriod,
+  runQboPushJob,
+  serializeQboPushJob,
+  type QboPushJobPeriodInput,
+} from "@/server/qbo-batch";
+import { enqueueXeroPushJob, enqueueQboPushJob } from "@/server/queue";
 import { ApiError } from "@/server/errors";
 import { getClientIp, handleApiError, jsonError, jsonOk, readJson } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
@@ -22,9 +32,21 @@ const periodSchema = z.object({
   scope: z.enum(["QUARTER", "YEAR"]),
   taxYear: z.number().int().min(2000).max(2100),
   quarter: z.number().int().min(1).max(4).optional(),
+  /** Target accounting system — defaults to "xero" for backward compat. */
+  provider: z.enum(["xero", "quickbooks"]).optional(),
 });
 
-function parsePeriodQuery(url: URL): PushJobPeriodInput | null {
+type PushProvider = "xero" | "quickbooks";
+
+function parseProvider(raw: string | null): PushProvider | null {
+  if (!raw || raw === "xero") return "xero";
+  if (raw === "quickbooks" || raw === "qbo") return "quickbooks";
+  return null;
+}
+
+function parsePeriodQuery(url: URL): { input: PushJobPeriodInput; provider: PushProvider } | null {
+  const provider = parseProvider(url.searchParams.get("provider"));
+  if (!provider) return null;
   const scope = url.searchParams.get("scope");
   const taxYearRaw = url.searchParams.get("taxYear");
   if (!scope || !taxYearRaw) return null;
@@ -36,19 +58,26 @@ function parsePeriodQuery(url: URL): PushJobPeriodInput | null {
   if (scope === "QUARTER") {
     if (!Number.isInteger(quarter) || (quarter ?? 0) < 1 || (quarter ?? 0) > 4) return null;
   }
-  return { scope, taxYear, quarter };
+  return { input: { scope, taxYear, quarter }, provider };
 }
 
-// GET /api/push-jobs?scope=&taxYear=&quarter= — latest job for a period so a
-// reloaded page resumes progress instead of looking idle.
+// GET /api/push-jobs?scope=&taxYear=&quarter=&provider= — latest job for a
+// period so a reloaded page resumes progress instead of looking idle.
 export async function GET(req: NextRequest) {
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "tax:read");
 
-    const input = parsePeriodQuery(new URL(req.url));
-    if (!input) return jsonOk({ job: null });
+    const parsed = parsePeriodQuery(new URL(req.url));
+    if (!parsed) return jsonOk({ job: null });
 
+    const { input, provider } = parsed;
+    if (provider === "quickbooks") {
+      const qboInput = input as QboPushJobPeriodInput;
+      const period = await resolveQboPushPeriod(orgCtx.businessId, qboInput);
+      const job = await findLatestQboPushJob(orgCtx.businessId, qboInput, period.startDate, period.endDate);
+      return jsonOk({ job: job ? serializeQboPushJob(job) : null });
+    }
     const period = await resolvePushPeriod(orgCtx.businessId, input);
     const job = await findLatestPushJob(orgCtx.businessId, input, period.startDate, period.endDate);
     return jsonOk({ job: job ? serializePushJob(job) : null });
@@ -72,8 +101,47 @@ export async function POST(req: NextRequest) {
 
     const raw = periodSchema.parse(await readJson(req));
     if (raw.scope === "QUARTER" && !raw.quarter) throw new ApiError("quarter is required", 400);
-    const input = raw as PushJobPeriodInput;
+    const provider: PushProvider = raw.provider ?? "xero";
 
+    if (provider === "quickbooks") {
+      const input = raw as QboPushJobPeriodInput;
+      const period = await resolveQboPushPeriod(businessId, input);
+      await assertQboPushReady(businessId);
+
+      const active = await findActiveQboPushJob(businessId, input, period.startDate, period.endDate);
+      if (active) {
+        return jsonError("A push for this period is already in progress", 409);
+      }
+
+      const job = await createQboPushJob({ businessId, userId: session.user.id, input, period });
+
+      await writeAudit({
+        action: "qbo.push.start",
+        userId: session.user.id,
+        businessId,
+        metadata: {
+          jobId: job.id,
+          scope: input.scope,
+          taxYear: input.taxYear,
+          quarter: input.quarter ?? null,
+          startDate: period.startDate.toISOString(),
+          endDate: period.endDate.toISOString(),
+        },
+        ip: getClientIp(req),
+      });
+
+      // Prefer the queue worker; fall back to an in-process run when pg-boss
+      // is unavailable (the job row is already committed, so progress is
+      // visible either way).
+      const enqueued = await enqueueQboPushJob(job.id);
+      if (!enqueued) {
+        runQboPushJob(job.id).catch(() => {});
+      }
+
+      return jsonOk({ jobId: job.id, job: serializeQboPushJob(job) }, 202);
+    }
+
+    const input = raw as PushJobPeriodInput;
     const period = await resolvePushPeriod(businessId, input);
     await assertPushReady(businessId);
 
@@ -99,9 +167,6 @@ export async function POST(req: NextRequest) {
       ip: getClientIp(req),
     });
 
-    // Prefer the queue worker; fall back to an in-process run when pg-boss is
-    // unavailable (the job row is already committed, so progress is visible
-    // either way).
     const enqueued = await enqueueXeroPushJob(job.id);
     if (!enqueued) {
       runPushJob(job.id).catch(() => {});

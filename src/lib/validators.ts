@@ -162,6 +162,8 @@ export const businessSettingsUpdateSchema = z.object({
   brandColor: nullableText(7),
   xeroPushEnabled: z.boolean().optional(),
   xeroAccountMappingJson: nullableText(4000),
+  qboPushEnabled: z.boolean().optional(),
+  qboAccountMappingJson: nullableText(4000),
 });
 
 export const businessUpdateSchema = z.object({
@@ -507,6 +509,8 @@ export const timeTrackingSettingsPatchSchema = z.object({
   gpsOnClockOut: z.boolean().optional(),
   gpsOnStatusChange: z.boolean().optional(),
   offlineEnabled: z.boolean().optional(),
+  geofenceEnabled: z.boolean().optional(),
+  geofenceRadiusMeters: z.number().int().min(20).max(5000).optional(),
   defaultLabourRatePence: z.number().int().min(0).nullable().optional(),
   gdprNoticeShown: z.boolean().optional(),
   gdprConsentAt: z.string().datetime().nullable().optional(),
@@ -525,6 +529,7 @@ export const timeEntryCreateSchema = z.object({
   startLatitude: z.number().min(-90).max(90).optional(),
   startLongitude: z.number().min(-180).max(180).optional(),
   startAccuracy: z.number().min(0).optional(),
+  source: z.enum(["TIMER", "MANUAL", "GEOFENCE"]).optional(),
 });
 
 export const timeEntryPatchSchema = z.object({

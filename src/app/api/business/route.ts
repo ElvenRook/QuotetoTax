@@ -167,6 +167,8 @@ function splitPatch(body: Record<string, unknown>) {
     "brandColor",
     "xeroPushEnabled",
     "xeroAccountMappingJson",
+    "qboPushEnabled",
+    "qboAccountMappingJson",
   ];
   const profile: Record<string, unknown> = {};
   const settings: Record<string, unknown> = {};

@@ -4,6 +4,7 @@ import { PgBoss, type ConstructorOptions, type Job } from "pg-boss";
 import { log } from "@/lib/log";
 import { sweepAllBusinesses } from "@/server/scheduler";
 import { runPushJob } from "@/server/xero-batch";
+import { runQboPushJob } from "@/server/qbo-batch";
 
 /**
  * pg-boss job queue (perf plan Phase 4).
@@ -25,11 +26,12 @@ import { runPushJob } from "@/server/xero-batch";
 
 export const DAILY_SWEEP_JOB = "daily-sweep";
 export const XERO_PUSH_JOB = "xero-push";
+export const QBO_PUSH_JOB = "qbo-push";
 /** 08:00 UTC — matches the historical external-cron cadence (UTC-hosted). */
 const DAILY_SWEEP_CRON = "0 8 * * *";
 const WORKER_RETRY_MS = 60_000;
-/** Period batches are bounded, but a large quarter with slow Xero calls can run minutes. */
-const XERO_PUSH_EXPIRE_SECONDS = 3600;
+/** Period batches are bounded, but a large quarter with slow provider calls can run minutes. */
+const PUSH_EXPIRE_SECONDS = 3600;
 
 /** Polling intervals (seconds). 600 = 10 min, so the DB idles ≥5 min and can scale to zero. */
 export const PG_BOSS_POLLING_INTERVAL_SECONDS = 600;
@@ -81,6 +83,7 @@ async function connectQueue(): Promise<PgBoss> {
     // v12: queues must be declared before send()/work() — idempotent upsert.
     await boss.createQueue(DAILY_SWEEP_JOB);
     await boss.createQueue(XERO_PUSH_JOB);
+    await boss.createQueue(QBO_PUSH_JOB);
     globalThis.__qttQueueBoss = boss;
     log("info", "queue.connected", {});
     return boss;
@@ -120,10 +123,11 @@ export async function startQueueWorker(): Promise<void> {
 
     // One handler per PushJob id — runs the batch and records all progress on
     // the DB row, so even a lost/retried job lands in a consistent state.
-    await boss.work(XERO_PUSH_JOB, {
+    const pushWorkOpts = {
       pollingIntervalSeconds: PG_BOSS_POLLING_INTERVAL_SECONDS,
       notifyPollingIntervalSeconds: PG_BOSS_NOTIFY_POLLING_INTERVAL_SECONDS,
-    }, async (jobs: Job[]) => {
+    };
+    await boss.work(XERO_PUSH_JOB, pushWorkOpts, async (jobs: Job[]) => {
       for (const job of jobs) {
         const pushJobId =
           job.data && typeof job.data === "object" && "jobId" in job.data
@@ -135,6 +139,21 @@ export async function startQueueWorker(): Promise<void> {
         }
         log("info", "queue.job_started", { job: XERO_PUSH_JOB, pushJobId });
         await runPushJob(pushJobId); // never throws — failures recorded on the row
+      }
+    });
+
+    await boss.work(QBO_PUSH_JOB, pushWorkOpts, async (jobs: Job[]) => {
+      for (const job of jobs) {
+        const pushJobId =
+          job.data && typeof job.data === "object" && "jobId" in job.data
+            ? (job.data as { jobId?: unknown }).jobId
+            : null;
+        if (typeof pushJobId !== "string" || !pushJobId) {
+          log("warn", "queue.qbo_push_malformed", { id: job.id });
+          continue;
+        }
+        log("info", "queue.job_started", { job: QBO_PUSH_JOB, pushJobId });
+        await runQboPushJob(pushJobId); // never throws — failures recorded on the row
       }
     });
 
@@ -194,7 +213,7 @@ export async function enqueueXeroPushJob(pushJobId: string): Promise<boolean> {
     const boss = await connectQueue();
     await boss.send(XERO_PUSH_JOB, { jobId: pushJobId }, {
       singletonKey: pushJobId,
-      expireInSeconds: XERO_PUSH_EXPIRE_SECONDS,
+      expireInSeconds: PUSH_EXPIRE_SECONDS,
       retryLimit: 2,
       retryDelay: 30,
       retryBackoff: true,
@@ -204,6 +223,32 @@ export async function enqueueXeroPushJob(pushJobId: string): Promise<boolean> {
   } catch (err) {
     log("warn", "queue.enqueue_failed", {
       job: XERO_PUSH_JOB,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return false;
+  }
+}
+
+/**
+ * Enqueue a QuickBooks period push job — same contract as
+ * enqueueXeroPushJob (false → caller runs in-process; runQboPushJob's
+ * completed-status guard makes redelivery harmless).
+ */
+export async function enqueueQboPushJob(pushJobId: string): Promise<boolean> {
+  try {
+    const boss = await connectQueue();
+    await boss.send(QBO_PUSH_JOB, { jobId: pushJobId }, {
+      singletonKey: pushJobId,
+      expireInSeconds: PUSH_EXPIRE_SECONDS,
+      retryLimit: 2,
+      retryDelay: 30,
+      retryBackoff: true,
+      deleteAfterSeconds: 7 * 24 * 3600,
+    });
+    return true;
+  } catch (err) {
+    log("warn", "queue.enqueue_failed", {
+      job: QBO_PUSH_JOB,
       error: err instanceof Error ? err.message : String(err),
     });
     return false;

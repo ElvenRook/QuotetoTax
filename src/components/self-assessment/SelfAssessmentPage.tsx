@@ -20,6 +20,7 @@ import { IntroCard } from "./IntroCard";
 import { TaxAdjustmentsPanel } from "./TaxAdjustmentsPanel";
 import { SelfAssessmentContent } from "./SelfAssessmentContent";
 import { XeroPeriodPush } from "@/components/integrations/XeroPeriodPush";
+import { QboPeriodPush } from "@/components/integrations/QboPeriodPush";
 
 export function SelfAssessmentPage() {
   const [taxYear, setTaxYear] = useState(currentTaxYear);
@@ -139,6 +140,7 @@ export function SelfAssessmentPage() {
           result ? (
             <div className="flex flex-wrap gap-2">
               <XeroPeriodPush scope="YEAR" taxYear={taxYear} compact />
+              <QboPeriodPush scope="YEAR" taxYear={taxYear} compact />
               <Button variant="secondary" size="md" icon={<Download className="size-4" aria-hidden />} onClick={handleExport}>
                 Export CSV
               </Button>

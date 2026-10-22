@@ -545,6 +545,7 @@ model Business {
   integrationConfigs       IntegrationConfig[]
   importJobs               ImportJob[]
   xeroSyncLinks            XeroSyncLink[]
+  qboSyncLinks             QboSyncLink[]
   pushJobs                 PushJob[]
   workers                  Worker[]
   workerStatusAssessments  WorkerStatusAssessment[]
@@ -703,6 +704,14 @@ model BusinessSettings {
   // { salesAccountCode, defaultPurchasesAccountCode, defaultBankAccountCode,
   //   mileageAccountCode, hmrcCategoryOverrides: Record<code, accountCode> })
   xeroAccountMappingJson String?
+
+  // QuickBooks Online push sync (one-way QM → QBO) — feature flag, default off
+  qboPushEnabled Boolean @default(false)
+  // QBO items/accounts mapping for push (JSON:
+  // { labourItemId, materialsItemId, sundryItemId, mileageItemId,
+  //   expenseAccountId, mileageItemExpenseAccountId,
+  //   hmrcCategoryItemOverrides: Record<code, itemId> })
+  qboAccountMappingJson String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2159,7 +2168,7 @@ model JobCosting {
   status         JobStatus    @default(PLANNING)
   startedAt      DateTime     @default(now())
   completedAt    DateTime?
-  createdAt      DateTime     @default(now())
+  createdAt      DateTime @default(now())
   updatedAt      DateTime     @updatedAt
 
   costEntries   JobCostEntry[]
@@ -2749,6 +2758,33 @@ model XeroSyncLink {
   lastPushedAt  DateTime? // last successful push
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
+
+  @@unique([businessId, entity, localId])
+  @@index([businessId, status])
+}
+
+// One-way push sync (QM → QuickBooks Online) — status of the most recent
+// push attempt. NOT_CONFIGURED is derived (no row) and never stored.
+enum QboSyncStatus {
+  PENDING // push accepted locally, remote call in flight (or interrupted)
+  SYNCED // last push succeeded; remoteId holds the QBO entity Id
+  ERROR // last push failed; lastError holds the reason (badge + retry)
+}
+
+// Local ↔ QBO link table for idempotent pushes: look up by
+// (businessId, entity, localId) before every create; update when remoteId exists.
+model QboSyncLink {
+  id            String        @id @default(cuid())
+  businessId    String
+  business      Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  entity        String // "invoice" | "client" | "payment" | "supplier" | "bill" | "bill_payment" | "expense" | "mileage"
+  localId       String // Invoice.id | Client.id | InvoicePayment.id | ...
+  status        QboSyncStatus @default(PENDING)
+  remoteId      String? // QBO Invoice.Id / Customer.Id / Payment.Id / ...
+  lastError     String? // most recent push failure (truncated)
+  lastPushedAt  DateTime? // last successful push
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
 
   @@unique([businessId, entity, localId])
   @@index([businessId, status])
