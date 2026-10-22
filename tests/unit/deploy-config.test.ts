@@ -14,9 +14,11 @@ describe("local-only deploy config", () => {
     const workflowsDir = path.join(root, ".github/workflows");
     if (!existsSync(workflowsDir)) return; // no workflows at all is also fine
     const files = readdirSync(workflowsDir).filter((f) => f.endsWith(".yml") || f.endsWith(".yaml"));
-    // Only the CI + security quality gates are allowed; anything else must be
-    // a deliberate decision.
-    expect(files.sort()).toEqual(["ci.yml", "security.yml"]);
+    // Quality gates + the HMRC content watcher are the only allowed
+    // workflows. hmrc-watch.yml is schedule-only (contents: read,
+    // issues: write) — it opens a tracking issue, never deploys.
+    // Anything else must be a deliberate decision.
+    expect(files.sort()).toEqual(["ci.yml", "hmrc-watch.yml", "security.yml"]);
     // The gates run lint/typecheck/test/build/audit/secrets only — never
     // deploy/push to a host. Match deploy *tooling* (commands/actions), not
     // the English word in comments.

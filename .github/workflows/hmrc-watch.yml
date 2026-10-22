@@ -1,0 +1,64 @@
+# Monthly watcher: detect GOV.UK/HMRC tax-page content changes and open or
+# update a single tracking issue for human review. Nothing is auto-installed
+# and the snapshot never advances from CI (contents: read only) — see
+# docs/hmrc-watch/README.md for the full flow.
+name: HMRC watch
+
+on:
+  schedule:
+    - cron: "30 6 3 * *" # 06:30 UTC on the 3rd of each month
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: hmrc-watch
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Check sources for content changes
+        id: check
+        run: |
+          set +e
+          node scripts/hmrc-watch/check.mjs --check --digest-out=hmrc-digest.md | tee check-output.md
+          exit 0
+
+      - name: Create or update tracking issue
+        if: steps.check.outputs.status == 'changed' || steps.check.outputs.status == 'source_failed'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -f hmrc-digest.md ]; then
+            cp hmrc-digest.md issue-body.md
+          else
+            cp check-output.md issue-body.md
+          fi
+          {
+            echo "## Monthly HMRC / GOV.UK watch — $(date -u +%Y-%m)"
+            echo ""
+            echo "Status: \`${{ steps.check.outputs.status }}\` — run workflow for details; review linked pages against the mapping hints, then edit code + tests manually and re-baseline with \`node scripts/hmrc-watch/check.mjs --write\`."
+            echo ""
+            cat issue-body.md
+          } > issue-final.md
+          existing="$(gh issue list --label hmrc-watch --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue edit "$existing" --body-file issue-final.md
+            gh issue comment "$existing" --body "Refreshed by the scheduled watcher run."
+          else
+            gh issue create \
+              --label hmrc-watch \
+              --title "HMRC/GOV.UK tax page changes — $(date -u +%Y-%m)" \
+              --body-file issue-final.md
+          fi
