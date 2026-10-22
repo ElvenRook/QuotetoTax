@@ -36,6 +36,8 @@ const baseRow = {
   gpsOnClockOut: false,
   gpsOnStatusChange: false,
   offlineEnabled: true,
+  geofenceEnabled: false,
+  geofenceRadiusMeters: 100,
   defaultLabourRatePence: null as bigint | null,
   gdprNoticeShown: true,
   gdprConsentAt: null as Date | null,

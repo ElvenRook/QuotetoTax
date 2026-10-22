@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { db } from "@/server/db";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import {
@@ -18,14 +19,63 @@ function serializeSettings(settings: TimeTrackingSettingsData) {
   };
 }
 
-// GET /api/time-tracking/settings
-export async function GET() {
+type GeofenceSite = { jobId: string; latitude: number; longitude: number } | null;
+
+/**
+ * Resolve a job's geocoded site point. Lazy: geocodes from the job's site
+ * postcode when the coordinates are missing, then caches on the job row.
+ */
+async function resolveGeofenceSite(businessId: string, jobId?: string): Promise<GeofenceSite> {
+  if (!jobId) return null;
+
+  const job = await db.jobCosting.findFirst({
+    where: { id: jobId, businessId },
+    select: {
+      id: true,
+      siteLatitude: true,
+      siteLongitude: true,
+      siteGeocodedAt: true,
+      quotation: {
+        select: { sitePostcode: true, siteAddressLine1: true, siteCity: true },
+      },
+    },
+  });
+  if (!job) return null;
+
+  if (job.siteLatitude !== null && job.siteLongitude !== null) {
+    return { jobId: job.id, latitude: job.siteLatitude, longitude: job.siteLongitude };
+  }
+
+  const postcode = job.quotation?.sitePostcode?.trim();
+  const query = [job.quotation?.siteAddressLine1, job.quotation?.siteCity, postcode]
+    .filter(Boolean)
+    .join(", ");
+  if (!query) return null;
+
+  try {
+    const { geocodeAddresses } = await import("@/server/postcode-lookup");
+    const [point] = await geocodeAddresses([query]);
+    if (!point) return null;
+    await db.jobCosting.update({
+      where: { id: job.id },
+      data: { siteLatitude: point.lat, siteLongitude: point.lng, siteGeocodedAt: new Date() },
+    });
+    return { jobId: job.id, latitude: point.lat, longitude: point.lng };
+  } catch {
+    return null;
+  }
+}
+
+// GET /api/time-tracking/settings?jobId=... (jobId optionally resolves the geofence site)
+export async function GET(req?: NextRequest) {
   try {
     const orgCtx = await requireOrg();
     authorizeOrg(orgCtx, "settings:read");
 
     const settings = await getOrCreateTimeTrackingSettings(orgCtx.businessId);
-    return jsonOk(serializeSettings(settings));
+    const jobId = req ? new URL(req.url).searchParams.get("jobId") ?? undefined : undefined;
+    const geofenceSite = await resolveGeofenceSite(orgCtx.businessId, jobId);
+    return jsonOk({ ...serializeSettings(settings), geofenceSite });
   } catch (e) {
     return handleApiError(e);
   }

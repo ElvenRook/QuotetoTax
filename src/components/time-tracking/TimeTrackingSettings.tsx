@@ -18,6 +18,8 @@ interface TimeTrackingSettingsData {
   gpsOnClockOut: boolean;
   gpsOnStatusChange: boolean;
   offlineEnabled: boolean;
+  geofenceEnabled: boolean;
+  geofenceRadiusMeters: number;
   defaultLabourRatePence: string | null;
   gdprNoticeShown: boolean;
   gdprConsentAt: string | null;
@@ -234,6 +236,61 @@ export function TimeTrackingSettingsComponent() {
                 </button>
               </div>
             </>
+          )}
+        </div>
+      </Card>
+
+      {/* Geofence Auto Check-in */}
+      <Card className="p-4">
+        <div className="flex items-center gap-2 mb-4">
+          <MapPin className="size-5 text-primary-600" />
+          <h3 className="font-semibold">Geofence Auto Check-in</h3>
+        </div>
+        <p className="text-xs text-slate-500 dark:text-zinc-400 mb-3">
+          Automatically start a timer when you arrive on a job site (within the radius).
+          You&apos;ll get a notification once it starts — no need to tap anything.
+        </p>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium">Enable Geofence</p>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">Silent auto-start on site entry</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.geofenceEnabled}
+              aria-label="Enable Geofence"
+              onClick={() => update({ geofenceEnabled: !settings.geofenceEnabled })}
+              disabled={saving}
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                settings.geofenceEnabled ? "bg-primary-600" : "bg-slate-500 dark:bg-zinc-500"
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                  settings.geofenceEnabled ? "translate-x-6" : "translate-x-1"
+                }`}
+              />
+            </button>
+          </div>
+          {settings.geofenceEnabled && (
+            <div className="pl-4">
+              <Field label="Radius (metres)">
+                <input
+                  type="number"
+                  min={20}
+                  max={5000}
+                  value={settings.geofenceRadiusMeters}
+                  onChange={(e) => update({ geofenceRadiusMeters: Number(e.target.value) })}
+                  disabled={saving}
+                  className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+                />
+              </Field>
+              <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
+                Timer starts when you&apos;re within this distance of the job site. Exit uses 1.5× this radius to avoid jitter.
+              </p>
+            </div>
           )}
         </div>
       </Card>

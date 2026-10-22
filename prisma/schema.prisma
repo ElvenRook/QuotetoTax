@@ -1495,6 +1495,9 @@ model TimeTrackingSettings {
   gpsOnStatusChange Boolean  @default(true)             // capture on EN_ROUTE/ON_SITE transitions
   // Offline
   offlineEnabled    Boolean  @default(false)            // queue entries in IndexedDB
+  // Geofence auto check-in
+  geofenceEnabled   Boolean  @default(false)            // silent auto-start on site entry
+  geofenceRadiusMeters Int    @default(100)             // enter radius; exit = 1.5x (hysteresis)
   // Labour costing
   defaultLabourRatePence BigInt?                        // fallback rate if not from quote
   // GDPR
@@ -2168,7 +2171,11 @@ model JobCosting {
   status         JobStatus    @default(PLANNING)
   startedAt      DateTime     @default(now())
   completedAt    DateTime?
-  createdAt      DateTime @default(now())
+  // Site geofence (auto check-in when a worker enters the radius)
+  siteLatitude   Float?
+  siteLongitude  Float?
+  siteGeocodedAt DateTime?
+  createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
   costEntries   JobCostEntry[]

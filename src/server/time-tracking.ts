@@ -18,6 +18,8 @@ export type TimeTrackingSettingsData = {
   gpsOnClockOut: boolean;
   gpsOnStatusChange: boolean;
   offlineEnabled: boolean;
+  geofenceEnabled: boolean;
+  geofenceRadiusMeters: number;
   defaultLabourRatePence: bigint | null;
   gdprNoticeShown: boolean;
   gdprConsentAt: Date | null;
@@ -58,6 +60,8 @@ export async function updateTimeTrackingSettings(
     "gpsOnClockOut",
     "gpsOnStatusChange",
     "offlineEnabled",
+    "geofenceEnabled",
+    "geofenceRadiusMeters",
     "defaultLabourRatePence",
     "gdprNoticeShown",
     "gdprConsentAt",
@@ -126,6 +130,7 @@ export async function startTimeEntry(
     startLatitude?: number;
     startLongitude?: number;
     startAccuracy?: number;
+    source?: string;
   },
 ): Promise<TimeEntryData> {
   // Check for an already-running entry for this user
@@ -178,7 +183,7 @@ export async function startTimeEntry(
       endedAt,
       durationMinutes,
       isManualEntry: input.isManualEntry ?? false,
-      source: input.isManualEntry ? "MANUAL" : "TIMER",
+      source: input.source ?? (input.isManualEntry ? "MANUAL" : "TIMER"),
       startLatitude: input.startLatitude ?? null,
       startLongitude: input.startLongitude ?? null,
       startAccuracy: input.startAccuracy ?? null,
