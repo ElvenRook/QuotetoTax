@@ -7,6 +7,10 @@ import { securityHeaders } from "./src/lib/security-headers";
 // this config (which uses __dirname).
 
 const nextConfig: NextConfig = {
+  // Production builds emit a self-contained server under .next/standalone for
+  // the Docker image (see Dockerfile). `next start` from a normal .next
+  // directory keeps working — standalone is additive.
+  output: "standalone",
   // Each mode gets its own distDir so dev/build never collide (a prod build's
   // stale manifest in `.next` 404s routes when Turbopack dev starts on top of
   // it). The e2e suite runs its own dev server on :3100; give it a separate

@@ -1,0 +1,43 @@
+# Build-context exclusions — keep the image build fast and leak-free.
+# Never bake secrets, backups, tests or agent tooling into the image.
+
+# deps / build outputs
+node_modules
+.next
+.next-dev
+.next-e2e
+out
+build
+coverage
+
+# secrets (only .env.example may enter; the app reads env at runtime)
+.env
+.env.*
+!.env.example
+certificates
+*.pem
+*.key
+
+# local data that must never ship
+backups
+data
+qa-artifacts
+test-results
+playwright-report
+
+# not needed inside the image
+.git
+.github
+.agents
+.claude
+.opencode
+docs/*
+!docs/getting-started.md
+tests
+qa
+scripts
+cypress
+Dockerfile
+docker-compose*.yml
+.roo
+.impeccable
