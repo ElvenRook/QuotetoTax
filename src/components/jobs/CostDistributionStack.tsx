@@ -39,8 +39,14 @@ export function CostDistributionStack({ costByType }: CostDistributionStackProps
 
   return (
     <div className="mt-3">
-      {/* Stacked bar */}
-      <div className="flex h-8 w-full overflow-hidden rounded-lg" role="img" aria-label="Cost distribution">
+      {/* Stacked bar — pure visual; colour-only segments never carry text (WCAG 1.4.11
+          / 1.4.3: no segment fill passes 4.5:1 for white text in both themes). The
+          legend below is the accessible source of truth for label + value + %. */}
+      <div
+        className="flex h-8 w-full overflow-hidden rounded-lg"
+        role="img"
+        aria-hidden
+      >
         {entries.map(([type, amount], i) => {
           const pct = (amount / total) * 100;
           return (
@@ -52,13 +58,7 @@ export function CostDistributionStack({ costByType }: CostDistributionStackProps
                 backgroundColor: COST_TYPE_HEX[type] ?? FALLBACK_COLORS[i % FALLBACK_COLORS.length],
               }}
               title={`${COST_TYPE_LABELS[type] ?? type}: ${formatPenceAsGBP(amount)} (${pct.toFixed(1)}%)`}
-            >
-              {pct > 12 && (
-                <span className="absolute inset-0 flex items-center justify-center text-[10px] font-medium text-white drop-shadow-sm">
-                  {pct.toFixed(0)}%
-                </span>
-              )}
-            </div>
+            />
           );
         })}
       </div>
@@ -68,14 +68,14 @@ export function CostDistributionStack({ costByType }: CostDistributionStackProps
         {entries.map(([type, amount], i) => {
           const pct = ((amount / total) * 100).toFixed(1);
           return (
-            <div key={type} className="flex items-center gap-1.5 text-xs text-slate-600">
+            <div key={type} className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-400">
               <span
                 className="size-2.5 shrink-0 rounded-sm"
                 style={{ backgroundColor: COST_TYPE_HEX[type] ?? FALLBACK_COLORS[i % FALLBACK_COLORS.length] }}
                 aria-hidden
               />
               <span>{COST_TYPE_LABELS[type] ?? type}</span>
-              <span className="font-medium text-slate-900">{formatPenceAsGBP(amount)}</span>
+              <span className="font-medium text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(amount)}</span>
               <span className="text-slate-500 dark:text-zinc-400">({pct}%)</span>
             </div>
           );

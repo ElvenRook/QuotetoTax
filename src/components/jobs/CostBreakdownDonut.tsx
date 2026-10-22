@@ -54,10 +54,10 @@ function CustomLegend({ payload }: { payload?: Array<{ value: string; color?: st
         const data = entry.payload;
         if (!data) return null;
         return (
-          <div key={entry.value} className="flex items-center gap-1.5 text-xs text-slate-600">
+          <div key={entry.value} className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-400">
             <span className="size-2.5 rounded-full" style={{ backgroundColor: entry.color }} aria-hidden />
             <span>{data.name}</span>
-            <span className="font-medium text-slate-900">{formatPenceAsGBP(data.value)}</span>
+            <span className="font-medium text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(data.value)}</span>
           </div>
         );
       })}

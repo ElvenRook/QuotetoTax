@@ -122,7 +122,7 @@ function NavButton({
         "flex h-11 items-center gap-1 rounded-lg px-3 text-sm font-medium transition-colors",
         direction === "back"
           ? "text-text-muted hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
-          : "text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400 dark:hover:text-primary-200",
+          : "text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400",
         disabled && "pointer-events-none opacity-40",
       )}
     >
@@ -265,7 +265,7 @@ function ProviderInlineCard({
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400 dark:hover:text-primary-200"
+            className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-400"
           >
             {expanded ? "Cancel" : "Add credentials"}
           </button>
@@ -342,7 +342,7 @@ function ImportStep({
         ))}
       </div>
 
-      <div className="mt-4 rounded-lg border border-primary-200 bg-primary-50 p-4 dark:border-primary-800 dark:bg-primary-950/30">
+      <div className="mt-4 rounded-lg border border-primary-200 bg-primary-50 p-4 dark:border-primary-800">
         <div className="flex items-start gap-3">
           <Database className="mt-0.5 size-5 shrink-0 text-primary-700 dark:text-primary-400" />
           <div>
@@ -351,7 +351,7 @@ function ImportStep({
             </p>
             <p className="mt-0.5 text-xs text-primary-700 dark:text-primary-400">
               If you connected a tool in the previous step, you can import directly from there.{" "}
-              <Link href="/import" className="font-semibold underline underline-offset-2 hover:text-primary-900 dark:hover:text-primary-200">
+              <Link href="/import" className="font-semibold underline underline-offset-2 hover:text-primary-900 dark:hover:text-primary-300">
                 Go to Import
               </Link>
             </p>
@@ -592,7 +592,7 @@ export function OnboardingWizard({ hasBusiness = false }: { hasBusiness?: boolea
           </Button>
           <a
             href="/help/getting-started"
-            className="mt-3 flex min-h-11 items-center justify-center text-sm font-medium text-primary-700 hover:text-primary-800 dark:hover:text-primary-400 dark:text-primary-400 dark:hover:text-primary-300"
+            className="mt-3 flex min-h-11 items-center justify-center text-sm font-medium text-primary-700 hover:text-primary-800 dark:hover:text-primary-400 dark:text-primary-400"
           >
             Read the getting started guide
           </a>

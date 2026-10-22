@@ -17,6 +17,7 @@ import { cn } from "@/lib/cn";
 import { clientApi } from "@/lib/client-api";
 import { ExportPreviewModal } from "@/components/dashboard/ExportPreviewModal";
 import { XeroPeriodPush } from "@/components/integrations/XeroPeriodPush";
+import { QboPeriodPush } from "@/components/integrations/QboPeriodPush";
 import { useAsyncData } from "@/components/ui/useAsyncData";
 import { useRefreshOnFocus } from "@/components/ui/useRefreshOnFocus";
 
@@ -238,6 +239,7 @@ export function TaxQuartersDashboard() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <XeroPeriodPush scope="YEAR" taxYear={currentTaxYear} compact />
+            <QboPeriodPush scope="YEAR" taxYear={currentTaxYear} compact />
             <Button
               variant="secondary"
               icon={<Download className="size-4" />}
@@ -271,25 +273,30 @@ export function TaxQuartersDashboard() {
                   className={cn(
                     "flex flex-col rounded-xl border-2 p-4 text-left transition-all",
                     isSelected
-                      ? "border-primary-500 bg-primary-50 shadow-sm"
-                      : "border-slate-200 hover:border-slate-300 hover:bg-slate-50",
+                      ? "border-primary-500 bg-primary-50 shadow-sm dark:border-primary-400 dark:bg-primary-900"
+                      : "border-slate-200 hover:border-slate-300 hover:bg-slate-50 dark:border-zinc-700 dark:hover:border-zinc-600 dark:hover:bg-zinc-800",
                   )}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-lg font-bold text-slate-900">
+                    <span className="text-lg font-bold text-slate-900 dark:text-zinc-100">
                       {QUARTER_LABELS[q.quarter - 1]}
                     </span>
                     <span className={cn("size-2.5 rounded-full", STATUS_DOT_COLORS[q.status] ?? "bg-slate-300")} />
                   </div>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
+                  <p className={cn("mt-1 text-xs text-slate-500 dark:text-zinc-400", isSelected && "text-slate-600 dark:text-zinc-300")}>
                     {new Date(q.startDate).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} –{" "}
                     {new Date(q.endDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                   </p>
                   <div className="mt-2 flex items-baseline gap-1">
-                    <span className={cn("text-sm font-semibold", q.netPence >= 0 ? "text-slate-900" : "text-red-700")}>
+                    <span
+                      className={cn(
+                        "text-sm font-semibold",
+                        q.netPence >= 0 ? "text-slate-900 dark:text-zinc-100" : "text-red-700 dark:text-red-300",
+                      )}
+                    >
                       {formatPenceAsGBP(q.netPence)}
                     </span>
-                    <span className="text-xs text-slate-500 dark:text-zinc-400">net</span>
+                    <span className={cn("text-xs text-slate-500 dark:text-zinc-400", isSelected && "text-slate-600 dark:text-zinc-300")}>net</span>
                   </div>
                   {meta && (
                     <span className={cn("mt-2 inline-block w-fit rounded-full px-2 py-0.5 text-[10px] font-medium", STATUS_COLORS[meta.status] ?? "bg-slate-100 text-slate-700")}>
@@ -364,17 +371,17 @@ export function TaxQuartersDashboard() {
 
             {/* Financial summary */}
             <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-lg bg-slate-50 p-3">
+              <div className="rounded-lg bg-slate-50 p-3 dark:bg-zinc-800">
                 <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Income</p>
-                <p className="mt-0.5 text-lg font-semibold text-slate-900">{formatPenceAsGBP(selectedQuarter.incomePence)}</p>
+                <p className="mt-0.5 text-lg font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(selectedQuarter.incomePence)}</p>
               </div>
-              <div className="rounded-lg bg-slate-50 p-3">
+              <div className="rounded-lg bg-slate-50 p-3 dark:bg-zinc-800">
                 <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Expenses</p>
-                <p className="mt-0.5 text-lg font-semibold text-slate-900">{formatPenceAsGBP(selectedQuarter.totalExpensesPence)}</p>
+                <p className="mt-0.5 text-lg font-semibold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(selectedQuarter.totalExpensesPence)}</p>
               </div>
-              <div className={cn("rounded-lg p-3", selectedQuarter.netPence >= 0 ? "bg-green-50" : "bg-red-50")}>
+              <div className={cn("rounded-lg p-3 dark:bg-zinc-800", selectedQuarter.netPence >= 0 ? "bg-green-50" : "bg-red-50")}>
                 <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Net</p>
-                <p className={cn("mt-0.5 text-lg font-semibold", selectedQuarter.netPence >= 0 ? "text-green-700 dark:text-green-400" : "text-red-700")}>
+                <p className={cn("mt-0.5 text-lg font-semibold", selectedQuarter.netPence >= 0 ? "text-green-700 dark:text-green-400" : "text-red-700 dark:text-red-400")}>
                   {formatPenceAsGBP(selectedQuarter.netPence)}
                 </p>
               </div>
@@ -395,16 +402,23 @@ export function TaxQuartersDashboard() {
               </div>
             )}
 
-            {/* Manual Xero period push — the one button that sends this quarter to Xero */}
+            {/* Manual period push — the one button that sends this quarter to Xero / QuickBooks */}
             <div className="border-t border-slate-100 pt-4">
               <p className="mb-2 text-xs text-text-muted">
-                Send this quarter&apos;s invoices, payments, bills and expenses to Xero in one batch — then file it there.
+                Send this quarter&apos;s invoices, payments, bills and expenses to Xero or QuickBooks in one batch — then file it there.
               </p>
-              <XeroPeriodPush
-                scope="QUARTER"
-                taxYear={selectedQuarter.taxYear}
-                quarter={selectedQuarter.quarter}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <XeroPeriodPush
+                  scope="QUARTER"
+                  taxYear={selectedQuarter.taxYear}
+                  quarter={selectedQuarter.quarter}
+                />
+                <QboPeriodPush
+                  scope="QUARTER"
+                  taxYear={selectedQuarter.taxYear}
+                  quarter={selectedQuarter.quarter}
+                />
+              </div>
             </div>
           </div>
         </Card>

@@ -1,4 +1,5 @@
-// Route lists shared by the local-only responsive audit + sweep specs.
+// Route lists shared by the local-only responsive audit + sweep specs, and by
+// the WCAG 2.2 AA axe suite (tests/e2e/a11y.spec.ts).
 // Keep in sync when a new main app screen lands.
 
 export const APP_SCREENS = [

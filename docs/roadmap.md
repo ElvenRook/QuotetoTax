@@ -1,7 +1,7 @@
 # QuotetoTax — Implementation Roadmap
 
 **Date:** October 2026 (supersedes September 2026 edition)
-**Status:** Active — Phase A planning
+**Status:** A, B, C.1, **C.2 (QBO push)**, **D.1 (geofence)**, D.3 v1, F/F.2/F.3 and the WCAG 2.2 AA audit shipped; Phase E (Google sync) and D.3 v2 (offline writes) remain
 **Source:** `docs/competitive-gap-analysis.md` (Oct 2026) — the gap register there is authoritative; this doc plans the fixes.
 
 ---
@@ -19,7 +19,7 @@
 - VAT-registered Self Assessment (Oct 2026): HMRC SA103-conformant treatment per accounting basis — cash = gross turnover/expenses + net-VAT adjustment (box 30 expense / box 16 repayment via `getNetVatPosition`, same source as the VAT page); accruals = net of recoverable VAT, no box-30 line; expense VAT capture (form fields, CSV `vat_rate` column, OCR auto-fill when empty); SA transparency card + basis-aware captions; fixed credit notes being dropped from cash-basis turnover (always dated by issue). Unregistered businesses are numerically unchanged (zero-change guarantee). Files: `src/lib/calc/vat-rules.ts`, `src/server/vat.ts`, `src/server/self-assessment.ts`, `src/lib/calc/quarterly.ts`, `src/server/tax-quarters.ts`, expenses form/CSV/OCR pipeline. *Known follow-up:* `computeVat` nets sales credit-note VAT on the purchase side (pre-existing, locked-tested behaviour) — box 30 deliberately matches the VAT page; revisit only if that model is corrected.
 - Job PM depth (Oct 2026): PM-1 assignable tasks + activity feed, PM-2 checklists/templates, PM-3 change orders — Phases F/F.2/F.3 below; variations approved by the customer (share link or in-person typed-name e-sign) append exactly one line item to the quotation via revision snapshot + integer-engine recompute
 
-**Suite:** 139 unit test files (baseline 1,697 tests, Sep 2026), 13 e2e specs × 6 projects, lint/typecheck clean.
+**Suite:** 171 unit test files (2,337 tests, verified late Oct 2026), 16 e2e specs × 6 projects, lint/typecheck clean, `scripts/ratios.cjs` token-contrast gate green.
 
 **What remains** = the Verified Gap Register in `docs/competitive-gap-analysis.md`. Phases A–E below plan all of it.
 
@@ -71,15 +71,14 @@
 
 **Goal:** One-way push (QM → Xero, then QM → QuickBooks). Import OAuth already exists; this adds the outbound half. Xero/QBO remain source of truth for accounting (locked decision — see Risk Register).
 
-### C.1 Xero push (1.5–2 weeks)
-- [ ] `src/server/xero-push.ts`: `pushInvoice()`, `pushClient()`, `pushPayment()` — call on invoice send / client create-update / payment record (event-driven, plus manual "Push to Xero" action)
-- [ ] `SyncStatus` per record: `NOT_CONFIGURED | PENDING | SYNCED | ERROR` + remote ID + last error + timestamps (Prisma model or JSON field on Invoice/Client — prefer a small `XeroSyncLink` table for auditability)
-- [ ] Idempotency: never duplicate — look up by `XeroSyncLink` before create; handle 409/duplicate gracefully
-- [ ] Conflict policy: **Xero wins** — push is create-or-update from QM, never pull-back over local money fields; errors surface in UI, don't block invoicing
-- [ ] Scope check: reuse existing `XERO_*` env + stored tokens from import feature; refresh-token handling shared
-- [ ] UI: sync badge on invoice/client detail (pending/synced/error + retry), settings section shows connection health
-- [ ] Webhook-free v1: poll or manual retry; no background worker beyond existing scheduler pattern
-- **Tests:** unit — DTO mapping (integer pence → Xero decimal string!), idempotency, error states, disabled-connection skip; integration — mocked Xero API (success/401/422/duplicate); **money boundary tests mandatory** (BigInt pence ↔ Xero amount strings)
+### C.1 Xero push (1.5–2 weeks) ✅ shipped Oct 2026
+- [x] `src/server/xero-push.ts`: `pushInvoice()`, `pushClient()`, `pushPayment()` — call on invoice send / client create-update / payment record (event-driven, plus manual "Push to Xero" action)
+- [x] `SyncStatus` per record: `NOT_CONFIGURED | PENDING | SYNCED | ERROR` + remote ID + last error + timestamps (Prisma model or JSON field on Invoice/Client — prefer a small `XeroSyncLink` table for auditability)
+- [x] Idempotency: never duplicate — look up by `XeroSyncLink` before create; handle 409/duplicate gracefully
+- [x] Conflict policy: **Xero wins** — push is create-or-update from QM, never pull-back over local money fields; errors surface in UI, don't block invoicing
+- [x] Scope check: reuse existing `XERO_*` env + stored tokens from import feature; refresh-token handling shared
+- [x] UI: sync badge on invoice/client detail (pending/synced/error + retry), settings section shows connection health
+- [x] Webhook-free v1: poll or manual retry; no background worker beyond existing scheduler pattern
 
 ### C.2 QuickBooks push (1–1.5 weeks)
 - Same shape as C.1 against QBO API (`src/server/qbo-push.ts`), reusing `QUICKBOOKS_*` import connection
@@ -119,7 +118,7 @@
 ## Phase E — Tech Debt & Polish (interleaved)
 
 - [ ] **API docs + developer portal** (roadmap 7.4 remainder): OpenAPI generation from Zod validators + markdown reference for keys/webhooks (`docs/api.md` at minimum)
-- [ ] **Test-count rebaseline** in `AGENTS.md` (currently says 1,697 / 132 files, Sep 2026 — run full suite, update; also correct "11 spec files" → 13)
+- [x] **Test-count rebalance** in `AGENTS.md` (updated late Oct 2026: ~2,245 tests / 168 files; "11 spec files" → 16)
 - [ ] Redis/KV seam for behavioural guard + rate limit (single-instance in-memory limit noted in AGENTS.md)
 - [ ] Accessibility audit (WCAG 2.2 AA) — pairs with existing responsive-audit Playwright sweep
 - [ ] Google Calendar + Sheets export (old GAPROADMAP Phase 10) — **re-evaluate demand before building**; low competitive priority now that dispatch board exists
@@ -252,7 +251,7 @@
 
 ### Session 6 — Job Variations / Change Orders PM-3 (Oct 2026) ✅
 - Shipped Phase F.3: customer-approved change orders on `JobCosting` — revocable 30-day `ShareDocumentType.VARIATION` links (`/s/[token]`) plus in-person typed-name e-sign; approval appends exactly ONE confirmed line item to the quotation inside one transaction (status claim → quote-row lock → `QuotationRevision` snapshot → `applyTotals` integer recompute), declines never touch money; variations stay allowed after invoicing (amber notice, issued invoices immutable)
-- Projection and writer share one mapper (`src/server/quote-calc.ts`), so the grand-total delta shown to the customer is computed by the same engine that stores it; race safety via `updateMany({status:"SENT"})` claim (concurrent second approval409s with zero partial writes)
+- Projection and writer share one mapper (`src/server/quote-calc.ts`), so the grand-total delta shown to the customer is computed by the same engine that stores it; race safety via `updateMany({status:"SENT"})` claim (concurrent second approval 409s with zero partial writes)
 - Files: `prisma/schema.prisma` + `prisma/migrations/20261019120000_job_variations`, `src/lib/variations.ts`, `src/lib/validators.ts`, `src/server/{variations,quote-calc,shares-render,shares-core,notifications,webhooks,job-tasks,quotations}.ts`, `src/app/api/jobs/[id]/variations/**` (6 routes), `src/app/api/share/[token]/{accept,decline}/route.ts`, `src/app/s/[token]/page.tsx`, `src/components/share/{VariationShareView,VariationAcceptancePanel}.tsx`, `src/components/jobs/{VariationsCard,JobDetailPage,job-pm-ui}.tsx`
 - Tests: new `tests/unit/variations.test.ts` (12) + `tests/integration/variations.test.ts` (12); `tests/unit/notifications.test.ts` count updated 9→11 for VARIATION_APPROVED/DECLINED
 
@@ -262,6 +261,34 @@
 - Docs updated: this roadmap (A.1/A.3/D.2/D.4 + decisions/risks), `competitive-gap-analysis.md` (SMS reclassified "by design"), `AGENTS.md`/`.env.example` drop `SMS_*` vars, `security.md` retention table drops `SmsRecord`
 - Tests: reminder sweep/config tests rewritten email-only (legacy `channel` key asserted ignored); suite green — lint · typecheck · 2245 tests · build · a11y 23/23
 
+### Session 8 — Gap register refresh (late Oct 2026) ✅
+- Re-verified the competitive gap register against the codebase: quote follow-ups (A.2), portal accept/decline + PDF (Phase B) and Xero push (C.1) are shipped; C.1 checkboxes ticked; status header corrected (A, B, C.1, D.3 v1, F/F.2/F.3 shipped)
+- `competitive-gap-analysis.md` rewritten: shipped/decided items moved to their own subsection; open register now = **QBO push** (P1) + geofence / PWA v2 / Google sync (P2); SMS rows reclassified as locked decisions; head-to-head portal/accounting/PWA/certificates rows and Key Metrics rebaselined (168 files / ~2,245 tests / 16 specs / 41 certificate types); decision #3 (offline scope) marked resolved
+- `AGENTS.md` suite counts rebalanced (2,123 → ~2,245; "11 spec files" → 16)
+
+### Session 9 — QBO push · geofence auto check-in · WCAG 2.2 AA audit (Oct 2026) ✅
+
+Three-workstream plan delivered end-to-end, then capped with a token-level contrast pass.
+
+**WS1 — QBO push sync (C.2, table stakes)** ✅
+- Signed OAuth dance (HMAC `state`, realmId kept in the URL path, `?minorversion=75` on every call), `qbo-sync-link` table for idempotent linking, `src/server/qbo-push.ts` (~1,611 lines) pushing 8 entities — invoices, credit notes, clients, items, accounts, payments, purchases/expenses, estimates — with fresh `Id`+`SyncToken` on updates (`POST ?operation=update`), `TaxCodeRef` mapping (`0`/`500`/`2000` light, `P-*` products), duplicate `DocNumber` (fault 6000) treated as success, expenses → `Purchase` with the local id stashed in `PrivateNote`
+- UI: Items/Accounts mapping, invoice + client sync routes with `QboSyncBadge.tsx` (status get → push → retry, silent on transport failure), manual period batch push `QboPeriodPush.tsx` on a `QBO_PUSH_JOB` queue
+- Tests: `tests/unit/qbo-push.test.ts` 75/75; lint · typecheck · tsc clean
+
+**WS2 — Geofence auto check-in (D.1)** ✅
+- `src/lib/geofence.ts` — inside/outside decision with `EXIT_RADIUS_MULTIPLIER = 1.5` hysteresis (no flap at the boundary), 13/13 tests
+- Defaults **off**, 100 m (bounds 20–5000), settings plumbing + UI, rows stamped `source: "GEOFENCE"`; geocode is lazy and cached on `JobCosting`
+- `TimerWidget` subscribes `watchPosition` to auto-start on site entry, with an `aria-live` notice; geofence/settings/time-tracking suites 39 green, `mobile-compat` 12/12
+- Schema: `prisma/migrations/20261021130000_geofence_fields`
+
+**WS3 — WCAG 2.2 AA audit + remediation** ✅
+- `tests/e2e/a11y.spec.ts` made table-driven — 20 signed-in routes **per theme** + dedicated editor tests, `label-content-name-mismatch` explicitly enabled; suite **21 passed / 0 failed**
+- Fixed: calendar day button (dropped the hand-written `aria-label`, added an `sr-only` date span so the accessible name derives from the visible DOM), `CostDistributionStack` in-bar percentages removed (no segment fill passes 4.5:1 for white) with the bar `aria-hidden` and legends darkened, `CertificatesPage` `dark:text-zinc-400`, `TaxQuartersDashboard` quarter card + KPI tiles dark-variant fills
+- **Capstone — token-level contrast hardening** (driven by the `wcag-audit-patterns` skill's scan → remediate → re-test → document-residual-risk loop): `--color-slate-500: #5b6c86` + `--color-text-muted-base: #5b6c86` overrides (Tailwind v4's `#62748e`/`#64748b` failed 4.5:1 on `red-50`/`primary-50`; the value sits mid-band so dark borders keep 3:1 and `hover:border-slate-600` keeps its affordance), `dark:hover:text-primary-200` → `-300` on the 1.68:1 onboarding link, 6 conflicting duplicate hover utilities stripped, 3 undefined `dark:bg-primary-950/*` classes removed (Tailwind emits **no rule** for an undefined theme key — silent dead code)
+- New guards: `scripts/ratios.cjs` re-scoped to the real text tokens × real surfaces in both themes (plus non-gating dark-ramp duplicate/monotonicity reports), and `tests/unit/design-tokens.test.ts` fails on any project colour utility with no theme key, `:root`/`.dark` divergence, a reverted contrast override, or `primary-950` reappearing (930 usages validated)
+- Residual risk documented in `docs/accessibility-plan.md` (Phase 2 addendum): slate-500-as-text on a raw dark surface would fail but provably never occurs; dark primary ramp is non-monotonic with duplicate steps (`200==900`, `400==500`) — redesign deliberately deferred
+- **Gates:** lint 0 · typecheck 0 · test **2337/2337** · build 0 · `test:mobile` 12/12 · `test:a11y` **21/21** · `ratios.cjs` exit 0
+
 ---
 
-*Last updated: October 2026 — SMS/Twilio integration removed (Session 7)*
+*Last updated: late October 2026 — Session 9 (QBO push · geofence · WCAG audit + token contrast hardening); gap register refresh was Session 8*

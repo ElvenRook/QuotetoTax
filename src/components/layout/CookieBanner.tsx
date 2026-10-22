@@ -36,11 +36,11 @@ export function CookieBanner() {
           <Cookie className="mt-0.5 size-5 shrink-0 text-primary-600 dark:text-primary-400" aria-hidden />
           <p className="text-sm text-slate-600 dark:text-zinc-400">
             We use essential cookies to keep you signed in and secure. No tracking, no ads. See our{" "}
-            <Link href="/terms" className="font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800 dark:hover:text-primary-400 dark:text-primary-400 dark:hover:text-primary-300">
+            <Link href="/terms" className="font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800 dark:hover:text-primary-400 dark:text-primary-400">
               Terms
             </Link>{" "}
             and{" "}
-            <Link href="/privacy" className="font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800 dark:hover:text-primary-400 dark:text-primary-400 dark:hover:text-primary-300">
+            <Link href="/privacy" className="font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800 dark:hover:text-primary-400 dark:text-primary-400">
               Privacy Policy</Link>
             .
           </p>

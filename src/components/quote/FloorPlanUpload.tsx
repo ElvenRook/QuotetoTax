@@ -79,7 +79,7 @@ export function FloorPlanUpload({ quotationId, onUploaded, onError }: FloorPlanU
       className={cn(
         "relative rounded-xl border-2 border-dashed p-8 text-center transition-colors",
         dragging
-          ? "border-primary-500 bg-primary-50 dark:bg-primary-950/30"
+          ? "border-primary-500 bg-primary-50"
           : "border-slate-300 hover:border-slate-400 dark:border-zinc-700 dark:hover:border-zinc-600",
         uploading && "pointer-events-none opacity-60",
       )}

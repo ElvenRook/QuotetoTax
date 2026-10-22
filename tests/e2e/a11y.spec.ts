@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { expectNoHorizontalOverflow, gotoStable, signIn, gotoNewQuote, stamp } from "./helpers";
+import { APP_SCREENS } from "./screens";
 
 /**
  * WCAG 2.2 Level AA regression guard. Scans key routes with axe-core using
@@ -104,16 +105,35 @@ test.describe("Accessibility (axe, WCAG 2.2 AA)", () => {
         await expectNoSeriousViolations(page, theme);
       });
 
+      // High-traffic signed-in routes from the shared responsive list. Quotation
+      // editor, invoice editor, share pages and the credit-note picker are
+      // setup-heavy and keep their own dedicated tests below.
+      const signedInRoutes: readonly string[] = [
+        "/dashboard",
+        "/quotations",
+        "/invoices",
+        "/clients",
+        "/workers",
+        "/calendar",
+        "/expenses",
+        "/mileage",
+        "/jobs",
+        "/time-tracking",
+        "/bank-imports",
+        "/receipts",
+        "/certificates",
+        "/purchase-orders",
+        "/suppliers",
+        "/self-assessment",
+        "/cis",
+        "/vat",
+        "/settings",
+        "/dashboard/tax-quarters",
+      ].filter((r) => (APP_SCREENS as readonly string[]).includes(r));
+
       test.describe("signed-in routes", () => {
         test.beforeEach(async ({ page }) => {
           await signIn(page);
-        });
-
-        test("dashboard", async ({ page }) => {
-          test.setTimeout(90_000);
-          await gotoStable(page, "/dashboard");
-          await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-          await expectNoSeriousViolations(page, theme);
         });
 
         test("quotation editor", async ({ page }) => {
@@ -129,24 +149,17 @@ test.describe("Accessibility (axe, WCAG 2.2 AA)", () => {
           await expectNoSeriousViolations(page, theme);
         });
 
-        test("clients", async ({ page }) => {
+        test("workers/new", async ({ page }) => {
           test.setTimeout(90_000);
-          await gotoStable(page, "/clients");
+          await gotoStable(page, "/workers/new");
           await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
           await expectNoSeriousViolations(page, theme);
         });
 
-        test("workers", async ({ page }) => {
+        test("recurring-invoices", async ({ page }) => {
           test.setTimeout(90_000);
-          await gotoStable(page, "/workers");
+          await gotoStable(page, "/recurring-invoices");
           await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-          await expectNoSeriousViolations(page, theme);
-        });
-
-        test("settings", async ({ page }) => {
-          test.setTimeout(90_000);
-          await gotoStable(page, "/settings");
-          await expect(page.locator("#settings-section")).toBeAttached();
           await expectNoSeriousViolations(page, theme);
         });
 
@@ -155,6 +168,14 @@ test.describe("Accessibility (axe, WCAG 2.2 AA)", () => {
           await gotoStable(page, "/credit-notes/new");
           await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
           await expectNoSeriousViolations(page, theme);
+        });
+
+        test("signed-in route list", async ({ page }) => {
+          test.setTimeout(600_000);
+          for (const route of signedInRoutes) {
+            await gotoStable(page, route);
+            await expectNoSeriousViolations(page, theme);
+          }
         });
 
         test("public share page", async ({ page }) => {

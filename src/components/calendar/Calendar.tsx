@@ -280,8 +280,7 @@ export function Calendar() {
                         type="button"
                         onClick={() => setSelected(day.date)}
                         aria-pressed={isSelected}
-                        aria-label={day.date}
-className={cn(
+                        className={cn(
                           "flex min-h-11 min-w-11 flex-col gap-1 border-b border-r border-slate-300 dark:border-zinc-700 p-1 text-left transition-all sm:min-h-20 sm:p-1.5",
                           "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-600",
                           day.inCurrentMonth
@@ -294,6 +293,10 @@ className={cn(
                             : "hover:border-primary-400 hover:shadow-sm",
                         )}
                     >
+                      {/* Full date for screen readers only — the accessible name is
+                          derived from this + the visible day number/chips, never from a
+                          hand-built aria-label (SC 2.5.3 / axe label-content-name-mismatch). */}
+                      <span className="sr-only">{day.date}</span>
                       <span
                         className={cn(
                           "text-sm font-bold",
@@ -318,7 +321,9 @@ className={cn(
                             )}
                           >
                             <span className="hidden sm:inline">{item.title}</span>
-                            <span className="sm:hidden" aria-hidden>
+                            {/* Visible on mobile only; keep it in the a11y tree so the
+                                accessible name still contains the visible text. */}
+                            <span className="sm:hidden">
                               {item.kind === "job" ? QUOTE_STATUS_LABELS[item.status][0] : "•"}
                             </span>
                           </span>

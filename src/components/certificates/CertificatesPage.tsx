@@ -373,7 +373,7 @@ export function CertificatesPage() {
                         </span>
                       )}
                     </div>
-                    <div className="mt-1 text-sm text-gray-600">
+                    <div className="mt-1 text-sm text-gray-600 dark:text-zinc-400">
                       {CERT_TYPE_LABELS[cert.certificateType]}
                       {cert.customLabel && ` — ${cert.customLabel}`}
                     </div>

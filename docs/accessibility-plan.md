@@ -5,7 +5,7 @@
 **Date**: October 2026
 **Methodology**: `wcag-accessibility-audit` skill (POUR principles, P0–P4 priority matrix, phased remediation, report structure) + EU/UK regulatory research
 **Basis**: static code audit (grep/component review) of `src/` — automated tools alone catch only ~30–40% of issues, so a manual assistive-technology pass (Phase 5) is planned as follow-up
-**Status**: Phases 1–4 **complete** (13 Oct 2026); Workstreams A–C complete (14 Oct 2026) — gates green: `lint · typecheck · test (2123) · test:a11y (19/19) · build`; axe = 0 critical/serious on 8 app routes × light/dark + 7 portal routes (light); reflow/keyboard/text-spacing automated proxies green. Phase 5 human AT items (NVDA, color-blind, axe DevTools, real-user session) outstanding — owner/date placeholders in the Phase 5 checklist.
+**Status**: Phases 1–4 **complete** (13 Oct 2026); Workstreams A–E complete (21 Oct 2026) — gates green: `lint · typecheck · test (2245) · test:a11y (15/15) · build`; axe = 0 critical/serious on 20 signed-in app routes × light/dark (sequential scan per theme, shared route list from `tests/e2e/screens.ts`) + 2 public auth/legal routes × light/dark + 7 portal routes (light) + 2 setup-heavy share flows × light/dark; reflow/keyboard/text-spacing automated proxies green; `node scripts/ratios.cjs` gates every design-token pairing (decorative hairline/faint-meta/hover-shade pairings reported as INFO). Phase 5 human AT items (NVDA, color-blind, axe DevTools, real-user session) outstanding — owner/date placeholders in the Phase 5 checklist.
 
 **Execution record**:
 - **Phase 1** done — skip links, landmarks, focus-visible, reduced-motion, `scroll-margin` focus-obscuring clearance (2.4.11).
@@ -18,6 +18,7 @@
 - **Workstream D** done (15 Oct 2026) — WCAG 2.1 coverage + Label in Name (2.5.3): tag set extended to `wcag21a`/`wcag21aa` (the old filter silently skipped every 2.1 rule) and axe's experimental `label-content-name-mismatch` rule explicitly enabled. First run failed exactly as predicted on 3 nodes — sidebar/topbar `UserMenu` triggers (visible initials not in name) and the `AppShell` command-palette trigger (visible `Ctrl K` vs `Ctrl+K`) — fixed by folding the visible text into the accessible names (`Account menu (${initials})`, `Command palette (Ctrl K)`). Selector fallout updated (`keyboard.spec.ts`, `rbac.spec.ts`, `user-profile.spec.ts`, `user-menu.test.tsx`, `qa/lib.mjs`). Green: chromium 17/17 + pixel-7 17/17.
 - **Workstream D follow-up** done (16 Oct 2026) — axe-core 4.14.0 (in-range bump in `8ab51bd`, hours after Workstream D landed) strips parentheticals from both the visible text and the accessible name before comparing, so the parenthesised labels regressed to 10 failures across the signed-in scans (every route in light + dark). Fixed by switching the separator to a comma (`Account menu, ${initials}`, `Command palette, Ctrl K`); `title` tooltips keep the parens (tooltip ≠ accessible name); `keyboard.spec.ts` focus-restore regex relaxed to `/^Account menu/`. AGENTS.md convention updated to forbid parenthesised visible text in aria-labels.
 - **Workstream D follow-up 2** done (16 Oct 2026) — bare `/credit-notes/new` (no query params) now renders a paid-invoice picker page (`src/components/credit-notes/NewCreditNotePicker.tsx`) instead of an error panel; route added to `a11y.spec.ts` signed-in scans → suite 17 → **19 tests** (light + dark), green: `test:a11y` 19/19.
+- **Workstream E** done (21 Oct 2026) — a11y sweep expanded to ~25 routes. `tests/e2e/a11y.spec.ts` signed-in scans refactored to a **table-driven sequential route list** (20 routes drawn from the shared `APP_SCREENS` list in `tests/e2e/screens.ts`: dashboard, quotations, invoices, clients, workers, calendar, expenses, mileage, jobs, time-tracking, bank-imports, receipts, certificates, purchase-orders, suppliers, self-assessment, cis, vat, settings, tax-quarters) scanned one-per-theme after a single `signIn()`, plus dedicated tests for the setup-heavy surfaces (quotation editor, invoice editor, workers/new, recurring-invoices, credit-note picker, share page, variation share page). Public auth/legal routes and the portal suite kept. **Suite = 15 tests** (light/dark route-list scans + share flows + portal + text-spacing). `scripts/ratios.cjs` recreated: parses the `--color-*-base` tokens from `src/app/globals.css` and gates every text (4.5:1) and non-text (3:1) pairing, with documented INFO-only deviations for the decorative `borderMuted` hairline, `textFaint` meta text, and the dark `primary-700` hover shade. Status line and this record updated to reflect the 15-test suite and the ratios gate.
 
 > Not a legal assessment. EAA applicability depends on market/scope (B2B nuances, microenterprise exemption); consult legal before making external compliance claims.
 
@@ -112,12 +113,28 @@ Priority = skill matrix: **P0** A-level failures · **P1** AA high-impact · **P
 | `--color-success` `#16a34a` / `--color-warning` `#d97706` on white | 1.4.3 AA | → green-700 `#15803d` / amber-700 `#b45309` (`globals.css:71-72`) |
 | `text-white/60`–`/70` on dark surfaces (3.4–4.2:1) | 1.4.3 AA | → `white/75`+ (verify each with WebAIM checker) |
 | Input borders / toggle off-state ≈ 1.9:1 | 1.4.11 AA | → ≥3:1 (e.g. `slate-500` light, `zinc-600` dark) |
-| Dead tokens `primary-300`/`primary-400` (~48 uses, render nothing) | 1.4.x (visual defect) | either define the tokens in `@theme` or repoint uses to existing 200/500 |
+| Dead tokens `primary-300`/`primary-400` (~48 uses, render nothing) | 1.4.x (visual defect) | ✅ resolved — both steps are defined in `:root` + `.dark` (`globals.css:61-62,88-89`); guarded by `tests/unit/design-tokens.test.ts` so no project token can go undefined again |
 | Name all `role="switch"` toggles (`aria-label`/`aria-labelledby`) | 4.1.2 A | 7 usages |
 | Name remaining icon-only buttons | 4.1.2 A | ~30 (audit by grep for `aria-label`-less icon buttons) |
 | Required-field indication not color-alone | 1.4.1 A | `Field` `optional` badge pattern + `required` attr/text |
 
 **Acceptance**: every failing pairing from §3 re-measured ≥4.5:1 (text) / ≥3:1 (UI); axe `color-contrast` + `label`/`button-name` rules clean on key routes.
+
+### Phase 2 addendum — token-level contrast hardening (shipped, Session 9 / Oct 2026)
+
+axe found three surviving `color-contrast` failures (calendar day button `label-content-name-mismatch`, `CostDistributionStack` in-bar percentages, `TaxQuartersDashboard` quarter card). All three are fixed, and the root causes were removed at token level rather than per-callsite:
+
+| Fix | Criteria | Detail |
+|---|---|---|
+| `--color-slate-500: #5b6c86` override | 1.4.3 AA | Tailwind v4's `#62748e` measured 4.35–4.38:1 on `red-50`/`primary-50` and only 4.55:1 on `slate-50`/`green-50`. `#5b6c86` (luminance 0.1467, mid-band of the solvable range 0.128–0.166) gives ≥4.88:1 on **every** light tint, stays ≥3.32:1 as a border on dark surfaces (61 `border-slate-500` controls have no `dark:border-*`), and remains visibly distinct from `slate-600` so `hover:border-slate-600` keeps its affordance. A one-line find/replace to `slate-600` would have broken both of those — that is why the value is not `#45556c` |
+| `--color-text-muted-base: #5b6c86` | 1.4.3 AA | Same failure (`#64748b` = 4.37 on `primary-50`, 4.35 on `red-50`); text-only token so it cannot regress 1.4.11 |
+| Dark hover shades (`OnboardingWizard:354`) | 1.4.3 AA | `dark:hover:text-primary-200` rendered `#1e40af` on its own `primary-50` callout = **1.68:1**; → `dark:hover:text-primary-300` (8.15:1). axe never hovers, so this class of bug is invisible to it |
+| Conflicting duplicate utilities (6 sites) | 1.4.3 AA | `dark:hover:text-primary-400` *and* `dark:hover:text-primary-200`/`-300` in the same class list — winner decided by stylesheet order, not intent; losers removed (`OnboardingWizard`, `Help`, `CookieBanner`) |
+| Undefined `primary-950` (3 sites) | visual defect | Tailwind v4 emits **no rule at all** for an undefined theme key, so `dark:bg-primary-950/30\|40` was dead code; classes removed (`bg-primary-50` already swaps to `#172554` under `.dark`) |
+| `scripts/ratios.cjs` re-scoped | 1.4.3 / 1.4.11 | Gates the **real** text tokens (`slate-500`, `textMuted`, `zinc-400`/`zinc-300`, `primary-400`/`-300` hover) against the **real** surfaces (`slate-50`, `green-50`, `red-50`, `primary-50`, `amber-50`, dark `surface`/`background`/`primary-900`) in both themes. Previously it modelled only `textMuted`/`textFaint` on neutral surfaces — which is exactly why these failures passed the gate and were only caught by axe. Dark-ramp duplicates/non-monotonicity are reported as `INFO` (never gating) |
+| `tests/unit/design-tokens.test.ts` | prevention | Parses `globals.css` and fails if any project colour utility used in `src/**` has no theme key, if `:root`/`.dark` token sets diverge, if the contrast overrides are reverted, or if `primary-950` reappears (930 usages validated) |
+
+**Residual risk (documented, per skill Step 4):** `slate-500` as *text* on a raw dark surface would measure 3.73/3.32:1 and fail 1.4.3 — but the combination does not occur (0 × `dark:text-slate-500`; every element pairing it with a dark bg carries `dark:text-zinc-400`; an ancestor scan of `src/**/*.tsx` found 0 base slate-500 texts inside a dark container; axe clean in dark with the previous, also-failing value). Those two pairs are therefore gated light-only, with the dark 3:1 border pairs carrying the dark-mode obligation. The dark primary ramp itself is non-monotonic with duplicate steps (`200==900`, `400==500`) — reported as `INFO`, redesign deliberately deferred.
 
 ### Phase 3 — Keyboard & widgets (P0/P1)
 | Fix | Criteria |
@@ -156,11 +173,12 @@ Checklist (schedule after Phases 1–4). Automated proxies landed 14 Oct 2026 (W
 
 ## 5. Verification gates (every phase)
 
-1. `npm run lint && npm run typecheck && npm run test` (keep `mobile-compat.test.tsx` green — a11y refactors must not drop the safe-area/44px classes)
-2. `npm run build`
-3. After Phase 4: `npm run test:a11y`; per AGENTS.md, implement/extend e2e after each phase and fix failures before moving on
-4. Contrast re-measurement for every touched pairing (WebAIM Contrast Checker)
-5. `npx playwright test responsive-audit --project=chromium` when layout/classes change (add 320px in Phase 5)
+1. `npm run lint && npm run typecheck && npm run test` (keep `mobile-compat.test.tsx` green — a11y refactors must not drop the safe-area/44px classes; `tests/unit/design-tokens.test.ts` is part of `npm run test` and fails on any undefined project token or missing contrast override)
+2. `node scripts/ratios.cjs` — token-level contrast gate, exits non-zero below threshold (run it whenever a colour token or tint is touched; `npm run test` does **not** invoke it)
+3. `npm run build`
+4. After Phase 4: `npm run test:a11y`; per AGENTS.md, implement/extend e2e after each phase and fix failures before moving on
+5. Contrast re-measurement for every touched pairing (WebAIM Contrast Checker) — the scripted equivalent for tokens is `ratios.cjs`, use WebAIM only for colours outside `globals.css`
+6. `npx playwright test responsive-audit --project=chromium` when layout/classes change (add 320px in Phase 5)
 
 ---
 

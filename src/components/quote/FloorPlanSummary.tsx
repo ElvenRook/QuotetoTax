@@ -26,7 +26,7 @@ export function FloorPlanSummary({ rooms, calibrated, model }: FloorPlanSummaryP
       label: "Rooms",
       value: rooms.length.toString(),
       color: "text-primary-600 dark:text-primary-400",
-      bg: "bg-primary-50 dark:bg-primary-950/40",
+      bg: "bg-primary-50",
     },
     {
       icon: Ruler,

@@ -35,6 +35,20 @@
   --color-primary-800: var(--color-primary-800-base);
   --color-primary-900: var(--color-primary-900-base);
 
+  /* slate-500 override. Tailwind v4 ships #62748e, which clears 4.5:1 on
+     white (4.76) but not on the app's cool tints — primary-50/blue-50 4.38,
+     red-50 4.35 — and only scrapes 4.55 on slate-50/green-50. #5b6c86 sits
+     mid-band for both constraints (luminance 0.128–0.166):
+       · text on every light tint ≥ 4.88:1 (WCAG 1.4.3)
+       · as a border on dark surfaces ≥ 3.32:1 (WCAG 1.4.11), so the 61
+         `border-slate-500` controls lacking a `dark:border-*` keep passing
+       · still visibly lighter than slate-600, so `hover:border-slate-600`
+         and friends keep their hover affordance
+     It is only ever used for text on light surfaces in dark mode (0 uses of
+     `dark:text-slate-500`; the 5 elements pairing it with a dark bg all carry
+     `dark:text-zinc-400`). */
+  --color-slate-500: #5b6c86;
+
   --color-surface: var(--color-surface-base);
   --color-surface-muted: var(--color-surface-muted-base);
   --color-border-muted: var(--color-border-muted-base);
@@ -69,7 +83,10 @@
   --color-surface-base: #ffffff;
   --color-surface-muted-base: #f8fafc;
   --color-border-muted-base: #e2e8f0;
-  --color-text-muted-base: #64748b;
+  /* Same tint-failure as slate-500 below: #64748b measures 4.37 on
+     primary-50 and 4.35 on red-50. Text-only token (no border uses), so
+     darkening cannot regress 1.4.11. Matches the slate-500 meta tier. */
+  --color-text-muted-base: #5b6c86;
   --color-text-faint-base: #94a3b8;
 
   --color-success-base: #15803d;

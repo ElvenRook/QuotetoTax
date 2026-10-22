@@ -95,7 +95,7 @@ export function Help() {
             {a.id === "getting-started" ? (
               <a
                 href="/help/getting-started"
-                className="mt-4 inline-flex min-h-11 items-center text-sm font-medium text-primary-700 hover:text-primary-800 dark:hover:text-primary-400 dark:text-primary-400 dark:hover:text-primary-300"
+                className="mt-4 inline-flex min-h-11 items-center text-sm font-medium text-primary-700 hover:text-primary-800 dark:hover:text-primary-400 dark:text-primary-400"
               >
                 Read the full guide →
               </a>
