@@ -17,8 +17,10 @@ describe("local-only deploy config", () => {
     // Quality gates + the HMRC content watcher are the only allowed
     // workflows. hmrc-watch.yml is schedule-only (contents: read,
     // issues: write) — it opens a tracking issue, never deploys.
+    // strix.yml is the AI pentest gate (code-only scans; holds one
+    // spendable LLM key, never app secrets, never a live target).
     // Anything else must be a deliberate decision.
-    expect(files.sort()).toEqual(["ci.yml", "hmrc-watch.yml", "security.yml"]);
+    expect(files.sort()).toEqual(["ci.yml", "hmrc-watch.yml", "security.yml", "strix.yml"]);
     // The gates run lint/typecheck/test/build/audit/secrets only — never
     // deploy/push to a host. Match deploy *tooling* (commands/actions), not
     // the English word in comments.
