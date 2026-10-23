@@ -14,6 +14,7 @@ vi.mock("@/lib/env", () => ({
 const originalProviders = process.env.AI_PROVIDERS;
 
 import { chatCompletion, resetProviderState } from "@/server/ai/provider";
+import { getProviderChain } from "@/server/ai/providers";
 
 function mockFetch(status: number, body: string): void {
   vi.stubGlobal(
@@ -84,5 +85,50 @@ describe("chatCompletion — provider error handling", () => {
     const msg = (err as ApiError).message;
     expect(msg).not.toContain("https://api.example.ai/v1");
     expect(msg).toContain("<AI_BASE_URL>");
+  });
+});
+
+describe("getProviderChain — Ollama Cloud", () => {
+  const savedOllamaKey = process.env.OLLAMA_API_KEY;
+  const savedOllamaModel = process.env.OLLAMA_MODEL;
+  const savedAiProviders = process.env.AI_PROVIDERS;
+
+  beforeEach(() => {
+    resetProviderState();
+    process.env.AI_PROVIDERS = "";
+    process.env.OLLAMA_API_KEY = "test-ollama-key";
+    delete process.env.OLLAMA_MODEL;
+  });
+  afterEach(() => {
+    if (savedOllamaKey === undefined) delete process.env.OLLAMA_API_KEY;
+    else process.env.OLLAMA_API_KEY = savedOllamaKey;
+    if (savedOllamaModel === undefined) delete process.env.OLLAMA_MODEL;
+    else process.env.OLLAMA_MODEL = savedOllamaModel;
+    if (savedAiProviders === undefined) delete process.env.AI_PROVIDERS;
+    else process.env.AI_PROVIDERS = savedAiProviders;
+  });
+
+  it("appends ollama-cloud after the legacy provider with the gemma4:31b default", () => {
+    const chain = getProviderChain();
+    expect(chain).toHaveLength(2);
+    expect(chain[0]).toMatchObject({ name: "default", priority: 1 });
+    expect(chain[1]).toMatchObject({
+      name: "ollama-cloud",
+      baseUrl: "https://ollama.com/v1",
+      apiKey: "test-ollama-key",
+      model: "gemma4:31b",
+      priority: 2,
+    });
+  });
+
+  it("appends after an AI_PROVIDERS chain, preserving order, and honours OLLAMA_MODEL", () => {
+    process.env.AI_PROVIDERS = JSON.stringify([
+      { name: "primary", baseUrl: "https://a.example/v1", apiKey: "k", model: "m", priority: 1 },
+    ]);
+    process.env.OLLAMA_MODEL = "beam:cloud";
+    const chain = getProviderChain();
+    expect(chain.map((p) => p.name)).toEqual(["primary", "ollama-cloud"]);
+    expect(chain[1].model).toBe("beam:cloud");
+    expect(chain[1].priority).toBe(2);
   });
 });

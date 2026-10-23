@@ -45,7 +45,7 @@ Return as JSON matching this structure:
 
 /**
  * Run AI vision OCR on a receipt image. Returns structured extraction result.
- * Requires AI to be configured (OPENAI_API_KEY or AI_PROVIDERS).
+ * Requires AI to be configured (OLLAMA_API_KEY, OPENAI_API_KEY or AI_PROVIDERS).
  */
 export async function runReceiptOcr(imagePath: string): Promise<OcrResult> {
   if (!isAiConfigured()) {

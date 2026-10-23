@@ -120,7 +120,7 @@ export async function detectRoomsFromFloorPlan(
   const userPrompt = buildDetectionPrompt(calibrationScalePxPerM);
 
   if (!isAiConfigured()) {
-    throw new Error("AI vision is required for floor plan detection. Configure OPENAI_API_KEY or AI_PROVIDERS.");
+    throw new Error("AI vision is required for floor plan detection. Configure OLLAMA_API_KEY, OPENAI_API_KEY or AI_PROVIDERS.");
   }
 
   // Send to vision model

@@ -70,6 +70,10 @@ export const env = {
   aiBaseUrl: text("OPENAI_BASE_URL") || "https://api.openai.com/v1",
   aiModel: text("AI_MODEL") || "gpt-4o-mini",
   aiProviders: text("AI_PROVIDERS"), // JSON array for multi-provider fallback
+  // Ollama Cloud — OpenAI-compatible (https://ollama.com/v1). Server-side key
+  // only (never NEXT_PUBLIC_*); joined to the provider chain in
+  // src/server/ai/providers.ts and sufficient on its own.
+  ollamaApiKey: text("OLLAMA_API_KEY"),
   // §15 AI-02: daily provider-backed AI budget per business (UTC day).
   // Offline generations are deterministic and free — they are never counted.
   aiDailyLimit: (() => {
@@ -168,6 +172,8 @@ export function assertEnvOk(checkMissing = true) {
 }
 
 export function isAiConfigured(): boolean {
+  // Ollama Cloud — one key is enough to enable provider-backed AI.
+  if (Boolean(env.ollamaApiKey)) return true;
   // Check legacy single-provider
   if (Boolean(env.aiApiKey) && Boolean(env.aiBaseUrl)) return true;
   // Check multi-provider AI_PROVIDERS config

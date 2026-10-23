@@ -41,7 +41,7 @@ interface ChatCompletionResponse {
 export function assertAiConfigured(): void {
   if (!hasConfiguredProviders()) {
     throw new ApiError(
-      "AI assistance is not configured. Add AI_PROVIDERS (or OPENAI_API_KEY) to your .env file.",
+      "AI assistance is not configured. Add OLLAMA_API_KEY (or AI_PROVIDERS / OPENAI_API_KEY) to your .env file.",
       503,
     );
   }

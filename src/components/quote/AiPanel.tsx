@@ -96,7 +96,8 @@ export function AiPanel({ quote, onPatch }: AiPanelProps) {
           <PlugZap className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden />
           <p className="text-xs text-amber-800">
             <span className="font-semibold">Offline starter mode.</span> Content is generated from built-in trade
-            templates — add an <code className="rounded bg-amber-100 px-1">OPENAI_API_KEY</code> to your environment to
+            templates — add <code className="rounded bg-amber-100 px-1">OLLAMA_API_KEY</code> or{" "}
+            <code className="rounded bg-amber-100 px-1">OPENAI_API_KEY</code> to your environment to
             unlock the full AI. Every suggestion still needs your review before it counts.
           </p>
         </div>

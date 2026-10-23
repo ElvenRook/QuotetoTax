@@ -151,7 +151,7 @@ export async function runAiAction<A extends AiAction>(
   input: Record<string, unknown>,
 ): Promise<{ output: AiOutput<A>; raw: string }> {
   if (!isAiConfigured()) {
-    throw new ApiError("AI is not configured. Add OPENAI_API_KEY to your environment.", 503);
+    throw new ApiError("AI is not configured. Add OLLAMA_API_KEY (or OPENAI_API_KEY / AI_PROVIDERS) to your environment.", 503);
   }
 
   const schema = AI_SCHEMAS[action];

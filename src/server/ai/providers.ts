@@ -10,6 +10,8 @@ import "server-only";
  *
  * Configuration via AI_PROVIDERS env var (JSON array), or falls back to the
  * legacy OPENAI_API_KEY / OPENAI_BASE_URL / AI_MODEL single-provider setup.
+ * OLLAMA_API_KEY additionally joins Ollama Cloud (https://ollama.com/v1) to
+ * whichever chain is configured — and is enough on its own.
  */
 import { env } from "@/lib/env";
 
@@ -75,18 +77,22 @@ function isProviderHealthy(name: string): boolean {
 /**
  * Build the provider chain from env vars.
  *
- * Priority order:
+ * Priority order (Ollama is appended after any configured providers, so
+ * existing chains keep their exact order; on its own it becomes the chain):
  * 1. AI_PROVIDERS JSON array (if set)
  * 2. Legacy single-provider OPENAI_API_KEY / OPENAI_BASE_URL / AI_MODEL
- * 3. Empty array (offline-only mode)
+ * 3. Ollama Cloud — OLLAMA_API_KEY (https://ollama.com/v1), model
+ *    OLLAMA_MODEL or gemma4:31b
+ * 4. Empty array (offline-only mode)
  */
 export function getProviderChain(): AiProviderConfig[] {
   const raw = process.env.AI_PROVIDERS?.trim();
+  let chain: AiProviderConfig[] | null = null;
   if (raw) {
     try {
       const parsed = JSON.parse(raw) as unknown;
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return (parsed as Array<Partial<AiProviderConfig>>)
+        chain = (parsed as Array<Partial<AiProviderConfig>>)
           .filter((p) => p.baseUrl && p.apiKey && p.model)
           .map((p, i) => ({
             name: p.name ?? `provider-${i + 1}`,
@@ -103,8 +109,8 @@ export function getProviderChain(): AiProviderConfig[] {
   }
 
   // Legacy single-provider fallback.
-  if (env.aiApiKey) {
-    return [
+  if (chain === null && env.aiApiKey) {
+    chain = [
       {
         name: "default",
         baseUrl: env.aiBaseUrl.replace(/\/$/, ""),
@@ -115,7 +121,24 @@ export function getProviderChain(): AiProviderConfig[] {
     ];
   }
 
-  return [];
+  // Ollama Cloud — joined next to whatever is configured (tried last; sole
+  // provider when it is the only key present).
+  const ollamaApiKey = process.env.OLLAMA_API_KEY?.trim();
+  if (ollamaApiKey) {
+    const nextPriority = chain && chain.length > 0 ? Math.max(...chain.map((p) => p.priority)) + 1 : 1;
+    chain = [
+      ...(chain ?? []),
+      {
+        name: "ollama-cloud",
+        baseUrl: "https://ollama.com/v1",
+        apiKey: ollamaApiKey,
+        model: process.env.OLLAMA_MODEL?.trim() || "gemma4:31b",
+        priority: nextPriority,
+      },
+    ];
+  }
+
+  return chain ?? [];
 }
 
 /** Check if any provider is configured (or legacy single-provider). */
