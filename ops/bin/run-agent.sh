@@ -25,13 +25,13 @@ if [ -z "$OPENCODE_BIN" ]; then
   exit 127
 fi
 
-# The agents run on the local Ollama model (ollama/qwen2.5-coder:14b) — no
-# API key needed, and nothing from the app .env is exported here. Agents must
-# never see DATABASE_URL or other app secrets.
+# The agents run on the local Ollama model (ollama/gpt-oss:20b — same model
+# as local Strix pentests, /v1 endpoint, no API key) — nothing from the app
+# .env is exported here. Agents must never see DATABASE_URL or other app secrets.
 
 echo "=== $(date -u +%Y-%m-%dT%H:%M:%SZ) run start ===" >> "$LOG"
 timeout 900 "$OPENCODE_BIN" run --agent "$AGENT" --auto --standalone \
-  --model "ollama/qwen3:8b" "$PROMPT" >> "$LOG" 2>&1
+  --model "ollama/gpt-oss:20b" "$PROMPT" >> "$LOG" 2>&1
 rc=$?
 echo "=== $(date -u +%Y-%m-%dT%H:%M:%SZ) run end rc=$rc ===" >> "$LOG"
 

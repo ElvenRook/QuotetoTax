@@ -1,7 +1,7 @@
 ---
 description: Read-only weekly housekeeper. Reviews open PRs, dependency advisories, and doc-vs-reality drift. Posts a weekly Telegram summary and opens GitHub issues for tracking.
 mode: subagent
-model: ollama/qwen3:8b
+model: ollama/gpt-oss:20b
 hidden: true
 permission:
   edit: deny

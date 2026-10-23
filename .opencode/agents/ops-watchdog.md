@@ -1,7 +1,7 @@
 ---
 description: Read-only site watchdog. Probes health endpoints every run and pages Telegram only on anomaly. Never changes anything.
 mode: subagent
-model: ollama/qwen3:8b
+model: ollama/gpt-oss:20b
 hidden: true
 permission:
   edit: deny

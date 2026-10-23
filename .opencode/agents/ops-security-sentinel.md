@@ -1,7 +1,7 @@
 ---
 description: Read-only security sentinel. Reviews audit events, failed sign-ins, guard escalations and dependency advisories. Pages Telegram on findings; opens GitHub issues for tracking.
 mode: subagent
-model: ollama/qwen3:8b
+model: ollama/gpt-oss:20b
 hidden: true
 permission:
   edit: deny

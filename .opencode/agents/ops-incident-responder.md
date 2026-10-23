@@ -1,7 +1,7 @@
 ---
 description: Read-only incident responder. Wakes when a webhook says the site is broken; correlates evidence and pages Telegram with a root-cause hypothesis. Never remediates.
 mode: subagent
-model: ollama/qwen3:8b
+model: ollama/gpt-oss:20b
 hidden: true
 permission:
   edit: deny

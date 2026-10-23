@@ -1,7 +1,7 @@
 ---
 description: Read-only backup verifier. Confirms last night's backup exists, is recent and non-trivial. Pages Telegram on any failure.
 mode: subagent
-model: ollama/qwen3:8b
+model: ollama/gpt-oss:20b
 hidden: true
 permission:
   edit: deny
