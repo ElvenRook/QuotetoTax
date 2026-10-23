@@ -163,7 +163,7 @@ export function AppShell({
             <Link href="/accessibility" className="hover:text-slate-600 dark:hover:text-zinc-300">Accessibility</Link>
           </nav>
           <div className="mt-2 flex items-center gap-2">
-            <NotificationBell />
+            <NotificationBell variant="sidebar" />
             <ThemeToggle />
             <button
               onClick={() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))}
@@ -190,7 +190,7 @@ export function AppShell({
         <div className="flex items-center gap-1">
           <OrgSwitcherMobile />
           <TeamSwitcherMobile />
-          <NotificationBell />
+          <NotificationBell variant="topbar" />
           <ThemeToggle />
           {can(role, "help:visibility", perms) && (
             <Link

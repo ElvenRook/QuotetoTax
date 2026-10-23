@@ -4,18 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Check } from "lucide-react";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { Button } from "@/components/ui/Button";
-
-const NOTIFICATION_LABELS: Record<string, string> = {
-  "quotation.assigned": "Quotation assigned to you",
-  "quotation.status_changed": "Quotation status changed",
-  "invoice.assigned": "Invoice assigned to you",
-  "invoice.sent": "Invoice sent",
-  "invoice.overdue": "Invoice overdue",
-  "calendar.assigned": "Calendar event assigned to you",
-  "calendar.status_changed": "Calendar event status changed",
-  "team.invite": "Team invitation",
-  "team.joined": "Team member joined",
-};
+import { NOTIFICATION_TYPE_LABELS, type NotificationType } from "@/lib/notification-types";
 
 export function NotificationPreferences() {
   const [disabled, setDisabled] = useState<string[]>([]);
@@ -97,7 +86,7 @@ export function NotificationPreferences() {
                 className="size-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500 dark:border-zinc-600"
               />
               <span className="text-sm text-slate-700 dark:text-zinc-300">
-                {NOTIFICATION_LABELS[type] ?? type}
+                {NOTIFICATION_TYPE_LABELS[type as NotificationType] ?? type}
               </span>
             </label>
           );
