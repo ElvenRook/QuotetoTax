@@ -4,9 +4,10 @@ name: Pentest (Strix)
 # deploys and never touches a live target. Two layers:
 #   • PR: quick, diff-scoped white-box scan (code only), fails on high+ findings
 #   • weekly + manual: deep full-codebase scan with a hard LLM cost cap
-# Holds one spendable LLM API key (STRIX_LLM/LLM_API_KEY) — not an app
-# production secret. Live-app (DAST) scans are local-only, never CI; scope
-# rules, backup-first, and triage live in docs/playbook/pentest-strix.md.
+# Holds one LLM API key pair (STRIX_LLM/LLM_API_KEY) for the Ollama Cloud
+# free tier (beam:cloud) — not an app production secret. Live-app (DAST)
+# scans are local-only, never CI; scope rules, backup-first, and triage live
+# in docs/playbook/pentest-strix.md.
 
 on:
   pull_request:
@@ -53,6 +54,9 @@ jobs:
         env:
           STRIX_LLM: ${{ secrets.STRIX_LLM }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          # Ollama Cloud's OpenAI-compatible endpoint; override via the
+          # LLM_API_BASE repo variable if the provider ever changes.
+          LLM_API_BASE: ${{ vars.LLM_API_BASE || 'https://ollama.com/v1' }}
         run: |
           MODE="${{ github.event_name == 'pull_request' && 'quick' || (inputs.scan_mode || 'deep') }}"
           BUDGET="${{ github.event_name == 'pull_request' && '5' || '25' }}"
