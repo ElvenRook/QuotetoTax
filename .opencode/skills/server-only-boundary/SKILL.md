@@ -156,7 +156,7 @@ if ($results) {
 | Finding | Safe? |
 |---------|-------|
 | Env var **names** (`BETTER_AUTH_SECRET`, `OPENAI_API_KEY`) as string literals in `better-auth` internals or UI labels | Yes — these are just property keys, not values |
-| Actual secret **values** (`tFdKP833...`, `gsk_44y2...`) in `.next/static/` | **No — this is a leak** |
+| Actual secret **values** (`tFdKP833...`, `sk-proj-4kX...`) in `.next/static/` | **No — this is a leak** |
 | Secret values in `.next/server/` | Expected — server chunks never reach the browser |
 
 **Also scan for the env var names themselves** to catch cases where `process.env`

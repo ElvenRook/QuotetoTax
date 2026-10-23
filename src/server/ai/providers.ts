@@ -16,7 +16,7 @@ import { env } from "@/lib/env";
 export interface AiProviderConfig {
   /** Human-readable name for logging. */
   name: string;
-  /** OpenAI-compatible base URL (e.g. "https://api.groq.com/openai/v1"). */
+  /** OpenAI-compatible base URL (e.g. "https://openrouter.ai/api/v1"). */
   baseUrl: string;
   /** API key for this provider. */
   apiKey: string;
