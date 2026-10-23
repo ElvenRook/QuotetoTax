@@ -107,3 +107,6 @@ next-env.d.ts
 
 # ops agent runtime state (secrets + logs — see ops/.gitignore)
 /ops/logs/
+
+# strix pentest run artifacts (reports may contain PoCs — see docs/playbook/pentest-strix.md)
+/strix_runs/

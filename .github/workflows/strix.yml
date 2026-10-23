@@ -1,0 +1,71 @@
+name: Pentest (Strix)
+
+# Autonomous AI penetration testing (strix.ai) as a quality gate — never
+# deploys and never touches a live target. Two layers:
+#   • PR: quick, diff-scoped white-box scan (code only), fails on high+ findings
+#   • weekly + manual: deep full-codebase scan with a hard LLM cost cap
+# Holds one spendable LLM API key (STRIX_LLM/LLM_API_KEY) — not an app
+# production secret. Live-app (DAST) scans are local-only, never CI; scope
+# rules, backup-first, and triage live in docs/playbook/pentest-strix.md.
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 7 * * 1" # weekly, offset from security.yml (06:00)
+  workflow_dispatch:
+    inputs:
+      scan_mode:
+        description: "Scan mode"
+        type: choice
+        default: deep
+        options: [quick, standard, deep]
+
+permissions:
+  contents: read
+
+# Cancel superseded PR scans so rapid pushes don't burn LLM budget.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pentest:
+    name: ${{ github.event_name == 'pull_request' && 'quick · PR diff' || format('scan · {0}', inputs.scan_mode || 'deep') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 60 || 240 }}
+
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0 # diff-scope compares against the base branch
+
+      - name: Install Strix
+        run: |
+          curl -sSL https://strix.ai/install | bash
+          # Installer drops the binary outside the runner's default PATH.
+          for d in "$HOME/.strix/bin" "$HOME/.local/bin"; do
+            [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"
+          done
+          strix --version
+
+      - name: Run pentest (code target, headless)
+        env:
+          STRIX_LLM: ${{ secrets.STRIX_LLM }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: |
+          MODE="${{ github.event_name == 'pull_request' && 'quick' || (inputs.scan_mode || 'deep') }}"
+          BUDGET="${{ github.event_name == 'pull_request' && '5' || '25' }}"
+          strix -n -t ./ \
+            -m "$MODE" \
+            --fail-on high \
+            --max-budget "$BUDGET" \
+            --instruction "White-box scan of QuotetoTax, a multi-tenant UK invoicing/quotations SaaS (Next.js + PostgreSQL + Better Auth). Prioritise: tenant isolation breaks and IDOR, auth/session flaws, payment and webhook (Stripe) manipulation, privilege escalation, injection/XSS in user-generated content, file-upload abuse. Code and business-logic findings count even without a running target."
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: strix-reports
+          path: strix_runs/**
+          retention-days: 14

@@ -1,0 +1,13 @@
+# Strix sandbox exclusions (gitignore syntax).
+# Untracked/gitignored files are excluded by default; these are explicit
+# belt-and-braces so scan sandboxes can never pull client data or secrets.
+
+backups/
+qa-artifacts/
+test-results/
+strix_runs/
+data/
+.env
+.env.*
+!.env.example
+!.env.template
