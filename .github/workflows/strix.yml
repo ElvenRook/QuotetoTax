@@ -44,11 +44,14 @@ jobs:
       - name: Install Strix
         run: |
           curl -sSL https://strix.ai/install | bash
-          # Installer drops the binary outside the runner's default PATH.
+          # Export PATH for the scan step. $GITHUB_PATH only applies to
+          # *subsequent* steps, so verify the binary by absolute path here.
           for d in "$HOME/.strix/bin" "$HOME/.local/bin"; do
-            [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"
+            if [ -d "$d" ]; then
+              echo "$d" >> "$GITHUB_PATH"
+              if [ -x "$d/strix" ]; then "$d/strix" --version; fi
+            fi
           done
-          strix --version
 
       - name: Run pentest (code target, headless)
         env:
