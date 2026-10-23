@@ -70,6 +70,8 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const role = toAppRole(roleProp);
+  // Calendar (incl. dispatch) needs horizontal room for the month grid + DayPanel
+  const isWide = pathname === "/calendar" || pathname.startsWith("/calendar/");
   const perms = useMemo(() => customPermissions ?? [], [customPermissions]);
 
   const active = useMemo(() => {
@@ -207,7 +209,13 @@ export function AppShell({
 
       {/* Content */}
       <div className="lg:pl-60">
-        <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-6 lg:pb-10 lg:pt-8">
+        <main
+          id="main"
+          tabIndex={-1}
+          className={`mx-auto px-4 py-6 pb-24 sm:px-6 lg:pb-10 lg:pt-8 ${
+            isWide ? "max-w-[1600px]" : "max-w-6xl"
+          }`}
+        >
           {uaChanged ? <SessionWarningBanner /> : null}
           {children}
         </main>
