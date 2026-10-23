@@ -357,7 +357,7 @@ Local POST as above → 400 with the complexity message.
 Status: Confirmed (deployment constraint + hardening gap)
 
 Risk:
-Three independent limiters are process-memory only: app `rate-limit.ts:10` (Map), behavioural guard `security-guard.ts:49` (Map, single-instance documented), better-auth `rateLimit` storage (default `memory`, `create-context.mjs:174`). Fine for today's single Railway instance; limits reset on every redeploy and would silently split (weaken) across replicas. Separately, better-auth resolves client IP from `x-forwarded-for` and — with **no** `advanced.ipAddress.trustedProxies` configured (`auth.ts:211-215` sets only cookie options) — returns `null` unless the header has **exactly one** entry (`@better-auth/core` `ip.mjs:172-191`: `if (forwardedIps.length !== 1) return null`), then buckets all such requests under one shared `no-trusted-ip` key per path (`rate-limiter/index.mjs:239-245`, warns once). The app's own limiter deliberately takes the **rightmost** entry as spoof-resistant (`rate-limit.ts:52-58`) — two different, uncoordinated IP strategies in one request path.
+Three independent limiters are process-memory only: app `rate-limit.ts:10` (Map), behavioural guard `security-guard.ts:49` (Map, single-instance documented), better-auth `rateLimit` storage (default `memory`, `create-context.mjs:174`). Fine for today's single app instance; limits reset on every redeploy and would silently split (weaken) across replicas. Separately, better-auth resolves client IP from `x-forwarded-for` and — with **no** `advanced.ipAddress.trustedProxies` configured (`auth.ts:211-215` sets only cookie options) — returns `null` unless the header has **exactly one** entry (`@better-auth/core` `ip.mjs:172-191`: `if (forwardedIps.length !== 1) return null`), then buckets all such requests under one shared `no-trusted-ip` key per path (`rate-limiter/index.mjs:239-245`, warns once). The app's own limiter deliberately takes the **rightmost** entry as spoof-resistant (`rate-limit.ts:52-58`) — two different, uncoordinated IP strategies in one request path.
 
 Affected Area:
 `src/server/rate-limit.ts:10,52-58`; `src/server/security-guard.ts:49`; `src/server/auth.ts:206-210,211-215`; library sources above.
@@ -378,7 +378,7 @@ Root Cause:
 Single-instance assumption never externalised; `trustedProxies`/`ipAddressHeaders` left at defaults while the app already solved rightmost-parsing for its own limiter.
 
 Recommended Fix:
-Configure `advanced.ipAddress.trustedProxies` (Railway edge CIDR) or `ipAddressHeaders` consistent with the rightmost strategy; keep one documented limiter strategy; before any scale-out, move all three limiters to Redis/KV (seam noted in AGENTS.md).
+Configure `advanced.ipAddress.trustedProxies` (the edge CIDR) or `ipAddressHeaders` consistent with the rightmost strategy; keep one documented limiter strategy; before any scale-out, move all three limiters to Redis/KV (seam noted in AGENTS.md).
 
 Regression Test:
 Unit: multi-entry XFF resolves to rightmost client IP under new config; single-entry unchanged.
@@ -408,13 +408,13 @@ Impact:
 Narrow token-disclosure window; realistic only with secondary access.
 
 Reproduction / Test:
-Static; logs Not Inspected (Railway log access not available locally — §21 open question).
+Static; logs Not Inspected (host log access not available locally — §21 open question).
 
 Root Cause:
 Email-link UX standard; library default.
 
 Recommended Fix:
-Accept and document (this entry). Optional hardening: ensure Railway access logs are not retained long-term (§21); consider hash-at-rest tokens if the library adds support (would be an upstream change).
+Accept and document (this entry). Optional hardening: ensure host access logs are not retained long-term (§21); consider hash-at-rest tokens if the library adds support (would be an upstream change).
 
 Regression Test:
 n/a (accepted); keep S-06 scrub regression tests green.
@@ -494,7 +494,7 @@ Threat-model cross-check: **T2 (stuffing)** — controls confirmed with residual
 ## Immediate actions for the operator
 
 1. **A-01/A-05 (do together):** fix `TURNSTILE_PATHS` to `/request-password-reset`; move `RESET_LIMIT` to that path; add per-email caps on `/sign-up/email` + `/send-verification-email`; extend guard observation beyond `200+set-cookie`.
-2. **Confirm Turnstile configuration on Railway** (open question — decides residual risk for A-01/A-05 and the §2 threat-model row).
+2. **Confirm Turnstile configuration on the host** (open question — decides residual risk for A-01/A-05 and the §2 threat-model row).
 3. **A-02:** centralise session retrieval so `requireOrg` applies idle timeout, and stop relying on `updatedAt` (library-rewritten) for idleness; fix the "absolute 7 d" comment/behaviour.
 4. **A-03:** rewrite OAuth state store with Prisma + value comparison + tests; until then, treat Xero/QuickBooks/FreeAgent connect as broken (it cannot work today).
 5. **A-04:** add backup-code entry to the 2FA sign-in step (library endpoint ready); document admin 2FA recovery for `REQUIRE_2FA`.
@@ -504,11 +504,11 @@ Threat-model cross-check: **T2 (stuffing)** — controls confirmed with residual
 
 ## Open questions carried forward
 
-- **Is Turnstile configured on Railway** (`NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`)? AGENTS documents "unconfigured = current behaviour" — confirm for production; decides A-01/A-05 exploitability.
-- Does Railway's edge deliver a **single-entry** `X-Forwarded-For`, and what is its CIDR for `trustedProxies`? (A-09; §21/infra.)
+- **Is Turnstile configured on the host** (`NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`)? AGENTS documents "unconfigured = current behaviour" — confirm for production; decides A-01/A-05 exploitability.
+- Does the edge/CDN deliver a **single-entry** `X-Forwarded-For`, and what is its CIDR for `trustedProxies`? (A-09; §21/infra.)
 - Are host access logs retaining query strings (reset/verify tokens)? Retention policy? (A-10; §21.)
 - *(resolved this section)* `TwoFactor.backupCodes` / `secret` storage = **encrypted at rest** via app-secret-derived symmetric encryption (not plaintext, not hashed) — closes the §4 open question; partially corrects S-13 (webhook HMAC claim still open → §18/§25).
-- *(carried from §4)* CI `secrets.DATABASE_URL` target (§21); `SENTRY_DSN` set on Railway? (§18); full Railway env inventory (§21).
+- *(carried from §4)* CI `secrets.DATABASE_URL` target (§21); `SENTRY_DSN` set on the host? (§18); full host env inventory (§21).
 
 ---
 

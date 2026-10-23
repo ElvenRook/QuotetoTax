@@ -7,7 +7,7 @@ description: Use when shipping a SaaS app to production — set up CI checks, pr
 
 ## Overview
 
-Shipping should be **boring**: every PR runs the same checks, merges get a preview, and main deploys automatically with migrations applied in order. Target **Vercel** (or Fly/Railway/containers) with secrets in the platform, a CI pipeline that gates merges, and a deterministic migration step on release. The goal is a fast, reversible path to production.
+Shipping should be **boring**: every PR runs the same checks, merges get a preview, and main deploys automatically with migrations applied in order. Target **a container host (Docker on a VPS, Coolify, or similar)** with secrets in the platform, a CI pipeline that gates merges, and a deterministic migration step on release. The goal is a fast, reversible path to production.
 
 ## When to use
 

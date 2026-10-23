@@ -18,7 +18,7 @@ All database connections use SSL/TLS encryption via the `sslmode=require` parame
 
 **Configuration:**
 - PostgreSQL connection strings include `?sslmode=require`
-- Railway-managed Neon databases enforce SSL by default
+- Managed Neon databases enforce SSL by default
 - Local development with SQLite does not require SSL (file-based storage)
 
 **Verification:**
@@ -35,7 +35,7 @@ echo $DATABASE_URL | grep sslmode=require
 |-------------|----------|-------------------|
 | Production | Neon PostgreSQL | Enabled by default (AES-256) |
 | Development | SQLite | Not encrypted (local file system) |
-| Attachments | Railway Volume | Mounted volume; encryption depends on host |
+| Attachments | Host volume | Mounted volume; encryption depends on host |
 | Backups (Neon) | Neon Snapshots | Encrypted at rest |
 | Backups (local) | SQLite backups | Not encrypted (raw file copies) |
 
@@ -54,7 +54,7 @@ echo $DATABASE_URL | grep sslmode=require
 
 **Status: Filesystem-based**
 
-Attachments are stored in the `STORAGE_DIR` directory (default: `./data/attachments`). In production, this is mounted as a Railway volume at `/data/attachments`.
+Attachments are stored in the `STORAGE_DIR` directory (default: `./data/attachments`). In production, this is mounted as a host volume at `/data/attachments`.
 
 **Current limitations:**
 - No server-side encryption for stored files
@@ -317,7 +317,7 @@ AI rate-limit rejects on `/api/ai`, floor-plan detection and receipt OCR feed th
 | Control | Implementation |
 |---------|----------------|
 | Node.js version | 20+ required (CI and dev use 24 LTS) |
-| Build isolation | Railway build environment |
+| Build isolation | isolated build environment |
 | Source verification | GitHub repository; Actions pinned by commit SHA, `postgres:17` pinned by digest |
 
 ---
@@ -364,7 +364,7 @@ AI rate-limit rejects on `/api/ai`, floor-plan detection and receipt OCR feed th
 |------|---------|
 | Primary responder | [Owner name/contact] |
 | Backup responder | [Backup contact] |
-| Railway support | support@railway.app |
+| Host support | the host provider support contact |
 | Neon support | support@neon.tech |
 
 ### Playbooks

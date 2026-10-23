@@ -18,8 +18,8 @@ bypass any future RLS policy.
 ## Preconditions
 
 1. Backup: `npm run db:backup` (non-negotiable).
-2. `DATABASE_URL_DIRECT` set correctly in Railway (non-`-pooler`) — D-02.
-3. A maintenance window (brief connection blip when Railway vars swap).
+2. `DATABASE_URL_DIRECT` set correctly in the host (non-`-pooler`) — D-02.
+3. A maintenance window (brief connection blip when host vars swap).
 4. Neon SQL Editor access (or psql) as `neondb_owner`.
 
 ## Cutover
@@ -51,7 +51,7 @@ SELECT rolname, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb
 
 ### 4. Swap the application's query URL
 
-In Railway → Variables:
+In the host env → Variables:
 
 | Variable | Value |
 |---|---|
@@ -68,7 +68,7 @@ Deploy (or restart). Watch logs for `P1012` / permission errors.
 
 ## Rollback
 
-1. Revert `DATABASE_URL` in Railway to the previous owner connection string.
+1. Revert `DATABASE_URL` in the host to the previous owner connection string.
 2. Redeploy.
 3. Optionally `REVOKE` + `DROP ROLE qtt_app` after confirming traffic is clean.
 
@@ -83,7 +83,7 @@ Deploy (or restart). Watch logs for `P1012` / permission errors.
 
 ## What this does NOT change
 
-- Migration path (`prisma migrate deploy` in `railway.toml`) still runs as
+- Migration path (`prisma migrate deploy` in `the old host start file`) still runs as
   owner via `DATABASE_URL_DIRECT`.
 - CI / local `DATABASE_URL` used for throwaway test schemas — update those
   to the app role only after you're confident; tests need `CREATE` on their

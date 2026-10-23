@@ -6,9 +6,9 @@ How this app tells you something is broken, and what to wire up so it pings you 
 
 | Channel | Status | What it covers |
 |---------|--------|----------------|
-| GlitchTip (error tracking) | Wired (2026-09), DSN pair set in Railway | Server errors (`captureServerError`), client API errors (`client-error-monitor`), unhandled exceptions. Sentry-compatible protocol — any DSN works (Sentry free Developer plan = documented fallback). **Out-of-band alerting:** GlitchTip Project Alert → email. Free tier 1k events/mo (throttles at quota). |
+| GlitchTip (error tracking) | Wired (2026-09), DSN pair set in the host | Server errors (`captureServerError`), client API errors (`client-error-monitor`), unhandled exceptions. Sentry-compatible protocol — any DSN works (Sentry free Developer plan = documented fallback). **Out-of-band alerting:** GlitchTip Project Alert → email. Free tier 1k events/mo (throttles at quota). |
 | Structured logs | Wired | JSON lines with `x-request-id` correlation — greppable but no paging. |
-| `/api/health` | Wired | Liveness probe — 200 `{"status":"ok"}`. **Deploy healthcheck** (Railway) — intentionally no DB check so cold Neon connects can't kill a rollout. |
+| `/api/health` | Wired | Liveness probe — 200 `{"status":"ok"}`. **Deploy healthcheck** (host) — intentionally no DB check so cold Neon connects can't kill a rollout. |
 | `/api/v1/health` | Wired | **Deep readiness** — runs `SELECT 1`; 200 `{"status":"ok","db":"up"}` / 503 `{"status":"degraded","db":"down"}`. Target of the external uptime monitor only — **never** point the deploy healthcheck here. |
 | Outside-in uptime (HetrixTools free) | Wired (2026-09) | Two 1-minute monitors: `/api/health` (process crashed) and `/api/v1/health` (DB down). Email alerts to the owner. Free-forever tier: 15 monitors, multi-location, no activity requirement. |
 | Telegram ops bot | Wired (2026-10) | `@Quotetotaxbot` → owner's private chat. Paged by the ops agent fleet (`docs/ops/agents.md`): watchdog (site/DB down), backup verifier (missing/stale backup), security sentinel (findings), incident responder (webhook diagnosis), maintenance steward (weekly summary). Sends via `ops/bin/notify-telegram.sh`; secrets in `ops/.env` (gitignored). |
@@ -23,7 +23,7 @@ How this app tells you something is broken, and what to wire up so it pings you 
 3. Record the date of each successful re-test here:
    - Endpoints verified live in production 2026-09-23: `/api/health` → `{"status":"ok"}`, `/api/v1/health` → `{"status":"ok","db":"up"}`.
    - HetrixTools: both monitors live and green, verified 2026-09-23 (Contact List = Default Contact → owner's signup email).
-   - GlitchTip: DSN pair deployed to Railway 2026-09-23.
+   - GlitchTip: DSN pair deployed to the host 2026-09-23.
    - Alert-email delivery, end-to-end, **both channels verified 2026-09-23**: GlitchTip test envelope → Issues entry + alert email ✓; HetrixTools contact-list "Send test notification" → email ✓.
 
 ## What is deliberately NOT alerted

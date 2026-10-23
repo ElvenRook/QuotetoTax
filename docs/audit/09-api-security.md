@@ -125,7 +125,7 @@ Attack Scenario:
 Stolen session or malicious insider fans out write/delete calls faster than business logic would allow — e.g. tight loop on `POST /api/invoices/{id}/pay` or `DELETE /api/api-keys/{id}` — to exhaust DB connections, trigger error-reporting spam, or race state machines. Cross-tenant impact still blocked by `requireOrg`+`authorizeOrg` (§6) and `findFirst({id,businessId})` (§7).
 
 Impact:
-Availability / abuse amplification; noisy-neighbour risk on shared Railway instance; resets every deploy (A-09). No confidentiality breach demonstrated.
+Availability / abuse amplification; noisy-neighbour risk on shared app instance; resets every deploy (A-09). No confidentiality breach demonstrated.
 
 Reproduction / Test:
 Static count (reproducible). High-volume probe: **Not Executed — Production Safety Restriction.**
@@ -320,7 +320,7 @@ Capability tokens: `/api/share/[token]/*` — 192-bit random, rate-limited per t
 
 1. Should webhook **PATCH** be restricted to `settings:manage` instead of `settings:update` (same class as R-12 server-side gates)?
 2. ~~Is `*` an intentional API-key super-scope?~~ **Resolved in fix pass:** removed; only explicit allowlisted scopes.
-3. Railway single-instance today — when multi-instance (or preview branches with sticky routing), A-09/AP-03 need the KV limiter seam: is Redis/Kv in plan?
+3. host single-instance today — when multi-instance (or preview branches with sticky routing), A-09/AP-03 need the KV limiter seam: is Redis/Kv in plan?
 4. `GET /api/webhooks/{id}` returns the signing secret to any `settings:read` holder — acceptable, or show-once + rotate?
 5. Idempotency keys on `payments`/`allocate` — product decision, not a vuln (noted under checklist).
 6. Structural `withOrg` baseline rate-limit wrapper (so new mutating routes cannot regress AP-03) — schedule with §10?
@@ -330,5 +330,5 @@ Capability tokens: `/api/share/[token]/*` — 192-bit random, rate-limited per t
 1. **Fix pass complete (AP-01…AP-06):** all six implemented with regression tests; gates green (**lint ✅ · typecheck ✅ · test 1503/111**). Awaiting commit/push approval (stage by explicit path: source fixes + 3 unit tests + codemod script + this report + inventory TSV + session-state).
 2. Carry into **§10 Input Validation**: former 26 non-Zod routes now schema'd — payload-test against the new schemas; `intParam` has no max (`src/lib/query.ts`) — clamp globally.
 3. Session-state: mark §9 report + fix pass done; commit only on explicit approval.
-4. Prior operator follow-ups unchanged (Railway `DATABASE_URL_DIRECT`, §8 OQ 1–3, Neon snapshot slot).
+4. Prior operator follow-ups unchanged (host `DATABASE_URL_DIRECT`, §8 OQ 1–3, Neon snapshot slot).
 5. Carried open items: A-09 in-memory limiter (KV seam), R-07 allowlist, M-05 RLS (post-D-05).

@@ -348,9 +348,9 @@ Threat-model cross-check: **T1** — house convention + suites hold the line; re
 - Should notification preferences/`listNotifications` gain an org/business scoping dimension anyway (UX + blast-radius), or stay user-global with write-side validation only?
 - Product intent: is cross-user assignment (calendar dispatch board) supposed to be org-wide or business-wide? The team-scope comment (`team-scope.ts:10`) implies TeamMember-mediated visibility — assignment validation should follow whatever scope product confirms.
 - Dormant invoice/quotation assignment feature: ship it with the M-02 guard, or delete the dead `assignedToId` branches?
-- *(from §5, still open)* Turnstile keys on Railway?; trusted-proxy CIDR; access-log query-string retention.
+- *(from §5, still open)* Turnstile keys on the host?; trusted-proxy CIDR; access-log query-string retention.
 - *(from §6, still open)* admin business/settings matrix normalization; invitation emails visible to members?
-- *(from §4, still open)* CI `secrets.DATABASE_URL` target; `SENTRY_DSN`; Railway env inventory; S-02 rotation.
+- *(from §4, still open)* CI `secrets.DATABASE_URL` target; `SENTRY_DSN`; host env inventory; S-02 rotation.
 
 ---
 

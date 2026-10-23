@@ -1,6 +1,6 @@
 # Section 8 — Database Security Audit (QuotetoTax)
 
-> Per `docs/Master Security Audit.md` §8 (lines 388–415), findings format §30, false-positive control §31, severity §29. Method: static review of `prisma/schema.prisma` (2,676 lines, 88 models), all **55** migration files, backup/restore/purge/cleanup scripts, `railway.toml`, env handling and the full raw-SQL surface; **live read-only metadata queries** against the connected Postgres (`prisma migrate status` + two throwaway `tsx` scripts querying `pg_roles`/`information_schema`/`pg_indexes`/`pg_proc`/`pg_trigger`/`_prisma_migrations` — counts, booleans, type names and ledger metadata only); and library-source traces of better-auth 1.7.2 (two-factor create/verify flow). Execution safety gate §0 observed: **no production HTTP requests, no config or secret changes, no secret values printed (env inspection emitted booleans only), no application code modified, no data rows read** — metadata catalogs only. Temp script deleted; `git status` shows only the pre-existing untracked session-state file. Collected 2026-09-24 at `main` (`f596ff5`); suite baseline unchanged at **1456/106 green** (docs-only section — gates not re-run).
+> Per `docs/Master Security Audit.md` §8 (lines 388–415), findings format §30, false-positive control §31, severity §29. Method: static review of `prisma/schema.prisma` (2,676 lines, 88 models), all **55** migration files, backup/restore/purge/cleanup scripts, `the old host start file`, env handling and the full raw-SQL surface; **live read-only metadata queries** against the connected Postgres (`prisma migrate status` + two throwaway `tsx` scripts querying `pg_roles`/`information_schema`/`pg_indexes`/`pg_proc`/`pg_trigger`/`_prisma_migrations` — counts, booleans, type names and ledger metadata only); and library-source traces of better-auth 1.7.2 (two-factor create/verify flow). Execution safety gate §0 observed: **no production HTTP requests, no config or secret changes, no secret values printed (env inspection emitted booleans only), no application code modified, no data rows read** — metadata catalogs only. Temp script deleted; `git status` shows only the pre-existing untracked session-state file. Collected 2026-09-24 at `main` (`f596ff5`); suite baseline unchanged at **1456/106 green** (docs-only section — gates not re-run).
 
 Covers §8's checklist: SQL injection and unsafe query construction, parameterisation, over-privileged database users, exposed database endpoints, RLS absence/policy gaps, service-role access, stored procedures / `SECURITY DEFINER` functions, ownership checks, insecure migrations, sensitive columns, unsafe defaults, integrity weaknesses and missing constraints, unsafe cascading deletes, and audit-trail weaknesses — plus the section-mandated independent database-layer view (client-side/app-layer controls not counted as database security). Builds on §7's **M-05** (no RLS), **M-06** (unscoped helpers), **A-03** (OAuth raw SQL), threat-model **TB-6** (app → Neon, no RLS) and **T15** (insider with DB access).
 
@@ -11,8 +11,8 @@ Covers §8's checklist: SQL injection and unsafe query construction, parameteris
 | ID | Severity | Finding | Affected area | Status | Exploitability | Impact |
 |---|---|---|---|---|---|---|
 | D-01 | Medium | Migration history is SQLite-dialect but provider/live DB are PostgreSQL — files cannot be replayed on any fresh PG database; ledger is baselined (55/55 "applied" is unverifiable-as-executed); `migrate dev` permanently broken (P3006) | `prisma/migrations/**` (DATETIME ×40+ files), `migration_lock.toml` (provider=postgresql), live `to_regtype('datetime')=NULL`, live `createdAt` = `timestamp without time zone` | **Confirmed** (runtime + static) | Not attacker-triggered; breaks on-demand rebuild/DR/staging provisioning | Recovery/rebuild path from version control fails at init; drift check gives false assurance |
-| D-02 | Low | Deploy hygiene: Railway `startCommand` uses `;` so a failed `migrate deploy` never blocks boot (silent schema-drift window); datasource has no `directUrl` and the local `DATABASE_URL` is the Neon **`-pooler`** host — DDL-over-PgBouncer footgun the repo's own tooling strips for tests/e2e | `railway.toml:2`; `prisma/schema.prisma:10-13`; runtime `host_is_pooler=True` (`.env`, booleans only); `tests/helpers/test-db.ts:47-52`; `playwright.config.ts:28-31`; `scripts/e2e-setup.ps1:40-43` | **Confirmed** (`;`, missing `directUrl`); **Potential** (Railway URL pooled — value not inspected) | Requires a failing migration or pooled-DDL incident | App serves on stale schema with green healthcheck; DDL misrouting risk on shared pooler |
-| D-03 | Low | Audit trail erasure + silently failing delete audit: `AuditEvent.invoiceId`/`quotationId` are `onDelete: Cascade` (while `userId`/`recurringInvoiceId` are `SetNull`) — hard-deleting the only hard-deletable financial doc (draft credit note) cascades its audit rows away; the subsequent `writeAudit(…, invoiceId: <deleted id>)` always FK-fails and is swallowed by the best-effort catch | `prisma/schema.prisma:1693,1695` vs `:1691,1697`; `src/app/api/credit-notes/[id]/route.ts:111-120`; `src/server/audit.ts:33-64`; 187 FKs live-confirmed | **Confirmed** (static trace + live FK count) | Requires `invoice:delete`; insider-covering-tracks scenario; response still 200 | Deletion unrecorded in DB audit; prior history for that document permanently gone; only a Railway `audit.write_failed` warn remains |
+| D-02 | Low | Deploy hygiene: host `startCommand` uses `;` so a failed `migrate deploy` never blocks boot (silent schema-drift window); datasource has no `directUrl` and the local `DATABASE_URL` is the Neon **`-pooler`** host — DDL-over-PgBouncer footgun the repo's own tooling strips for tests/e2e | `the old host start file:2`; `prisma/schema.prisma:10-13`; runtime `host_is_pooler=True` (`.env`, booleans only); `tests/helpers/test-db.ts:47-52`; `playwright.config.ts:28-31`; `scripts/e2e-setup.ps1:40-43` | **Confirmed** (`;`, missing `directUrl`); **Potential** (host URL pooled — value not inspected) | Requires a failing migration or pooled-DDL incident | App serves on stale schema with green healthcheck; DDL misrouting risk on shared pooler |
+| D-03 | Low | Audit trail erasure + silently failing delete audit: `AuditEvent.invoiceId`/`quotationId` are `onDelete: Cascade` (while `userId`/`recurringInvoiceId` are `SetNull`) — hard-deleting the only hard-deletable financial doc (draft credit note) cascades its audit rows away; the subsequent `writeAudit(…, invoiceId: <deleted id>)` always FK-fails and is swallowed by the best-effort catch | `prisma/schema.prisma:1693,1695` vs `:1691,1697`; `src/app/api/credit-notes/[id]/route.ts:111-120`; `src/server/audit.ts:33-64`; 187 FKs live-confirmed | **Confirmed** (static trace + live FK count) | Requires `invoice:delete`; insider-covering-tracks scenario; response still 200 | Deletion unrecorded in DB audit; prior history for that document permanently gone; only a host `audit.write_failed` warn remains |
 | D-04 | Low | Non-atomic document-number sequencing: `quoteSeq`/`invoiceSeq` read-modify-write inside the tx (stale "single-writer SQLite" comment — the DB is PostgreSQL); integrity survives only because the unique indexes catch the race as a P2002/500 | `src/server/quotations.ts:61-64,96`; `src/server/invoices.ts:125-127`; atomic counter example `src/server/job-costing.ts:599-601`; live indexes `Quotation_businessId_quoteNumber_key`, `Invoice_businessId_invoiceNumber_key` | **Confirmed** (static + live index check) | Concurrent create in one tenant (double-click / two staff) | No duplicates possible (constraint), but spurious 500s; correctness rests on last-line DB defence alone |
 | D-05 | Low | Over-privileged single database role: app + migrations share `neondb_owner` with `BYPASSRLS`, `CREATEROLE`, `CREATEDB`, and `CREATE` on `public` — far beyond least privilege, and it would **silently bypass any future RLS policy**, making the M-05 remediation impossible until a role split happens | Live `pg_roles` query (booleans only); `prisma/schema.prisma:10-13` (one URL for both roles) | **Confirmed** (runtime) | Requires prior SQLi/RCE (none found this section) to abuse directly; blocks M-05 unconditionally | Post-compromise DB DDL/role-creation; RLS control plane neutralised in advance |
 | D-06 | Informational | Dead unsafe default: `env.databaseUrl` falls back to `file:./dev.db` — field has zero consumers and Prisma rejects `file:` for the postgres provider (P1012, fail-closed) | `src/lib/env.ts:37` (grep: no `env.databaseUrl` reads) | Confirmed | n/a (dead code) | Misleading SQLite-era leftover; confusion hazard only |
@@ -50,7 +50,7 @@ Impact:
 Availability/continuity risk that amplifies any other incident (the classic "backups you can't use" class); broken staging/preview provisioning; permanent need for the undocumented hand-write workaround whenever schema changes — increasing the chance of a future hand-written migration error (see D-02).
 
 Reproduction / Test:
-Executed read-only probes above (safe to re-run). Full replay into a throwaway schema was **Not Executed — Production Safety Restriction** (a failed attempt would insert a failed row into `_prisma_migrations` on the shared database if the `?schema=` isolation were ever misapplied, which would block all future Railway deploys until manually resolved). Safe CI-side reproduction: provision an empty Postgres service container and run `prisma migrate deploy` there — expected to fail at `20260812122210_init`.
+Executed read-only probes above (safe to re-run). Full replay into a throwaway schema was **Not Executed — Production Safety Restriction** (a failed attempt would insert a failed row into `_prisma_migrations` on the shared database if the `?schema=` isolation were ever misapplied, which would block all future host deploys until manually resolved). Safe CI-side reproduction: provision an empty Postgres service container and run `prisma migrate deploy` there — expected to fail at `20260812122210_init`.
 
 Root Cause:
 The datasource was switched from SQLite to PostgreSQL without regenerating the migration baseline: history was marked applied against a schema that was actually created by `db push`. AGENTS.md's P3006 workaround is the standing symptom-level mitigation.
@@ -70,13 +70,13 @@ Fresh-database deploy succeeds; `migrate dev` no longer throws P3006; `db:check-
 
 ### [Low] Deploy path swallows migration failures and may run DDL over the pooled endpoint
 
-Status: Confirmed (`;` operator + missing `directUrl`); Potential (Railway `DATABASE_URL` shape — value not inspected, booleans only for local `.env`)
+Status: Confirmed (`;` operator + missing `directUrl`); Potential (host `DATABASE_URL` shape — value not inspected, booleans only for local `.env`)
 
 Risk:
-`railway.toml` starts the app with `npx prisma migrate deploy; exec next start` — the `;` means a failing migration is logged but **does not block the rollout**: the app boots on the old schema, `/api/health` is process-liveness only, and nothing alerts on schema skew. Independently, the Prisma datasource declares a single `url` with no `directUrl`, so *every* connection class — queries and DDL — uses whatever host `DATABASE_URL` carries. The local `.env` value is the Neon **`-pooler`** host (runtime check: `host_is_pooler=True`, `sslmode_require=True`, booleans only) and this repository has a documented incident where pooler `search_path` leakage sent DDL into the wrong schema (`tests/helpers/test-db.ts:27-30`, `playwright.config.ts:28-31`, `scripts/e2e-setup.ps1:40-43` all strip `-pooler` before DDL for exactly that reason). `railway.toml` does none of this.
+`the old host start file` starts the app with `npx prisma migrate deploy; exec next start` — the `;` means a failing migration is logged but **does not block the rollout**: the app boots on the old schema, `/api/health` is process-liveness only, and nothing alerts on schema skew. Independently, the Prisma datasource declares a single `url` with no `directUrl`, so *every* connection class — queries and DDL — uses whatever host `DATABASE_URL` carries. The local `.env` value is the Neon **`-pooler`** host (runtime check: `host_is_pooler=True`, `sslmode_require=True`, booleans only) and this repository has a documented incident where pooler `search_path` leakage sent DDL into the wrong schema (`tests/helpers/test-db.ts:27-30`, `playwright.config.ts:28-31`, `scripts/e2e-setup.ps1:40-43` all strip `-pooler` before DDL for exactly that reason). `the old host start file` does none of this.
 
 Affected Area:
-- `railway.toml:2` — `startCommand = "sh -c 'npx prisma migrate deploy; exec next start -p $PORT'"`
+- `the old host start file:2` — `startCommand = "sh -c 'npx prisma migrate deploy; exec next start -p $PORT'"`
 - `prisma/schema.prisma:10-13` — datasource has `url` only (no `directUrl`)
 - Runtime `.env` shape (booleans only): pooled host, `sslmode=require` present
 - Comparison controls: `tests/helpers/test-db.ts:47-52`, `playwright.config.ts:28-31`, `scripts/e2e-setup.ps1:40-43`
@@ -84,7 +84,7 @@ Affected Area:
 Evidence:
 - File contents as quoted; local URL flags from a boolean-only parse (no values printed).
 - Repo precedent for stripping `-pooler` before DDL in three separate tooling files (above), versus zero stripping in the production deploy path.
-- Railway's variable value for `DATABASE_URL` was **not** read (open question) — hence "Potential" for the pooled half (§31).
+- the host's variable value for `DATABASE_URL` was **not** read (open question) — hence "Potential" for the pooled half (§31).
 
 Attack Scenario:
 Not attacker-driven. Operational sequence: a hand-written migration (the D-01 workaround path) errors → deploy still goes green → new code assumes new columns → runtime `P2021`/`P2022` errors under traffic; or DDL over the transaction-mode pooler intermittently lands with a leaked `search_path` (the proven failure mode above) and writes schema objects into `public` from an unexpected session.
@@ -100,11 +100,11 @@ Deploy command written for "best effort" migration application (accepting histor
 
 Recommended Fix:
 1. `startCommand = "sh -c 'npx prisma migrate deploy && exec next start -p $PORT'"` (or move migrations to a release-phase task with alerting).
-2. Add `directUrl = env("DATABASE_URL_DIRECT")` to the datasource and set `DATABASE_URL_DIRECT` (non-`-pooler`) in Railway; keep pooled `DATABASE_URL` for query traffic.
-3. Confirm Railway's `DATABASE_URL` host shape (open question) and `sslmode=require` there too.
+2. Add `directUrl = env("DATABASE_URL_DIRECT")` to the datasource and set `DATABASE_URL_DIRECT` (non-`-pooler`) in the host; keep pooled `DATABASE_URL` for query traffic.
+3. Confirm the host's `DATABASE_URL` host shape (open question) and `sslmode=require` there too.
 
 Regression Test:
-Unit/config test asserting `railway.toml` contains `migrate deploy &&` and the Prisma schema declares `directUrl`.
+Unit/config test asserting `the old host start file` contains `migrate deploy &&` and the Prisma schema declares `directUrl`.
 
 Verification:
 A deliberately failing migration (in a staging environment) blocks boot; `migrate deploy` logs show the direct host; prod deploys unaffected.
@@ -116,7 +116,7 @@ A deliberately failing migration (in a staging environment) blocks boot; `migrat
 Status: Confirmed (static trace + live constraint counts)
 
 Risk:
-`AuditEvent` cascades when its document is deleted (`invoiceId`/`quotationId` → `onDelete: Cascade`) even though sibling references on the same model use the safe pattern (`userId`, `recurringInvoiceId` → `SetNull`). The only application path that hard-deletes a financial document is draft-credit-note deletion. Two losses compound: (1) every prior `AuditEvent` row for that credit note is removed by the FK cascade; (2) the route then writes the deletion's audit row **after** the parent is gone, with `invoiceId` pointing at the deleted id — an FK violation (187 FK constraints confirmed live) that `writeAudit`'s best-effort catch swallows (`audit.ts:62-64`, "audit failures must never break the business flow"), leaving only a Railway `audit.write_failed` warn line. The API still returns 200.
+`AuditEvent` cascades when its document is deleted (`invoiceId`/`quotationId` → `onDelete: Cascade`) even though sibling references on the same model use the safe pattern (`userId`, `recurringInvoiceId` → `SetNull`). The only application path that hard-deletes a financial document is draft-credit-note deletion. Two losses compound: (1) every prior `AuditEvent` row for that credit note is removed by the FK cascade; (2) the route then writes the deletion's audit row **after** the parent is gone, with `invoiceId` pointing at the deleted id — an FK violation (187 FK constraints confirmed live) that `writeAudit`'s best-effort catch swallows (`audit.ts:62-64`, "audit failures must never break the business flow"), leaving only a host `audit.write_failed` warn line. The API still returns 200.
 
 Affected Area:
 - `prisma/schema.prisma:1684-1707` — `AuditEvent` (Cascade at `:1693` quotation, `:1695` invoice; SetNull at `:1691` user, `:1697` recurring)
@@ -224,7 +224,7 @@ Neon's default single-role project shape adopted without a least-privilege split
 
 Recommended Fix:
 1. Create a dedicated app role (Neon: `owner` for migrations via `DATABASE_URL_DIRECT`, new `qtt_app` role with `SELECT/INSERT/UPDATE/DELETE` + sequence usage for the app `DATABASE_URL`).
-2. Set the Railway env vars accordingly (pairs with D-02 `directUrl`).
+2. Set the host env vars accordingly (pairs with D-02 `directUrl`).
 3. Only after the split, evaluate M-05 RLS policies — policies are meaningless until this lands.
 
 Regression Test:
@@ -338,7 +338,7 @@ Suite green; manual Google re-auth works; column inspection shows no `ya29.`-sty
 
 ## Open questions
 
-1. **Railway `DATABASE_URL` shape** (D-02): pooled (`-pooler.`) or direct? `sslmode=require` present? (Boolean checks only — operator to confirm.)
+1. **host `DATABASE_URL` shape** (D-02): pooled (`-pooler.`) or direct? `sslmode=require` present? (Boolean checks only — operator to confirm.)
 2. **Does `DATABASE_URL` point at the production Neon branch?** Local probes hit `neondb` on the Neon project; backup tooling hard-codes branch `production`. If the local/e2e URL is production, `npm run test:e2e` runs `db push` + a seed-password reset against it (AGENTS documents this as routine — target must be confirmed).
 3. **Backup automation:** are Neon PITR/continuous backups enabled, or only the manual 7-day snapshots `db:backup` creates? `docs/gdpr.md:48` already wants a schedule.
 4. **Exposed-endpoint controls:** is a Neon IP allowlist / restricted egress configured for the data store? (Checklist item that cannot be tested from here without settings access.)
@@ -349,8 +349,8 @@ Suite green; manual Google re-auth works; column inspection shows no `ya29.`-sty
 
 ## Operator actions
 
-1. **Approve §8 fix batch** (per-section approval convention): D-02 (`&&` + `directUrl` + Railway URL check) is a two-line change; D-03 (SetNull migration + audit-before-delete); D-04 (atomic increment ×2 + comment); D-06 (delete dead field). D-01/D-05 need a planned work session (baseline regeneration / role split) — not drive-by commits.
-2. Confirm open questions 1–3 (Railway URL shape, DATABASE_URL target branch, backup automation) — all are settings inspections, no code.
+1. **Approve §8 fix batch** (per-section approval convention): D-02 (`&&` + `directUrl` + host URL check) is a two-line change; D-03 (SetNull migration + audit-before-delete); D-04 (atomic increment ×2 + comment); D-06 (delete dead field). D-01/D-05 need a planned work session (baseline regeneration / role split) — not drive-by commits.
+2. Confirm open questions 1–3 (host URL shape, DATABASE_URL target branch, backup automation) — all are settings inspections, no code.
 3. Schedule `db:backup` (or enable Neon PITR) per `docs/gdpr.md` before the next destructive operation.
 4. Keep S-02 rotation and §5 fix approvals on the §4/§5 backlogs — untouched by this section.
 5. When M-05 is decided, start from D-05's role split — do not write policies against `neondb_owner`.

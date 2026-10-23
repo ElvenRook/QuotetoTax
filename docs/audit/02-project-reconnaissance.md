@@ -23,9 +23,9 @@
 | Cron | External scheduler → `GET /api/cron/sweep` gated by `CRON_SECRET` (constant-time compare), idempotent | `src/app/api/cron/sweep/route.ts` |
 | Rate limiting / abuse | In-memory (single-instance): `rate-limit.ts` + escalation ladder `security-guard.ts` + stateless proxy rejections + optional Cloudflare Turnstile | `src/server/rate-limit.ts`, `security-guard.ts` |
 | Monitoring | Structured JSON logs (`src/lib/log.ts`) + `AuditEvent` table; GlitchTip/Sentry via `@sentry/nextjs` (`SENTRY_DSN`); HetrixTools uptime (external) | `SECURITY.md`, `docs/playbook/alerting.md` |
-| Hosting | **Railway** (`railway.toml`: `prisma migrate deploy; next start`, healthcheck `/api/health`); **Neon** Postgres (EU, `-pooler` + direct endpoints); prod origin `https://quotetotax.com` | `railway.toml`, `start.sh`, `.env` (host redacted) |
+| Hosting | **host** (`the old host start file`: `prisma migrate deploy; next start`, healthcheck `/api/health`); **Neon** Postgres (EU, `-pooler` + direct endpoints); prod origin `https://quotetotax.com` | `the old host start file`, `start.sh`, `.env` (host redacted) |
 | CI/CD | GitHub Actions: `ci.yml` (lint → typecheck → test → npm audit; separate e2e job, 6 browser projects), `security.yml` (gitleaks + `npm audit --audit-level=high --omit=dev`), `dependabot.yml` | `.github/workflows/*` |
-| Containers | **None** — Railway runs the Node process directly (no Dockerfile) | repo root |
+| Containers | **None** — host runs the Node process directly (no Dockerfile) | repo root |
 | Secrets strategy | Server-only env via `src/lib/env.ts` (`server-only` import); `.env*` gitignored except `.env.example`; **zero** `NEXT_PUBLIC_*` secrets by design | `src/lib/env.ts:1-7`, `.gitignore` |
 | Dependency mgmt | npm + lockfile; `overrides` pins `fast-uri`; `allowScripts` allowlist for postinstall (prisma/esbuild/sentry) | `package.json:91-102` |
 | Tests | 100 unit/integration files (1,390 tests, Vitest) incl. tenant-isolation suite; 10 Playwright e2e specs × 6 browsers | `tests/`, `vitest.config.mts` |
@@ -52,7 +52,7 @@
 | Audit trail | `src/server/audit.ts` + `/api/audit` (nullable-org fix `12c08a6`, live-verified 2026-09-23) |
 | Logging / errors | `src/lib/log.ts`, `src/server/errors.ts`, `src/server/error-reporting.ts` |
 | Static security headers | `next.config.ts` (HSTS prod, nosniff, DENY, Referrer-Policy, Permissions-Policy, CORP) |
-| Migration state | `prisma/migrations/` (55 incl. `20260923090000_audit_organization_optional`); deploy runs at Railway boot |
+| Migration state | `prisma/migrations/` (55 incl. `20260923090000_audit_organization_optional`); deploy runs at host boot |
 
 ## C. Trust-boundary map
 
@@ -60,7 +60,7 @@
                     ┌──────────────────────────────────────────────┐
                     │ Internet (unauthenticated attacker)          │
                     └───────────────┬──────────────────────────────┘
-                                    │ HTTPS (Railway TLS, HSTS)
+                                    │ HTTPS (host TLS, HSTS)
                     ┌───────────────▼──────────────────────────────┐
          TB-1       │ Edge proxy (src/proxy.ts, Edge runtime)      │
                     │ + x-request-id, CSP nonce, scanner/malformed │
@@ -140,7 +140,7 @@
 
 **Admin surfaces:** none platform-level; org `owner/admin` manage team, settings, API keys, webhooks. Single-operator deployment assumption in `SECURITY.md`.
 
-**Third-party integrations:** Stripe Connect, Google OAuth, Resend/SMTP, Twilio/HTTP SMS, OpenAI-compatible AI, Xero/QuickBooks/FreeAgent import (OAuth), HetrixTools + GlitchTip (monitoring), Neon, Railway, cron-job.org-style external scheduler.
+**Third-party integrations:** Stripe Connect, Google OAuth, Resend/SMTP, Twilio/HTTP SMS, OpenAI-compatible AI, Xero/QuickBooks/FreeAgent import (OAuth), HetrixTools + GlitchTip (monitoring), Neon, host, cron-job.org-style external scheduler.
 
 ## E. Recon observations deferred to later sections (not findings yet)
 

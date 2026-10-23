@@ -160,7 +160,7 @@ export const auth = betterAuth({
         await sendPasswordResetEmail(user, token);
       } catch (e) {
         // Better Auth's runInBackgroundOrAwait swallows this error and still
-        // returns 200 to the client — log it ourselves so Railway logs show
+        // returns 200 to the client — log it ourselves so host logs show
         // the real failure reason (SMTP auth, DNS, connection timeout, etc.)
         log("error", "email.reset_password_failed", {
           userId: user.id,
@@ -180,7 +180,7 @@ export const auth = betterAuth({
         const { handleExistingSignUpEmails } = await import("@/server/email-senders");
         await handleExistingSignUpEmails(user);
       } catch (e) {
-        // runInBackgroundOrAwait swallows this — log so Railway shows the cause.
+        // runInBackgroundOrAwait swallows this — log so the host logs show the cause.
         log("error", "email.existing_signup_failed", {
           userId: user.id,
           error: e instanceof Error ? e.message : String(e),

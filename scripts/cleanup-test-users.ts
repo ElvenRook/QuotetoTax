@@ -13,7 +13,7 @@ const DELETE_THESE = [
   "contacttonywest@outlook.com",
   "pmtonywest@outlook.com",
   "quotetotax.cider632@passfwd.com",
-  "verifytest@railway.test",
+  "verifytest@example.test",
   "quotetotax.bogged757@passfwd.com",
 ];
 

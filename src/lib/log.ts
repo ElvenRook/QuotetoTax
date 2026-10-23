@@ -4,7 +4,7 @@
  *
  * Fields whose key looks secret-shaped (password/token/secret/key/credential/
  * authorization/cookie) are redacted to "[redacted]" before serialisation so a
- * careless call site can't leak a credential into Railway logs (audit S-07).
+ * careless call site can't leak a credential into host logs (audit S-07).
  * Email addresses in operational fields (to/email) are still logged — they are
  * useful for debugging delivery and are covered by retention policies, not
  * redaction.

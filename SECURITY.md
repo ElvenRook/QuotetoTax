@@ -68,7 +68,7 @@ DB Storage  AI
 | Storage | ✅ | Logo stored in DB (BLOB); files in local FS under random 24-hex names + `assertSafePath`; magic-byte sniffed type (never client MIME), extension from sniffed type, sanitised filenames/`Content-Disposition`, per-surface size caps, all download routes `requireOrg` + `authorizeOrg` (§12 FU-01…FU-06; AV scanning deferred — §12 FU-07). No object storage |
 | AI | ✅ | OpenAI-compatible JSON only, no tool calling; strict output Zod schemas; AI items unconfirmed until owner reviews; `AiGeneration` audit rows; 30/min rate limit |
 | Audit | ✅ | `AuditEvent` table (nullable `organizationId` since `20260923090000` — pre-auth `auth.*`, guard blocks and system events persist with null tenancy instead of being dropped); all mutation sites + failed/blocked sign-ins; append-only; no PII in metadata; the audit UI's Auth filter includes the null-tenant rows |
-| Monitoring | ✅ | `x-request-id` correlation + structured JSON logs (`src/lib/log.ts`); every `auth.*` / `*.guard_blocked` audit action is mirrored to a structured log line (`warn` for failures/blocks, `info` for successes) so attacks are visible in Railway even if the DB write fails; guard escalations log `guard.escalate`; Sentry-compatible error tracking via `@sentry/nextjs` + GlitchTip (`SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN`), console fallback when unset; uptime: HetrixTools web monitors (1-min interval, London/Amsterdam/Tokyo) alerting to email |
+| Monitoring | ✅ | `x-request-id` correlation + structured JSON logs (`src/lib/log.ts`); every `auth.*` / `*.guard_blocked` audit action is mirrored to a structured log line (`warn` for failures/blocks, `info` for successes) so attacks are visible in the host even if the DB write fails; guard escalations log `guard.escalate`; Sentry-compatible error tracking via `@sentry/nextjs` + GlitchTip (`SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN`), console fallback when unset; uptime: HetrixTools web monitors (1-min interval, London/Amsterdam/Tokyo) alerting to email |
 | Incident response | ⚠️ | Runbook below (severity levels, triage, alerting, evidence, post-incident review) |
 | Supply chain | ✅ (local + CI) | `npm run security:full` = `npm audit` + gitleaks secret scan + semgrep SAST + `npm audit signatures` (tools installed locally; §11). CI gate (`.github/workflows/ci.yml`) runs lint · typecheck · test · build **and a prod dependency audit (high+)** on every push/PR to `main`; `.github/workflows/security.yml` runs gitleaks (full history) + dependency audits weekly and on push/PR; Dependabot (weekly npm, monthly github-actions) via `.github/dependabot.yml`; Actions pinned by commit SHA, `postgres:17` pinned by digest |
 | Secrets | ✅ | Validated env access (`src/lib/env.ts`), no committed secrets, `.env` git-ignored; `npm run security:secrets` (gitleaks) as the local secret scan |
@@ -77,12 +77,12 @@ DB Storage  AI
 ## Known gaps (accepted for now)
 
 1. **No RLS on Neon** — tenancy relies on disciplined DAO scoping (`requireOrg()` → `businessId`). Enabling Neon RLS needs a schema-wide per-table policy review and is its own workstream; do it as a hardening pass, not as a drive-by.
-2. **No edge WAF yet** — host is chosen (Railway + Neon) but traffic hits the app directly. App-level Turnstile + behavioural guard + rate limiting exist today; adding the Cloudflare free plan requires a DNS move (and the Railway-side edge rules we'd want are paywalled on the current plan). See `docs/playbook/ddos.md` for the full DDoS response plan.
+2. **No edge WAF yet** — host is chosen (self-hosted VPS + Neon) but traffic hits the app directly. App-level Turnstile + behavioural guard + rate limiting exist today; adding the Cloudflare free plan requires a DNS move (and the host-side edge rules we'd want are paywalled on the current plan). See `docs/playbook/ddos.md` for the full DDoS response plan.
 3. **CSP** — prod `script-src` is strict (`'self' 'nonce-…' 'strict-dynamic'`; no `'unsafe-inline'`/`'unsafe-eval'`), emitted per-request from the proxy (`src/proxy.ts` via `src/lib/csp.ts`). Dev keeps `'unsafe-eval'` for Turbopack HMR. `style-src` retains `'unsafe-inline'` (inline style-attribute risk only) — audit finding F20, accepted.
 4. **No 2FA lockout hardening beyond plugin defaults** — the plugin's account lockout (10 attempts/15 min) and our per-account sign-in limiter cover brute force; both are in-memory (single-instance).
-5. **In-memory rate limit / guard state** — single Railway instance today, so this is correct; the seams are documented for a future Redis/KV port if the app scales out.
+5. **In-memory rate limit / guard state** — single app instance today, so this is correct; the seams are documented for a future Redis/KV port if the app scales out.
 6. **Dev server on `0.0.0.0` without TLS by default** — audit finding F19, accepted: LAN mobile testing is a deliberate dev feature; `DEV_HTTPS=true` enables the dual-protocol mode with self-signed certs. Production is HTTPS-only.
-7. **Deliberately not built (security observability)** — GlitchTip ban-event capture (free-tier event quota), and a daily audit-anomaly digest (no cron trigger configured). Alerting instead rides on: Railway logs (`auth.*` / `guard.escalate` lines), GlitchTip error emails, HetrixTools uptime emails, and the in-app audit UI.
+7. **Deliberately not built (security observability)** — GlitchTip ban-event capture (free-tier event quota), and a daily audit-anomaly digest (no cron trigger configured). Alerting instead rides on: host logs (`auth.*` / `guard.escalate` lines), GlitchTip error emails, HetrixTools uptime emails, and the in-app audit UI.
 
 ## Incident response runbook
 
@@ -120,10 +120,10 @@ Out-of-band alerting is live (verified 2026-09-23), on three channels:
   interval, three locations (London / Amsterdam / Tokyo), failures email the
   Default Contact list (`docs/playbook/alerting.md`).
 - **Errors:** GlitchTip (Sentry-compatible) emails the team on captured error
-  bursts — 1 event in 1 minute → email; DSNs live in Railway env
+  bursts — 1 event in 1 minute → email; DSNs live in host env
   (`SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN`).
 - **Abuse / anomalies:** structured `auth.*` and `guard.escalate` warn lines in
-  Railway logs, plus `AuditEvent` rows in the in-app audit UI (Auth filter).
+  host logs, plus `AuditEvent` rows in the in-app audit UI (Auth filter).
 
 Still deliberately absent (see gap 7): GlitchTip ban-event capture and a daily
 audit digest. The app's own Gmail/Resend SMTP remains the delivery path for
@@ -216,9 +216,9 @@ then): follow the same pattern, plus these non-negotiable rules —
   vector is the meaningful risk).
 - AI output is schema-validated and held unconfirmed until the owner reviews it.
 
-### 4. Host hardening (host in place: Railway + Neon)
+### 4. Host hardening (host in place: self-hosted VPS + Neon)
 
-- Production runs on Railway behind TLS; HTTPS-only with HSTS.
+- Production runs on the host behind TLS; HTTPS-only with HSTS.
 - Put a free-tier WAF (e.g. Cloudflare) in front for edge rate limiting — the
   remaining hardening step, gated on a DNS move (gap 2).
 

@@ -173,7 +173,7 @@ Evidence:
 - Side observation (functional, see Open Questions): proxy rejects **any** request with `Content-Length > 2 MB` globally (:133, runs before the `/api` early-return at :57) — which appears to contradict the 10–20 MB allowances in receipt/cert/floor-plan routes for non-chunked clients.
 
 Attack Scenario:
-Authenticated member (rate-limited 60/min on most of these routes post-AP-03) streams a chunked multipart body of e.g. 500 MB to `/api/receipts` (no pre-check at all). Next buffers it via `formData()`; only after full parse does the 10 MB `file.size` check reject. N concurrent requests → memory pressure on the single Railway instance → GC thrash/container OOM (A-09 single-instance context; resets on redeploy).
+Authenticated member (rate-limited 60/min on most of these routes post-AP-03) streams a chunked multipart body of e.g. 500 MB to `/api/receipts` (no pre-check at all). Next buffers it via `formData()`; only after full parse does the 10 MB `file.size` check reject. N concurrent requests → memory pressure on the single app instance → GC thrash/container OOM (A-09 single-instance context; resets on redeploy).
 
 Impact:
 Unrestricted resource consumption *before* the documented limit applies; potential availability impact on the shared instance. Authenticated + rate-limited, per-request rather than persistent — Low per §29.
@@ -277,7 +277,7 @@ Traced with file evidence; "clean" means a control was found and its data flow v
 
 1. **OQ-1:** Does Next.js 16's `req.formData()` impose its own internal body cap (undici/Request spec limits)? Not verified — determines how much of IV-04 is already mitigated by the framework vs. fully attacker-sized.
 2. **OQ-2 (functional + security) — RESOLVED with the IV-04 fix:** Proxy rejected **all** `Content-Length > 2 MB` (`proxy.ts:133`, runs before the `/api` early-return) — i.e. legitimate 10–20 MB receipt/certificate/floor-plan uploads would 413 in prod for any client that sends Content-Length (browsers always do). Fixed by exempting `multipart/form-data` from the global 2MB cap; JSON and other bodies keep it, and each multipart route now enforces its own larger cap via `requireContentLength`. A post-deploy >2MB upload smoke test is still a sensible operator check.
-3. **OQ-3:** Does Cloudflare (or Railway's edge) in front of prod strip/normalise `Transfer-Encoding` or cap chunked bodies? Would narrow IV-04's practical size.
+3. **OQ-3:** Does Cloudflare (or the edge/CDN) in front of prod strip/normalise `Transfer-Encoding` or cap chunked bodies? Would narrow IV-04's practical size.
 4. **OQ-4:** `SmsRecord.body` — should the Prisma column be length-limited at the DB layer (migration) as defence in depth for IV-03?
 5. **OQ-5:** Severity calibration for IV-01 — confirm target spreadsheet estate (desktop Excel version / Excel for web / LibreOffice) to refine whether DDE-class payloads are in scope or hyperlink-only.
 

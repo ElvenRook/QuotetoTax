@@ -477,8 +477,8 @@ Threat-model cross-check: **T1** — mostly mitigated by convention+suite; three
 - **Product intent** for admin: should admin be able to save business settings / manage integrations (matrix says no, UI says yes — R-09)? Owner decision needed before "fixing" drift either direction.
 - Should `list-invitations` emails be visible to members by design? (R-11 product call.)
 - Is multi-owner/multi-business a real state? (`/api/events` `findFirst` arbitrary pick — R-10(d); `Business` unique per org suggests rare.)
-- *(from §5, still open)* Turnstile keys on Railway?; single-entry X-Forwarded-For + trusted-proxy CIDR; access-log query-string retention.
-- *(from §4, still open)* CI `secrets.DATABASE_URL` target (§21); `SENTRY_DSN` set? (§18); Railway env inventory (§21); S-02 rotation.
+- *(from §5, still open)* Turnstile keys on the host?; single-entry X-Forwarded-For + trusted-proxy CIDR; access-log query-string retention.
+- *(from §4, still open)* CI `secrets.DATABASE_URL` target (§21); `SENTRY_DSN` set? (§18); host env inventory (§21); S-02 rotation.
 
 ---
 

@@ -6,7 +6,7 @@ import { db } from "@/server/db";
 // 503 {"status":"degraded","db":"down"} when the DB is unreachable.
 //
 // Intended audience: external uptime monitors (HetrixTools), NOT the
-// Railway deploy healthcheck — a cold Neon connection or brief network
+// deploy healthcheck — a cold Neon connection or brief network
 // blip during a deploy would 503 and kill the rollout. Deploy probes
 // should keep using /api/health (process-liveness only).
 export const runtime = "nodejs";

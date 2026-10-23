@@ -1,10 +1,10 @@
 # Section 3 — Threat Model (QuotetoTax)
 
-> Per `docs/Master Security Audit.md` §3. Built on the §2 trust-boundary map (TB-1…TB-11). Prioritised by **realistic exploitability × business impact** for this deployment: a UK trades SaaS on Railway+Neon holding client PII, quotations, invoices, VAT/CIS/self-assessment financial data, and (via Stripe Connect) payment state. Analysis only — no testing performed.
+> Per `docs/Master Security Audit.md` §3. Built on the §2 trust-boundary map (TB-1…TB-11). Prioritised by **realistic exploitability × business impact** for this deployment: a UK trades SaaS on self-hosted VPS+Neon holding client PII, quotations, invoices, VAT/CIS/self-assessment financial data, and (via Stripe Connect) payment state. Analysis only — no testing performed.
 
 ## 1. Deployment context that shapes the threat model
 
-- **Production:** single Railway instance, Neon Postgres (no RLS), origin `https://quotetotax.com`. No staging/preview environments exist — production *is* the only shared environment. Intrusive testing therefore defaults to local/isolated (safety gate).
+- **Production:** single app instance, Neon Postgres (no RLS), origin `https://quotetotax.com`. No staging/preview environments exist — production *is* the only shared environment. Intrusive testing therefore defaults to local/isolated (safety gate).
 - **Tenancy:** organisations → one business profile + team members (owner/admin/member roles + custom team permissions). Second tenant axis: **external clients** via portal and share links.
 - **Single-operator assumption** in `SECURITY.md`, but the code fully supports teams — the model treats *malicious low-privilege team member* as in-scope.
 - **Assets of note:** quotation/invoice/credit-note money data (integer pence), client PII, self-assessment tax data, bank imports, OAuth tokens (Xero/QuickBooks/FreeAgent, AES-encrypted at rest — `src/server/oauth.ts:26-28`), API keys, `BETTER_AUTH_SECRET`/`WEBHOOK_SECRET`/`CRON_SECRET`/Stripe keys (env-only).
@@ -25,7 +25,7 @@
 | Attacker controlling user-supplied content | Yes | Client names, line-item text, notes rendered in emails/PDFs/share pages | React auto-escape; email HTML escaped once at `textToHtml`; PDF via react-pdf |
 | Prompt-injection attacker (AI) | Yes | `instructions` (≤2000 ch) + document fields into `/api/ai` | No tool-calling; output Zod-validated; **but output becomes quote/invoice content** after owner review |
 | Supply-chain compromise | Yes | npm deps, install scripts (`allowScripts` allowlist), Dependabot/gitleaks CI | `npm audit` gate high+ in CI; overrides pin `fast-uri` |
-| Compromised CI/CD credentials | Yes | GitHub Actions `secrets.DATABASE_URL`; Railway deploy; GitHub token | See §21 — CI has DB secret; permissions `contents: read` on security workflow |
+| Compromised CI/CD credentials | Yes | GitHub Actions `secrets.DATABASE_URL`; host deploy; GitHub token | See §21 — CI has DB secret; permissions `contents: read` on security workflow |
 | Exposed dev/staging environment | Low | Dev machine `.env`/`.env.local`, LAN dev server on `0.0.0.0` | Dev-only; same Neon DB may be shared with prod (open question §21) |
 
 ## 3. Trust-boundary analysis
@@ -36,7 +36,7 @@ Format per boundary: **assets · actors · entry points · assumptions · contro
 - **Assets:** app availability, origin compute, log integrity.
 - **Actors:** unauthenticated scanners, volumetric attackers.
 - **Entry:** any HTTP path; oversized URLs/bodies; scanner-bait paths.
-- **Assumptions:** Railway edge absorbs network-level floods; single instance is adequate.
+- **Assumptions:** the edge absorbs network-level floods; single instance is adequate.
 - **Controls:** path/body size caps (414/413), control-char + `SCANNER_PATTERN` rejection (400), `x-request-id` with UUID validation (anti log-poisoning), no echo of request data in rejects.
 - **Attack paths:** application-layer DoS below proxy caps (many cheap POSTs); bypass via chunked bodies (cap deferred to handlers — stated in code); log volume flooding with valid UUIDs.
 - **Impact of failure:** downtime (single instance), noisy logs. *No data access at this boundary.*
@@ -94,14 +94,14 @@ Format per boundary: **assets · actors · entry points · assumptions · contro
 ### TB-6 — App → Neon Postgres (no RLS)
 - **Assets:** entire data model.
 - **Actors:** any code path bug; compromised app instance; SQL injection (Prisma parameterised — low likelihood).
-- **Controls:** Prisma ORM only; single DB owner role (Neon); DAO `businessId` discipline; migration deploy at boot (`railway.toml`); backups (`db:backup` → Neon 7-day).
+- **Controls:** Prisma ORM only; single DB owner role (Neon); DAO `businessId` discipline; migration deploy at boot (`the old host start file`); backups (`db:backup` → Neon 7-day).
 - **Attack paths:** any §TB-3 authz miss = direct data read; **no defense-in-depth at DB layer**; insider with `DATABASE_URL` reads all tenants.
 - **Impact of failure:** catastrophic, undetectable-at-DB cross-tenant access. *(RLS already logged as deferred gap 1 in SECURITY.md.)*
 
 ### TB-7 — App → Local filesystem storage
 - **Assets:** quotation attachments, (cert images live in DB?), `STORAGE_DIR` contents.
 - **Controls:** `assertSafePath` resolve-and-prefix check (`storage.ts:23-29`), filename sanitiser, random 24-hex storage names, per-`businessId/quoteId` directories.
-- **Attack paths:** traversal via crafted `storagePath` **if any route accepts a client-supplied path** (must verify download routes take DB-stored paths only — §12); symlink attacks on the volume (low, Railway ephemeral FS).
+- **Attack paths:** traversal via crafted `storagePath` **if any route accepts a client-supplied path** (must verify download routes take DB-stored paths only — §12); symlink attacks on the volume (low, host ephemeral FS).
 - **Impact:** cross-tenant file read or file overwrite.
 
 ### TB-8 — Share/portal capability tokens (parallel identity rails)
@@ -121,7 +121,7 @@ Format per boundary: **assets · actors · entry points · assumptions · contro
 - **Assets:** internal network metadata (cloud IMDS), third-party accounts, AI provider privacy.
 - **Controls:** webhook URL validation at create/update: HTTPS-only + private/internal IP block (`webhooks.ts:124-146`); HMAC-SHA256 signing (`webhooks.ts:252`); AI fetch only to configured `baseUrl`s (`ai/provider.ts:112`), no arbitrary URL fetch, no tools; AI privacy mode forces offline (`ai/route.ts:51-54`); Turnstile/Resend/Twilio/Stripe to fixed vendor URLs.
 - **Attack paths:** **DNS rebinding / DNS change after webhook creation** — validation runs at *create* time; `deliverWebhook` `fetch(url)` may re-resolve later (verify §13 whether delivery re-checks IP); AI base URL is env-controlled (not user-controlled) — SSRF via AI unlikely; postcode `fetch` to fixed APIs.
-- **Impact:** SSRF to Railway internals/metadata service if delivery-time check missing.
+- **Impact:** SSRF to the host internals/metadata service if delivery-time check missing.
 
 ### TB-11 — AI trust boundary
 - **Assets:** quote/invoice content integrity, prompt confidentiality, API spend, tenant data sent to provider.
@@ -131,8 +131,8 @@ Format per boundary: **assets · actors · entry points · assumptions · contro
 - **Impact:** corrupted financial documents (caught at review), unwanted data egress to LLM provider, monetary loss on API spend.
 
 ### TB-12 — CI/CD, host and supply chain
-- **Assets:** GitHub token, `DATABASE_URL` secret, Railway deploy, npm integrity.
-- **Controls:** gitleaks + `npm audit --audit-level=high --omit=dev` on push/PR; Dependabot weekly; `permissions: contents: read` (security workflow); `allowScripts` install-script allowlist; no Docker (host-managed runtime); branch `main` deploy via Railway GitHub integration (verify branch protection §21).
+- **Assets:** GitHub token, `DATABASE_URL` secret, host deploy, npm integrity.
+- **Controls:** gitleaks + `npm audit --audit-level=high --omit=dev` on push/PR; Dependabot weekly; `permissions: contents: read` (security workflow); `allowScripts` install-script allowlist; no Docker (host-managed runtime); branch `main` deploy via host GitHub integration (verify branch protection §21).
 - **Attack paths:** PR-based workflow injection (workflows run on `pull_request` — confirm no `pull_request_target` + no secret use on fork PRs — CI test job *does* use `secrets.DATABASE_URL` on PRs: **fork PRs don't get secrets by default**, but collaborator branches do); compromised maintainer pushes to `main` → auto-deploy; npm account compromise passing audit (known CVE lag).
 - **Impact:** full prod compromise, DB exfil.
 

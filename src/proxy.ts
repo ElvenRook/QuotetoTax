@@ -173,7 +173,7 @@ function rejectIfMalformed(request: NextRequest, requestId: string): NextRespons
   return null;
 }
 
-// Forwarded-host aware self-origin: behind Railway/Cloudflare the visible
+// Forwarded-host aware self-origin: behind a reverse proxy/CDN the visible
 // Host may differ from nextUrl, so prefer the forwarded headers when present.
 function resolveRequestOrigin(request: NextRequest): string {
   const proto =

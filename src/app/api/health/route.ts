@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
-// GET /api/health — unauthenticated liveness probe for Railway / load
-// balancers. Returns 200 when the process is alive.  DB connectivity is
+// GET /api/health — unauthenticated liveness probe for the load
+// balancer / deploy healthcheck. Returns 200 when the process is alive.  DB connectivity is
 // intentionally NOT checked here — a cold Neon connection or a brief
 // network blip would cause 503 and kill the deploy.  Use /api/v1/health
 // for a deeper readiness check that pings the database.

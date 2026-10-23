@@ -11,11 +11,11 @@
 | S-03 | High | Default seed credential live on the production database | `prisma/seed.ts:16`, `README.md:91`, `AGENTS.md:48`, session-state:92 → `owner@example.com` credential row | Confirmed (verifyPassword=true on connected prod DB) | Requires repo access or docs knowledge + public URL | Authenticated prod session in the seed org (Acme Roofing Ltd) |
 | S-04 | High | Secret-scanning control is inert — CI gitleaks cannot fail on anything | `.gitleaks.toml`, `.github/workflows/security.yml` | Confirmed (A/B/C/D experiment below) | n/a (detective control) | False assurance; enabled persistence of S-01/S-02 undetected |
 | S-05 | Medium | SMTP TLS certificate validation unconditionally disabled | `src/server/email-transport.ts:71-74` | Confirmed | Network MITM on SMTP path (prod currently `EMAIL_PROVIDER=resend`, dormant there) | Interception of SMTP credentials + email content on any smtp deployment |
-| S-06 | Medium | Error reporting may transmit token-bearing URLs / page URLs without scrubbing | `src/lib/client-error-monitor.ts:26-31`, `src/server/error-reporting.ts:42-55` | Potential (depends on Railway DSN config — unknown) | GlitchTip-side access | Reset/magic-link token disclosure if DSN set and an unhandled error fires |
+| S-06 | Medium | Error reporting may transmit token-bearing URLs / page URLs without scrubbing | `src/lib/client-error-monitor.ts:26-31`, `src/server/error-reporting.ts:42-55` | Potential (depends on the host DSN config — unknown) | GlitchTip-side access | Reset/magic-link token disclosure if DSN set and an unhandled error fires |
 | S-07 | Low | Structured logs contradict their "PII never logged" claim; no redaction layer | `src/lib/log.ts:1-18` vs `email-senders.ts:139,188,808,811,919,921` | Confirmed | Log-pipeline access | Email addresses in logs; future risk of secrets being logged by new call sites |
 | S-08 | Low | Key-derivation docs are factually wrong (passwords vs `BETTER_AUTH_SECRET`) | `AGENTS.md:126-141`, `scripts/e2e-setup.ps1:46-47`, `prisma/seed.ts:70-79` | Confirmed vs `@better-auth/utils` source | n/a (incident-response accuracy) | Wrong rotation runbook: rotating the secret does **not** kill password hashes, but **does** silently break OAuth token decryption |
 | S-09 | Low | Single unversioned AES key derived from `BETTER_AUTH_SECRET` — no rotation path | `src/server/oauth.ts:19-21` | Confirmed | Requires prior secret exposure | Permanent loss of stored OAuth tokens/client secrets on naive rotation |
-| S-10 | Low | Infrastructure recon committed (Railway project/service/env UUIDs, internal host, full DNS table) | session-state §4–§5 | Confirmed | Repo access | Targeting aid only |
+| S-10 | Low | Infrastructure recon committed (host project/service/env UUIDs, internal host, full DNS table) | session-state §4–§5 | Confirmed | Repo access | Targeting aid only |
 | S-11 | Informational | Tracked scratch artifacts with credential-shaped content | `cookie.txt`, `test-ids.txt`, `test-edge-cases.ps1` | Confirmed benign (see below) | n/a | Hygiene only |
 | S-12 | Informational | Hard-coded e2e-only `BETTER_AUTH_SECRET` literal in CI | `.github/workflows/ci.yml` ×4 | Confirmed (explicitly labelled non-production) | Repo access | Acceptable if value never used outside e2e; open question on paired `secrets.DATABASE_URL` (§21) |
 | S-13 | Informational | TOTP secrets + backup codes + outbound webhook HMAC secrets plaintext at rest | `prisma/schema.prisma:298-301,2557-2563` | Confirmed | Requires DB access (accepted trust boundary §TB-6) | Second-order exposure on DB compromise |
@@ -51,15 +51,15 @@ Root Cause:
 Session-state/notes documents committed wholesale; credential material written into working notes; secret scanning unable to catch it (see S-04).
 
 Recommended Fix:
-1. **Rotate the Resend API key now** (Resend dashboard → API keys; revoke the exposed one) and update `RESEND_API_KEY` on Railway — user action, not performed per safety gate §0.
-2. Remove the key material from the file (replace with `RESEND_API_KEY=<set in Railway>`), fix the `plan-2026-09-23.md:67` pointer, and consider deleting `docs/session-state-2026-09-19.md` from HEAD entirely (its operational value is exhausted; a scrubbed summary can live in the plan).
+1. **Rotate the Resend API key now** (Resend dashboard → API keys; revoke the exposed one) and update `RESEND_API_KEY` on the host — user action, not performed per safety gate §0.
+2. Remove the key material from the file (replace with `RESEND_API_KEY=<set in the host>`), fix the `plan-2026-09-23.md:67` pointer, and consider deleting `docs/session-state-2026-09-19.md` from HEAD entirely (its operational value is exhausted; a scrubbed summary can live in the plan).
 3. History purge (`git filter-repo`) is optional while the repo stays private, but recommended once S-04 is fixed so the scanner's clean result is truthful.
 
 Regression Test:
 After rotation + scrub: repo-root `gitleaks detect` (with a fixed config — S-04) reports 0 findings, and a canary commit containing a fake `re_…` 36-char key is caught by CI.
 
 Verification:
-- Resend dashboard shows the old key revoked and Railway env updated (user-side).
+- Resend dashboard shows the old key revoked and host env updated (user-side).
 - `gitleaks detect` at repo root → 0; CI security workflow green **and demonstrably able to fail** (S-04 regression).
 
 ---
@@ -231,7 +231,7 @@ Verification:
 
 ### [Medium] Error reporting may transmit sensitive URLs without scrubbing
 
-Status: Potential — depends on whether `SENTRY_DSN`/`NEXT_PUBLIC_SENTRY_DSN` are set on Railway (not inspectable from here)
+Status: Potential — depends on whether `SENTRY_DSN`/`NEXT_PUBLIC_SENTRY_DSN` are set on the host (not inspectable from here)
 
 Risk:
 Neither the client nor the server Sentry init defines `beforeSend`/`beforeSendTransaction` scrubbing. The client SDK's default integrations attach the full page URL to events; an unhandled React error on `/auth/reset-password?token=…` (or `/portal/verify?token=…`) would send the live token to GlitchTip. Server-side, `captureServerError` includes `req.url` in `extra` — portal handlers pass it (portal URLs carry no tokens), auth/share handlers do not call it with the raw URL (checked).
@@ -279,7 +279,7 @@ Evidence:
 Code reads above; grep of `log(` call sites for token/secret/password keys returned only IDs/errors.
 
 Impact:
-PII retention in log pipelines (Railway log retention) contrary to documented posture; latent secret-logging risk.
+PII retention in log pipelines (host log retention) contrary to documented posture; latent secret-logging risk.
 
 Root Cause:
 Claim made in a comment without an enforcement mechanism.
@@ -354,7 +354,7 @@ Script dry-run against a backup DB.
 Status: Confirmed
 
 Risk:
-session-state §4–§5 records Railway project/service/environment UUIDs, the internal host, start command, and the full Cloudflare DNS table. No credentials, but it is a ready-made targeting map.
+session-state §4–§5 records host project/service/environment UUIDs, the internal host, start command, and the full Cloudflare DNS table. No credentials, but it is a ready-made targeting map.
 
 Affected Area:
 `docs/session-state-2026-09-19.md:41-59`.
@@ -385,7 +385,7 @@ Recommended Fix:
 
 Status: Confirmed — acceptable per its own labelling
 
-`.github/workflows/ci.yml` sets `BETTER_AUTH_SECRET: e2e-only-…` in four places; the value is explicitly non-production and only signs e2e cookies/builds. Standing rules: never copy this value into Railway or any real environment; note for §21 that the same jobs pair it with `secrets.DATABASE_URL` whose target (dedicated e2e DB vs shared prod) is an **open question** — `e2e-setup.ps1` mutates that database (db push + seed refresh).
+`.github/workflows/ci.yml` sets `BETTER_AUTH_SECRET: e2e-only-…` in four places; the value is explicitly non-production and only signs e2e cookies/builds. Standing rules: never copy this value into the host or any real environment; note for §21 that the same jobs pair it with `secrets.DATABASE_URL` whose target (dedicated e2e DB vs shared prod) is an **open question** — `e2e-setup.ps1` mutates that database (db push + seed refresh).
 
 ---
 
@@ -427,7 +427,7 @@ Status: Confirmed — acceptable per its own labelling
 
 ## Immediate actions for the operator (before §5 proceeds)
 
-1. Rotate the Resend API key; update Railway `RESEND_API_KEY`. (S-01)
+1. Rotate the Resend API key; update host `RESEND_API_KEY`. (S-01)
 2. Rotate the password of the named production user from S-02. (S-02)
 3. Rotate or disable `owner@example.com`'s password on production. (S-03)
 4. Fix `.gitleaks.toml` (`[extend] useDefault = true` + allowlist) and prove CI can fail with a canary. (S-04)
@@ -436,9 +436,9 @@ Status: Confirmed — acceptable per its own labelling
 ## Open questions carried forward
 
 - What database does CI's `secrets.DATABASE_URL` point at? (§21 — determines whether e2e mutates production.)
-- Are `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` set on Railway? (§18 — determines S-06 exploitability; check GlitchTip for retained token-bearing events.)
+- Are `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` set on the host? (§18 — determines S-06 exploitability; check GlitchTip for retained token-bearing events.)
 - Are `TwoFactor.backupCodes` stored hashed or plaintext? (§6/§25 — column is `String`; better-auth's default storage format to be confirmed in §6.)
-- Full Railway env inventory + rotation history (§21) — not inspectable from local access.
+- Full host env inventory + rotation history (§21) — not inspectable from local access.
 
 ## Remediation log (2026-09-23, post-report fixes)
 
@@ -446,7 +446,7 @@ Fixes applied locally after the report was written; **not committed** (awaiting 
 
 | Finding | Action | Evidence |
 |---|---|---|
-| S-01 | User rotated the Resend API key in Railway; `docs/session-state-2026-09-19.md` **deleted** from worktree; `docs/plan-2026-09-23.md:67` pointer now says "read `RESEND_API_KEY` from Railway env — keys are never stored in this repo" | user-confirmed rotation; file absent from worktree; `git status` shows `D docs/session-state-2026-09-19.md` |
+| S-01 | User rotated the Resend API key in the host; `docs/session-state-2026-09-19.md` **deleted** from worktree; `docs/plan-2026-09-23.md:67` pointer now says "read `RESEND_API_KEY` from host env — keys are never stored in this repo" | user-confirmed rotation; file absent from worktree; `git status` shows `D docs/session-state-2026-09-19.md` |
 | S-04 | `.gitleaks.toml` rewritten: `[extend] useDefault = true` + original allowlist + `certificates/` + historical-path entry for the deleted session-state file. **Control:** scan *without* the historical entry → exactly 1 finding (`generic-api-key` @ `docs/session-state-2026-09-19.md:16`, commit `2009cf6`) — proves detection; *with* entry → 0. **Canary:** fake `re_…` key file at repo root → caught (`generic-api-key`) under both intermediate and final configs, then deleted. End state: `gitleaks detect` (git history, 179 commits) → **no leaks found**; canary still caught → scanner can fail again | gitleaks 8.30.1 runs, counts printed only |
 | S-05 | `email-transport.ts` TLS gate: `rejectUnauthorized: env.smtpInsecureTls` (default = validate); new `SMTP_INSECURE_TLS` flag in `src/lib/env.ts` + documented in `.env.example` | code edits, typecheck green |
 | S-06 | New `src/lib/error-scrub.ts` (`stripUrlQuery`, `scrubErrorEvent` — strips `?query` from `request.url`, `transaction`, `extra.url`, breadcrumb `data.url`); wired as `beforeSend` + `beforeSendTransaction` in **both** SDK inits (`client-error-monitor.ts`, `error-reporting.ts`); unit tests `tests/unit/error-scrub.test.ts` (5 cases) | full suite green |

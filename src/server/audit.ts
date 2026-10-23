@@ -19,7 +19,7 @@ export interface AuditInput {
   ip?: string | null;
 }
 
-// Actions that must be visible in Railway logs even when the DB write fails.
+// Actions that must be visible in host logs even when the DB write fails.
 const AUTH_LOG_WARN = new Set([
   "auth.signin_failed",
   "auth.signin_blocked",
@@ -132,7 +132,7 @@ function ensureShutdownHooks(): void {
 
 export async function writeAudit(input: AuditInput): Promise<void> {
   try {
-    // Mirror security-relevant actions to structured logs (Railway/GlitchTip
+    // Mirror security-relevant actions to structured logs (host/GlitchTip
     // ingest console) — the audit row alone is invisible when the DB is down.
     if (input.action.startsWith("auth.") || input.action === "ai.guard_blocked") {
       log(AUTH_LOG_WARN.has(input.action) ? "warn" : "info", input.action, {

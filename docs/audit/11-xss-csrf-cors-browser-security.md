@@ -272,7 +272,7 @@ Evidence: CSP builder quoted — final directive list has no reporting endpoint;
 
 Attack Scenario: n/a (observability gap, not an exploit path).
 
-Impact: Slower detection of CSP regressions; violations invisible in Railway/GlitchTip — Informational.
+Impact: Slower detection of CSP regressions; violations invisible in the host/GlitchTip — Informational.
 
 Reproduction / Test: Static.
 
@@ -352,7 +352,7 @@ Traced with file evidence; "clean" means a control was found and its data flow v
 ## Open questions
 
 1. **OQ-1:** Should HSTS gain `preload`? Requires `includeSubDomains` (present) + domain submission via hstspreload.org and an operator commitment to HTTPS forever; app is HTTPS-only in prod but the root apex behaviour is host-controlled. Operator decision.
-2. **OQ-2:** Does the host/CDN (Railway edge) add any headers of its own (e.g. its own HSTS/CSP) that could conflict or duplicate? Not inspectable from the repo — passive header check against prod **by the operator** would settle it (agent: Not Executed — Production Safety Restriction).
+2. **OQ-2:** Does the host/CDN (the edge) add any headers of its own (e.g. its own HSTS/CSP) that could conflict or duplicate? Not inspectable from the repo — passive header check against prod **by the operator** would settle it (agent: Not Executed — Production Safety Restriction).
 3. **OQ-3 (BS-07):** Is CSP violation reporting worth the new unauthenticated endpoint? Decision deferred to operator.
 4. **OQ-4 (BS-08):** Trusted Types rollout plan — staging Report-Only pass before promotion?
 5. **OQ-5:** `readJson` Content-Type enforcement — revisit only if the origin check is ever relaxed; would need the ~15 string-body callers migrated (inventory captured in BS-02 evidence).

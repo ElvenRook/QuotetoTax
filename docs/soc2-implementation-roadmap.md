@@ -69,7 +69,7 @@ However, 5 critical operational controls are missing that would block SOC 2 cert
 |------|---------|--------|--------|
 | 1. Create CI workflow | `.github/workflows/ci.yml` | lint, typecheck, test, audit on push to main and PRs; Node.js 20+ | 0.5 day |
 | 2. Create security scanning workflow | `.github/workflows/security.yml` | gitleaks secret scan + npm audit on weekly schedule and push to main | 0.5 day |
-| 3. Create deployment workflow | `.github/workflows/deploy.yml` | Railway deploy on merge to main with health check gate | 0.5 day |
+| 3. Create deployment workflow | `.github/workflows/deploy.yml` | host deploy on merge to main with health check gate | 0.5 day |
 | 4. Update documentation | `SECURITY.md` | Update "Supply chain" section to accurately describe actual pipelines | 0.25 day |
 
 **Verification:** Push test change and confirm CI workflow passes; run security scan manually and confirm green.
@@ -139,7 +139,7 @@ However, 5 critical operational controls are missing that would block SOC 2 cert
 | Step | File(s) | Action | Effort |
 |------|---------|--------|--------|
 | 1. Define retention policy | `docs/log-retention-policy.md` | Structured JSON logs: 12 months; AuditEvent: 7 years; Sentry: 90 days; Backups: 14 days (SQLite), 7 days (Neon); Email records: 12 months | 0.25 day |
-| 2. Implement log rotation | Platform config or `logrotate` | Configure retention in Railway/Neon; set up logrotate for self-hosted | 0.25 day |
+| 2. Implement log rotation | Platform config or `logrotate` | Configure retention in host/Neon; set up logrotate for self-hosted | 0.25 day |
 | 3. Archive old logs | `scripts/archive-logs.ps1` | Compress with GPG; upload to S3 Glacier; delete originals; monthly schedule | 0.5 day |
 
 **Verification:** Logs older than retention period are archived; no unbounded log growth.
@@ -154,7 +154,7 @@ However, 5 critical operational controls are missing that would block SOC 2 cert
 
 | Step | File(s) | Action | Effort |
 |------|---------|--------|--------|
-| 1. Define escalation matrix | `docs/escalation-matrix.md` | Primary responder (owner); backup responder (trusted contact); vendor contacts (Railway, Neon, Stripe, Sentry); response time expectations; escalation ladder | 0.25 day |
+| 1. Define escalation matrix | `docs/escalation-matrix.md` | Primary responder (owner); backup responder (trusted contact); vendor contacts (host, Neon, Stripe, Sentry); response time expectations; escalation ladder | 0.25 day |
 | 2. Create contact list | `docs/emergency-contacts.md` | Secure contact list with phone, email, response time; store securely (password manager or encrypted file) | 0.25 day |
 | 3. Test escalation process | Quarterly tabletop | Include escalation verification in quarterly tabletop exercises (per `ddos.md`) | 0.25 day |
 
@@ -230,7 +230,7 @@ After completing remediation, verify all of the following:
 - [ ] Uptime monitoring is active on `/api/health`
 - [ ] CI workflow runs lint, typecheck, test, audit on every PR
 - [ ] Security scanning workflow runs gitleaks and npm audit weekly
-- [ ] Deployment workflow deploys to Railway with health check gate
+- [ ] Deployment workflow deploys to the host with health check gate
 - [ ] `SECURITY.md` accurately reflects actual controls (no aspirational claims)
 - [ ] Vendor risk register is populated with all third-party services
 - [ ] SOC 2 reports received from Stripe, Resend, Neon
