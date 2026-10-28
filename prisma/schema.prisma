@@ -2943,6 +2943,9 @@ model WorkerShift {
   date           DateTime
   hours          Float
   ratePenceAtTime BigInt
+  /** Unit the per-time rate applies to (HOUR | DAY | WEEK | JOB).
+   *  Defaults to HOUR for backwards compatibility with shifts recorded before this field existed. */
+  rateUnit       WorkerRateUnit @default(HOUR)
   note           String?
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt

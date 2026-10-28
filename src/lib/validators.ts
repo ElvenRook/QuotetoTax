@@ -608,6 +608,8 @@ export const workerAssessmentSchema = z.object({
 export const workerShiftCreateSchema = z.object({
   date: z.coerce.date(),
   hours: z.number().positive().max(24 * 7).safe(),
+  /** Basis for `ratePence`: per-hour, per-day, per-week or per-job. Defaults to HOUR. */
+  rateUnit: workerRateUnitSchema.nullable().optional(),
   ratePence: penceInt.min(0),
   jobId: z.string().trim().max(64).nullable().optional(),
   note: nullableText(500),

@@ -71,6 +71,8 @@ export interface WorkerShiftDto {
   date: string;
   hours: number;
   ratePenceAtTime: number;
+  /** Rate basis for this shift (HOUR is the default, so rows stay backwards compatible). */
+  rateUnit: WorkerRateUnitValue;
   note: string | null;
   paymentId: string | null;
 }
@@ -194,6 +196,7 @@ function serializeShift(
     date: row.date.toISOString(),
     hours: row.hours,
     ratePenceAtTime: Number(row.ratePenceAtTime),
+    rateUnit: row.rateUnit,
     note: row.note,
     paymentId: activeLink?.paymentId ?? null,
   };
@@ -423,6 +426,8 @@ export interface ShiftCreateInput {
   date: Date;
   hours: number;
   ratePence: number;
+  /** Explicitly the worker's default basis when unset. */
+  rateUnit?: WorkerRateUnitValue | null;
   jobId?: string | null;
   note?: string | null;
 }
@@ -446,6 +451,7 @@ export async function createWorkerShift(businessId: string, workerId: string, da
       date: data.date,
       hours: data.hours,
       ratePenceAtTime: BigInt(Math.round(data.ratePence)),
+      ...(data.rateUnit !== undefined ? { rateUnit: data.rateUnit ?? "HOUR" } : {}),
       note: data.note ?? null,
     },
     include: { paymentLinks: { include: { payment: { select: { status: true } } } } },
@@ -486,6 +492,11 @@ export async function updateWorkerShift(
     where: { id: shiftId, businessId },
     include: { paymentLinks: { include: { payment: { select: { status: true } } } } },
   });
+  // If the stored basis is unset, an omitted rateUnit means "leave it alone".
+  if (data.rateUnit !== undefined) {
+    const allowed = ["HOUR", "DAY", "WEEK", "JOB"];
+    if (!allowed.includes(data.rateUnit)) throw new ApiError("Unknown rate unit", 400);
+  }
   if (!existing) throw new ApiError("Shift not found", 404);
   const paid = existing.paymentLinks.some((l) => l.payment?.status === "PAID" || l.payment?.status === "APPROVED");
   if (paid) throw new ApiError("This shift is on an approved or paid run — it can no longer be edited", 409);
@@ -496,6 +507,7 @@ export async function updateWorkerShift(
     data: {
       ...(data.date !== undefined ? { date: data.date } : {}),
       ...(data.hours !== undefined ? { hours: data.hours } : {}),
+      ...(data.rateUnit !== undefined ? { rateUnit: data.rateUnit ?? "HOUR" } : {}),
       ...(data.ratePence !== undefined ? { ratePenceAtTime: BigInt(Math.round(data.ratePence)) } : {}),
       ...(data.jobId !== undefined ? { jobId: data.jobId } : {}),
       ...(data.note !== undefined ? { note: data.note } : {}),
