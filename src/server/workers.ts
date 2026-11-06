@@ -8,6 +8,7 @@ import {
   defaultCisBandFor,
   defaultRegimeFor,
   cisRateBandToBp,
+  shiftGrossPence,
   type CisRateBand,
   type WorkerPaymentStatus,
   type WorkerRegime,
@@ -183,6 +184,7 @@ function serializeShift(
     date: Date;
     hours: number;
     ratePenceAtTime: bigint;
+    rateUnit: WorkerRateUnitValue;
     note: string | null;
     paymentLinks?: { paymentId: string; payment?: { status: WorkerPaymentStatus } }[];
   },
@@ -493,7 +495,8 @@ export async function updateWorkerShift(
     include: { paymentLinks: { include: { payment: { select: { status: true } } } } },
   });
   // If the stored basis is unset, an omitted rateUnit means "leave it alone".
-  if (data.rateUnit !== undefined) {
+  // null explicitly resets to the HOUR default (see update below).
+  if (data.rateUnit !== undefined && data.rateUnit !== null) {
     const allowed = ["HOUR", "DAY", "WEEK", "JOB"];
     if (!allowed.includes(data.rateUnit)) throw new ApiError("Unknown rate unit", 400);
   }
@@ -590,7 +593,9 @@ export async function createWorkerPaymentRun(businessId: string, input: PaymentR
         for (const s of shifts) {
           const locked = s.paymentLinks.some((l) => l.payment?.status === "APPROVED" || l.payment?.status === "PAID");
           if (locked) throw new ApiError(`Shift ${s.id} is already on an approved or paid run`, 409);
-          shiftGross += Math.round(s.hours * Number(s.ratePenceAtTime));
+          // `hours` holds the quantity in the shift's rate unit (days for DAY,
+          // hours for HOUR), so qty × rate is unit-agnostic.
+          shiftGross += shiftGrossPence(s.hours, Number(s.ratePenceAtTime));
         }
       }
 
