@@ -21,6 +21,9 @@ import {
   CIS_BAND_LABELS,
   fmtDate,
   fmtPeriod,
+  rateUnitSuffix,
+  rateQuantityLabel,
+  rateQuantityAbbr,
   type WorkerDto,
   type WorkerShiftDto,
   type WorkerPaymentDto,
@@ -125,7 +128,7 @@ export function WorkerDetail({ workerId }: { workerId: string }) {
           ) : null}
           {worker.defaultRatePence != null ? (
             <span className="text-sm text-slate-600 dark:text-zinc-300">
-              {formatPenceAsGBP(worker.defaultRatePence)}/{worker.defaultRateUnit?.toLowerCase() ?? "hr"}
+              {formatPenceAsGBP(worker.defaultRatePence)}/{rateUnitSuffix(worker.defaultRateUnit)}
             </span>
           ) : null}
         </div>
@@ -227,16 +230,19 @@ function ShiftsCard({
   const [fieldErr, setFieldErr] = useState<FieldErrors | null>(null);
   const [date, setDate] = useState(() => toDateInput(new Date().toISOString()));
   const [hours, setHours] = useState("");
-  const [ratePence, setRatePence] = useState<number | null>(worker.defaultRatePence);
+  // Prefill the worker's default rate only when its unit matches the form's
+  // HOUR/DAY basis — a WEEK/JOB default is a different quantity, so start blank.
+  const [ratePence, setRatePence] = useState<number | null>(
+    worker.defaultRateUnit === "WEEK" || worker.defaultRateUnit === "JOB" ? null : worker.defaultRatePence,
+  );
   const [note, setNote] = useState("");
   const [jobId, setJobId] = useState("");
-  // Rate basis for the shift. Defaults to HOUR so nothing changes for
-  // hourly workers; DAY is offered to workers flagged as day-rate.
+  // Rate basis for the shift. The worker's default unit seeds the initial
+  // choice; the toggle is always available so any shift can be hourly or day-rate.
   type RateBasis = "HOUR" | "DAY";
   const rateUnits: RateBasis[] = ["HOUR", "DAY"];
-  const workerDayRate = worker.defaultRateUnit === "DAY";
   const initialRateBasis: RateBasis =
-    (workerDayRate ? "DAY" : "HOUR") as RateBasis; // cast keeps WEEK/JOB workers on HOUR
+    worker.defaultRateUnit === "DAY" ? "DAY" : "HOUR"; // WEEK/JOB defaults seed HOUR
   const [rateUnit, setRateUnit] = useState(initialRateBasis);
 
   function rateUnitLabel(basis: RateBasis): string {
@@ -259,7 +265,7 @@ function ShiftsCard({
       return;
     }
     if (!Number.isFinite(h) || h <= 0 || ratePence == null) {
-      toast.error(`Enter ${rateUnit === "DAY" ? "day days" : "hours"} and a rate for the shift.`);
+      toast.error(`Enter ${rateQuantityLabel(rateUnit).toLowerCase()} and a rate for the shift.`);
       return;
     }
     startTransition(async () => {
@@ -294,10 +300,10 @@ function ShiftsCard({
       toast.error("This shift is linked to a payment run — cancel the run first.");
       return;
     }
-    const basis = s.rateUnit === "DAY" ? "day" : "hour";
+    const basis = rateUnitSuffix(shift.rateUnit);
     void confirm({
       title: "Delete shift?",
-      message: `${fmtDate(shift.date)} · ${shift.hours} × £${formatPenceAsGBP(shift.ratePenceAtTime)}/${basis}`,
+      message: `${fmtDate(shift.date)} · ${shift.hours}${rateQuantityAbbr(shift.rateUnit)} × ${formatPenceAsGBP(shift.ratePenceAtTime)}/${basis}`,
       confirmLabel: "Delete shift",
       variant: "danger",
     }).then((ok) => {
@@ -329,14 +335,14 @@ function ShiftsCard({
         <Field label="Date" htmlFor="sh-date" required>
           <Input id="sh-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </Field>
-        <div className="sm:col-span-4 flex gap-2">
+        <div className="sm:col-span-4 flex gap-2" role="group" aria-label="Rate basis">
           {rateUnits.map((basis) => (
             <Button
               key={basis}
               type="button"
-              variant={rateUnit === basis ? "default" : "secondary"}
+              variant={rateUnit === basis ? "primary" : "secondary"}
               size="md"
-              disabled={!workerDayRate && basis !== initialRateBasis}
+              aria-pressed={rateUnit === basis}
               onClick={() => setRateUnit(basis)}
             >
               {rateUnitLabel(basis)}
@@ -344,7 +350,7 @@ function ShiftsCard({
           ))}
         </div>
         <Field
-          label={rateUnit === "DAY" ? "Day days" : "Hours"}
+          label={rateQuantityLabel(rateUnit)}
           htmlFor="sh-hours"
           required
           hint={`Rate per ${rateUnit.toLowerCase()}`}
@@ -399,7 +405,8 @@ function ShiftsCard({
             >
               <div className="min-w-0">
                 <div className="text-sm font-medium text-slate-900 dark:text-zinc-100">
-                  {fmtDate(s.date)} · {s.hours}h · {formatPenceAsGBP(s.ratePenceAtTime)}/hr
+                  {fmtDate(s.date)} · {s.hours}
+                  {rateQuantityAbbr(s.rateUnit)} · {formatPenceAsGBP(s.ratePenceAtTime)}/{rateUnitSuffix(s.rateUnit)}
                 </div>
                 <div className="flex flex-wrap gap-x-2 text-sm text-slate-500 dark:text-zinc-400">
                   {s.jobId ? (

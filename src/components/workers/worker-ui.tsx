@@ -41,8 +41,55 @@ export interface WorkerShiftDto {
   date: string;
   hours: number;
   ratePenceAtTime: number;
+  /** Unit the rate applies to — `hours` holds the quantity in this unit (e.g. days for DAY). */
+  rateUnit: WorkerRateUnitValue;
   note: string | null;
   paymentId: string | null;
+}
+
+/** Mirrors the Prisma `WorkerRateUnit` enum. */
+export type WorkerRateUnitValue = "HOUR" | "DAY" | "WEEK" | "JOB";
+
+/** Short suffix for rate displays, e.g. `£150.00/day`. */
+export function rateUnitSuffix(unit: string | null | undefined): "hr" | "day" | "week" | "job" {
+  switch (unit) {
+    case "DAY":
+      return "day";
+    case "WEEK":
+      return "week";
+    case "JOB":
+      return "job";
+    default:
+      return "hr";
+  }
+}
+
+/** Quantity noun for a rate unit, e.g. "Days" (the shift form's field label). */
+export function rateQuantityLabel(unit: string | null | undefined): string {
+  switch (unit) {
+    case "DAY":
+      return "Days";
+    case "WEEK":
+      return "Weeks";
+    case "JOB":
+      return "Jobs";
+    default:
+      return "Hours";
+  }
+}
+
+/** Short quantity abbreviation for shift rows, e.g. `2d`, `7.5h`. */
+export function rateQuantityAbbr(unit: string | null | undefined): "h" | "d" | "w" | "job" {
+  switch (unit) {
+    case "DAY":
+      return "d";
+    case "WEEK":
+      return "w";
+    case "JOB":
+      return "job";
+    default:
+      return "h";
+  }
 }
 
 export interface WorkerPaymentDto {

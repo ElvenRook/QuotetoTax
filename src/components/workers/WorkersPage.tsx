@@ -17,6 +17,8 @@ import {
   WorkerStatusChip,
   PaymentStatusChip,
   fmtPeriod,
+  rateUnitSuffix,
+  rateQuantityLabel,
   type WorkerDto,
   type WorkerShiftDto,
   type WorkerPaymentDto,
@@ -137,9 +139,7 @@ export function WorkersPage() {
                 {w.defaultRatePence != null ? (
                   <span className="text-sm text-slate-600 dark:text-zinc-300">
                     {formatPenceAsGBP(w.defaultRatePence)}
-                    <span className="text-slate-500 dark:text-zinc-400">
-                      /{w.defaultRateUnit === "DAY" ? "day" : w.defaultRateUnit === "WEEK" ? "week" : w.defaultRateUnit === "JOB" ? "job" : "hr"}
-                    </span>
+                    <span className="text-slate-500 dark:text-zinc-400">/{rateUnitSuffix(w.defaultRateUnit)}</span>
                   </span>
                 ) : null}
                 <WorkerStatusChip status={w.status} />
@@ -386,7 +386,7 @@ function PaymentRunSection({ workers, onChanged }: { workers: WorkerDto[]; onCha
                       </label>
                       {line ? (
                         <div className="mt-3 grid grid-cols-1 gap-3 pl-8 sm:grid-cols-3">
-                          <Field label="Hours" htmlFor={`hours-${w.id}`} optional>
+                          <Field label={rateQuantityLabel(w.defaultRateUnit)} htmlFor={`hours-${w.id}`} optional>
                             <Input
                               id={`hours-${w.id}`}
                               type="number"
@@ -399,7 +399,11 @@ function PaymentRunSection({ workers, onChanged }: { workers: WorkerDto[]; onCha
                               placeholder={shifts.length > 0 ? `${line.hours || "auto"} (from shifts)` : "0"}
                             />
                           </Field>
-                          <Field label="Rate" htmlFor={`rate-${w.id}`} optional>
+                          <Field
+                            label={`Rate / ${rateUnitSuffix(w.defaultRateUnit)}`}
+                            htmlFor={`rate-${w.id}`}
+                            optional
+                          >
                             <MoneyInput
                               id={`rate-${w.id}`}
                               valuePence={line.ratePence}
