@@ -98,7 +98,14 @@
     "vitest": "^4.1.12"
   },
   "overrides": {
-    "deepmerge-ts": "^8.0.1"
+    "deepmerge-ts": "^8.0.1",
+    "postcss-selector-parser": "^6.1.5",
+    "readdir-glob": {
+      "minimatch": "^11.0.1"
+    },
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^11.0.1"
+    }
   },
   "allowScripts": {
     "prisma": true,
