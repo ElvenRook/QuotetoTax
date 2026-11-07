@@ -17,6 +17,10 @@ on:
 
 permissions:
   contents: read
+  # gitleaks-action lists the PR's commits on pull_request events; without
+  # this the API returns 403 "Resource not accessible by integration" and
+  # every PR scan fails (push events don't call it, so main stayed green).
+  pull-requests: read
 
 jobs:
   secrets:

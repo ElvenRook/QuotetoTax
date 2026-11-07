@@ -61,6 +61,15 @@ jobs:
           # LLM_API_BASE repo variable if the provider ever changes.
           LLM_API_BASE: ${{ vars.LLM_API_BASE || 'https://ollama.com/v1' }}
         run: |
+          # Dependabot-triggered pull_request runs receive no repo secrets,
+          # so STRIX_LLM/LLM_API_KEY arrive empty and strix exits 1. A
+          # diff-scoped scan of a version bump is only package-lock churn
+          # anyway — skip green instead of failing; the weekly deep scan
+          # covers the codebase.
+          if [ -z "$STRIX_LLM" ] || [ -z "$LLM_API_KEY" ]; then
+            echo "LLM credentials unavailable (Dependabot-triggered run) — skipping scan."
+            exit 0
+          fi
           MODE="${{ github.event_name == 'pull_request' && 'quick' || (inputs.scan_mode || 'deep') }}"
           BUDGET="${{ github.event_name == 'pull_request' && '5' || '25' }}"
           strix -n -t ./ \
