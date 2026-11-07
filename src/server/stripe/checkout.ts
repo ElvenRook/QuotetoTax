@@ -108,9 +108,10 @@ export async function createCheckoutSession(
     // Do NOT pass payment_method_types for card/BACS — omitting enables
     // dynamic payment methods where Stripe auto-selects the best options.
     // The only exception is bank_transfer which needs customer_balance for
-    // Stripe virtual accounts.
+    // Stripe virtual accounts (SDK v23 removed payment_method_types from
+    // Checkout params; allowed_payment_method_types is its replacement).
     ...(paymentMethod === "bank_transfer"
-      ? { payment_method_types: ["customer_balance"] }
+      ? { allowed_payment_method_types: ["customer_balance"] }
       : {}),
     line_items: [
       {
