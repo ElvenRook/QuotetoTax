@@ -34,7 +34,7 @@ small second VPS later) — never from the production server.
 | Where | What |
 |---|---|
 | `ops/.env` | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `OPS_APP_URL`, `INCIDENT_WEBHOOK_SECRET`, `OPS_READONLY_DATABASE_URL`, backup thresholds |
-| Control machine | Local Ollama (`qwen3:8b`) provides the model — no key is exported into agent processes; agents never see `DATABASE_URL` or other app secrets |
+| Control machine | Local Ollama (`gpt-oss:20b`) provides the model — no key is exported into agent processes; agents never see `DATABASE_URL` or other app secrets |
 | Future VPS | SSH key whose `authorized_keys` entry is forced through `ops/ssh/ops-read-only.sh` (allowlist: `docker ps`, bounded `docker logs`, `df`, `free`, `uptime`, `systemctl status` for fail2ban/ssh) |
 | Future VPS DB | `ops_readonly` role (created via `ops/sql/create-readonly-role.sql`) — SELECT on `AuditEvent`, `User`, `Session`, `EmailRecord` only; `default_transaction_read_only = on` |
 
@@ -45,16 +45,20 @@ Task Scheduler / systemd timer
   → ops/bin/run-agent.sh <agent> "<prompt>"
       → refuses if ops/logs/STOPPED exists (kill switch)
       → NO app env is exported — agents never see DATABASE_URL or app secrets
-      → timeout 900 opencode2 run --agent <agent> --auto --standalone --model ollama/qwen3:8b
+      → timeout 900 opencode2 run --agent <agent> --auto --standalone --model ollama/gpt-oss:20b
       → logs to ops/logs/<agent>-<date>.log
       → appends to ops/logs/audit.log
 ```
 
 Model choice lives in each agent's frontmatter (`model:`) plus an explicit
 `--model` in `run-agent.sh`. The fleet runs on a **local Ollama model**
-(`qwen3:8b`, ~5 GB, native tool calling) — no API key, no expiry, no cloud
-dependency. The `ollama` provider is registered in the **global** opencode
-config (`~/.config/opencode/opencode.json`, `toolcall: true`) — project-level
+(`gpt-oss:20b`, native tool calling) — no API key, no expiry, no cloud
+dependency. **Doc-vs-code drift note:** this file used to say `qwen3:8b`
+everywhere; the code moved first — `ops/bin/run-agent.sh` and all five
+`.opencode/agents/ops-*.md` frontmatters pin `ollama/gpt-oss:20b`, so the
+docs were corrected to match (code is the truth; keep them in sync). The
+`ollama` provider is registered in the **global** opencode config
+(`~/.config/opencode/opencode.json`, `toolcall: true`) — project-level
 `provider` blocks are not picked up by the CLI. Ollama must be running
 (tray app, starts with login).
 
@@ -96,9 +100,9 @@ Linux (future control box): recreate as systemd timers calling the same
 ## Setup on a new control machine
 
 1. Clone the repo; install Git + Node 20+ + opencode CLI
-2. Install Ollama, pull `qwen3:8b`, and register the `ollama` provider in the
+2. Install Ollama, pull `gpt-oss:20b`, and register the `ollama` provider in the
    **global** `~/.config/opencode/opencode.json` (`baseURL`
-   `http://localhost:11434/v1`, model `qwen3:8b` with `"toolcall": true`) —
+   `http://localhost:11434/v1`, model `gpt-oss:20b` with `"toolcall": true`) —
    see "How a run works" above
 3. `cp ops/.env.example ops/.env` and fill in (Telegram bot via @BotFather)
 4. Create the read-only DB role: `& "C:\Program Files\PostgreSQL\17\bin\psql.exe" "$DATABASE_URL" -f ops/sql/create-readonly-role.sql`
