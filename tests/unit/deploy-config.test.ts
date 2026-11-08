@@ -45,4 +45,21 @@ describe("local-only deploy config", () => {
     const example = readFileSync(path.join(root, ".env.example"), "utf-8");
     expect(example).toContain("DATABASE_URL_DIRECT");
   });
+
+  it("paused-until-deploy state stays remembered (runbook §6 + deploy:reenable script)", () => {
+    // The ops-fleet pause (STOPPED marker, gitignored) and the strix.yml
+    // disable (GitHub API state only) are both invisible in a fresh clone.
+    // This test is the CI-side tripwire: if the runbook section or the
+    // one-shot re-enable script disappears, the deploy-time memory is gone.
+    const runbook = readFileSync(path.join(root, "docs/production-runbook.md"), "utf-8");
+    expect(runbook).toMatch(/^## 6\. Paused until deploy — re-enable checklist$/m);
+    expect(runbook).toContain("npm run deploy:reenable");
+    expect(runbook).toContain("gh workflow enable strix.yml");
+
+    expect(existsSync(path.join(root, "scripts/deploy-reenable.ts"))).toBe(true);
+    const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf-8")) as {
+      scripts?: Record<string, string>;
+    };
+    expect(pkg.scripts?.["deploy:reenable"]).toBe("tsx scripts/deploy-reenable.ts");
+  });
 });

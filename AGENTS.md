@@ -33,6 +33,7 @@
 | Security SAST | `npm run security:sast` |
 | Security signature verification | `npm run security:sigs` |
 | Pentest (local, live app) | see `docs/playbook/pentest-strix.md` (backup first; Ollama model, $0) |
+| Deploy-time re-enable (paused ops fleet + Strix) | `npm run deploy:reenable` — see `docs/production-runbook.md` §6 |
 
 **Recommended order:** `lint → typecheck → test → audit → build` (add `node scripts/ratios.cjs` whenever a colour token, tint or `text-slate-*`/`text-zinc-*` pairing is touched)
 

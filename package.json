@@ -34,7 +34,8 @@
     "security:secrets": "gitleaks detect --no-banner --redact",
     "security:sast": "semgrep scan --config=auto src/ --error --quiet",
     "security:sigs": "npm audit signatures",
-    "security:full": "npm audit && npm run security:secrets && npm run security:sast && npm run security:sigs"
+    "security:full": "npm audit && npm run security:secrets && npm run security:sast && npm run security:sigs",
+    "deploy:reenable": "tsx scripts/deploy-reenable.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

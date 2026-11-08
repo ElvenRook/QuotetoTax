@@ -147,3 +147,47 @@ DDoS specifics: `docs/playbook/ddos.md`. Alerting: `docs/playbook/alerting.md`.
 | Monthly | `npm run restore:drill`; review `npm run audit` / `npm run security:sigs` |
 | Quarterly | Dependency + base-image updates; restore-drill from the off-host copy |
 | On change | Re-run the local gates: `lint · typecheck · test · build` (CI runs these on push) |
+
+---
+
+## 6. Paused until deploy — re-enable checklist
+
+Two safety mechanisms are **deliberately paused** on the dev machine until the
+production deploy. Both pauses are invisible in a fresh clone (the STOPPED
+marker is gitignored; a disabled GitHub workflow lives only in GitHub's API), so
+this section — and the script it points to — is the memory. **Nothing else in
+the repo remembers; do not delete this section.**
+
+| Paused thing | How it is paused | Visible from a clone? |
+|---|---|---|
+| Ops agent fleet (watchdog, security-sentinel, backup-verifier, maintenance-steward) | `ops/logs/STOPPED` marker set **and** all four `QTT-Ops-*` scheduled tasks deleted (`bash ops/bin/disable-agents.sh`) | No — machine-local state only |
+| `strix.yml` (AI pentest workflow) | `gh workflow disable strix.yml` — GitHub shows state `disabled_manually` | No — GitHub API state only |
+
+### Re-enable at deploy time (one shot)
+
+```bash
+npm run deploy:reenable
+```
+
+`scripts/deploy-reenable.ts` runs `ops/bin/enable-agents.sh` (removes the
+marker, reinstalls the four timers), runs `gh workflow enable strix.yml`, then
+**verifies both by re-reading system state** — it exits non-zero if any task or
+the workflow did not actually come back. It also warns when local Ollama is not
+listening on `:11434`, because the fleet fails every run without it
+(`ConnectionRefused`; agents run `ollama/gpt-oss:20b` locally — see the model
+drift note in `docs/ops/agents.md`).
+
+### Manual equivalents / status check
+
+```bash
+bash ops/bin/enable-agents.sh      # fleet: marker + timers
+gh workflow enable strix.yml       # Strix workflow
+npx tsx scripts/deploy-reenable.ts --status   # report-only, never changes anything
+```
+
+Checklist before flipping the switch:
+
+1. `npm run deploy:reenable` → exit 0 (all verifications pass).
+2. Ollama running locally (`npx tsx scripts/deploy-reenable.ts --status`
+   shows `Ollama :11434: up`) — otherwise every agent run fails until started.
+3. Confirm `strix.yml` runs again: `gh workflow list --all --json name,path,state`.
