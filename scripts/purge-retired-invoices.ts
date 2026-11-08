@@ -1,4 +1,5 @@
-import { PrismaClient } from "@prisma/client";
+import "dotenv/config";
+import { createPrismaClient } from "@/server/prisma-client";
 import { purgeRetiredInvoiceData } from "../src/server/invoices";
 import { purgeRetiredQuoteData } from "../src/server/quotations";
 import { purgeAiGenerationPrompts } from "../src/server/ai/service";
@@ -27,7 +28,7 @@ import { purgeAiGenerationPrompts } from "../src/server/ai/service";
  * Idempotent: re-running is a no-op for already-retired rows. Runs against
  * whatever DATABASE_URL points at — back up first (`npm run db:backup`).
  */
-const db = new PrismaClient();
+const db = createPrismaClient();
 
 const DRY_RUN = process.argv.includes("--dry-run");
 

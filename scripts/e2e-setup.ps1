@@ -47,7 +47,8 @@ if ($env:DATABASE_URL.Contains("-pooler.")) {
   $env:DATABASE_URL = $env:DATABASE_URL.Replace("-pooler.", ".")
 }
 
-# D-02: datasource directUrl — point it at the same direct URL we just ensured.
+# Non-Prisma consumers (pg-boss in src/server/queue.ts) read
+# DATABASE_URL_DIRECT directly — point it at the same direct URL.
 $env:DATABASE_URL_DIRECT = $env:DATABASE_URL
 
 # Force-refresh the owner password hash to the documented seed constant so
@@ -57,6 +58,10 @@ $env:DATABASE_URL_DIRECT = $env:DATABASE_URL
 $env:SEED_FORCE_PASSWORD = "1"
 
 # Push schema without --force-reset (shared DB may hold real data).
+# Prisma 7: no implicit `prisma generate` anymore — generate explicitly first.
+npx prisma generate
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
 npx prisma db push
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

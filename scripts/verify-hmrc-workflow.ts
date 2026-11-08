@@ -13,11 +13,12 @@
  * the seed summary it prints). This script reads directly from the DB using
  * the same Prisma client and aggregation engine as the app.
  */
-import { PrismaClient } from "@prisma/client";
+import "dotenv/config";
+import { createPrismaClient } from "@/server/prisma-client";
 import { buildQuarterSummary, buildYearToDateSummary } from "../src/lib/calc/quarterly";
 import { exportCsv } from "../src/lib/export/csv-export";
 
-const db = new PrismaClient();
+const db = createPrismaClient();
 const SEED_EMAIL = "owner@example.com";
 const TAX_YEAR = 2026;
 

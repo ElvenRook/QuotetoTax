@@ -70,10 +70,11 @@ async function expectNoSeriousViolations(page: Page, theme: Theme) {
  *  token row straight from the shared DB instead. Strips the pooled host the
  *  same way playwright.config.ts does for the webServer env. */
 async function newestPortalToken(email: string): Promise<string> {
-  const { PrismaClient } = await import("@prisma/client");
-  // undefined → falls back to the DATABASE_URL env var (dotenv-loaded).
+  const { createPrismaClient } = await import("../../src/server/prisma-client");
+  // undefined → createPrismaClient falls back to the DATABASE_URL env var
+  // (dotenv-loaded by playwright.config.ts).
   const url = process.env.DATABASE_URL?.replace("-pooler.", ".");
-  const db = new PrismaClient({ datasourceUrl: url });
+  const db = createPrismaClient(url);
   try {
     const row = await db.clientPortalToken.findFirst({
       where: { email },

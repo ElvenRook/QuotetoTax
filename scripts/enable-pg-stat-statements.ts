@@ -8,11 +8,12 @@
  * restarts (including Neon scale-to-zero), so re-run the measurement
  * window after a suspend if the numbers look suspiciously empty.
  */
-import { PrismaClient } from "@prisma/client";
+import "dotenv/config";
+import { createPrismaClient } from "@/server/prisma-client";
 
 async function main() {
   process.env.DATABASE_URL = process.env.DATABASE_URL_DIRECT || process.env.DATABASE_URL;
-  const db = new PrismaClient();
+  const db = createPrismaClient();
   try {
     await db.$executeRawUnsafe("CREATE EXTENSION IF NOT EXISTS pg_stat_statements");
     const rows = await db.$queryRaw<{ name: string }[]>`

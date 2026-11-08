@@ -1,4 +1,5 @@
-import { PrismaClient } from "@prisma/client";
+import "dotenv/config";
+import { createPrismaClient } from "@/server/prisma-client";
 
 // Inline quarter definitions to avoid importing from src (this is a script).
 function quarterDefinitions(taxYear: number) {
@@ -24,7 +25,7 @@ function quarterDefinitions(taxYear: number) {
  *  - Business settings with realistic UK defaults
  */
 
-const db = new PrismaClient();
+const db = createPrismaClient();
 
 const SEED_EMAIL = "owner@example.com";
 

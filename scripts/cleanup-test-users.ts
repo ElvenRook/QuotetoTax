@@ -2,9 +2,10 @@
 // Deletes ONLY the user-confirmed no-data test accounts: user + account +
 // session + verification rows. Never touches protected accounts, never
 // deletes business/quote/invoice data (safety re-check aborts if any exists).
-import { PrismaClient } from "@prisma/client";
+import "dotenv/config";
+import { createPrismaClient } from "@/server/prisma-client";
 
-const db = new PrismaClient();
+const db = createPrismaClient();
 
 // User-confirmed final list (2026-09-23): the 5 candidates with zero
 // business/quote/invoice data. KEPT: contacttonywest@pm.me (has business),

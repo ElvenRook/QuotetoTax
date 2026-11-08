@@ -66,8 +66,8 @@ export default defineConfig({
     timeout: 180_000,
     env: {
       DATABASE_URL: databaseUrl,
-      // D-02: datasource directUrl — same stripped URL so any migrate/db-push
-      // path inside the e2e server never hits the pooler.
+      // Non-Prisma consumers (pg-boss) read DATABASE_URL_DIRECT directly —
+      // same stripped URL so they never hit the pooler either.
       DATABASE_URL_DIRECT: databaseUrl,
       BETTER_AUTH_SECRET: authSecret,
       APP_URL: BASE_URL,

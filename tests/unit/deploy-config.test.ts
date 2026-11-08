@@ -30,9 +30,15 @@ describe("local-only deploy config", () => {
     }
   });
 
-  it("prisma/schema.prisma declares directUrl = env(\"DATABASE_URL_DIRECT\")", () => {
+  it("Prisma 7: connection URL lives in prisma.config.ts, not schema.prisma", () => {
     const schema = readFileSync(path.join(root, "prisma/schema.prisma"), "utf-8");
-    expect(schema).toMatch(/directUrl\s*=\s*env\("DATABASE_URL_DIRECT"\)/);
+    // v7 rejects `url`/`directUrl` in schema files with P1012 — `prisma
+    // generate` fails outright, so neither may appear (D-02 directUrl was
+    // removed platform-wide; the single URL comes from env DATABASE_URL).
+    expect(schema).not.toMatch(/\burl\s*=\s*env\(/);
+    expect(schema).not.toMatch(/directUrl/);
+    const config = readFileSync(path.join(root, "prisma.config.ts"), "utf-8");
+    expect(config).toMatch(/env\("DATABASE_URL"\)/);
   });
 
   it(".env.example documents DATABASE_URL_DIRECT", () => {

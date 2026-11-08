@@ -1,4 +1,5 @@
-import { PrismaClient } from "@prisma/client";
+import "dotenv/config";
+import { createPrismaClient } from "@/server/prisma-client";
 
 /**
  * Backfill Team.memberCount for all teams.
@@ -9,7 +10,7 @@ import { PrismaClient } from "@prisma/client";
  * Idempotent — recounts from actual TeamMember rows every time.
  * Runs against whatever DATABASE_URL points at — back up first.
  */
-const db = new PrismaClient();
+const db = createPrismaClient();
 
 const DRY_RUN = process.argv.includes("--dry-run");
 

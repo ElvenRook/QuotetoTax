@@ -13,10 +13,11 @@
  *     (at least 3 of: uppercase, lowercase, digits, special chars)
  */
 
-import { PrismaClient } from "@prisma/client";
+import "dotenv/config";
+import { createPrismaClient } from "@/server/prisma-client";
 import { hashPassword } from "better-auth/crypto";
 
-const db = new PrismaClient();
+const db = createPrismaClient();
 
 async function main() {
   const [, , email, newPassword] = process.argv;

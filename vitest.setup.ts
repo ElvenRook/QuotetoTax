@@ -2,10 +2,11 @@ import "@testing-library/jest-dom/vitest";
 import { vi } from "vitest";
 import { type ReactNode } from "react";
 
-// D-02: the Prisma datasource declares directUrl = env("DATABASE_URL_DIRECT").
-// Derive it from DATABASE_URL when only the pooled URL is present so schema-
-// loading commands (db push in DB-backed suites) never fail P1012. dotenv is
-// not loaded by vitest itself; CI sets DATABASE_URL in the job env.
+// Keep DATABASE_URL_DIRECT in sync for non-Prisma consumers (pg-boss in
+// src/server/queue.ts reads it directly; Prisma 7 itself only uses
+// DATABASE_URL via prisma.config.ts). Derive it from DATABASE_URL when only
+// the pooled URL is present so those consumers never hit the pooler. dotenv
+// is not loaded by vitest itself; CI sets DATABASE_URL in the job env.
 if (process.env.DATABASE_URL && !process.env.DATABASE_URL_DIRECT) {
   process.env.DATABASE_URL_DIRECT = process.env.DATABASE_URL.replace("-pooler.", ".");
 }

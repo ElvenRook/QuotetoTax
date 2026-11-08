@@ -9,6 +9,7 @@
  * This script marks overdue invoices and schedules reminder follow-ups.
  * It does NOT send emails — use the cron endpoint for that.
  */
+import "dotenv/config";
 import { sweepOverdueAll } from "../src/server/sweep-logic";
 
 async function main() {

@@ -1,6 +1,7 @@
-import { PrismaClient } from "@prisma/client";
+import "dotenv/config";
+import { createPrismaClient } from "@/server/prisma-client";
 
-const db = new PrismaClient();
+const db = createPrismaClient();
 
 async function main() {
   const users = await db.user.findMany({ take: 3, select: { id: true, email: true, name: true } });

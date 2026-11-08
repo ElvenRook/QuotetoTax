@@ -8,10 +8,10 @@
  * Both sweepOverdue and sweepReminders are idempotent — safe to run
  * multiple times without side effects.
  */
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "@/server/prisma-client";
 import { parseReminderConfig } from "@/lib/reminder-config";
 
-const db = new PrismaClient();
+const db = createPrismaClient();
 
 const SWEEP_OVERDUE_MIN_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
 const lastSweepOverdue = new Map<string, number>();

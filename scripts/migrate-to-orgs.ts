@@ -1,6 +1,7 @@
-import { PrismaClient } from "@prisma/client";
+import "dotenv/config";
+import { createPrismaClient } from "@/server/prisma-client";
 
-const db = new PrismaClient();
+const db = createPrismaClient();
 
 /**
  * Migration script: convert single-owner Business model to

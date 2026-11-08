@@ -1,4 +1,5 @@
-import { PrismaClient } from "@prisma/client";
+import "dotenv/config";
+import { createPrismaClient } from "@/server/prisma-client";
 import { billToSnapshot } from "../src/server/invoices";
 
 /**
@@ -20,7 +21,7 @@ import { billToSnapshot } from "../src/server/invoices";
  * no-op and a partial failure can simply be re-run. Runs against whatever
  * DATABASE_URL points at — back up first (`npm run db:backup`).
  */
-const db = new PrismaClient();
+const db = createPrismaClient();
 
 const DRY_RUN = process.argv.includes("--dry-run");
 

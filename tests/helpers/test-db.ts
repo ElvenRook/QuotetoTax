@@ -55,8 +55,9 @@ export function createPgTestDb(label: string): PgTestDb {
   }
   url.searchParams.set("schema", schema);
   process.env.DATABASE_URL = url.toString();
-  // D-02: keep directUrl in lockstep so db push (which uses directUrl when
-  // declared) targets the same throwaway schema on the direct endpoint.
+  // Kept for code that reads DATABASE_URL_DIRECT directly (e.g. queue.ts);
+  // Prisma 7 no longer has a directUrl concept — migrate/db push read the
+  // single datasource URL from prisma.config.ts (env DATABASE_URL).
   process.env.DATABASE_URL_DIRECT = url.toString();
 
   // assertEnvOk() throws at import of src/server/auth.ts when missing — CI
@@ -71,7 +72,7 @@ export function createPgTestDb(label: string): PgTestDb {
       // Fresh schema every run — also clears leftovers from a crashed run
       // that reused this pid. Only ever touches our own qtt_t_* prefix.
       execSql(`DROP SCHEMA IF EXISTS "${schema}" CASCADE;`);
-      execSync("npx prisma db push --skip-generate --accept-data-loss", {
+      execSync("npx prisma db push --accept-data-loss", {
         cwd: process.cwd(),
         env: process.env,
         stdio: "pipe",
@@ -88,7 +89,7 @@ export function createPgTestDb(label: string): PgTestDb {
 }
 
 function execSql(sql: string): void {
-  execSync("npx prisma db execute --schema prisma/schema.prisma --stdin", {
+  execSync("npx prisma db execute --stdin", {
     cwd: process.cwd(),
     env: process.env,
     input: sql,

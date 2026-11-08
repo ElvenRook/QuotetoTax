@@ -1,4 +1,5 @@
-import { PrismaClient } from "@prisma/client";
+import "dotenv/config";
+import { createPrismaClient } from "@/server/prisma-client";
 import { hashPassword } from "better-auth/crypto";
 
 /**
@@ -10,7 +11,7 @@ import { hashPassword } from "better-auth/crypto";
  * plus a demo business + settings, matching the login documented in README.
  * Also seeds the 16 HMRC expense categories for MTD bridging (idempotent).
  */
-const db = new PrismaClient();
+const db = createPrismaClient();
 
 const SEED_EMAIL = "owner@example.com";
 const SEED_PASSWORD = "Passw0rd!2026";

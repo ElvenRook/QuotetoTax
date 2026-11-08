@@ -56,8 +56,11 @@ The Coolify instance itself is patched within 14 days of release. Evidence
 for CE: Dependabot merge history + weekly `npm run security:full` runs.
 
 **Environment:** set `APP_URL` to the canonical public origin, a strong
-`BETTER_AUTH_SECRET` (≥32 chars), `DATABASE_URL` (+ `DATABASE_URL_DIRECT`),
-`EMAIL_*` for password reset, and optionally Turnstile / Sentry. Never commit
+`BETTER_AUTH_SECRET` (≥32 chars), `DATABASE_URL` (the single Prisma 7 URL —
+`prisma.config.ts` reads it for migrate; point it at the **non-`-pooler`**
+host when running migrations, since there is no `directUrl` anymore — plus
+`DATABASE_URL_DIRECT` for pg-boss), `EMAIL_*` for password reset, and
+optionally Turnstile / Sentry. Never commit
 `.env`; inject via the Coolify panel (env vars are stored there, not in the
 repo).
 
