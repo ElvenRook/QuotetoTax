@@ -62,6 +62,13 @@ dashboard-response.txt
 cookie.txt
 test-ids.txt
 
+# local debug/diagnostic scripts (never linted, never committed)
+/scratch/
+/diag*.mjs
+/conn.mjs
+/db-verify-worker-shift.mjs
+/pg_dump.exe
+
 # env files and secrets (never commit real credentials)
 .env
 .env.*

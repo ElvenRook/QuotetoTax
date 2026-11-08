@@ -85,6 +85,12 @@ const eslintConfig = defineConfig([
     "qa-*.cjs",
     "qa-*.mjs",
     "dbg-*.mjs",
+    // Local-only debug/scratch files (untracked; gitignored — never app code):
+    "scratch/**",
+    "diag*.mjs",
+    "conn.mjs",
+    "db-verify-worker-shift.mjs",
+    "test-*.mjs",
   ]),
 ]);
 
