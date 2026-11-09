@@ -191,3 +191,77 @@ Checklist before flipping the switch:
 2. Ollama running locally (`npx tsx scripts/deploy-reenable.ts --status`
    shows `Ollama :11434: up`) — otherwise every agent run fails until started.
 3. Confirm `strix.yml` runs again: `gh workflow list --all --json name,path,state`.
+
+---
+
+## 7. Pre-deploy security checklist
+
+Everything here must be true before the app serves real customers.
+Companion doc: `SECURITY.md` (layer status + known gaps). This section is the
+*operational* checklist — the boxes to tick at go-live, not the architecture.
+
+### Transport & identity
+
+- [ ] HTTPS-only in production; HSTS header active (it is prod-gated in
+      `src/lib/security-headers.ts` — confirm the header appears on a real
+      prod response).
+- [ ] `APP_URL` set to the canonical production URL (it feeds `trustedOrigins`,
+      Stripe return URLs, share links and password-reset emails).
+- [ ] Turnstile **enabled with real prod keys** — `NEXT_PUBLIC_TURNSTILE_SITE_KEY`
+      + `TURNSTILE_SECRET_KEY` are currently optional; without them sign-in /
+      sign-up / forgot-password / portal magic-link run unchallenged.
+- [ ] Decide `REQUIRE_2FA` posture for production (grace period is 7 days per
+      account when set to `"true"`).
+- [ ] Session policy unchanged from defaults unless deliberate:
+      `SESSION_IDLE_TIMEOUT` (2 h) / `SESSION_MAX_AGE` (12 h).
+
+### Secrets & environment
+
+- [ ] Prod `.env` audited against `.env.example` — no dev/staging values left;
+      required vars present (`BETTER_AUTH_SECRET`, `DATABASE_URL`, `EMAIL_*`,
+      `CRON_SECRET`, `STRIPE_*` if payments ship).
+- [ ] `BETTER_AUTH_SECRET` is a fresh 32-byte base64url value — **not** the dev
+      one. Rotation plan understood (AGENTS.md "Auth Gotcha": ends all sessions
+      **and** breaks OAuth/integration ciphertext — re-encrypt or re-connect).
+- [ ] Webhook secrets set and distinct (`WEBHOOK_SECRET` /
+      `RESEND_WEBHOOK_SECRET`) so email-status webhooks reject unsigned posts.
+- [ ] `npm run security:full` green on the release commit (audit + gitleaks +
+      semgrep + signature verification).
+
+### Host hardening (host-agnostic — applies whichever edge option wins)
+
+- [ ] Firewall default-deny (only 22/80/443 open); SSH key-only, password
+      auth off; fail2ban or equivalent active; unattended security updates on.
+- [ ] App runs as a non-root user behind Coolify/Caddy; health endpoint
+      (`/api/health`) monitored externally (HetrixTools already configured).
+- [ ] **Single app instance** — the rate limiter and behavioural guard are
+      in-memory (SECURITY.md gap 5); scaling out requires the documented
+      Redis/KV port first.
+- [ ] Time sync, OS patching cadence set (Cyber Essentials overlap:
+      `docs/cyber-essentials-readiness.md`).
+
+### Backups & recovery
+
+- [ ] `npm run db:backup` + `files:backup` running on schedule **with an
+      off-host copy** (a backup on the same dying host is not a backup).
+- [ ] `npm run restore:drill` passed against the production-era dump —
+      a backup you have never restored is a hypothesis.
+- [ ] Incident runbook reviewed (`SECURITY.md` incident section): secret
+      locations, rotation steps, rollback procedure.
+
+### Edge / DDoS — **OPEN DECISION (parked)**
+
+Cloudflare-free vs bare-host is deliberately undecided (owner decision at DNS
+cutover). Both variants are documented in `docs/playbook/ddos.md`; when
+deciding, also reconcile the **contradiction between `ddos.md`** ("edge rate
+limiting included on the free plan") **and `SECURITY.md` gap 2** ("edge rules
+paywalled") against Cloudflare's current pricing — only one is right.
+Whatever is chosen: [ ] origin IP exposure and volumetric-flood response are
+the two properties being traded.
+
+### Re-verify at go-live
+
+- [ ] `npm run deploy:reenable` (§6) — ops fleet + Strix back on.
+- [ ] CI green on the release commit; production dependency audit clean.
+- [ ] Sign-in, password reset, 2FA, and webhook receipt exercised manually
+      against the prod URL (`docs/playbook` drills).
