@@ -11,6 +11,8 @@ import { getIntegrationConfig } from "@/server/integrations";
 
 const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 16;
+/** GCM authentication-tag length in bytes — pinned on both cipher and decipher. */
+const AUTH_TAG_LENGTH = 16;
 
 /**
  * Derive a 256-bit encryption key from the BETTER_AUTH_SECRET.
@@ -26,7 +28,11 @@ function deriveKey(): Buffer {
 export function encrypt(plaintext: string): string {
   const key = deriveKey();
   const iv = randomBytes(IV_LENGTH);
-  const cipher = createCipheriv(ALGORITHM, key, iv);
+  // authTagLength is explicit (semgrep gcm-no-tag-length): Node's default is
+  // 16 bytes for AES-GCM, so this is byte-identical to the historical format —
+  // stored `iv:tag:ciphertext` rows decrypt unchanged — it just stops relying
+  // on the implicit default for an authentication-critical parameter.
+  const cipher = createCipheriv(ALGORITHM, key, iv, { authTagLength: AUTH_TAG_LENGTH });
 
   let encrypted = cipher.update(plaintext, "utf8", "base64");
   encrypted += cipher.final("base64");
@@ -47,7 +53,7 @@ export function decrypt(encrypted: string): string {
   const iv = Buffer.from(ivB64, "base64");
   const authTag = Buffer.from(authTagB64, "base64");
 
-  const decipher = createDecipheriv(ALGORITHM, key, iv);
+  const decipher = createDecipheriv(ALGORITHM, key, iv, { authTagLength: AUTH_TAG_LENGTH });
   decipher.setAuthTag(authTag);
 
   let decrypted = decipher.update(ciphertext, "base64", "utf8");
