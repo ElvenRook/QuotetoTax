@@ -30,7 +30,7 @@
 | DB sweep reminders | `npm run db:sweep` |
 | Security audit (full) | `npm run security:full` |
 | Security secrets scan | `npm run security:secrets` |
-| Security SAST | `npm run security:sast` |
+| Security SAST | `npm run security:sast` (semgrep — install once: `uv tool install semgrep`; one-shot: `uvx semgrep …`) |
 | Security signature verification | `npm run security:sigs` |
 | Pentest (local, live app) | see `docs/playbook/pentest-strix.md` (backup first; Ollama model, $0) |
 | Deploy-time re-enable (paused ops fleet + Strix) | `npm run deploy:reenable` — see `docs/production-runbook.md` §6 |

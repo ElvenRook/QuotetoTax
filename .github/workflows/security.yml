@@ -1,10 +1,10 @@
 name: Security
 
 # Regression guard for the security layer: scheduled + on-demand secret
-# scanning (gitleaks) and dependency auditing. Never deploys, holds no
-# production secrets. The production audit gate (high+, prod-only) fails the
-# job; the full report is informational because two accepted-risk findings
-# have no fixed release yet (see SECURITY.md).
+# scanning (gitleaks), SAST (semgrep over src/), and dependency auditing.
+# Never deploys, holds no production secrets. The production audit gate
+# (high+, prod-only) fails the job; the full report is informational because
+# two accepted-risk findings have no fixed release yet (see SECURITY.md).
 
 on:
   push:
@@ -58,3 +58,20 @@ jobs:
         # Dev-only braces chain and build-time postcss-selector-parser have no
         # fixed release yet (SECURITY.md) — report without failing the job.
         run: npm audit || true
+
+  sast:
+    name: semgrep SAST
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # SAST previously ran only when someone remembered to run
+      # `npm run security:sast` locally (semgrep is not part of the default
+      # toolchain) — this job makes it a real gate. --config=auto pulls the
+      # recommended ruleset anonymously; --error fails the job on findings.
+      - name: Install semgrep
+        run: pipx install semgrep
+
+      - name: Scan src/
+        run: semgrep scan --config=auto src/ --error --quiet
