@@ -1,6 +1,8 @@
 # Backs up attachment files (STORAGE_DIR) to backups/files-<stamp>.zip.
 # Usage: npm run files:backup  (also runs automatically as part of db:backup)
 # Keeps the 14 most recent file backups. Cost-free: plain zip on local disk.
+# Each archive gets a SHA-256 sidecar (<zip>.sha256) that files:restore verifies
+# before unpacking (scripts/checksum.ps1).
 #
 # Note: this backs up files on the machine where it runs (local dev, or a
 # self-hosted deployment). Production attachments live in STORAGE_DIR on the
@@ -51,13 +53,23 @@ New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
 $dest = Join-Path $backupRoot "files-$stamp.zip"
 Compress-Archive -Path (Join-Path $storageDir "*") -DestinationPath $dest -Force
 
+# SHA-256 sidecar - the restore path refuses a mismatched archive.
+& (Join-Path $PSScriptRoot "checksum.ps1") write $dest
+if ($LASTEXITCODE -ne 0) { Write-Error "Failed to write checksum for $dest" }
+
 $size = [math]::Round((Get-Item -LiteralPath $dest).Length / 1MB, 2)
 Write-Host "File backup created: $dest ($size MB, $($files.Count) files)"
 
 $keep = 14
-$all = Get-ChildItem -LiteralPath $backupRoot -File -Filter "files-*.zip" | Sort-Object Name -Descending
+# `-like` (not `-Filter`) so a sidecar like "files-X.zip.sha256" can never be
+# mistaken for an archive by the retention pass.
+$all = Get-ChildItem -LiteralPath $backupRoot -File | Where-Object { $_.Name -like "files-*.zip" } | Sort-Object Name -Descending
 $pruned = $all | Select-Object -Skip $keep
 foreach ($old in $pruned) {
+    # Take the sidecar with its archive - a sidecar without its zip is noise,
+    # and a zip without its sidecar is unverifiable.
+    $sidecar = "$($old.FullName).sha256"
+    if (Test-Path -LiteralPath $sidecar) { Remove-Item -LiteralPath $sidecar -Force }
     Remove-Item -LiteralPath $old.FullName -Force
     Write-Host "Pruned old file backup: $($old.Name)"
 }

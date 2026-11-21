@@ -5,6 +5,9 @@
 #
 # WARNING: destructive - the current public schema is dropped first.
 # Stop the dev server before restoring (active connections block the drop).
+#
+# The archive's SHA-256 sidecar (if present) is verified BEFORE anything is
+# dropped, so a corrupted or truncated dump can never reach the restore step.
 
 $ErrorActionPreference = "Stop"
 
@@ -36,6 +39,13 @@ if ($args.Count -gt 0) {
     $dump = Join-Path $latest.FullName "qtt_dev.dump"
 }
 if (-not (Test-Path -LiteralPath $dump)) { Write-Error "Dump file not found: $dump" }
+
+# Verify integrity BEFORE the destructive step. Missing sidecar = warn and
+# continue (backups predate checksum support); mismatch = abort.
+Write-Host ""
+& (Join-Path $PSScriptRoot "checksum.ps1") verify $dump -AllowMissing
+if ($LASTEXITCODE -ne 0) { Write-Error "Checksum verification FAILED for $dump - aborting restore." }
+Write-Host ""
 
 # Read DATABASE_URL from .env (strip optional surrounding quotes).
 $envFile = Join-Path $root ".env"

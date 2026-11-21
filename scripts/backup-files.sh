@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Backs up attachment files (STORAGE_DIR) to backups/files-<stamp>.zip.
 # Linux counterpart of scripts/backup-files.ps1 — same layout, same 14-backup
-# retention. Needs zip on PATH. Also invoked automatically by backup-pg.sh.
+# retention, same SHA-256 sidecars. Needs zip on PATH. Also invoked
+# automatically by backup-pg.sh.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -48,13 +49,19 @@ else
   dest="$BACKUP_ROOT/files-$STAMP.tar.gz"
   (cd "$storage_dir" && tar -czf "$dest" .)
 fi
+# SHA-256 sidecar — the restore path refuses a mismatched archive.
+digest="$(sha256sum "$dest" | awk '{print $1}' | tr 'A-F' 'a-f')"
+printf '%s  %s\n' "$digest" "$(basename "$dest")" > "$dest.sha256"
+echo "Checksum: $(basename "$dest").sha256"
+
 size="$(du -m "$dest" | cut -f1)"
 count="$(find "$storage_dir" -type f | wc -l)"
 echo "File backup created: $dest ($size MB, $count files)"
 
-# Prune old file backups (keep 14)
-ls -1t "$BACKUP_ROOT"/files-* 2>/dev/null | tail -n +15 | while read -r old; do
-  rm -f "$old"
+# Prune old file backups (keep 14). Sidecars are excluded from the count and
+# removed with their archive, so a zip is never left without its checksum.
+ls -1t "$BACKUP_ROOT"/files-* 2>/dev/null | grep -v '\.sha256$' | tail -n +15 | while read -r old; do
+  rm -f "$old" "$old.sha256"
   echo "Pruned old file backup: $(basename "$old")"
 done || true
 

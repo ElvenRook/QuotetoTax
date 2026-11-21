@@ -2,6 +2,11 @@
 # as a pg_dump custom-format archive, plus the attachment files.
 # Usage: npm run db:backup
 # Restore: npm run db:restore [path-to-dump] (defaults to the newest backup)
+#
+# Integrity: every dump gets a SHA-256 sidecar (<dump>.sha256) that restore
+# verifies before touching the database (scripts/checksum.ps1).
+# Encryption at rest is NOT enabled on this path yet — see docs/disaster-recovery.md
+# §Encryption for the open item. Linux counterpart: scripts/backup-pg.sh.
 
 $ErrorActionPreference = "Stop"
 
@@ -30,7 +35,12 @@ $dll = Join-Path $dest "qtt_dev.dump"
 & $pgTool $dbUrl -Fc -f $dll
 if ($LASTEXITCODE -ne 0) { Write-Error "pg_dump failed with exit code $LASTEXITCODE" }
 
-$size = [math]::Round((Get-Item $dll).Length / 1MB, 2)
+# SHA-256 sidecar - covers the artefact as stored. restore-pg.ps1 /
+# restore-drill.ps1 verify it BEFORE any destructive step.
+& (Join-Path $PSScriptRoot "checksum.ps1") write $dll
+if ($LASTEXITCODE -ne 0) { Write-Error "Failed to write checksum for $dll" }
+
+$size = [math]::Round((Get-Item -LiteralPath $dll).Length / 1MB, 2)
 Write-Host "Backup created: $dest (qtt_dev.dump, $size MB)"
 
 $keep = 14

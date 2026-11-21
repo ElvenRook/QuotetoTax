@@ -4,6 +4,7 @@
 #
 # WARNING: This replaces the attachment directory. The current directory is
 # never deleted — it is moved aside to <STORAGE_DIR>.pre-restore-<stamp>.
+# The archive's SHA-256 sidecar (if present) is verified BEFORE the prompt.
 
 $ErrorActionPreference = "Stop"
 
@@ -38,7 +39,7 @@ $zipName = $args[0]
 if (-not $zipName) {
     Write-Host "Available file backups:"
     Write-Host ""
-    $all = @(Get-ChildItem -LiteralPath $backupRoot -File -Filter "files-*.zip" -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
+    $all = @(Get-ChildItem -LiteralPath $backupRoot -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "files-*.zip" } | Sort-Object Name -Descending)
     if ($all.Count -eq 0) {
         Write-Host "  (none - run 'npm run files:backup' first)"
     } else {
@@ -57,6 +58,12 @@ if (-not (Test-Path -LiteralPath $zip)) {
     Write-Error "Backup not found: $zip"
     exit 1
 }
+
+# Verify integrity BEFORE the prompt - a mismatched archive is never unpacked.
+Write-Host ""
+& (Join-Path $PSScriptRoot "checksum.ps1") verify $zip -AllowMissing
+if ($LASTEXITCODE -ne 0) { Write-Error "Checksum verification FAILED for $zip - aborting restore." }
+Write-Host ""
 
 Write-Host "WARNING: This replaces attachments in:"
 Write-Host "  $storageDir"
