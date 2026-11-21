@@ -76,8 +76,8 @@ DB Storage  AI
 
 ## Known gaps (accepted for now)
 
-1. **No RLS on Neon** — tenancy relies on disciplined DAO scoping (`requireOrg()` → `businessId`). Enabling Neon RLS needs a schema-wide per-table policy review and is its own workstream; do it as a hardening pass, not as a drive-by.
-2. **No edge WAF yet** — host is chosen (self-hosted VPS + Neon) but traffic hits the app directly. App-level Turnstile + behavioural guard + rate limiting exist today; adding the Cloudflare free plan requires a DNS move (and the host-side edge rules we'd want are paywalled on the current plan). See `docs/playbook/ddos.md` for the full DDoS response plan.
+1. **No row-level security** — tenancy relies on disciplined DAO scoping (`requireOrg()` → `businessId`). Adding RLS (the database is self-hosted PostgreSQL 17 today, **not** Neon) needs a schema-wide per-table policy review and is its own workstream; do it as a hardening pass, not as a drive-by.
+2. **No edge WAF yet** — hosting is *recommended* (self-hosted VPS + Coolify, `docs/production-runbook.md` §1) but **not commissioned**, so traffic would hit the app directly. App-level Turnstile + behavioural guard + rate limiting exist today; adding the Cloudflare free plan requires a DNS move (and the host-side edge rules we'd want are paywalled on the current plan). See `docs/playbook/ddos.md` for the full DDoS response plan.
 3. **CSP** — prod `script-src` is strict (`'self' 'nonce-…' 'strict-dynamic'`; no `'unsafe-inline'`/`'unsafe-eval'`), emitted per-request from the proxy (`src/proxy.ts` via `src/lib/csp.ts`). Dev keeps `'unsafe-eval'` for Turbopack HMR. `style-src` retains `'unsafe-inline'` (inline style-attribute risk only) — audit finding F20, accepted.
 4. **No 2FA lockout hardening beyond plugin defaults** — the plugin's account lockout (10 attempts/15 min) and our per-account sign-in limiter cover brute force; both are in-memory (single-instance).
 5. **In-memory rate limit / guard state** — single app instance today, so this is correct; the seams are documented for a future Redis/KV port if the app scales out.
@@ -220,11 +220,14 @@ then): follow the same pattern, plus these non-negotiable rules —
   vector is the meaningful risk).
 - AI output is schema-validated and held unconfirmed until the owner reviews it.
 
-### 4. Host hardening (host in place: self-hosted VPS + Neon)
+### 4. Host hardening (target: self-hosted VPS + Coolify — **not yet commissioned**)
 
-- Production runs on the host behind TLS; HTTPS-only with HSTS.
+- When commissioned: production runs behind TLS, HTTPS-only with HSTS
+  (prod-gated in `src/lib/security-headers.ts` — confirm on a real response).
 - Put a free-tier WAF (e.g. Cloudflare) in front for edge rate limiting — the
   remaining hardening step, gated on a DNS move (gap 2).
+- Full checklist: `docs/production-runbook.md` §1 (commissioning) and §7
+  (pre-deploy security).
 
 ## Reporting a vulnerability
 

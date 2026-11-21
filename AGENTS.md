@@ -76,7 +76,7 @@ Development is **local-first**: no auto-deploys and no branch protection — `ma
 2. Commit with a conventional message (`fix(security): …`, `feat(x): …`, `chore: …`).
 3. Push: `git push` (directly to `main`).
 
-Branches + PRs are still fine for larger changes — they just aren't required, and no checks run on them.
+Branches + PRs are still fine for larger changes — they just aren't required. **Correction (verified 2026-11-21):** checks *do* run on PRs — both `ci.yml` and `security.yml` trigger on `pull_request: branches: [main]` — so a PR gets the same gate as a direct push.
 
 ---
 

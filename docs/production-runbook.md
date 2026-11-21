@@ -85,11 +85,15 @@ Two artefacts, both produced by existing scripts:
 |---|---|---|
 | Database | `npm run db:backup` | `backups/backup-<stamp>/qtt_dev.dump` (`pg_dump -Fc`) |
 | Attachments | (runs inside `db:backup`) | `backups/files-<stamp>.zip` |
+| Integrity sidecar | automatic | `<artefact>.sha256` — verified by every restore path before it touches data |
 
 Both keep the 14 most recent. **Schedule them** (cron/systemd timer on the
 host) and **copy the result off-host** (object storage or another machine in
 the same jurisdiction). A backup that only lives on the production VPS is not
 a backup.
+
+RTO/RPO targets, encryption status and the drill record live in
+`docs/disaster-recovery.md`.
 
 ```sh
 # Nightly example (host crontab), then rsync off-host:
@@ -117,7 +121,12 @@ aside (`*.pre-restore-<stamp>`), never deletes.
 `restore:drill` restores into a throwaway `qtt_restore_drill` database,
 verifies the core tables are present and queryable, then drops it — safe to
 run while production is up. Aim for **monthly**, and always after changing the
-backup method.
+backup method. Each run appends a row to `backups/DRILL-LOG.md`; copy it into
+the **Drill record** table in `docs/disaster-recovery.md` §6 as committed
+evidence. The archive's SHA-256 sidecar is verified before the drill starts.
+
+> **Consent:** the drill issues `DROP DATABASE` on `qtt_restore_drill` only.
+> Per `AGENTS.md` it requires explicit human approval to run.
 
 ---
 

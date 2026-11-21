@@ -1,9 +1,9 @@
 # SOC 2 Type II Implementation Roadmap
 
 **Application:** QuotetoTax
-**Date:** September 2026 · **Last verified against repo:** 21 November 2026
-**Current Status:** 2 of 5 Tier-1 blockers resolved (#2 alerting fully; #3 CI/CD — only the deploy workflow remains, blocked on hosting commissioning), 2 partially progressed (#1 encryption, #5 backup/recovery), 1 not started (#4 vendor assessments) — all verified against the repo 2026-11-21
-**Estimated Remediation Timeline:** 3-4 weeks remaining
+**Date:** September 2026 · **Last verified against repo:** 21 November 2026 (second pass)
+**Current Status:** 1 of 5 Tier-1 blockers fully resolved (#2 alerting), 4 partially progressed (#1 encryption, #3 CI/CD — deploy deferred, #4 vendor — register drafted, #5 backups — checksums + restore paths done, drill pending). Tier 2/3: docs for change management, log retention, escalation/contacts and log query all drafted 2026-11-21; enforcement items remain (branch protection decision, AuditEvent retention ratification, hosting-blocked work).
+**Estimated Remediation Timeline:** 1–2 weeks of owner decisions + hosting-blocked work; then a 3–12 month SOC 2 **observation window** before any Type II report is possible (earliest realistic mid-2027)
 **Target:** SOC 2 Type II readiness for certification engagement
 
 ---
@@ -19,8 +19,8 @@ QuotetoTax has strong foundational security controls:
 - Rate limiting on all sensitive endpoints
 
 However, 5 critical operational controls were missing that would block SOC 2 certification. This roadmap provides a phased approach to remediation. **Updates:**
-- **Encryption in transit (PostgreSQL SSL)** is already configured via Neon's default `sslmode=require` parameter — documented in `docs/security.md`.
-- **Verification pass 2026-11-21:** #2 (alerting) and #3 (CI/CD) are resolved; #1 and #5 are partially progressed; #4 (vendor assessments) has not started. 8 of 24 verification-checklist items now tick — see the checklist for the per-item evidence.
+- **Encryption in transit (PostgreSQL SSL)** is designed but **not yet verifiable** — production hosting is not commissioned, so `sslmode=require` must be confirmed at deploy (`docs/security.md` In Transit has the 3-step verification).
+- **Verification pass 2026-11-21 (second pass):** new docs landed — `docs/disaster-recovery.md`, `change-management.md`, `vendor-risk-register.md`, `log-retention-policy.md`, `escalation-matrix.md`, `emergency-contacts.md`, `log-query-runbook.md` — plus SHA-256 backup checksums wired into every backup/restore script. See the checklist for per-item evidence.
 
 ---
 
@@ -34,21 +34,21 @@ However, 5 critical operational controls were missing that would block SOC 2 cer
 
 | Step | File(s) | Action | Effort | Status |
 |------|---------|--------|--------|--------|
-| 1. Configure PostgreSQL SSL | `prisma/schema.prisma`, `src/lib/env.ts` | Ensure DATABASE_URL includes `?sslmode=require`; add validation | 0.5 day | ✅ Complete — Neon connection string includes `sslmode=require` |
+| 1. Configure PostgreSQL SSL | `prisma/schema.prisma`, `src/lib/env.ts` | Ensure DATABASE_URL includes `?sslmode=require`; add validation | 0.5 day | ✅ Complete (doc) — production target requires `sslmode=require`; **unverified until hosting exists** (3-step check in `docs/security.md`) |
 | 2. Document encryption config | `docs/security.md` | Create security docs covering encryption at rest/in transit, key management, backup key rotation | 0.5 day | ✅ Complete — `docs/security.md` created |
 | 3. Update .env.example | `.env.example` | Document PostgreSQL SSL requirement | 0.25 day | ✅ Complete — Updated with SSL documentation |
-| 4. Encrypt backup files | `scripts/backup-db.ps1`, `scripts/backup-neon.ps1`, `.env.example` | Add GPG encryption step (`gpg -c`) before writing to backups; add `BACKUP_ENCRYPTION_KEY` env var | 0.5 day | ⏳ Pending — Local dev backups only; production backups managed by Neon |
-| 5. Migrate attachments to encrypted storage | `src/server/storage.ts`, `src/lib/env.ts` | Add S3-compatible object storage with SSE; add `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | 1-2 days | ⏳ Pending |
+| 4. Encrypt backup files | `scripts/backup-pg.ps1`, `scripts/backup-files.ps1`, `scripts/backup-pg.sh`, `.env.example` | Encrypt backups before writing them; add the matching decrypt step to `restore-pg.ps1` | 0.5 day | ⏳ Pending — see `docs/disaster-recovery.md` §5 for why it was deliberately not shipped yet |
+| 5. Migrate attachments to encrypted storage | `src/server/storage.ts`, `src/lib/env.ts` | Add S3-compatible object storage with SSE **or** an encrypted host volume; add `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | 1-2 days | ⏳ Pending — **open decision**: S3 SSE vs encrypted volume (blocked on hosting) |
 
 **Verification:** Restore from encrypted backup; confirm PostgreSQL connection uses SSL; upload and retrieve test attachment from S3.
 
-**Status (verified 2026-11-21):** Steps 1-3 ✅. Steps 4-5 ⏳ still pending. Note: the problem statement's "SQLite" framing is stale — the app runs PostgreSQL 17 (Prisma 7); production hosting is VPS+Coolify, *recommended but not yet commissioned* (`docs/production-runbook.md` §1), so backup encryption applies to the host cron copy when commissioned.
+**Status (verified 2026-11-21):** Steps 1-3 ✅ (documentation). Steps 4-5 ⏳ still pending. Note: the problem statement's "SQLite" framing is stale — the app runs PostgreSQL 17 (Prisma 7); production hosting is VPS+Coolify, *recommended but not yet commissioned* (`docs/production-runbook.md` §1), so backup encryption applies to the host cron copy when commissioned. **New honest finding:** encryption at rest is now documented as *not implemented* anywhere in `docs/security.md` — the old "Managed by infrastructure provider / Neon AES-256" claims were aspirational and have been removed.
 
 ---
 
 ### 2. Out-of-Band Incident Alerting
 
-**Problem:** `docs/playbook/alerting.md` explicitly states: "Out-of-band alerting: Missing. No webhook/email/pager is configured anywhere today."
+**Problem (original, Sept 2026 — since resolved):** `docs/playbook/alerting.md` then stated: "Out-of-band alerting: Missing. No webhook/email/pager is configured anywhere today." **This is no longer true** — see the Status note below.
 
 **SOC 2 Controls Affected:** CC7.2
 
@@ -67,7 +67,7 @@ However, 5 critical operational controls were missing that would block SOC 2 cer
 
 ### 3. CI/CD Pipeline Verification
 
-**Problem:** `SECURITY.md` claims "Dependabot + gitleaks + npm audit via GitHub Actions" but no `.github/` directory exists. This is a material misrepresentation.
+**Problem (original, Sept 2026 — since resolved):** `SECURITY.md` claimed "Dependabot + gitleaks + npm audit via GitHub Actions" but no `.github/` directory existed — a material misrepresentation at the time. **The workflows now exist and are green**; only the deploy step remains (see Status).
 
 **SOC 2 Controls Affected:** CC8.1
 
@@ -92,14 +92,14 @@ However, 5 critical operational controls were missing that would block SOC 2 cer
 
 | Step | File(s) | Action | Effort |
 |------|---------|--------|--------|
-| 1. Create vendor risk register | `docs/vendor-risk-register.md` | List all vendors (Stripe, Resend, Neon, Google, Xero, QuickBooks, FreeAgent, Sentry, Cloudflare); data access level; security posture; DPA status; risk rating | 0.5 day |
-| 2. Request SOC 2 reports | Email contacts | Contact Stripe (security@stripe.com), Resend (security@resend.com), Neon (support@neon.tech) for SOC 2 Type II reports | 0.25 day |
-| 3. Execute DPAs | Legal docs folder | Obtain and execute DPAs with vendors processing EU/UK customer data | 0.5 day |
-| 4. Document annual review process | `docs/vendor-review-template.md` | Create template for annual vendor security reviews | 0.25 day |
+| 1. Create vendor risk register | `docs/vendor-risk-register.md` | List all vendors; data access level; security posture; DPA status; risk rating | 0.5 day | ✅ **Done 2026-11-21** — 15 rows with data access, risk tier, MFA/DPA/assurance columns + an annual review template embedded in the same file |
+| 2. Request SOC 2 reports | Vendor security contacts | Request SOC 2 Type II reports from critical vendors | 0.25 day | ⏳ Open — tracked as V1 in the register (vendor response time is external) |
+| 3. Execute DPAs | Legal docs folder | Obtain and execute DPAs with vendors processing UK/EU customer data | 0.5 day | ⏳ Open — tracked as V2/V3 (kept **outside** the repo) |
+| 4. Document annual review process | `docs/vendor-risk-register.md` §"Annual review template" | Template for annual vendor security reviews | 0.25 day | ✅ **Done 2026-11-21** — folded into the register rather than a separate file |
 
 **Verification:** Vendor risk register is populated; SOC 2 reports received from critical vendors; DPAs executed.
 
-**Status (verified 2026-11-21): ❌ NOT STARTED.** `docs/vendor-risk-register.md` does not exist; no DPA/SOC 2 report tracking in the repo. Closest artefact: `docs/cyber-essentials-readiness.md` §2 has a service inventory (GitHub, HetrixTools, GlitchTip, Stripe, Xero/QB/FreeAgent, domain registrar) with MFA posture — useful raw material for the register but not a substitute (no data-access levels, no DPA status, no risk ratings).
+**Status (verified 2026-11-21): 🟡 PARTIAL (2 of 4 steps).** Step 1 ✅ — `docs/vendor-risk-register.md` now exists, built from `docs/cyber-essentials-readiness.md` §2 plus the real vendor list in `.env.example` (Stripe, email provider, GitHub, Xero/QB/FreeAgent, GlitchTip, HetrixTools, Google, Cloudflare, AI providers, registrar, off-host backup destination, VPS host). It rates each vendor and marks unknowns **TBD** rather than guessing. Steps 2-3 ❌ — no SOC 2 report or DPA has been requested; that work is partly *external* (vendor response time) and partly blocked on the hosting decision. Step 4 ✅.
 
 ---
 
@@ -109,17 +109,17 @@ However, 5 critical operational controls were missing that would block SOC 2 cer
 
 **SOC 2 Controls Affected:** CC8.2, CC9.2
 
-| Step | File(s) | Action | Effort |
-|------|---------|--------|--------|
-| 1. Define RTO/RPO | `docs/disaster-recovery.md` | RTO: 4 hours (prod); RPO: 1 hour (prod), 24 hours (dev); backup schedule: daily (prod), weekly (dev) | 0.25 day |
-| 2. Automate backups | `.github/workflows/backup.yml`, `scripts/backup-db.ps1` | Daily cron workflow; add GPG encryption to backup script | 0.5 day |
-| 3. Create restore procedure | `docs/restore-procedure.md`, `scripts/restore-db.ps1` | Step-by-step: stop app, download backup, decrypt, restore, verify integrity, restart, verify functionality | 0.5 day |
-| 4. Test restore procedure | Development environment | Perform test restore; document time, integrity verification, functionality; schedule quarterly tests | 0.5 day |
-| 5. Implement backup integrity verification | `scripts/backup-db.ps1` | Add SHA256 checksum generation after backup; verify on restore | 0.25 day |
+| Step | File(s) | Action | Effort | Status |
+|------|---------|--------|--------|--------|
+| 1. Define RTO/RPO | `docs/disaster-recovery.md` | RTO: 4 h; RPO: **24 h** (nightly-dump design — the old "1 h" claim had no mechanism behind it); backup schedule documented | 0.25 day | ✅ **Done 2026-11-21** — §1 with the honest-RPO note; **ratification pending (DR1)** |
+| 2. Automate backups | host cron + `scripts/backup-pg.ps1` / `backup-pg.sh` | Nightly cron on the production host + off-host copy (`BACKUP_OFFHOST_TARGET`) | 0.5 day | ⏳ Blocked on hosting decision (`docs/production-runbook.md` §1). **No `backup.yml`** — workflows are frozen until deploy |
+| 3. Create restore procedure | `docs/production-runbook.md` §3, `scripts/restore-pg.ps1`, `restore-files.ps1` | Step-by-step: stop app, verify checksum, restore, verify integrity, restart | 0.5 day | ✅ Done — runbook §3 + both restore scripts (checksum-verified before any destructive step) |
+| 4. Test restore procedure | `scripts/restore-drill.ps1` | Perform test restore into a throwaway DB; document result; schedule monthly | 0.5 day | 🟡 Tooling **done** (`npm run restore:drill`, auto-appends to `backups/DRILL-LOG.md`); **no drill run yet — needs consent (DR2)** |
+| 5. Implement backup integrity verification | `scripts/checksum.ps1` | SHA-256 sidecar per artefact; verify before every restore | 0.25 day | ✅ **Done 2026-11-21** — wired into backup-pg/backup-files (.ps1 + .sh) and all three restore paths; mismatch = abort before the destructive step |
 
-**Verification:** Backup workflow runs daily; restore procedure tested successfully in dev; checksums match after restore.
+**Verification:** Backup runs on a schedule; restore procedure tested successfully in dev; checksums match after restore.
 
-**Status (verified 2026-11-21): 🟡 PARTIAL (2 of 5 steps).** Step 3 ✅ — restore procedure documented in `docs/production-runbook.md` §3 with `scripts/restore-pg.ps1` / `restore-files.ps1`. Step 4 ✅ (tooling) — `npm run restore:drill` (`scripts/restore-drill.ps1`) restores into throwaway `qtt_restore_drill`, verifies core tables, drops it; runbook prescribes monthly cadence. **Evidence gap: no record of an actual drill run** — `backups/` shows 12 successful `db:backup` runs (Sep 10 → Nov 8) but no drill log. Step 1 ❌ — no RTO/RPO anywhere in the repo (no `docs/disaster-recovery.md`). Step 2 ❌ — no `backup.yml` cron workflow; runbook §2 documents the nightly host-cron + off-host-rsync recipe, but hosting isn't commissioned so nothing runs unattended yet. Step 5 ❌ — no SHA256 checksums in the backup scripts.
+**Status (verified 2026-11-21): 🟡 PARTIAL (3 of 5 steps).** Steps 1, 3, 5 ✅. Step 2 ⏳ blocked on hosting (deliberately no `backup.yml` — workflow files are frozen until deploy). Step 4 🟡 tooling complete but **no drill has ever been run** — `backups/` holds 13 successful `db:backup` runs (Sep 10 → Nov 21), every one still unproven. Next action: consent to run `npm run restore:drill` and record it in `docs/disaster-recovery.md` §6.
 
 ---
 
@@ -131,16 +131,16 @@ However, 5 critical operational controls were missing that would block SOC 2 cer
 
 **SOC 2 Controls Affected:** CC8.1
 
-| Step | File(s) | Action | Effort |
-|------|---------|--------|--------|
-| 1. Document change management process | `docs/change-management.md` | Change classification (standard/normal/emergency); approval requirements; peer review; deployment gates; rollback procedures | 0.5 day |
-| 2. Enforce PR reviews in GitHub | GitHub repo settings | Branch protection on main; require PR reviews; require status checks; require up-to-date branches | 0.25 day |
-| 3. Create deployment runbook | `docs/deployment-runbook.md` | Pre-deployment checklist; deployment steps; post-deployment verification; rollback procedure | 0.25 day |
-| 4. Add post-deploy smoke tests | `src/app/api/health/route.ts` | Extend health check to verify database connectivity, auth, core workflows, integrations | 0.5 day |
+| Step | File(s) | Action | Effort | Status |
+|------|---------|--------|--------|--------|
+| 1. Document change management process | `docs/change-management.md` | Change classification; approval requirements; deployment gates; rollback; evidence list | 0.5 day | ✅ **Done 2026-11-21** — includes the honest CC8.1 gap analysis + §3 options A/B/C |
+| 2. Enforce PR reviews in GitHub | GitHub repo settings | Branch protection on main; require status checks | 0.25 day | ⏳ **Open decision** — verified `404 Branch not protected` (API, 2026-11-21); options A/B/C documented in `docs/change-management.md` §3, **recommendation B** |
+| 3. Create deployment runbook | `docs/production-runbook.md` | Pre-deployment checklist; deployment steps; post-deploy verification; rollback | 0.25 day | ✅ Done — §1 commissioning, §7 pre-deploy checklist, Coolify one-click rollback |
+| 4. Add post-deploy smoke tests | `src/app/api/health/route.ts` | Extend health check to verify auth, core workflows, integrations | 0.5 day | 🟡 — `/api/health` (liveness, deploy gate) + `/api/v1/health` (deep readiness, `SELECT 1`) exist and are externally monitored, but neither exercises auth/core workflows |
 
 **Verification:** PR without review cannot merge; health check verifies core functionality after deploy.
 
-**Status (verified 2026-11-21): 🟡 PARTIAL (1.5 of 4 steps).** Step 3 ✅ — `docs/production-runbook.md` serves as the deployment runbook (commissioning checklist §1, backups §2, restore §3, incidents §4, hygiene §5, pre-deploy security checklist §7, one-click rollback via Coolify §1). Step 4 🟡 — `/api/health` (liveness, deploy gate) + `/api/v1/health` (deep readiness, `SELECT 1`) exist and are externally monitored, but neither exercises auth/core workflows/integrations. Steps 1-2 ❌ — no `docs/change-management.md`; **no branch protection by design** (`AGENTS.md`: local-first, direct pushes to main). Note: this is a deliberate workflow choice that conflicts with CC8.1's peer-review expectation — if pursuing certification, either enable branch protection + required reviews or document the compensating control (CI gates + conventional commits + gitleaks on every push).
+**Status (verified 2026-11-21): 🟡 PARTIAL (2 of 4 steps).** Steps 1, 3 ✅. Step 4 🟡 as above. Step 2 ⏳ — **no branch protection by design** (verified live via GitHub API); this is a deliberate local-first choice that conflicts with CC8.1's peer-review expectation. `docs/change-management.md` §3 documents the options: A (status quo + compensating control), **B (require PRs + green checks, reviews waived — recommended)**, C (require 1 review, unusable solo). Record the decision here when made.
 
 ---
 
@@ -150,15 +150,15 @@ However, 5 critical operational controls were missing that would block SOC 2 cer
 
 **SOC 2 Controls Affected:** CC7.2
 
-| Step | File(s) | Action | Effort |
-|------|---------|--------|--------|
-| 1. Define retention policy | `docs/log-retention-policy.md` | Structured JSON logs: 12 months; AuditEvent: 7 years; Sentry: 90 days; Backups: 14 days (SQLite), 7 days (Neon); Email records: 12 months | 0.25 day |
-| 2. Implement log rotation | Platform config or `logrotate` | Configure retention in host/Neon; set up logrotate for self-hosted | 0.25 day |
-| 3. Archive old logs | `scripts/archive-logs.ps1` | Compress with GPG; upload to S3 Glacier; delete originals; monthly schedule | 0.5 day |
+| Step | File(s) | Action | Effort | Status |
+|------|---------|--------|--------|--------|
+| 1. Define retention policy | `docs/log-retention-policy.md` | Retention schedule for 11 log/record classes with enforcement status per row | 0.25 day | ✅ **Done 2026-11-21** — proposed 12 months for `AuditEvent` (coupled to the observation-window decision, L1) |
+| 2. Implement log rotation | `logrotate` on host | 30-day rotate for app + host logs | 0.25 day | ⏳ Blocked on hosting |
+| 3. Archive old logs | `docs/log-retention-policy.md` L4 | Compress into the off-host `BACKUP_OFFHOST_TARGET` copy | 0.5 day | ⏳ Blocked on hosting + L4 (no S3/GlitchTier archive vendor chosen — deliberately not assumed) |
 
 **Verification:** Logs older than retention period are archived; no unbounded log growth.
 
-**Status (verified 2026-11-21): ❌ NOT STARTED.** No `docs/log-retention-policy.md`, no logrotate/archive config, no S3 Glacier script. Adjacent (not substitutes): `docs/gdpr.md` defines *data* retention (invoices 6yr, rejected quotes 12mo, `EmailRecord.retainedUntil`) and backups self-prune to 14; host log retention is whatever the VPS defaults to once commissioned.
+**Status (verified 2026-11-21): 🟡 PARTIAL (1 of 3 steps).** Step 1 ✅ — `docs/log-retention-policy.md` exists with the honest enforcement read: rows 4–9 enforced, **rows 1–3 and 10 not enforced by anything today**. Steps 2-3 ⏳ blocked on hosting. **Key open item: `AuditEvent` grows unbounded and stores `ip` (personal data)** — L1 needs owner ratification before any purge is built (deleting audit evidence automatically is not something to ship without an owner decision). Adjacent (not substitutes): `docs/gdpr.md` governs business data; backups self-prune to 14.
 
 ---
 
@@ -168,15 +168,15 @@ However, 5 critical operational controls were missing that would block SOC 2 cer
 
 **SOC 2 Controls Affected:** CC7.2
 
-| Step | File(s) | Action | Effort |
-|------|---------|--------|--------|
-| 1. Define escalation matrix | `docs/escalation-matrix.md` | Primary responder (owner); backup responder (trusted contact); vendor contacts (host, Neon, Stripe, Sentry); response time expectations; escalation ladder | 0.25 day |
-| 2. Create contact list | `docs/emergency-contacts.md` | Secure contact list with phone, email, response time; store securely (password manager or encrypted file) | 0.25 day |
-| 3. Test escalation process | Quarterly tabletop | Include escalation verification in quarterly tabletop exercises (per `ddos.md`) | 0.25 day |
+| Step | File(s) | Action | Effort | Status |
+|------|---------|--------|--------|--------|
+| 1. Define escalation matrix | `docs/escalation-matrix.md` | Severity → acknowledge/contain timing; escalation ladder rungs 0–4; ICO 72 h path; what to record | 0.25 day | ✅ **Done 2026-11-21** — single-operator model stated as a documented property, backup responder explicitly N/A while solo |
+| 2. Create contact list | `docs/emergency-contacts.md` | Vendor channels + secret-location/rotation-blast-radius table; **no secrets in the file** | 0.25 day | 🟡 Structure ✅ — the **Open column (vendor contacts) is still TBD**; that lookup is the remaining work |
+| 3. Test escalation process | Quarterly tabletop | Walk a scenario on paper; record in the matrix §5 test table | 0.25 day | ⏳ Not started — first tabletop not yet scheduled |
 
 **Verification:** Escalation matrix documented; backup responder confirmed; quarterly test scheduled.
 
-**Status (verified 2026-11-21): 🟡 PARTIAL.** `SECURITY.md` now carries an incident response runbook with a severity ladder (SEV-1 credential compromise/data exfiltration, SEV-2 abuse/partial outage) and explicitly documents the single-operator model ("the owner is the only responder"), plus DDoS/alerting playbooks (`docs/playbook/ddos.md`, `docs/playbook/alerting.md`). Still missing: `docs/escalation-matrix.md`, `docs/emergency-contacts.md` (vendor contact list), and any scheduled tabletop test — the "backup responder" is genuinely N/A while solo, but the vendor-contact half is certifiable work.
+**Status (verified 2026-11-21): 🟡 PARTIAL (1.5 of 3 steps).** Steps 1 ✅ and 2 half ✅ — `docs/escalation-matrix.md` (SEV timing, rungs, tabletop record) and `docs/emergency-contacts.md` (contacts + rotation blast radius) both exist. The prior state (`SECURITY.md` severity ladder alone) is superseded. Remaining: fill the vendor-contact column in §1 of the contacts file (blocked partly on hosting for the VPS row), and run the first tabletop (§5).
 
 ---
 
@@ -186,13 +186,13 @@ However, 5 critical operational controls were missing that would block SOC 2 cer
 
 **Problem:** Structured JSON logs go to console only. No centralized log management.
 
-| Step | File(s) | Action | Effort |
-|------|---------|--------|--------|
-| 1. Configure log aggregation | Sentry or external service | Set up error tracking + structured log ingestion | 1 day |
-| 2. Document log query procedures | `docs/log-query-runbook.md` | Query by x-request-id, user ID, time range | 0.5 day |
-| 3. Implement log-based alerting | Sentry/alerting service | Alerts for error rate spikes, unusual auth patterns, performance degradation | 0.5 day |
+| Step | File(s) | Action | Effort | Status |
+|------|---------|--------|--------|--------|
+| 1. Configure log aggregation | GlitchTip / external service | Error tracking + structured log ingestion | 1 day | 🟡 GlitchTip ingests errors (server + client + unhandled); no full log aggregation (only greppable JSON lines) |
+| 2. Document log query procedures | `docs/log-query-runbook.md` | Query by x-request-id, user, time; SQL recipes for `AuditEvent` | 0.5 day | ✅ **Done 2026-11-21** — join-key explanation, 3 recipes, GlitchTip + audit SQL, known-gap table |
+| 3. Implement log-based alerting | GlitchTip / HetrixTools | Alerts for error spikes, unusual auth patterns | 0.5 day | 🟡 Error spikes + uptime covered; **auth-pattern alerting missing** (§3 of the runbook names the gap) |
 
-**Status (verified 2026-11-21): 🟡 PARTIAL.** Step 1 mostly done — GlitchTip ingests errors (server + client + unhandled) and every line carries `x-request-id` correlation; step 3 partially done — GlitchTip "1 event in 1 minute → email" covers error spikes, and HetrixTools owns uptime. Missing: `docs/log-query-runbook.md` and auth-pattern/performance alert rules. Note: the free tier (1k events/mo) throttles — a quota problem, not a wiring problem.
+**Status (verified 2026-11-21): 🟡 PARTIAL.** Step 2 ✅ — `docs/log-query-runbook.md` exists. Step 1 🟡 as above; step 3 🟡 as above. Note: the free tier (1k events/mo) throttles — a quota problem, not a wiring problem.
 
 ---
 
@@ -210,35 +210,49 @@ However, 5 critical operational controls were missing that would block SOC 2 cer
 
 ---
 
-## Implementation Roadmap
+## Remaining Work Plan
 
-### Phase 1: Critical Blockers (Week 1-2)
+The original day-by-day phase plan is retired — most of its steps are done or
+blocked on decisions rather than effort. What is left, grouped by what it
+actually needs:
 
-| Day | Tasks |
-|-----|-------|
-| Day 1 | Configure PostgreSQL SSL; encrypt backup files |
-| Day 2 | Document encryption config; start attachment encryption |
-| Day 3 | Configure Sentry alerts; add security webhook; add uptime monitoring; update alerting docs |
-| Day 4 | Create CI workflow; create security scanning workflow |
-| Day 5 | Create deployment workflow; update SECURITY.md; create vendor risk register; request SOC 2 reports |
-| Day 6 | Execute DPAs; create vendor review template; define RTO/RPO |
-| Day 7 | Automate backups; create restore procedure |
-| Day 8 | Test restore procedure; implement backup integrity verification |
+### Needs an owner decision (no code)
 
-### Phase 2: High-Priority Gaps (Week 3)
+| # | Decision | Blocks |
+|---|---|---|
+| D1 | Branch protection option A / B / C (`docs/change-management.md` §3, recommend **B**) | CC8.1 evidence |
+| D2 | Ratify RTO/RPO — accept **RPO 24 h** or fund hourly dumps / PITR (`docs/disaster-recovery.md` §1) | DR1 |
+| D3 | Ratify `AuditEvent` retention (proposed 12 months, `docs/log-retention-policy.md` L1) before any purge is built | L1, L2 |
+| D4 | Audit scope + observation window length (couples to D3) | realistic Type II timing |
+| D5 | Attachment encryption route: S3 SSE vs encrypted volume | roadmap #1 step 5 |
+| D6 | Cyber Essentials timing (faster signal than SOC 2 — see `docs/cyber-essentials-readiness.md`) | — |
 
-| Day | Tasks |
-|-----|-------|
-| Day 9 | Document change management process; enforce PR reviews; create deployment runbook |
-| Day 10 | Add post-deploy smoke tests; define log retention policy; implement log rotation |
-| Day 11 | Archive old logs; define escalation matrix; create contact list; test escalation |
+### Needs consent (one-shot)
 
-### Phase 3: Medium Improvements (Week 4, Optional)
+| # | Action | Blocks |
+|---|---|---|
+| C1 | `npm run restore:drill` — issues `DROP DATABASE` on throwaway `qtt_restore_drill` only | DR2, first drill record |
 
-| Day | Tasks |
-|-----|-------|
-| Day 12-13 | Configure centralized log aggregation; document log query procedures |
-| Day 14-15 | Persist security events to audit log; add security dashboard |
+### Blocked on hosting commissioning (do together, at deploy)
+
+Nightly backup cron + off-host copy · `sslmode=require` verification ·
+logrotate (L3) · log archive path (L4) · deploy health gate · VPS row in the
+vendor register (V4/V5) · re-enable paused ops agents (`npm run deploy:reenable`).
+
+### Not started (independent work)
+
+| # | Item | Notes |
+|---|---|---|
+| N1 | Request SOC 2 reports + DPAs (V1–V3) | partly external (vendor response time) |
+| N2 | Fill `docs/emergency-contacts.md` §1 Open column | the 3 a.m. lookup test |
+| N3 | First tabletop exercise (`docs/escalation-matrix.md` §5) | quarterly thereafter |
+| N4 | Auth-pattern alerting (sign-in spike → page) | roadmap #9 step 3 |
+| N5 | Phase-3 code items: rate-limit rejections → `AuditEvent`, `/api/security` dashboard | needs separate approval + tests |
+| N6 | First restore drill record + first vendor annual review | evidence rows |
+
+> **Workflow freeze:** no `.github/workflows/*` file may be created or edited
+> until the deploy push — that includes the old plan's `backup.yml` and
+> `deploy.yml`. Backups run as host cron instead (`docs/production-runbook.md` §2).
 
 ---
 
@@ -246,33 +260,33 @@ However, 5 critical operational controls were missing that would block SOC 2 cer
 
 After completing remediation, verify all of the following:
 
-**Verified 2026-11-21 (8/24):**
+**Verified 2026-11-21 (12/24):**
 - [x] Sentry email alerts are configured and firing — GlitchTip Project Alert → email, end-to-end tested 2026-09-23
 - [x] Uptime monitoring is active on `/api/health` — HetrixTools, two 1-min monitors, verified 2026-09-23
-- [x] CI workflow runs lint, typecheck, test, audit on every PR — `ci.yml`, green on `482d95f`
-- [x] Security scanning workflow runs gitleaks and npm audit weekly — `security.yml` (+ semgrep SAST job), green on `482d95f`
-- [x] `SECURITY.md` accurately reflects actual controls (no aspirational claims) — supply-chain row matches the live workflows
+- [x] CI workflow runs lint, typecheck, test, audit on every PR — `ci.yml`, green on `4710887`
+- [x] Security scanning workflow runs gitleaks and npm audit weekly — `security.yml` (+ semgrep SAST job), green on `4710887`
+- [x] `SECURITY.md` / `docs/security.md` accurately reflect actual controls (no aspirational claims) — Neon/SQLite/aspirational-encryption claims removed 2026-11-21
 - [x] Deployment runbook created — `docs/production-runbook.md` (§1–7 incl. pre-deploy security checklist)
 - [x] Restore procedure documented — `docs/production-runbook.md` §3 + `restore-pg.ps1` / `restore-files.ps1` / `restore-drill.ps1`
-- [x] Escalation severity ladder defined — `SECURITY.md` incident runbook (SEV-1/SEV-2), single-operator model documented
+- [x] Escalation severity ladder defined — `SECURITY.md` incident runbook + `docs/escalation-matrix.md` (SEV timing, rungs, tabletop record)
+- [x] Vendor risk register populated with all third-party services — `docs/vendor-risk-register.md`, 15 rows *(new 2026-11-21)*
+- [x] RTO/RPO defined and documented — `docs/disaster-recovery.md` §1, truthful RPO 24 h *(new; ratification pending D2)*
+- [x] Change management process documented — `docs/change-management.md` *(new; branch-protection decision open)*
+- [x] Log retention policy documented with specific periods — `docs/log-retention-policy.md`, 11 classes *(new; enforcement mostly not built, §4 says so)*
 
-**Still open (16/24):**
-- [ ] PostgreSQL connections use `sslmode=require` (prod host not commissioned — verify at deploy)
-- [ ] Backup files are encrypted with GPG (verify with `gpg -d`)
+**Still open (12/24):**
+- [ ] PostgreSQL connections use `sslmode=require` (prod host not commissioned — verify at deploy, 3-step check in `docs/security.md`)
+- [ ] Backup files are encrypted (age on the `.sh` path only; restore has no decrypt path — `docs/disaster-recovery.md` §5)
 - [ ] Deployment workflow deploys to the host with health check gate (blocked on hosting decision)
-- [ ] Vendor risk register is populated with all third-party services
-- [ ] SOC 2 reports received from Stripe, Resend, Neon
-- [ ] DPAs executed with vendors processing customer data
-- [ ] RTO/RPO defined and documented
-- [ ] Backup workflow runs daily automatically
-- [ ] Restore procedure tested successfully (drill tooling ready — `npm run restore:drill`; no run evidence yet)
-- [ ] Backup checksums verified after restore
-- [ ] Change management process documented
-- [ ] PR reviews enforced in GitHub branch protection (deliberate no-protection today — decide: enforce or document compensating control)
+- [ ] SOC 2 reports received from Stripe, Resend *(V1)*
+- [ ] DPAs executed with vendors processing customer data *(V2/V3)*
+- [ ] Backup workflow runs daily automatically (hosting-blocked; deliberately no `backup.yml`)
+- [ ] Restore procedure tested successfully (drill tooling ready — `npm run restore:drill`; **needs consent**, DR2)
+- [ ] Backup checksums verified after restore (checksums exist + verified *pre*-restore; no restore/drill run yet)
+- [ ] PR reviews enforced in GitHub branch protection (verified 404 no-protection — decide A/B/C, D1)
 - [ ] Post-deploy smoke tests verify core functionality (health checks cover liveness + DB only)
-- [ ] Log retention policy documented with specific periods
-- [ ] Log rotation configured
-- [ ] Emergency contact list created and stored securely
+- [ ] Log rotation configured (hosting-blocked, L3)
+- [ ] Emergency contact list created **and filled in** — `docs/emergency-contacts.md` exists; §1 Open column still TBD (N2)
 
 ---
 
@@ -280,12 +294,15 @@ After completing remediation, verify all of the following:
 
 | Item | Cost |
 |------|------|
-| Sentry (error tracking) | Free tier (5k events/month) |
-| UptimeRobot/Healthchecks.io | Free tier (50 monitors) |
-| Neon Object Storage (if used) | ~$5/month for 10GB |
-| GPG encryption | Free (built into Linux/macOS) |
-| GitHub Actions | Free for public repos; 2,000 min/month for private |
-| **Total additional cost** | **$0-$5/month** |
+| GlitchTip (error tracking, self-hosted or cloud free tier — 1k events/mo) | $0 |
+| HetrixTools (uptime, 2 monitors on free tier) | $0 |
+| GitHub Actions (private repo, 2,000 min/month) | $0 |
+| `age` / SHA-256 checksums (backup integrity + optional encryption) | $0 |
+| Production VPS (recommended: Hostinger UK / Civo / Lightsail — hosting decision open) | ~£4–8/month |
+| Off-host backup copy (same jurisdiction, `docs/gdpr.md`) | $0–£2/month |
+| **Cyber Essentials** self-assessment (IASME, faster signal than SOC 2 — optional but recommended) | **~£320 one-off** |
+| SOC 2 Type II audit engagement (when the observation window opens) | not yet quoted — £10k+ range typical for a solo SaaS |
+| **Total running cost** | **≈ £5–10/month + one-off certification fees** |
 
 ---
 
@@ -306,9 +323,10 @@ After completing remediation, verify all of the following:
 
 ## Next Steps
 
-1. **Assign ownership** -- Who will implement each item?
-2. **Prioritize Tier 1** -- These are certification blockers
-3. **Allocate time** -- 3-4 weeks for full remediation
-4. **Schedule verification** -- When will you confirm each control is working?
-5. **Engage SOC 2 auditor** -- Once Tier 1 and 2 are complete, engage an auditor for readiness assessment
-6. **Quarterly review** -- Schedule quarterly tabletop exercises and vendor reviews
+1. **Make the owner decisions** — D1 branch protection (recommend B), D2 RPO ratification, D3 `AuditEvent` retention, D4 audit scope/window, D5 attachment encryption route (see "Needs an owner decision" above)
+2. **Consent to the first restore drill** (C1) — one command, `DROP DATABASE` on a throwaway DB only; it converts 13 taken-but-unproven backups into evidence
+3. **Fill the emergency-contact Open column** (N2) and schedule the first tabletop (N3) — cheap, self-contained
+4. **Commission hosting** — unblocks the whole "hosting-blocked" cluster at once (backups, sslmode, logrotate, off-host copy)
+5. **Start vendor evidence collection** (N1) — partly external, so start early even though it is not urgent
+6. **Engage a SOC 2 auditor** for readiness assessment once D4 fixes the observation window — a Type II report needs **3–12 months of operating evidence**; earliest realistic report mid-2027. Consider Cyber Essentials (£320) as the faster interim signal
+7. **Quarterly review** — tabletop exercises + `docs/vendor-risk-register.md` annual review

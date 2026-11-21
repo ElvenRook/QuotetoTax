@@ -8,47 +8,47 @@ This document describes the security controls implemented in QuotetoTax, includi
 
 ### In Transit
 
-**Status: Enforced**
+**Status: production target — not yet verifiable (hosting not commissioned)**
 
-All database connections use SSL/TLS encryption via the `sslmode=require` parameter in the PostgreSQL connection string. This ensures:
+The database is **PostgreSQL 17** (there is no SQLite and no Neon — older
+copies of this section claimed both; they were wrong).
 
-- All data transmitted between the application and database is encrypted
-- Protection against man-in-the-middle attacks
-- Compliance with SOC 2 CC6.1 (Logical and Physical Access Controls)
+| Environment | Transport | Why |
+|---|---|---|
+| Local development | `sslmode=disable` | Loopback only, no network exposure (`.env.example`) |
+| **Production** | **`sslmode=require`** | **Must be set and verified at deploy** — open checklist item in `docs/soc2-implementation-roadmap.md` |
+| Browser ↔ app | HTTPS only, HSTS | Prod-gated in `src/lib/security-headers.ts`; TLS terminates at the Coolify proxy (Traefik + Let's Encrypt) |
 
-**Configuration:**
-- PostgreSQL connection strings include `?sslmode=require`
-- Managed Neon databases enforce SSL by default
-- Local development with SQLite does not require SSL (file-based storage)
+**Verification (run against the production URL once commissioned):**
 
-**Verification:**
 ```bash
-# Check current DATABASE_URL includes sslmode=require
-echo $DATABASE_URL | grep sslmode=require
+# 1. the connection string must carry sslmode=require
+echo "$DATABASE_URL" | grep sslmode=require
+
+# 2. the database must actually refuse a non-SSL connection
+PGSSLMODE=disable psql "$DATABASE_URL" -c 'select 1'   # must fail
+
+# 3. the app must be served over https with HSTS
+curl -sI https://<prod-host>/api/health | grep -i strict-transport-security
 ```
 
 ### At Rest
 
-**Status: Managed by infrastructure provider**
+**Status: partial — depends on the host, which is not chosen yet**
 
-| Environment | Provider | Encryption at Rest |
-|-------------|----------|-------------------|
-| Production | Neon PostgreSQL | Enabled by default (AES-256) |
-| Development | SQLite | Not encrypted (local file system) |
-| Attachments | Host volume | Mounted volume; encryption depends on host |
-| Backups (Neon) | Neon Snapshots | Encrypted at rest |
-| Backups (local) | SQLite backups | Not encrypted (raw file copies) |
+| Environment | Store | Encryption at rest |
+|---|---|---|
+| Production database | PostgreSQL 17 on the VPS volume | ❌ not configured — depends on host/volume encryption, **decide at commissioning** |
+| Local development database | PostgreSQL 17 on this machine | ❌ plaintext (dev data only; never production data) |
+| Attachments | `STORAGE_DIR` filesystem | ❌ plaintext — encryption route (S3 SSE vs encrypted volume) is an **open decision** |
+| Backups (`backups/`) | `pg_dump` + zip | ❌ **plaintext** — see `docs/disaster-recovery.md` §5 for the open item and why it is not closed |
+| Secrets (`.env`, keys) | Host env / password manager | ✅ never in the repo (gitleaks pre-commit + `security.yml`) |
 
-**Neon Encryption:**
-- Neon encrypts all data at rest by default using AES-256
-- Encryption keys are managed by Neon's infrastructure
-- Snapshots and backups inherit the same encryption
-- See [Neon Security Documentation](https://neon.tech/docs/security/security-overview) for details
-
-**Local Development:**
-- SQLite databases (`prisma/dev.db`, `prisma/e2e.db`) are not encrypted
-- Local backup files (`backups/`) are not encrypted
-- For SOC 2 compliance, production data must never be stored locally unencrypted
+**Honest summary for an auditor:** transport encryption in transit is designed
+and gated but unverified until production exists; **encryption at rest is not
+implemented for the database, attachments or backups.** Do not describe it as
+"managed by the infrastructure provider" until a provider is actually chosen
+and its encryption is confirmed in writing.
 
 ### Attachment Storage
 
@@ -324,27 +324,24 @@ AI rate-limit rejects on `/api/ai`, floor-plan detection and receipt OCR feed th
 
 ## Backup and Recovery
 
-### Production (Neon)
+**Full policy:** `docs/disaster-recovery.md` (RTO/RPO, drill record, encryption
+open item). Operational commands: `docs/production-runbook.md` §2–3.
 
 | Aspect | Configuration |
 |--------|---------------|
-| Provider | Neon managed backups |
-| Retention | 7 days (configurable) |
-| Encryption | At rest (AES-256) |
-| Restore | Via Neon console or API |
-| RTO | 4 hours (estimated) |
-| RPO | 1 hour (point-in-time recovery) |
+| Database dump | `npm run db:backup` → `scripts/backup-pg.ps1` (`pg_dump -Fc`) |
+| Attachments | `npm run files:backup` → `scripts/backup-files.ps1` (zip) |
+| Retention | 14 most recent of each (self-pruning) |
+| Integrity | SHA-256 sidecar per artefact; **verified by every restore path before any destructive step** |
+| Encryption | ❌ **not encrypted** — see `docs/disaster-recovery.md` §5 |
+| Restore | `npm run db:restore` / `npm run files:restore` (`scripts/restore-pg.ps1`, `restore-files.ps1`) |
+| Restore proof | `npm run restore:drill` — throwaway `qtt_restore_drill` DB; **no drill has been run yet** |
+| RTO / RPO | 4 h / 24 h proposed (ratification pending — `docs/disaster-recovery.md` §1) |
+| Off-host copy | ⏳ pending hosting (`BACKUP_OFFHOST_TARGET`) |
 
-### Development (SQLite)
-
-| Aspect | Configuration |
-|--------|---------------|
-| Script | `scripts/backup-db.ps1` |
-| Retention | 14 most recent backups |
-| Encryption | Not encrypted (local files only) |
-| Restore | `scripts/restore-db.ps1` |
-
-**⚠️ Important:** Local backup files must never contain production data. Production data resides exclusively on Neon.
+**⚠️ Important:** local backup files must never contain production data —
+they are plaintext. Once production exists, keep the off-host copy in the same
+jurisdiction (`docs/gdpr.md`).
 
 ---
 
@@ -360,12 +357,14 @@ AI rate-limit rejects on `/api/ai`, floor-plan detection and receipt OCR feed th
 
 ### Contact Information
 
+See **`docs/emergency-contacts.md`** (vendor channels + secret locations) and
+**`docs/escalation-matrix.md`** (severity → response time → escalation rungs).
+
 | Role | Contact |
 |------|---------|
-| Primary responder | [Owner name/contact] |
-| Backup responder | [Backup contact] |
-| Host support | the host provider support contact |
-| Neon support | support@neon.tech |
+| Primary responder | Owner (sole responder — single-operator model) |
+| Backup responder | N/A while solo — re-evaluate when a second contributor joins |
+| Vendor / statutory contacts | `docs/emergency-contacts.md` §1 |
 
 ### Playbooks
 
@@ -383,11 +382,11 @@ AI rate-limit rejects on `/api/ai`, floor-plan detection and receipt OCR feed th
 | CC6.3 (Role-Based Access) | ✅ | Owner/admin/member roles with granular permissions |
 | CC6.6 (System Boundaries) | ✅ | CSP, rate limiting, behavioral guard |
 | CC6.7 (Data Transmission) | ✅ | SSL/TLS encryption for database connections |
-| CC7.1 (System Monitoring) | ✅ | Audit logging, structured logs, error tracking |
-| CC7.2 (Anomaly Detection) | ⚠️ | Behavioral guard; alerting needs configuration |
-| CC8.1 (Change Management) | ⚠️ | CI/CD needs documentation; deployment process exists |
-| CC8.2 (Disaster Recovery) | ⚠️ | Neon backups exist; RTO/RPO documentation needed |
-| CC9.1 (Vendor Risk) | ⚠️ | Vendor register needed; critical vendors documented |
+| CC7.1 (System Monitoring) | ⚠️ | Audit logging, structured logs, error tracking + `docs/log-query-runbook.md`; no centralised aggregation yet |
+| CC7.2 (Anomaly Detection) | ⚠️ | Behavioural guard; alerting **live and verified 2026-09-23** (GlitchTip + HetrixTools); `docs/escalation-matrix.md` defines response — auth-pattern alert rules still missing |
+| CC8.1 (Change Management) | ⚠️ | `docs/change-management.md` documents the pipeline; **branch protection off by design** — open decision, compensating control documented |
+| CC8.2 (Disaster Recovery) | ⚠️ | `docs/disaster-recovery.md` sets RTO/RPO (ratification pending); backups + checksums work — **no restore drill has been run** |
+| CC9.1 (Vendor Risk) | ⚠️ | `docs/vendor-risk-register.md` drafted from repo evidence — **assurance/DPA collection not started** |
 
 **Legend:** ✅ Implemented | ⚠️ Partial | ❌ Not implemented
 
@@ -398,19 +397,30 @@ AI rate-limit rejects on `/api/ai`, floor-plan detection and receipt OCR feed th
 1. **Email verification disabled** — Signup keeps friction low; identity verified at sign-in
 2. **No WAF/edge rate limiting** — App-level protections in place; Cloudflare free plan recommended
 3. **Single-instance deployment** — Rate limiting and guard state are in-memory only
-4. **SQLite not encrypted** — Local development only; production uses encrypted Neon
-5. **Attachments not encrypted** — Filesystem storage; S3 with SSE recommended for SOC 2
+4. **Nothing encrypted at rest** — database volume, attachments and backup
+   files are all plaintext today; encryption at rest is an open decision
+   (`docs/disaster-recovery.md` §5, `docs/soc2-implementation-roadmap.md` #1)
+5. **Attachments not encrypted** — filesystem storage; S3 SSE vs an encrypted
+   volume is an open decision
 6. **AI prompt retention by external providers** — when an OpenAI-compatible provider is configured, prompts/inputs leave the machine and are subject to that provider's retention policy; privacy mode (`aiPrivacyMode`) is the opt-out (offline stub, no provider call) — audit §15, AI-09
+7. **Backups never restored** — the tooling exists (`npm run restore:drill`)
+   but no drill has been run, so no backup is yet proven restorable
+   (`docs/disaster-recovery.md` §6)
+8. **Audit log retention unbounded** — `AuditEvent` has no retention field and
+   nothing purges it (`docs/log-retention-policy.md` L1)
 
 ---
 
 ## References
 
-- [Neon Security Overview](https://neon.tech/docs/security/security-overview)
 - [Better Auth Documentation](https://www.better-auth.com/docs)
 - [Prisma Security](https://www.prisma.io/docs/orm/more/comparisons/prisma-and-other-orms#security)
 - [SOC 2 Type II Criteria](https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2)
+- `docs/soc2-implementation-roadmap.md` — remediation plan + verification checklist
+- `docs/disaster-recovery.md` · `docs/change-management.md` · `docs/vendor-risk-register.md`
+- `docs/log-retention-policy.md` · `docs/log-query-runbook.md`
+- `docs/escalation-matrix.md` · `docs/emergency-contacts.md`
 
 ---
 
-*Last updated: September 2026*
+*Last updated: November 2026*
