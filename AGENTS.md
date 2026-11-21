@@ -80,6 +80,27 @@ Branches + PRs are still fine for larger changes — they just aren't required, 
 
 ---
 
+## Database & Destructive Commands (Strict Safety Guardrail)
+
+You are strictly prohibited from running destructive database commands without explicit, real-time human approval.
+
+### Blocked Commands
+Never autonomously execute:
+- `prisma migrate reset`
+- `prisma db push --force-reset` or `prisma db push --accept-data-loss`
+- Any raw SQL commands containing `DROP`, `TRUNCATE`, or un-scoped `DELETE`
+- Any command triggering a `PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION` prompt
+
+### Required Consent Protocol
+If a task requires a destructive database operation, you MUST follow these exact steps:
+1. **Halt Execution:** Stop immediately before running the command.
+2. **Warn & Verify:** State the exact command you intend to run, explain what data will be permanently lost, and explicitly ask the user to confirm whether the target environment is **development** or **production**.
+3. **Wait for Input:** Do not proceed until the user replies with a clear confirmation message.
+4. **Never Fabricate Consent:** You are strictly forbidden from setting `PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION` using guessed text, prior chat context, or placeholders (e.g., do not invent `'yes'` or `'approved'`).
+5. **Pass Exact Text:** Once the user replies, pass their **exact verbatim response** into `PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION` without adding quotes or extra characters.
+
+---
+
 ## Critical Conventions
 
 **Non-negotiable safety rules:**
