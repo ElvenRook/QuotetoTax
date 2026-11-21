@@ -99,6 +99,9 @@ If a task requires a destructive database operation, you MUST follow these exact
 4. **Never Fabricate Consent:** You are strictly forbidden from setting `PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION` using guessed text, prior chat context, or placeholders (e.g., do not invent `'yes'` or `'approved'`).
 5. **Pass Exact Text:** Once the user replies, pass their **exact verbatim response** into `PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION` without adding quotes or extra characters.
 
+### Standing Exemption — Test Suite Only
+Running the test gate (`npm run test`, or `pwsh -File run-tests-consent.ps1`) is **pre-approved consent**: the suite's `prisma db push --accept-data-loss` calls target only throwaway per-test schemas (`?schema=qtt_t_*` created/dropped by `tests/helpers/test-db.ts`), never a shared or real database. The consent string in `run-tests-consent.ps1` may be set as-is for these runs. This exemption does **not** extend to manual `db push`/`migrate reset` against `qtt_dev`, `qtt_dev_clean`, `public`, or any production database — those always follow the protocol above.
+
 ---
 
 ## Critical Conventions
