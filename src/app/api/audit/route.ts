@@ -34,6 +34,7 @@ const ACTION_LABELS: Record<string, string> = {
   "ai.generate": "AI generation",
   "ai.review": "AI review",
   "ai.guard_blocked": "AI guard blocked",
+  "security.rate_limited": "Rate-limited",
   "business.create": "Created business",
   "api_key.created": "Created API key",
   "api_key.revoked": "Revoked API key",
