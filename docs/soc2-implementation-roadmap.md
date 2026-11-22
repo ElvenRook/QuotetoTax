@@ -249,7 +249,7 @@ vendor register (V4/V5) · re-enable paused ops agents (`npm run deploy:reenable
 | N2 | Fill `docs/emergency-contacts.md` §1 Open column | the 3 a.m. lookup test |
 | N3 | First tabletop exercise (`docs/escalation-matrix.md` §5) | quarterly thereafter |
 | N4 | Auth-pattern alerting (sign-in spike → page) | roadmap #9 step 3 |
-| N5 | Phase-3 code items: rate-limit rejections → `AuditEvent`, `/api/security` dashboard | needs separate approval + tests |
+| N5 | Phase-3 code items: rate-limit rejections → `AuditEvent`, `/api/security` dashboard | ✅ **DONE 2026-11-22** — both implemented + tested (`security.rate_limited` persisted once per window per bucket; aggregate-only `GET /api/security`); escalation-ladder in-memory seam remains a documented single-instance limitation |
 | N6 | First restore drill record + first vendor annual review | evidence rows |
 
 > **Workflow freeze:** no `.github/workflows/*` file may be created or edited
