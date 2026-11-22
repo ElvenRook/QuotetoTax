@@ -46,7 +46,7 @@ reviewed by a second person".
 
 ---
 
-## 3. Open decision — branch protection
+## 3. Open decision — branch protection — **DECIDED 2026-11-22**
 
 | Option | What it gives | What it costs |
 |---|---|---|
@@ -54,11 +54,23 @@ reviewed by a second person".
 | **B. Protection, reviews waived** — require PRs + green checks, `required_approving_review_count: 0` | Every change goes through a PR with a green gate; still self-mergeable | Slight friction; still no second reviewer |
 | **C. Protection + 1 required review** | Full CC8.1 peer-review evidence | **Unusable solo** — nobody else can approve; blocks all work |
 
-**Recommendation: B.** It converts "direct push to main" into "PR with green
-checks", which is the evidence an auditor wants, without requiring a second
-human that does not exist. Revisit C if/when there is a second contributor.
+**Recommendation: B** (as stated 2026-11-21).
 
-Whatever is chosen, record it here and in `docs/soc2-implementation-roadmap.md`.
+**Decision recorded 2026-11-22 (owner):** **Option B — go with PRs.**
+
+- A pull request is now the required vehicle for any change to `main`.
+- The PR must be green (`ci.yml` + `security.yml`) before merge.
+- A human (the owner) must approve the change **before merge — always**.
+- The PR may then be merged by that approving human (self-merge is acceptable
+  only because the reviewer *is* the owner — there is no second person).
+
+**Remaining step:** flip the GitHub repo setting to require pull requests
+(baseline branch protection) — noted as the one open technical action from
+this decision; the *policy* part is now settled.
+
+**Rationale recorded:** solo operator, no second contributor exists; CI gates
+plus the owner-approval-before-merge give the auditor the PR evidence they want
+without the unusable 1-reviewer setup.
 
 ---
 

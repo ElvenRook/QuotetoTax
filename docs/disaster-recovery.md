@@ -14,18 +14,14 @@ recovery actually works (SOC 2 **CC8.2**, **CC9.2**).
 | Metric | Dev (this machine) | Production (target) | Rationale |
 |---|---|---|---|
 | **RTO** — time to restore service | 4 h | **4 h** | Solo operator, single app; a full `db:restore` of a <1 GB dump is minutes, the rest is diagnosis + verification |
-| **RPO** — data you can afford to lose | 24 h | **24 h** at the daily-cron design | A nightly `db:backup` loses up to one day |
+| **RPO** — data you can afford to lose | 24 h | **24 h** (ratified 2026-11-22) — **nightly backup cron going forward** | Owner accepted the 24 h figure as the acceptable loss on 2026-11-22. The roadmap's "RPO 1 hour" was a fiction (nightly dumps can only deliver 24 h); the upgrade path is hourly `pg_dump` / WAL archiving + PITR |
 | Backup retention | 14 runs | 14 runs (rolling) | Matches existing scripts |
 
-> **Honesty note — the roadmap says "RPO 1 hour (prod)".** The current design
-> is a **nightly** `db:backup`, which can only ever deliver **RPO ≤ 24 h**.
-> Hitting 1 h needs one of: hourly `pg_dump`, PostgreSQL WAL archiving + PITR,
-> or a managed provider's point-in-time recovery. Until one of those exists,
-> **24 h is the truthful RPO** — stating 1 h to an auditor without the
-> mechanism behind it is exactly the kind of gap CC8.2 exists to catch.
->
-> **Decision needed:** ratify 24 h (cheap, matches today's design) or fund the
-> upgrade to 1 h (hourly dumps or WAL archiving) before go-live.
+> **Honesty note — resolved:** the roadmap's "RPO 1 hour (prod)" is gone. The
+> design delivers **RPO ≤ 24 h**, now **ratified by the owner on 2026-11-22** as
+> the acceptable loss figure, with the nightly cron as the operational default
+> (user: "Once per day / every 24hrs to start with"). Hitting sub-24 h later
+> requires hourly dumps or WAL archiving — not decided yet.
 
 **Acceptable loss on a full outage:** everything since the newest verified
 backup. Nothing is protected until a `restore:drill` has passed against it.
@@ -151,7 +147,7 @@ vendor contacts: `docs/escalation-matrix.md` + `docs/emergency-contacts.md`.
 
 | # | Item | Blocked by |
 |---|---|---|
-| DR1 | Ratify RTO/RPO (24 h vs the roadmap's 1 h) | owner decision |
+| DR1 | ~~Ratify RTO/RPO~~ ✅ **resolved 2026-11-22** — owner accepted RPO **24 h** as acceptable loss (nightly backup cron / every-24h starting); roadmap's 1 h claim withdrawn | closed (decision recorded here) |
 | DR2 | ~~Run the first `restore:drill`~~ ✅ **done 2026-11-21** (PASSED, §6) | closed — next drill due monthly |
 | DR3 | Nightly cron + off-host copy | hosting decision (`docs/production-runbook.md` §1) |
 | DR4 | Backup encryption + restore decrypt (§5) | install `age` |

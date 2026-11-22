@@ -3,7 +3,8 @@
 How long each class of log and record is kept, who enforces it, and what
 happens at the end (SOC 2 **CC7.2**, GDPR Art. 5(1)(e) storage limitation).
 
-- **Status:** policy proposed 2026-11-21 — **enforcement mostly not built** (see §4)
+- **Status:** policy proposed 2026-11-21; **retention approach adjusted
+  2026-11-22** per owner decision — see the note under §2
 - **Cross-refs:** `docs/gdpr.md` (business-data retention), `docs/disaster-recovery.md`
   (backups), `docs/log-query-runbook.md` (how to search), `docs/soc2-implementation-roadmap.md` #7
 
@@ -19,7 +20,7 @@ happens at the end (SOC 2 **CC7.2**, GDPR Art. 5(1)(e) storage limitation).
 |---|---|---|---|---|---|
 | 1 | Structured JSON app logs (`src/lib/log.ts`, `x-request-id`) | Host stdout / log files | **30 days** | logrotate on host | ❌ not built — hosting not commissioned |
 | 2 | Host auth + service logs (sshd, fail2ban, Coolify) | Host | **30 days** | logrotate | ❌ not built |
-| 3 | **`AuditEvent`** (auth, mutations, guard blocks) | Postgres | **12 months** | *nothing* | ❌ **unbounded today** |
+| 3 | **`AuditEvent`** (auth, mutations, guard blocks) | Postgres | **purpose-based (UK-law)** | *nothing* | ❌ **unbounded today** — retention method adjusted 2026-11-22 (see §2) |
 | 4 | Error events | GlitchTip cloud | **90 days** (vendor free tier) | vendor | ✅ vendor-imposed |
 | 5 | CI / workflow run logs | GitHub Actions | **90 days** (GitHub default) | vendor | ✅ vendor-imposed |
 | 6 | Backups + `.sha256` sidecars | `backups/` | **14 runs rolling** | `db:backup` / `files:backup` | ✅ built |
@@ -35,17 +36,22 @@ retention is driven by security need. They never share a schedule.
 
 ---
 
-## 2. Why 12 months for `AuditEvent`
+## 2. Why the retention now tracks UK law / purpose, not a fixed window
 
 - **SOC 2 needs the whole observation window.** If the Type II window is 6–12
   months (`docs/soc2-implementation-roadmap.md`), audit evidence must survive
-  it with margin. **If the window is set longer than 12 months, raise this
-  number to match** — the two decisions are coupled.
-- **GDPR needs a limit.** `AuditEvent.ip` is personal data; `metadataJson`
-  carries no PII by convention (`SECURITY.md`) but the IP alone is enough to
-  require an end date.
-- **12 months** is the common floor for security/audit logs and comfortably
-  covers a first observation window.
+  it with margin; if the window is longer, raise the retention to match.
+- **GDPR needs a limit** — `AuditEvent.ip` is personal data, so "keep forever"
+  is not an option. The correct legal anchor is **Art. 5(1)(e) storage limitation**:
+  personal data must be kept no longer than necessary for the purpose it was
+  collected for, and deleted when that purpose ends.
+- **2026-11-22 owner decision:** the retention basis is now **"purpose-based,
+  per current UK GDPR / ICO guidance"** rather than a blanket fixed number.
+  The SOC 2 observation window still informs the minimum floor (evidence must
+  survive the window); the GDPR purpose-based ceiling decides when to purge.
+- **12 months** was a practical SOC-2-era floor and is retained as the *starting
+  point* for security/audit logs — but the end state should be purpose-based,
+  not arbitrary.
 
 ---
 
@@ -53,8 +59,8 @@ retention is driven by security need. They never share a schedule.
 
 | # | Item | Why it matters |
 |---|---|---|
-| L1 | **`AuditEvent` grows without bound** — no purge, no `retainedUntil` column | The single biggest gap in this policy. Needs a ratification first: *deleting audit evidence automatically is not something to ship without an owner decision.* Proposed: add an age-based purge to `scripts/purge-retired-invoices.ts` (or a sibling script), dry-run by default, `--older-than 12mo`, never touching rows referenced by a live invoice |
-| L2 | `AiGeneration` has no retention field | Same shape as L1; decide 12 months and add a column or delete-on-schedule |
+| L1 | **`AuditEvent` grows without bound** — no purge, no `retainedUntil` column | Owner decision 2026-11-22: move to **purpose-based UK-law retention** (see §2). Needs the implementation work: age-based purge by purpose/age, dry-run by default, `--older-than <policy>`, never touching live-invoice-referenced rows |
+| L2 | `AiGeneration` has no retention field | Same shape as L1; apply the same purpose-based treatment once decided |
 | L3 | Host log rotation | Blocked on hosting (`docs/production-runbook.md` §1). Once live: `logrotate` with `rotate 30`, `compress`, `delaycompress` for app + Coolify logs |
 | L4 | Archive path for logs older than 30 days | Cheapest correct answer: compress into the same off-host `BACKUP_OFFHOST_TARGET` copy (same jurisdiction, `docs/gdpr.md`). **No S3/GlitchTip-tier archive vendor is chosen yet** — do not assume one |
 | L5 | GlitchTip free-tier quota (1k events/mo) | A quota problem, not a retention one; alerting degrades at quota (`docs/playbook/alerting.md`) |

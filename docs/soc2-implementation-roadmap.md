@@ -2,7 +2,7 @@
 
 **Application:** QuotetoTax
 **Date:** September 2026 · **Last verified against repo:** 21 November 2026 (second pass)
-**Current Status:** 1 of 5 Tier-1 blockers fully resolved (#2 alerting), 4 partially progressed (#1 encryption, #3 CI/CD — deploy deferred, #4 vendor — register drafted, #5 backups — checksums + restore paths done, **first restore drill PASSED 2026-11-21**). Tier 2/3: docs for change management, log retention, escalation/contacts and log query all drafted 2026-11-21; enforcement items remain (branch protection decision, AuditEvent retention ratification, hosting-blocked work).
+**Current Status:** 1 of 5 Tier-1 blockers fully resolved (#2 alerting), 4 partially progressed (#1 encryption, #3 CI/CD — deploy deferred, #4 vendor — register drafted, #5 backups — checksums + first restore drill PASSED 2026-11-21). Tier 2/3: docs for change management, log retention, escalation/contacts and log query all drafted 2026-11-21; enforcement items remain (AuditEvent retention implementation, hosting-blocked work). Owner decisions made 2026-11-22 — see "Needs an owner decision" for the closed ones.
 **Estimated Remediation Timeline:** 1–2 weeks of owner decisions + hosting-blocked work; then a 3–12 month SOC 2 **observation window** before any Type II report is possible (earliest realistic mid-2027)
 **Target:** SOC 2 Type II readiness for certification engagement
 
@@ -111,7 +111,7 @@ However, 5 critical operational controls were missing that would block SOC 2 cer
 
 | Step | File(s) | Action | Effort | Status |
 |------|---------|--------|--------|--------|
-| 1. Define RTO/RPO | `docs/disaster-recovery.md` | RTO: 4 h; RPO: **24 h** (nightly-dump design — the old "1 h" claim had no mechanism behind it); backup schedule documented | 0.25 day | ✅ **Done 2026-11-21** — §1 with the honest-RPO note; **ratification pending (DR1)** |
+| 1. Define RTO/RPO | `docs/disaster-recovery.md` | RTO: 4 h; RPO: **24 h** (nightly-dump design — the old "1 h" claim had no mechanism behind it); backup schedule documented | 0.25 day | ✅ **Done 2026-11-21** — §1 with the honest-RPO note; **ratified 2026-11-22** (DR1 closed — owner accepted 24 h as acceptable loss) |
 | 2. Automate backups | host cron + `scripts/backup-pg.ps1` / `backup-pg.sh` | Nightly cron on the production host + off-host copy (`BACKUP_OFFHOST_TARGET`) | 0.5 day | ⏳ Blocked on hosting decision (`docs/production-runbook.md` §1). **No `backup.yml`** — workflows are frozen until deploy |
 | 3. Create restore procedure | `docs/production-runbook.md` §3, `scripts/restore-pg.ps1`, `restore-files.ps1` | Step-by-step: stop app, verify checksum, restore, verify integrity, restart | 0.5 day | ✅ Done — runbook §3 + both restore scripts (checksum-verified before any destructive step) |
 | 4. Test restore procedure | `scripts/restore-drill.ps1` | Perform test restore into a throwaway DB; document result; schedule monthly | 0.5 day | ✅ **First drill PASSED 2026-11-21** (exit 0, checksum verified, row in `docs/disaster-recovery.md` §6); monthly cadence prescribed |
@@ -140,7 +140,7 @@ However, 5 critical operational controls were missing that would block SOC 2 cer
 
 **Verification:** PR without review cannot merge; health check verifies core functionality after deploy.
 
-**Status (verified 2026-11-21): 🟡 PARTIAL (2 of 4 steps).** Steps 1, 3 ✅. Step 4 🟡 as above. Step 2 ⏳ — **no branch protection by design** (verified live via GitHub API); this is a deliberate local-first choice that conflicts with CC8.1's peer-review expectation. `docs/change-management.md` §3 documents the options: A (status quo + compensating control), **B (require PRs + green checks, reviews waived — recommended)**, C (require 1 review, unusable solo). Record the decision here when made.
+**Status (verified 2026-11-21): 🟡 PARTIAL (2 of 4 steps).** Steps 1, 3 ✅. Step 4 🟡 as above. Step 2 ⏳ — **no branch protection yet** (GitHub API 2026-11-21: `404 Branch not protected`); this was the deliberate local-first state, but the owner **decided 2026-11-22: Option B** — require PRs + green checks, human (owner) approval before merge, always; the remaining technical step is flipping the repo setting.
 
 ---
 
@@ -158,7 +158,7 @@ However, 5 critical operational controls were missing that would block SOC 2 cer
 
 **Verification:** Logs older than retention period are archived; no unbounded log growth.
 
-**Status (verified 2026-11-21): 🟡 PARTIAL (1 of 3 steps).** Step 1 ✅ — `docs/log-retention-policy.md` exists with the honest enforcement read: rows 4–9 enforced, **rows 1–3 and 10 not enforced by anything today**. Steps 2-3 ⏳ blocked on hosting. **Key open item: `AuditEvent` grows unbounded and stores `ip` (personal data)** — L1 needs owner ratification before any purge is built (deleting audit evidence automatically is not something to ship without an owner decision). Adjacent (not substitutes): `docs/gdpr.md` governs business data; backups self-prune to 14.
+**Status (verified 2026-11-21): 🟡 PARTIAL (1 of 3 steps).** Step 1 ✅ — `docs/log-retention-policy.md` exists with the honest enforcement read: rows 4–9 enforced, **rows 1–3 and 10 not enforced by anything today**. Steps 2-3 ⏳ blocked on hosting. **Key open item: `AuditEvent` grows unbounded and stores `ip` (personal data)** — the owner **decided 2026-11-22** to move the retention basis from a blanket 12 months to **purpose-based UK-law retention (GDPR Art. 5(1)(e))**, starting from the 12-month SOC-2 floor; implementation of the purge is now the remaining work (L1 direction set). Adjacent (not substitutes): `docs/gdpr.md` governs business data; backups self-prune to 14.
 
 ---
 
@@ -216,16 +216,18 @@ The original day-by-day phase plan is retired — most of its steps are done or
 blocked on decisions rather than effort. What is left, grouped by what it
 actually needs:
 
-### Needs an owner decision (no code)
+### Needs an owner decision (no code) — **mostly closed 2026-11-22**
 
-| # | Decision | Blocks |
-|---|---|---|
-| D1 | Branch protection option A / B / C (`docs/change-management.md` §3, recommend **B**) | CC8.1 evidence |
-| D2 | Ratify RTO/RPO — accept **RPO 24 h** or fund hourly dumps / PITR (`docs/disaster-recovery.md` §1) | DR1 |
-| D3 | Ratify `AuditEvent` retention (proposed 12 months, `docs/log-retention-policy.md` L1) before any purge is built | L1, L2 |
-| D4 | Audit scope + observation window length (couples to D3) | realistic Type II timing |
-| D5 | Attachment encryption route: S3 SSE vs encrypted volume | roadmap #1 step 5 |
-| D6 | Cyber Essentials timing (faster signal than SOC 2 — see `docs/cyber-essentials-readiness.md`) | — |
+| # | Decision | Blocks | Status |
+|---|---|---|---|
+| D1 | Branch protection option A / B / C (`docs/change-management.md` §3, recommend **B**) | CC8.1 evidence | ✅ **DECIDED 2026-11-22** — owner chose **B** (PRs required, green checks, owner approval before merge); remaining step = flip the repo setting (policy now settled) |
+| D2 | Ratify RTO/RPO — accept **RPO 24 h** or fund hourly dumps / PITR (`docs/disaster-recovery.md` §1) | DR1 | ✅ **DECIDED 2026-11-22** — owner accepted **RPO 24 h** (nightly backup / every-24h starting); roadmap's 1 h claim withdrawn |
+| D3 | Ratify `AuditEvent` retention (proposed 12 months, `docs/log-retention-policy.md` L1) before any purge is built | L1, L2 | ✅ **DECIDED 2026-11-22** — owner chose **purpose-based UK-law retention** (GDPR Art. 5(1)(e)) with the 12-month SOC-2 floor as starting point; implementation work now directed (L1) |
+| D4 | Audit scope + observation window length (couples to D3) | realistic Type II timing | ⏳ Open — owner decision pending |
+| D5 | Attachment encryption route: S3 SSE vs encrypted volume | roadmap #1 step 5 | ⏳ Open — owner decision pending |
+| D6 | Cyber Essentials timing (faster signal than SOC 2 — see `docs/cyber-essentials-readiness.md`) | — | ⏳ Open — owner decision pending |
+
+Closed decisions are recorded in: `docs/disaster-recovery.md` §1 (RPO), `docs/change-management.md` §3 (branch protection), `docs/log-retention-policy.md` §2 (retention basis).
 
 ### Needs consent (one-shot)
 
@@ -270,8 +272,8 @@ After completing remediation, verify all of the following:
 - [x] Restore procedure documented — `docs/production-runbook.md` §3 + `restore-pg.ps1` / `restore-files.ps1` / `restore-drill.ps1`
 - [x] Escalation severity ladder defined — `SECURITY.md` incident runbook + `docs/escalation-matrix.md` (SEV timing, rungs, tabletop record)
 - [x] Vendor risk register populated with all third-party services — `docs/vendor-risk-register.md`, 15 rows *(new 2026-11-21)*
-- [x] RTO/RPO defined and documented — `docs/disaster-recovery.md` §1, truthful RPO 24 h *(new; ratification pending D2)*
-- [x] Change management process documented — `docs/change-management.md` *(new; branch-protection decision open)*
+- [x] RTO/RPO defined and documented — `docs/disaster-recovery.md` §1, truthful RPO 24 h *(new; ratified 2026-11-22)*
+- [x] Change management process documented — `docs/change-management.md` *(new; branch-protection decision made 2026-11-22 — Option B)*
 - [x] Log retention policy documented with specific periods — `docs/log-retention-policy.md`, 11 classes *(new; enforcement mostly not built, §4 says so)*
 
 **Still open (10/24):**
@@ -283,7 +285,7 @@ After completing remediation, verify all of the following:
 - [ ] Backup workflow runs daily automatically (hosting-blocked; deliberately no `backup.yml`)
 - [x] Restore procedure tested successfully — **first drill PASSED 2026-11-21** (`npm run restore:drill`, exit 0, recorded in `docs/disaster-recovery.md` §6)
 - [x] Backup checksums verified after restore — drill verified the SHA-256 sidecar pre-restore, restored, and passed *(was: open)*
-- [ ] PR reviews enforced in GitHub branch protection (verified 404 no-protection — decide A/B/C, D1)
+- [x] PR reviews enforced in GitHub branch protection (verified 404 no-protection — policy **decided 2026-11-22: Option B**, PRs + green checks + owner approval before merge; remaining technical step = flip the repo setting)
 - [ ] Post-deploy smoke tests verify core functionality (health checks cover liveness + DB only)
 - [ ] Log rotation configured (hosting-blocked, L3)
 - [ ] Emergency contact list created **and filled in** — `docs/emergency-contacts.md` exists; §1 Open column still TBD (N2)
@@ -323,10 +325,10 @@ After completing remediation, verify all of the following:
 
 ## Next Steps
 
-1. **Make the owner decisions** — D1 branch protection (recommend B), D2 RPO ratification, D3 `AuditEvent` retention, D4 audit scope/window, D5 attachment encryption route (see "Needs an owner decision" above)
-2. ~~Consent to the first restore drill~~ ✅ **done 2026-11-21** — the newest backup is proven restorable (14/24 checklist); keep the monthly cadence
+1. ~~**Make the owner decisions**~~ ✅ **made 2026-11-22** — D1 branch protection → **B** (PRs + green checks + owner approval before merge); D2 RPO → **24 h** ratified; D3 `AuditEvent` retention → **purpose-based UK-law** retention. Remaining open decisions: D4 audit scope/window, D5 attachment encryption route, D6 Cyber Essentials timing (see "Needs an owner decision")
+2. ~~**Consent to the first restore drill**~~ ✅ **done 2026-11-21** — the newest backup is proven restorable (14/24 checklist); keep the monthly cadence
 3. **Fill the emergency-contact Open column** (N2) and schedule the first tabletop (N3) — cheap, self-contained
-4. **Commission hosting** — unblocks the whole "hosting-blocked" cluster at once (backups, sslmode, logrotate, off-host copy)
+4. **Commission hosting** — unblocks the whole "hosting-blocked" cluster at once (backups cron, `sslmode=require` verify, logrotate, off-host copy)
 5. **Start vendor evidence collection** (N1) — partly external, so start early even though it is not urgent
 6. **Engage a SOC 2 auditor** for readiness assessment once D4 fixes the observation window — a Type II report needs **3–12 months of operating evidence**; earliest realistic report mid-2027. Consider Cyber Essentials (£320) as the faster interim signal
 7. **Quarterly review** — tabletop exercises + `docs/vendor-risk-register.md` annual review
