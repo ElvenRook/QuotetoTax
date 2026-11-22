@@ -57,6 +57,7 @@ These `context` values are the security-relevant ones (`src/server/audit.ts`):
 |---|---|---|
 | `auth.signin_failed` | Wrong password/2FA | SEV-3 unless clustered |
 | `auth.signin_blocked` | Account lockout / limiter | SEV-3, watch for spread across accounts |
+| `security.rate_limited` | Rate limit rejection (persisted via `security.rate_limited` audit action; surfaced via `/api/security`) | SEV-2 if volume |
 | `auth.guard_blocked` | Behavioural guard throttled/banned an address | SEV-2 if volume |
 | `guard.escalate` | Guard moved observe → throttle → ban | SEV-2 signal |
 | `ai.guard_blocked` | AI route guard | SEV-3 |

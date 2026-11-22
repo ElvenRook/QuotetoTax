@@ -38,9 +38,9 @@ curl -sI https://<prod-host>/api/health | grep -i strict-transport-security
 
 | Environment | Store | Encryption at rest |
 |---|---|---|
-| Production database | PostgreSQL 17 on the VPS volume | ❌ not configured — depends on host/volume encryption, **decide at commissioning** |
+| Production database | PostgreSQL 17 on the VPS volume | ❌ not configured yet — encrypted volume **accepted as the route** (D5 decision 2026-11-22); to be enabled at commissioning |
 | Local development database | PostgreSQL 17 on this machine | ❌ plaintext (dev data only; never production data) |
-| Attachments | `STORAGE_DIR` filesystem | ❌ plaintext — encryption route (S3 SSE vs encrypted volume) is an **open decision** |
+| Attachments | `STORAGE_DIR` filesystem | ✅ **encrypted volume** — route decided 2026-11-22 (owner): keep filesystem, encrypt the volume; **dev plaintext (dev data only)** |
 | Backups (`backups/`) | `pg_dump` + zip | ❌ **plaintext** — see `docs/disaster-recovery.md` §5 for the open item and why it is not closed |
 | Secrets (`.env`, keys) | Host env / password manager | ✅ never in the repo (gitleaks pre-commit + `security.yml`) |
 
@@ -52,12 +52,14 @@ and its encryption is confirmed in writing.
 
 ### Attachment Storage
 
-**Status: Filesystem-based**
+**Status: Filesystem-based, on an encrypted volume**
 
 Attachments are stored in the `STORAGE_DIR` directory (default: `./data/attachments`). In production, this is mounted as a host volume at `/data/attachments`.
 
+**Decision (2026-11-22, D5):** keep the filesystem storage — do **not** migrate to S3 — and **encrypt the host volume** at hosting commissioning. Local development keeps plaintext storage (dev data only; never production data).
+
 **Current limitations:**
-- No server-side encryption for stored files
+- At-rest encryption comes from the encrypted host volume (decision 2026-11-22) — no app-level code change required
 - Files served with `X-Content-Type-Options: nosniff` and private cache headers
 - Path traversal protection via random server-generated filenames
 
@@ -66,8 +68,7 @@ Attachments are stored in the `STORAGE_DIR` directory (default: `./data/attachme
 - Files: `npm run files:backup` zips `STORAGE_DIR` into `backups/files-<stamp>.zip` (keeps the 14 most recent); it also runs automatically as part of `npm run db:backup`. Restore with `npm run files:restore` (the current directory is moved aside to `<STORAGE_DIR>.pre-restore-<stamp>`, never deleted).
 
 **Future enhancement:**
-- Migrate to S3-compatible object storage with server-side encryption (SSE)
-- See SOC 2 roadmap Tier 1, Item 1 for implementation details
+- Migrate to S3-compatible object storage with server-side encryption (SSE) if off-host attachment storage becomes desired — optional, not decided
 
 ---
 
@@ -397,11 +398,14 @@ See **`docs/emergency-contacts.md`** (vendor channels + secret locations) and
 1. **Email verification disabled** — Signup keeps friction low; identity verified at sign-in
 2. **No WAF/edge rate limiting** — App-level protections in place; Cloudflare free plan recommended
 3. **Single-instance deployment** — Rate limiting and guard state are in-memory only
-4. **Nothing encrypted at rest** — database volume, attachments and backup
-   files are all plaintext today; encryption at rest is an open decision
-   (`docs/disaster-recovery.md` §5, `docs/soc2-implementation-roadmap.md` #1)
-5. **Attachments not encrypted** — filesystem storage; S3 SSE vs an encrypted
-   volume is an open decision
+4. **Nothing encrypted at rest** — database volume and **backups** are plaintext
+   today (see open items); attachments are now covered by the decided encrypted
+   volume (D5, 2026-11-22). Encryption at rest for the database + backups remains
+   an open decision (`docs/disaster-recovery.md` §5, `docs/soc2-implementation-roadmap.md` #1)
+5. **Attachments encrypted via volume decision** — the route was decided
+   2026-11-22 (encrypted local volume; dev plaintext — dev data only); the
+   production volume must actually be encrypted at commissioning
+   (`docs/production-runbook.md` §1, `docs/soc2-implementation-roadmap.md` #1)
 6. **AI prompt retention by external providers** — when an OpenAI-compatible provider is configured, prompts/inputs leave the machine and are subject to that provider's retention policy; privacy mode (`aiPrivacyMode`) is the opt-out (offline stub, no provider call) — audit §15, AI-09
 7. **Backups barely proven** — the first `restore:drill` passed 2026-11-21
    (newest archive proven restorable); older archives remain unproven until

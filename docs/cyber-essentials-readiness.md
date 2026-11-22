@@ -5,7 +5,7 @@ IASME-delivered). This is an *organisation-level* IT certification — it certif
 our devices/accounts/cloud services, **not** the QuotetoTax codebase (that's
 what `SECURITY.md`, pen tests and the SOC 2 roadmap cover).
 
-- **Status:** not started — this doc is the prep pack
+- **Status:** **prep kicked off 2026-11-22** — status table added below; self-assessment not yet applied
 - **Target level:** basic Cyber Essentials first (self-assessment); Plus later if
   customers want hands-on assurance
 - **Scheme version:** Danzell (Requirements for IT Infrastructure v3.3),
@@ -14,6 +14,26 @@ what `SECURITY.md`, pen tests and the SOC 2 roadmap cover).
   [IASME](https://iasme.co.uk/cyber-essentials/) ·
   [PPN 014 (gov contracts)](https://www.gov.uk/government/publications/ppn-014-cyber-essentials-scheme/ppn-014-cyber-essentials-scheme-html) ·
   [v3.3 requirements PDF](https://www.ncsc.gov.uk/files/cyber-essentials-requirements-for-it-infrastructure-v3-3.pdf)
+
+---
+
+## 0. Prep status (started 2026-11-22 — "water-tight" push)
+
+Owner decision 2026-11-22: **start the Cyber Essentials prep now**, aiming for a
+self-assessment with no auto-fail conditions where the org controls them.
+
+| CE area | Requirement | Status | Notes / owner action |
+|---|---|---|---|
+| A. Devices | Full-disk encryption on all business devices; screen lock ≤10 min; firewall on; Defender on | ☐ | Repo confirms policy intent; owner must confirm BitLocker + device state today |
+| B. Accounts | MFA on every listed account (§3) | ☐ | Repo-side app MFA ✅; org-side account sweep = owner action (V6) |
+| C. Secure config | §4 checklist complete | ☐ | Repo evidence available; owner confirms device/router state |
+| D. Patching | §5 14-day rule policy adopted | ✅ | Policy drafted in §5; evidence (Windows Update history, `npm run security:full`) to be captured at assessment |
+| E. Services | MFA on all SaaS rows (§2 inventory) | ☐ | Owner action: MFA verification sweep |
+| F. Boundaries | Backups encrypted + off-host; app edge controls | ✅/☐ | Backups: encryption open (DR §5), off-host pending hosting; app edge = rate limits/Turnstile/guard |
+
+**Current blockers for applying:** owner-side account/device confirmations
+(MFA sweep, full-disk encryption) + hosting decision (backups off-host, encrypted
+volume) before the questionnaire can be honestly answered.
 
 ---
 

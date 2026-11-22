@@ -203,10 +203,10 @@ However, 5 critical operational controls were missing that would block SOC 2 cer
 | Step | File(s) | Action | Effort |
 |------|---------|--------|--------|
 | 1. Persist guard decisions | `src/server/security-guard.ts`, Prisma schema | Write throttle/ban events to AuditEvent table | 1 day |
-| 2. Persist rate limit rejections | `src/server/rate-limit.ts`, Prisma schema | Log rate limit rejections to AuditEvent or dedicated table | 0.5 day |
-| 3. Add security dashboard | `src/app/api/security/route.ts` | Admin endpoint to view guard stats, rate limit rejections, security events | 1 day |
+| 2. Persist rate limit rejections | `src/server/rate-limit.ts`, Prisma schema | Log rate limit rejections to AuditEvent or dedicated table | 0.5 day | ✅ **Done 2026-11-22** — `security.rate_limited` written once per fixed window per bucket via `rateLimitHeaders`, best-effort |
+| 3. Add security dashboard | `src/app/api/security/route.ts` | Admin endpoint to view guard stats, rate limit rejections, security events | 1 day | ✅ **Done 2026-11-22** — `GET /api/security` returns aggregate-only counts (8 security actions), guard stats, limiter stats; uses existing `audit:read` permission |
 
-**Status (verified 2026-11-21): 🟡 PARTIAL.** Step 1 largely done — `auth.guard_blocked` / `ai.guard_blocked` are first-class `AuditEvent` actions (persisted with null tenancy since migration `20260923090000`, mirrored to structured logs, filterable in the in-app audit UI). Still missing: the escalation ladder itself stays in-memory (documented single-instance seam), step 2 (rate-limit rejections → AuditEvent), and step 3 (security dashboard endpoint).
+**Status (verified 2026-11-22): 🟡 → ✅ PARTIAL RESOLVED.** Step 1 largely done — `auth.guard_blocked` / `ai.guard_blocked` are first-class `AuditEvent` actions (persisted with null tenancy since migration `20260923090000`, mirrored to structured logs, filterable in the in-app audit UI). Step 2 ✅ done 2026-11-22 (audit persistence added in `src/server/rate-limit.ts`; audit UI label added in `src/app/api/audit/route.ts`). Step 3 ✅ done 2026-11-22 (aggregate-only `GET /api/security`). **Still missing:** the escalation ladder itself stays in-memory (documented single-instance seam), and rate-limit/guards survive restart only via audit rows (by design).
 
 ---
 

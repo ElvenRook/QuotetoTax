@@ -23,7 +23,8 @@ ever disappoints.
 |---|---|---|
 | Control plane | Coolify (self-hosted, same VPS) | Deploys, env vars, logs, notifications, rollback; built-in proxy (Traefik by default) handles domains + automatic HTTPS |
 | App | Next.js container | Coolify builds from GitHub on push to `main` (auto-deploy); rollout gated on the `/api/health` healthcheck |
-| Database | PostgreSQL 17 | Persistent volume; never expose publicly |
+| Database | PostgreSQL 17 | Persistent volume; **encrypted volume (LUKS / provider disk encryption) — D5 decision 2026-11-22**, enable at provisioning; never expose publicly |
+| Attachments | `STORAGE_DIR` filesystem (host volume) | **Encrypted host volume — D5 decision 2026-11-22**, enable at provisioning; dev plaintext (dev data only) |
 | Edge / TLS | Coolify proxy (Traefik) | Automatic Let's Encrypt; set the domain in the panel — no proxy config files |
 | Backups | `pg_dump -Fc` + attachment zip | Existing scripts stay the source of truth (§2); optional Coolify S3 DB backup as a second copy |
 | Host OS | Ubuntu LTS + `unattended-upgrades` | Security-only auto-updates (CE 14-day rule) |
