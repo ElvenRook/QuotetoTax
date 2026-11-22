@@ -43,19 +43,19 @@ function Write-DrillRecord([string]$Result, [string]$Detail) {
 
     if (-not (Test-Path -LiteralPath $log)) {
         $header = @(
-            "# Restore drill log",
-            "",
-            "Evidence that a backup was actually restored, not just taken.",
-            "`backups/` is gitignored, so this file is machine-local by design.",
-            "Copy completed rows into the `Drill record` table in",
-            "`docs/disaster-recovery.md` §6 as the committed evidence.",
-            "",
-            "| UTC | Dump | SHA-256 (first 16) | Result | Detail |",
-            "|-----|------|--------------------|--------|--------|"
+            '# Restore drill log',
+            '',
+            'Evidence that a backup was actually restored, not just taken.',
+            '`backups/` is gitignored, so this file is machine-local by design.',
+            'Copy completed rows into the `Drill record` table in',
+            '`docs/disaster-recovery.md` §6 as the committed evidence.',
+            '',
+            '| UTC | Dump | SHA-256 (first 16) | Result | Detail |',
+            '|-----|------|--------------------|--------|--------|'
         )
         Set-Content -LiteralPath $log -Value ($header -join "`n") -Encoding utf8
     }
-    $row = "| {0} | `{1}` | `{2}` | **{3}** | {4} |" -f $utc, $rel, $hash, $Result, $Detail
+    $row = '| {0} | `{1}` | `{2}` | **{3}** | {4} |' -f $utc, $rel, $hash, $Result, $Detail
     Add-Content -LiteralPath $log -Value $row -Encoding utf8
     Write-Host "Drill record appended to: $log"
 }

@@ -335,7 +335,7 @@ open item). Operational commands: `docs/production-runbook.md` §2–3.
 | Integrity | SHA-256 sidecar per artefact; **verified by every restore path before any destructive step** |
 | Encryption | ❌ **not encrypted** — see `docs/disaster-recovery.md` §5 |
 | Restore | `npm run db:restore` / `npm run files:restore` (`scripts/restore-pg.ps1`, `restore-files.ps1`) |
-| Restore proof | `npm run restore:drill` — throwaway `qtt_restore_drill` DB; **no drill has been run yet** |
+| Restore proof | `npm run restore:drill` — throwaway `qtt_restore_drill` DB; **first drill PASSED 2026-11-21** (`docs/disaster-recovery.md` §6) |
 | RTO / RPO | 4 h / 24 h proposed (ratification pending — `docs/disaster-recovery.md` §1) |
 | Off-host copy | ⏳ pending hosting (`BACKUP_OFFHOST_TARGET`) |
 
@@ -403,9 +403,9 @@ See **`docs/emergency-contacts.md`** (vendor channels + secret locations) and
 5. **Attachments not encrypted** — filesystem storage; S3 SSE vs an encrypted
    volume is an open decision
 6. **AI prompt retention by external providers** — when an OpenAI-compatible provider is configured, prompts/inputs leave the machine and are subject to that provider's retention policy; privacy mode (`aiPrivacyMode`) is the opt-out (offline stub, no provider call) — audit §15, AI-09
-7. **Backups never restored** — the tooling exists (`npm run restore:drill`)
-   but no drill has been run, so no backup is yet proven restorable
-   (`docs/disaster-recovery.md` §6)
+7. **Backups barely proven** — the first `restore:drill` passed 2026-11-21
+   (newest archive proven restorable); older archives remain unproven until
+   the monthly cadence covers them (`docs/disaster-recovery.md` §6)
 8. **Audit log retention unbounded** — `AuditEvent` has no retention field and
    nothing purges it (`docs/log-retention-policy.md` L1)
 

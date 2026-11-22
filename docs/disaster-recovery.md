@@ -131,10 +131,11 @@ A backup you have never restored is a hypothesis.
 
 | Date (UTC) | Archive | Result | Rows restored | Operator | Notes |
 |---|---|---|---|---|---|
-| _(none yet)_ | | | | | First drill pending — consent required to run `npm run restore:drill` |
+| 2026-11-21 16:34 | `backups/backup-20261121-155657/qtt_dev.dump` | ✅ **PASSED** | User=2, Business=2, Quotation=0, Invoice=0 | owner + agent (explicit consent per AGENTS.md) | SHA-256 verified pre-restore (`52fbb9b69c582954…`); restored into throwaway `qtt_restore_drill`, core tables queryable, DB dropped; exit 0. Raw row auto-appended to `backups/DRILL-LOG.md` |
 
-**Gap:** 12+ successful `db:backup` runs exist (2026-09-10 → 2026-11-21) but
-**no drill has been run**, so every one of them is still unproven.
+**Gap closed 2026-11-21:** the first drill has now been run and passed — the
+newest backup is **proven restorable**. Older backups remain unproven; the
+cadence going forward is monthly (`docs/production-runbook.md` §3).
 
 ---
 
@@ -151,7 +152,7 @@ vendor contacts: `docs/escalation-matrix.md` + `docs/emergency-contacts.md`.
 | # | Item | Blocked by |
 |---|---|---|
 | DR1 | Ratify RTO/RPO (24 h vs the roadmap's 1 h) | owner decision |
-| DR2 | Run the first `restore:drill` and record it above | explicit human consent (DROP DATABASE) |
+| DR2 | ~~Run the first `restore:drill`~~ ✅ **done 2026-11-21** (PASSED, §6) | closed — next drill due monthly |
 | DR3 | Nightly cron + off-host copy | hosting decision (`docs/production-runbook.md` §1) |
 | DR4 | Backup encryption + restore decrypt (§5) | install `age` |
 | DR5 | Re-enable the backup-verifier agent | `npm run deploy:reenable` at deploy time |
