@@ -93,6 +93,10 @@ export const env = {
   smtpInsecureTls: text("SMTP_INSECURE_TLS") === "true",
   resendApiKey: text("RESEND_API_KEY"),
 
+  // Customer support — email-only to begin; shown on public share pages and
+  // the client portal. Placeholder until a real support address exists.
+  supportEmail: text("SUPPORT_EMAIL") || "support@example.com",
+
   webhookSecret: text("WEBHOOK_SECRET"),
   resendWebhookSecret: text("RESEND_WEBHOOK_SECRET"),
   cronSecret: text("CRON_SECRET"),

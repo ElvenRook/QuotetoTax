@@ -1,6 +1,8 @@
 import { formatPenceAsGBP } from "@/lib/money";
 import { CATEGORY_LABELS } from "@/lib/calc/types";
 import { VariationAcceptancePanel } from "./VariationAcceptancePanel";
+import { SupportCta } from "@/components/ui/SupportCta";
+import { env } from "@/lib/env";
 import type { ShareViewDto } from "@/server/shares";
 
 const VARIATION_STATUS_LABEL: Record<string, string> = {
@@ -144,6 +146,10 @@ export function VariationShareView({
             {share.business.name}
             {share.businessEmail ? ` at ${share.businessEmail}` : ""}.
           </p>
+        </div>
+
+        <div className="mt-6 flex justify-center">
+          <SupportCta email={env.supportEmail} context="this variation order" />
         </div>
       </div>
     </main>

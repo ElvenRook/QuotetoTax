@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { extractPortalToken, validatePortalSession, PORTAL_SESSION_COOKIE } from "@/server/client-auth";
 import { db } from "@/server/db";
+import { env } from "@/lib/env";
 import { PortalShell } from "@/components/portal/PortalShell";
 
 export const metadata: Metadata = {
@@ -57,6 +58,7 @@ export default async function PortalLayout({ children }: { children: React.React
     <PortalShell
       clientName={client.companyName || client.name}
       businessName={client.business.name}
+      supportEmail={env.supportEmail}
     >
       {children}
     </PortalShell>

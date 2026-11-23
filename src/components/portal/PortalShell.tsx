@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
+import { SupportCta } from "@/components/ui/SupportCta";
 
 interface PortalShellProps {
   children: React.ReactNode;
   clientName: string;
   businessName: string;
+  /** Support address resolved server-side from SUPPORT_EMAIL. */
+  supportEmail: string;
 }
 
 const NAV_ITEMS = [
@@ -17,7 +20,7 @@ const NAV_ITEMS = [
   { href: "/portal/jobs", label: "Jobs", icon: "M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" },
 ];
 
-export function PortalShell({ children, clientName, businessName }: PortalShellProps) {
+export function PortalShell({ children, clientName, businessName, supportEmail }: PortalShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
@@ -88,6 +91,9 @@ export function PortalShell({ children, clientName, businessName }: PortalShellP
               ))}
             </ul>
             <div className="absolute bottom-0 left-0 right-0 border-t border-gray-200 p-3">
+              <div className="mb-2 flex justify-center">
+                <SupportCta email={supportEmail} context="this portal" />
+              </div>
               <button
                 onClick={handleSignOut}
                 disabled={signingOut}
@@ -142,6 +148,9 @@ export function PortalShell({ children, clientName, businessName }: PortalShellP
           <div className="border-t border-gray-200 p-4">
             <p className="truncate text-xs text-gray-500 dark:text-zinc-400">Signed in as</p>
             <p className="truncate text-sm font-medium text-gray-900">{clientName}</p>
+            <div className="mt-2 flex justify-center">
+              <SupportCta email={supportEmail} context="this portal" className="inline-flex min-h-11 items-center justify-center rounded-lg px-2 py-2 text-xs text-gray-500 transition-colors hover:text-gray-700 hover:underline" />
+            </div>
             <button
               onClick={handleSignOut}
               disabled={signingOut}

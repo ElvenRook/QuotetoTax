@@ -8,6 +8,8 @@ import { BankDetailsCard } from "@/components/share/BankDetailsCard";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 import { parseSpecFields, tradeLabel } from "@/lib/spec";
+import { env } from "@/lib/env";
+import { SupportCta } from "@/components/ui/SupportCta";
 
 export const metadata: Metadata = { title: "Shared document", robots: { index: false, follow: false } };
 
@@ -69,6 +71,9 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
           <p className="mt-2 text-sm text-gray-600">
             Share links are only valid for 30 days. Ask the sender for a fresh link.
           </p>
+          <div className="mt-4 flex justify-center">
+            <SupportCta email={env.supportEmail} context="this link" />
+          </div>
         </div>
       </main>
     );
@@ -479,9 +484,12 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
           </div>
         </div>
 
-        <p className="mt-6 text-center text-xs text-gray-500">
-          Sent by {share.business.name} via QuotetoTax · {currency}
-        </p>
+        <div className="mt-6 flex flex-col items-center gap-1">
+          <SupportCta email={env.supportEmail} context={isQuote ? "this quotation" : "this invoice"} />
+          <p className="text-center text-xs text-gray-500">
+            Sent by {share.business.name} via QuotetoTax · {currency}
+          </p>
+        </div>
       </div>
     </main>
   );
