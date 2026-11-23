@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { CalendarDays, ReceiptText, ShieldCheck, Sparkles } from "lucide-react";
 import { AppBrandMark } from "@/components/branding/AppBrandMark";
+import { COPYRIGHT_NOTICE } from "@/lib/copyright";
 
 const FEATURES = [
   { icon: Sparkles, text: "AI-assisted quotation drafting" },
@@ -96,6 +97,9 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
                 <Link href="/privacy" className="hover:text-slate-900 dark:hover:text-zinc-100">Privacy Policy</Link>
                 {" · "}
                 <Link href="/accessibility" className="hover:text-slate-900 dark:hover:text-zinc-100">Accessibility</Link>
+              </p>
+              <p className="mt-2 text-center text-xs text-slate-600 dark:text-zinc-400">
+                {COPYRIGHT_NOTICE}
               </p>
             </div>
           </div>

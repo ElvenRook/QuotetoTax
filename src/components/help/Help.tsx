@@ -2,6 +2,7 @@
 
 import { FileText, ReceiptText, Users, Sparkles, Share2, ShieldCheck } from "lucide-react";
 import { PageHeader, Card } from "@/components/ui/display";
+import { COPYRIGHT_NOTICE } from "@/lib/copyright";
 
 const ARTICLES = [
   {
@@ -122,6 +123,8 @@ export function Help() {
           .
         </p>
       </Card>
+
+      <p className="pb-2 text-center text-xs text-text-muted">{COPYRIGHT_NOTICE}</p>
     </div>
   );
 }

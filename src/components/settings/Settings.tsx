@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ShieldEllipsis, Sparkles, CalendarDays, Bell, Users, Clock, CreditCard, Monitor, Plug, ChevronDown, ImagePlus, ClipboardList } from "lucide-react";
 import { Card, Spinner } from "@/components/ui/display";
+import { COPYRIGHT_NOTICE } from "@/lib/copyright";
+import { APP_VERSION } from "@/lib/version";
 import { Button } from "@/components/ui/Button";
 import { PrivacySection } from "@/components/settings/PrivacySection";
 import { TaxQuartersSection } from "@/components/settings/TaxQuartersSection";
@@ -526,6 +528,13 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
         </Card>
         </div>
       </div>
+
+      {/* About footer — app version + copyright */}
+      <footer className="mt-6 border-t border-slate-200 pt-4 text-center text-xs text-text-muted dark:border-zinc-800">
+        <p>
+          QuotetoTax v{APP_VERSION} · {COPYRIGHT_NOTICE}
+        </p>
+      </footer>
     </div>
   );
 }

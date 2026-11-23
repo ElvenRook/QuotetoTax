@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
+import { COPYRIGHT_NOTICE } from "@/lib/copyright";
 
 const turnstileEnabled = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
 
@@ -135,6 +136,7 @@ export default function PortalLoginPage() {
         <p className="mt-6 text-center text-xs text-gray-500">
           Powered by QuotetoTax
         </p>
+        <p className="mt-1.5 text-center text-xs text-gray-500">{COPYRIGHT_NOTICE}</p>
       </div>
     </div>
   );

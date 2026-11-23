@@ -9,6 +9,7 @@ import { parseGuideToc } from "@/lib/markdown-slug";
 import { PageHeader, Card } from "@/components/ui/display";
 import { GuideMarkdown } from "@/components/help/GuideMarkdown";
 import { AppShell } from "@/components/layout/AppShell";
+import { COPYRIGHT_NOTICE } from "@/lib/copyright";
 
 export const metadata: Metadata = { title: "Getting started" };
 
@@ -80,6 +81,8 @@ export default async function GettingStartedPage() {
       <article>
         <GuideMarkdown content={content} />
       </article>
+
+      <p className="pb-4 text-center text-xs text-text-muted">{COPYRIGHT_NOTICE}</p>
     </div>
   );
 

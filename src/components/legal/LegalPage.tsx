@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { COPYRIGHT_NOTICE } from "@/lib/copyright";
 
 /**
  * Standalone public layout for /terms and /privacy — no AppShell, no auth,
@@ -42,6 +43,10 @@ export function LegalPage({
         )}
 
         <div className="mt-6 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">{children}</div>
+
+        <footer className="mt-6 text-center text-xs text-slate-500 dark:text-zinc-400">
+          {COPYRIGHT_NOTICE}
+        </footer>
       </div>
     </main>
   );

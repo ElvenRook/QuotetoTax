@@ -4,6 +4,7 @@ import nodemailer, { type Transporter } from "nodemailer";
 import { env, isEmailConfigured } from "@/lib/env";
 import { escapeHtml } from "@/lib/email-templates";
 import { CircuitBreaker, CircuitOpenError } from "@/lib/circuit-breaker";
+import { COPYRIGHT_NOTICE } from "@/lib/copyright";
 
 // ----------------------------------------------------------------------------
 // Transport abstraction — SMTP (any provider) or HTTP API (Resend)
@@ -38,9 +39,26 @@ let cachedProvider = "";
  *  that provider is not configured. Cached per provider so a re-read picks up
  *  the current env without leaking stale credentials across config changes. */
 export function buildTransport(provider: string = env.emailProvider): EmailTransport | null {
-  if (provider === "e2e") return e2eStubTransport();
-  if (provider === "resend") return resendTransport();
-  return smtpTransport();
+  const base =
+    provider === "e2e" ? e2eStubTransport() : provider === "resend" ? resendTransport() : smtpTransport();
+  // Single choke point: every outbound email (auth, quotes, invoices,
+  // reminders, receipts) carries the copyright footer in its text body —
+  // the HTML part is derived from the same text via textToHtml().
+  return base ? withCopyrightFooter(base) : null;
+}
+
+/** Appends the copyright footer to an email body (plain text; the HTML
+ *  rendition picks it up automatically through textToHtml). */
+export function appendCopyrightFooter(text: string): string {
+  return `${text.replace(/\s+$/, "")}\n\n—\n${COPYRIGHT_NOTICE}`;
+}
+
+/** Wraps a transport so every message it sends carries the footer. */
+function withCopyrightFooter(transport: EmailTransport): EmailTransport {
+  return {
+    name: transport.name,
+    send: (message) => transport.send({ ...message, text: appendCopyrightFooter(message.text) }),
+  };
 }
 
 export function getTransport(): EmailTransport | null {
