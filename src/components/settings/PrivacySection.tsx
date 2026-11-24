@@ -36,7 +36,11 @@ export function PrivacySection({
         <Link href="/privacy" className="font-medium text-primary-700 dark:text-primary-400 underline underline-offset-2 hover:text-primary-800 dark:hover:text-primary-400">
           Privacy Policy
         </Link>{" "}
-        for how client data is stored, retained and erased.
+        for how client data is stored, retained and erased, and the{" "}
+        <Link href="/cookies" className="font-medium text-primary-700 dark:text-primary-400 underline underline-offset-2 hover:text-primary-800 dark:hover:text-primary-400">
+          Cookie &amp; Storage Policy
+        </Link>{" "}
+        for every cookie and browser-storage key the app uses.
       </p>
 
       <div className="border-t border-slate-100 pt-4">

@@ -106,6 +106,29 @@ test.describe("Accessibility (axe, WCAG 2.2 AA)", () => {
         await expectNoSeriousViolations(page, theme);
       });
 
+      // Public legal / docs pages — no auth, static content, scanned in both themes.
+      const publicRoutes: readonly string[] = [
+        "/terms",
+        "/privacy",
+        "/cookies",
+        "/accessibility",
+        "/legal",
+        "/legal/dpa",
+        "/docs/api",
+      ];
+
+      test("public legal and docs routes", async ({ page }) => {
+        test.setTimeout(180_000);
+        await page.addInitScript(() => {
+          localStorage.setItem("qtt.cookie-banner-dismissed", "1");
+        });
+        for (const route of publicRoutes) {
+          await gotoStable(page, route);
+          await expect(page.getByRole("heading", { level: 1 }), `h1 on ${route}`).toBeVisible();
+          await expectNoSeriousViolations(page, theme);
+        }
+      });
+
       // High-traffic signed-in routes from the shared responsive list. Quotation
       // editor, invoice editor, share pages and the credit-note picker are
       // setup-heavy and keep their own dedicated tests below.

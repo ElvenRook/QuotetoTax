@@ -116,6 +116,10 @@ export function Help() {
           <a href="/privacy" className="font-medium text-primary-700 dark:text-primary-400 underline underline-offset-2 hover:text-primary-800 dark:hover:text-primary-400">
             Privacy Policy
           </a>
+          {", the "}
+          <a href="/cookies" className="font-medium text-primary-700 dark:text-primary-400 underline underline-offset-2 hover:text-primary-800 dark:hover:text-primary-400">
+            Cookie &amp; Storage Policy
+          </a>
           {" and the "}
           <a href="/accessibility" className="font-medium text-primary-700 dark:text-primary-400 underline underline-offset-2 hover:text-primary-800 dark:hover:text-primary-400">
             accessibility statement

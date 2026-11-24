@@ -52,8 +52,14 @@ export default function PrivacyPage() {
 
       <LegalSection title="6. Cookies">
         <p>
-          We use essential cookies to keep you signed in (session cookies, up to 30 days). We do not use
+          We use strictly necessary cookies to keep you signed in and secure — a browser-session cookie for
+          your account (the session also ends after 2 hours of inactivity or 12 hours absolute), a 60-second
+          session cache, and a 30-day portal cookie for clients who sign in by magic link. We do not use
           tracking or advertising cookies.
+        </p>
+        <p>
+          The full list — every cookie, localStorage and sessionStorage key, plus how to control them — is in
+          our <a href="/cookies" className="font-medium text-primary-700 underline underline-offset-2 dark:text-primary-400">Cookie &amp; Storage Policy</a>.
         </p>
       </LegalSection>
 

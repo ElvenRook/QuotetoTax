@@ -96,6 +96,8 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
                 {" · "}
                 <Link href="/privacy" className="hover:text-slate-900 dark:hover:text-zinc-100">Privacy Policy</Link>
                 {" · "}
+                <Link href="/cookies" className="hover:text-slate-900 dark:hover:text-zinc-100">Cookies</Link>
+                {" · "}
                 <Link href="/accessibility" className="hover:text-slate-900 dark:hover:text-zinc-100">Accessibility</Link>
               </p>
               <p className="mt-2 text-center text-xs text-slate-600 dark:text-zinc-400">
