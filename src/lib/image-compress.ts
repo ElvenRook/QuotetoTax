@@ -99,6 +99,12 @@ export async function compressImage(
  */
 export function validateReceiptFile(file: File): string | null {
   if (!ALLOWED_MIME_TYPES.has(file.type)) {
+    // HEIC/HEIF is the iPhone camera default. The camera input's accept list
+    // (ReceiptsPage) excludes it so iOS transcodes to JPEG automatically — this
+    // only fires for drag-and-drop or a file manager, so say what to do about it.
+    if (file.type === "image/heic" || file.type === "image/heif") {
+      return "HEIC photos aren't supported — export or save the photo as JPG, then upload it again.";
+    }
     return "Only JPG, PNG, WebP and PDF files are accepted.";
   }
   if (file.size > MAX_RECEIPT_BYTES) {

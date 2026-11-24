@@ -79,12 +79,14 @@ export function ReceiptsPage() {
     setUploading(true);
     setError(null);
 
-    let failed = 0;
+    // Keep the per-file reason, not just a count: "All uploads failed" with no
+    // cause is undiagnosable — a rejected HEIC, a 413 and an offline blip all
+    // looked identical.
+    const failures: string[] = [];
     for (const file of fileArray) {
       const validationError = validateReceiptFile(file);
       if (validationError) {
-        setError(validationError);
-        failed++;
+        failures.push(`${file.name}: ${validationError}`);
         continue;
       }
       try {
@@ -95,15 +97,20 @@ export function ReceiptsPage() {
           method: "POST",
           body: form,
         });
-      } catch {
-        failed++;
+      } catch (e) {
+        failures.push(`${file.name}: ${errorMessage(e, "Upload failed")}`);
       }
     }
 
-    if (failed > 0 && failed < fileArray.length) {
-      setError(`${failed} of ${fileArray.length} uploads failed`);
-    } else if (failed === fileArray.length) {
-      setError("All uploads failed");
+    if (failures.length > 0) {
+      // Cap the list so a 20-file drag doesn't render an unreadable alert.
+      const shown = failures.slice(0, 3).join("  ·  ");
+      const extra = failures.length > 3 ? ` (+${failures.length - 3} more)` : "";
+      setError(
+        failures.length === fileArray.length
+          ? `Upload failed — ${shown}${extra}`
+          : `${failures.length} of ${fileArray.length} uploads failed — ${shown}${extra}`,
+      );
     }
 
     await refetch();
@@ -227,11 +234,16 @@ export function ReceiptsPage() {
             rear camera directly. The standard file input handles gallery/PDF selection.
             On iOS Safari, capture="environment" also opens the rear camera directly.
             This two-input pattern is the recommended cross-platform approach.
+
+            The accept list here is explicit (no image/*) on purpose: iOS only
+            auto-transcodes HEIC → JPEG when the accepted types exclude HEIC,
+            and validateReceiptFile rejects HEIC. Leave image/* in place and
+            every iPhone photo fails after the shutter.
           */}
           <input
             ref={captureInputRef}
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp"
             capture="environment"
             multiple
             onChange={handleCaptureChange}
