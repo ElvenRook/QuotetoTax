@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = process.cwd();
 const PAGE = fs.readFileSync(path.join(ROOT, "src", "app", "cookies", "page.tsx"), "utf8");
+const PRIVACY = fs.readFileSync(path.join(ROOT, "src", "content", "legal", "privacy.md"), "utf8");
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -88,14 +89,13 @@ describe("Cookie & Storage Policy inventory", () => {
     expect(banner).toContain('href="/cookies"');
     const legalPage = fs.readFileSync(path.join(ROOT, "src", "components", "legal", "LegalPage.tsx"), "utf8");
     expect(legalPage).toContain('href="/cookies"');
-    const privacy = fs.readFileSync(path.join(ROOT, "src", "app", "privacy", "page.tsx"), "utf8");
-    expect(privacy).toContain('href="/cookies"');
+    // The privacy policy body is markdown, so the link target is `(/cookies)`.
+    expect(PRIVACY).toMatch(/\]\(\/cookies\)/);
   });
 
   it("privacy policy no longer claims the wrong 30-day session duration", () => {
-    const privacy = fs.readFileSync(path.join(ROOT, "src", "app", "privacy", "page.tsx"), "utf8");
     // Regression: §6 used to say "session cookies, up to 30 days".
-    expect(privacy).not.toMatch(/session cookies, up to 30 days/);
-    expect(privacy).toMatch(/browser-session|browser session/i);
+    expect(PRIVACY).not.toMatch(/session cookies, up to 30 days/);
+    expect(PRIVACY).toMatch(/browser-session|browser session/i);
   });
 });

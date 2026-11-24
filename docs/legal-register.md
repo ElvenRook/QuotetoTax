@@ -5,16 +5,18 @@ Single-source register for every compliance document required by
 it, when it was last reviewed and when it is next due.
 
 **Review cadence:** annually, or sooner if the product, a subprocessor or the
-law changes. **Owner:** product owner (legal wording gets a professional read
-before launch — placeholders are marked in-app with the draft banner).
+law changes. **Owner:** product owner. Final wording still needs a professional
+legal read before launch; that review is tracked here, not implied by the
+absence of an in-app draft banner.
 
 | Policy | URL | Owner | Last reviewed | Next review |
 | --- | --- | --- | --- | --- |
 | Terms of Service | `/terms` | Product owner | 2026-08 (draft) | 2027-08 |
-| Privacy Policy | `/privacy` | Product owner | 2026-11 (§6 corrected) | 2027-11 |
+| Privacy Policy | `/privacy` | Product owner | 2026-11-10 | 2027-11 |
 | Cookie & Storage Policy | `/cookies` | Product owner | 2026-11 | 2027-11 |
-| Accessibility Statement | `/accessibility` | Product owner | 2026-08 | 2027-08 |
-| Data Processing Agreement | `/legal/dpa` | Product owner | 2026-11 (placeholder) | 2027-02 |
+| Accessibility Statement | `/accessibility` | Product owner | 2026-10-16 | 2027-10 |
+| Data Processing Agreement | `/legal/dpa` | Product owner | 2026-09-19 | 2027-09 |
+| Privacy and Data Governance Controls | `/legal/governance` | Product owner | 2026-09-19 | 2027-09 |
 | Data Retention Policy | `/legal/retention` | Product owner | 2026-11 (placeholder) | 2027-02 |
 | Security Policy | `/legal/security` | Product owner | 2026-11 (placeholder) | 2027-02 |
 | Incident Response Procedure | `/legal/incident-response` | Product owner | 2026-11 (placeholder) | 2027-02 |
@@ -23,14 +25,25 @@ before launch — placeholders are marked in-app with the draft banner).
 | Data Breach Procedure | `/legal/breach` | Product owner | 2026-11 (placeholder) | 2027-02 |
 | Business Continuity Plan | `/legal/business-continuity` | Product owner | 2026-11 (placeholder) | 2027-02 |
 
-Index page: `/legal` (source: `src/lib/legal-docs.ts`).
+Index page: `/legal` (source: `src/lib/legal-docs.ts`). Published policy bodies
+live as markdown in `src/content/legal/` and are rendered by
+`src/components/legal/LegalMarkdown.tsx`.
 
 ## Notes
 
+- The Privacy Policy, Accessibility Statement, Cookie & Storage Policy, DPA
+  and Privacy and Data Governance Controls were adapted from the operator's
+  supplied policy set (November 2026). Entity-specific registration details
+  are deliberately not invented: they are stated as available on request until
+  the operator supplies them.
 - Documents marked *placeholder* render with the in-app draft banner; their
   final wording must be confirmed before launch.
 - The Cookie & Storage Policy is drift-guarded by
   `tests/unit/cookie-policy.test.ts` — it must list every cookie and
   browser-storage key the code sets.
+- The registry and published content are guarded by
+  `tests/unit/legal-docs.test.ts`.
 - API documentation lives separately at `/docs/api` (source:
   `src/lib/api-reference.ts`, machine-readable at `/api/openapi.json`).
+- Final legal review remains outstanding for every published policy, including
+  the DPA and governance controls.

@@ -1,0 +1,75 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { LEGAL_DOCS, LEGAL_PLACEHOLDER_SLUGS, LEGAL_DOC_SLUGS } from "@/lib/legal-docs";
+
+/**
+ * Registry/content guard for the public legal suite. Every published document
+ * must have a real page and a markdown body, and no unfinished placeholder
+ * markers may reach a published page.
+ */
+
+const ROOT = process.cwd();
+const CONTENT_DIR = path.join(ROOT, "src", "content", "legal");
+const PUBLISHED_CONTENT = ["privacy", "accessibility", "dpa", "governance"] as const;
+
+function pagePathFor(href: string): string {
+  const segments = href.split("/").filter(Boolean);
+  return path.join(ROOT, "src", "app", ...segments, "page.tsx");
+}
+
+describe("legal document registry", () => {
+  it("has unique slugs and unique hrefs", () => {
+    expect(new Set(LEGAL_DOC_SLUGS).size).toBe(LEGAL_DOCS.length);
+    const hrefs = LEGAL_DOCS.filter((d) => d.published).map((d) => d.href);
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+  });
+
+  it("gives every published document a route that exists", () => {
+    for (const doc of LEGAL_DOCS.filter((d) => d.published)) {
+      expect(doc.href, `${doc.slug} is published but has no href`).toBeTruthy();
+      const file = pagePathFor(doc.href!);
+      expect(fs.existsSync(file), `missing page for ${doc.slug}: ${file}`).toBe(true);
+    }
+  });
+
+  it("excludes published documents from the placeholder route", () => {
+    for (const doc of LEGAL_DOCS.filter((d) => d.published)) {
+      expect(LEGAL_PLACEHOLDER_SLUGS).not.toContain(doc.slug);
+    }
+  });
+
+  it("publishes the DPA and governance documents", () => {
+    const dpa = LEGAL_DOCS.find((d) => d.slug === "dpa");
+    const governance = LEGAL_DOCS.find((d) => d.slug === "governance");
+    expect(dpa?.published).toBe(true);
+    expect(dpa?.href).toBe("/legal/dpa");
+    expect(governance?.published).toBe(true);
+    expect(governance?.href).toBe("/legal/governance");
+  });
+});
+
+describe("legal content", () => {
+  it("has a markdown body for every published document", () => {
+    for (const slug of PUBLISHED_CONTENT) {
+      const file = path.join(CONTENT_DIR, `${slug}.md`);
+      expect(fs.existsSync(file), `missing ${file}`).toBe(true);
+      expect(fs.statSync(file).size).toBeGreaterThan(1_000);
+    }
+  });
+
+  it("contains no unfinished authoring placeholders", () => {
+    for (const slug of PUBLISHED_CONTENT) {
+      const text = fs.readFileSync(path.join(CONTENT_DIR, `${slug}.md`), "utf8");
+      expect(text, slug).not.toMatch(/\[INSERT/i);
+      expect(text, slug).not.toMatch(/TODO/i);
+      expect(text, slug).not.toMatch(/\{Trading name\}|\{Contact email\}/);
+    }
+  });
+
+  it("keeps the privacy policy linked to the cookie inventory", () => {
+    const privacy = fs.readFileSync(path.join(CONTENT_DIR, "privacy.md"), "utf8");
+    expect(privacy).toMatch(/\]\(\/cookies\)/);
+    expect(privacy).toMatch(/\]\(\/legal\/dpa\)/);
+  });
+});

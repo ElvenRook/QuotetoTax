@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LegalPage, LegalSection, LegalDraft } from "@/components/legal/LegalPage";
-import { LEGAL_DOC_SLUGS, getLegalDoc } from "@/lib/legal-docs";
+import { LEGAL_PLACEHOLDER_SLUGS, getLegalDoc } from "@/lib/legal-docs";
 
 export function generateStaticParams() {
-  return LEGAL_DOC_SLUGS.map((doc) => ({ doc }));
+  return LEGAL_PLACEHOLDER_SLUGS.map((doc) => ({ doc }));
 }
 
 export async function generateMetadata({

@@ -114,6 +114,7 @@ test.describe("Accessibility (axe, WCAG 2.2 AA)", () => {
         "/accessibility",
         "/legal",
         "/legal/dpa",
+        "/legal/governance",
         "/docs/api",
       ];
 

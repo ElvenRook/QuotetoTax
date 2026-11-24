@@ -27,8 +27,8 @@ export default function LegalIndexPage() {
 
       <LegalSection title="Supporting documents">
         <p className="text-sm">
-          The following documents complete our compliance set. They are published as structured drafts —
-          their final wording is being confirmed and will be replaced before launch.
+          The following documents complete our compliance set. They are published as structured drafts
+          while their final wording is being confirmed.
         </p>
         <ul className="space-y-4">
           {LEGAL_DOCS.filter((d) => !d.published).map((doc) => (

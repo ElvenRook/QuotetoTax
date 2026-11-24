@@ -57,6 +57,12 @@ export function LegalPage({
           <Link href="/accessibility" className="font-medium text-primary-700 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-400">
             Accessibility
           </Link>
+          <Link href="/legal/dpa" className="font-medium text-primary-700 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-400">
+            DPA
+          </Link>
+          <Link href="/legal/governance" className="font-medium text-primary-700 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-400">
+            Governance
+          </Link>
         </nav>
 
         <footer className="mt-3 text-center text-xs text-slate-500 dark:text-zinc-400">

@@ -1,10 +1,11 @@
 /**
  * Registry of compliance documents (master-blueprint §83).
  *
- * The four public policies (terms, privacy, cookies, accessibility) live at
- * their own top-level URLs; the rest render as placeholders under /legal/[doc]
- * until their final text is confirmed. Single source for the /legal index,
- * the dynamic route and docs/legal-register.md (kept in sync by review).
+ * Documents marked `published` have their own page with real content (privacy,
+ * accessibility, DPA and governance render markdown from src/content/legal/).
+ * Unpublished entries still render a placeholder under /legal/[doc] until
+ * their final text is confirmed. Single source for the /legal index, the
+ * dynamic route and docs/legal-register.md (kept in sync by review).
  */
 
 export interface LegalDoc {
@@ -50,6 +51,15 @@ export const LEGAL_DOCS: LegalDoc[] = [
     slug: "dpa",
     title: "Data Processing Agreement",
     summary: "How we process customer data as a processor, including UK Addendum terms.",
+    href: "/legal/dpa",
+    published: true,
+  },
+  {
+    slug: "governance",
+    title: "Privacy and Data Governance Controls",
+    summary: "The principles, lawful bases, security controls and review process behind our data handling.",
+    href: "/legal/governance",
+    published: true,
   },
   {
     slug: "retention",
@@ -89,6 +99,9 @@ export const LEGAL_DOCS: LegalDoc[] = [
 ];
 
 export const LEGAL_DOC_SLUGS = LEGAL_DOCS.map((d) => d.slug);
+
+/** Slugs rendered by the placeholder route (/legal/[doc]); published docs have their own pages. */
+export const LEGAL_PLACEHOLDER_SLUGS = LEGAL_DOCS.filter((d) => !d.published).map((d) => d.slug);
 
 export function getLegalDoc(slug: string): LegalDoc | undefined {
   return LEGAL_DOCS.find((d) => d.slug === slug);
