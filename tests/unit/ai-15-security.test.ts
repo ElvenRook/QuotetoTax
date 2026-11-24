@@ -118,39 +118,76 @@ describe("AI-04 action permissions", () => {
 // ---------------------------------------------------------------------------
 
 describe("AI-02 daily AI quota", () => {
-  it("counts only provider-backed rows (offline generations are free)", async () => {
+  it("counts only provider-backed rows for both scopes (offline generations are free)", async () => {
     await assertAiDailyQuota("biz-1", { userId: "u1", ip: "1.2.3.4" });
 
-    expect(mocks.aiGenerationCount).toHaveBeenCalledTimes(1);
-    const where = mocks.aiGenerationCount.mock.calls[0][0].where;
-    expect(where.businessId).toBe("biz-1");
-    expect(where.createdAt.gte).toBeInstanceOf(Date);
-    expect(where.OR).toEqual([
+    expect(mocks.aiGenerationCount).toHaveBeenCalledTimes(2);
+    const businessWhere = mocks.aiGenerationCount.mock.calls[0][0].where;
+    expect(businessWhere.businessId).toBe("biz-1");
+    expect(businessWhere).not.toHaveProperty("userId");
+    expect(businessWhere.createdAt.gte).toBeInstanceOf(Date);
+    expect(businessWhere.OR).toEqual([
       { model: { not: OFFLINE_MODEL } },
       { errorCode: "fallback_offline" },
     ]);
+
+    const userWhere = mocks.aiGenerationCount.mock.calls[1][0].where;
+    expect(userWhere.userId).toBe("u1");
+    expect(userWhere).not.toHaveProperty("businessId");
+    expect(userWhere.createdAt.gte).toBeInstanceOf(Date);
+    expect(userWhere.OR).toEqual(businessWhere.OR);
   });
 
-  it("allows the call while the business is under the limit", async () => {
+  it("allows the call while both scopes are under their limits, and skips the user query without a userId", async () => {
     mocks.aiGenerationCount.mockResolvedValue(env.aiDailyLimit - 1);
     await expect(assertAiDailyQuota("biz-1")).resolves.toBeUndefined();
+    expect(mocks.aiGenerationCount).toHaveBeenCalledTimes(1);
     expect(mocks.writeAudit).not.toHaveBeenCalled();
   });
 
-  it("rejects with 429 and audits ai.quota_exceeded at/over the limit", async () => {
+  it("rejects with 429 and audits ai.quota_exceeded at/over the business limit", async () => {
     mocks.aiGenerationCount.mockResolvedValue(env.aiDailyLimit);
 
     const err = await assertAiDailyQuota("biz-1", { userId: "u1", ip: "9.9.9.9" }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).status).toBe(429);
     expect((err as ApiError).message).toContain("Daily AI limit reached");
+    expect((err as ApiError).message).not.toContain("for this user");
+    // Business quota trips first, so the per-user count is never needed.
+    expect(mocks.aiGenerationCount).toHaveBeenCalledTimes(1);
     expect(mocks.writeAudit).toHaveBeenCalledWith(
       expect.objectContaining({
         action: "ai.quota_exceeded",
         businessId: "biz-1",
         userId: "u1",
         ip: "9.9.9.9",
-        metadata: expect.objectContaining({ used: env.aiDailyLimit, limit: env.aiDailyLimit }),
+        metadata: expect.objectContaining({ scope: "business", used: env.aiDailyLimit, limit: env.aiDailyLimit }),
+      }),
+    );
+  });
+
+  it("rejects with 429 even when the business is under budget but the user is at their limit", async () => {
+    mocks.aiGenerationCount
+      .mockResolvedValueOnce(env.aiDailyLimit - 1) // business under budget
+      .mockResolvedValueOnce(env.aiUserDailyLimit); // user at limit
+
+    const err = await assertAiDailyQuota("biz-1", { userId: "u2", ip: "8.8.8.8" }).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(429);
+    expect((err as ApiError).message).toContain("Daily AI limit reached for this user");
+    expect(mocks.aiGenerationCount).toHaveBeenCalledTimes(2);
+    expect(mocks.writeAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "ai.quota_exceeded",
+        businessId: "biz-1",
+        userId: "u2",
+        ip: "8.8.8.8",
+        metadata: expect.objectContaining({
+          scope: "user",
+          used: env.aiUserDailyLimit,
+          limit: env.aiUserDailyLimit,
+        }),
       }),
     );
   });
@@ -217,8 +254,11 @@ describe("AI-01 receipt OCR privacy mode", () => {
   it("records provider OCR attempts on AiGeneration (success + failure)", async () => {
     mocks.businessSettingsFindUnique.mockResolvedValue({ aiPrivacyMode: false });
     mocks.isAiConfigured.mockReturnValue(true);
-    mocks.aiGenerationCount.mockResolvedValue(env.aiDailyLimit - 1); // under budget
     mocks.runReceiptOcr.mockResolvedValue({ vendorName: "Acme", totalPence: 1250 });
+    // Both quota checks must pass: business under its cap, user under theirs.
+    mocks.aiGenerationCount
+      .mockResolvedValueOnce(env.aiDailyLimit - 1)
+      .mockResolvedValueOnce(env.aiUserDailyLimit - 1);
 
     const dto = await processReceiptOcr("biz-1", "rcp-1", { userId: "u1" });
     expect(dto.ocrStatus).toBe("COMPLETE");
@@ -237,6 +277,9 @@ describe("AI-01 receipt OCR privacy mode", () => {
     expect(created.prompt.length).toBeLessThan(500);
 
     mocks.runReceiptOcr.mockRejectedValue(new Error("provider down"));
+    mocks.aiGenerationCount
+      .mockResolvedValueOnce(env.aiDailyLimit - 1)
+      .mockResolvedValueOnce(env.aiUserDailyLimit - 1);
     const failed = await processReceiptOcr("biz-1", "rcp-1", { userId: "u1" });
     expect(failed.ocrStatus).toBe("FAILED");
     expect(mocks.aiGenerationCreate).toHaveBeenCalledTimes(2);

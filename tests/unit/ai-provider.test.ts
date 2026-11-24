@@ -108,7 +108,7 @@ describe("getProviderChain — Ollama Cloud", () => {
     else process.env.AI_PROVIDERS = savedAiProviders;
   });
 
-  it("appends ollama-cloud after the legacy provider with the gemma4:31b default", () => {
+  it("appends ollama-cloud after the legacy provider with the phi4-mini default", () => {
     const chain = getProviderChain();
     expect(chain).toHaveLength(2);
     expect(chain[0]).toMatchObject({ name: "default", priority: 1 });
@@ -116,7 +116,7 @@ describe("getProviderChain — Ollama Cloud", () => {
       name: "ollama-cloud",
       baseUrl: "https://ollama.com/v1",
       apiKey: "test-ollama-key",
-      model: "gemma4:31b",
+      model: "phi4-mini",
       priority: 2,
     });
   });

@@ -83,7 +83,7 @@ Impact:
 Direct financial impact (provider spend) plus loss of the abuse-escalation path on the most expensive endpoints — Medium per §29 (§15 explicitly lists runaway costs and missing per-tenant quotas; attacker cost to try is nil).
 
 Reproduction / Test:
-Live spend: **Not Executed — Production Safety Restriction**. Safe regression: `tests/unit/ai-15-security.test.ts` → AI-02 block (3 tests); `tests/unit/ai-15-routes.test.ts` → AI-02 block (3 tests).
+Live spend: **Not Executed — Production Safety Restriction**. Safe regression: `tests/unit/ai-15-security.test.ts` → AI-02 block (4 tests); `tests/unit/ai-15-routes.test.ts` → AI-02 block (3 tests).
 
 Root Cause:
 Rate limiting answered "how fast?" but never "how much per day?", and the guard was only ever wired into the auth route — cost-abuse signals from AI routes were discarded at the `rateLimitHeaders` return.
@@ -92,6 +92,13 @@ Recommended Fix (applied):
 Per-business UTC-day budget on every provider-backed path, checked *before* state transitions and provider calls; free paths (offline, privacy) never counted; rate-limit rejects feed `ai-spike`; vision routes get the full `guardCheck` treatment.
 
 Regression Test / Verification: AI-02 blocks green; full suite 1685/131.
+
+**Post-audit hardening (2026-11-24):** an additive per-user UTC-day cap was
+introduced (`AI_USER_DAILY_LIMIT`, default 50). `assertAiDailyQuota` now checks
+the business budget first, then the signed-in user's budget across all their
+businesses, writing `ai.quota_exceeded` with `metadata.scope` of `business` or
+`user`. No route changes were needed because all three provider-backed paths
+already pass `userId` into the shared gate. AI-02 unit coverage is now 4 tests.
 
 ---
 

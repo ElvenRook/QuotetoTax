@@ -11,7 +11,15 @@ import { LEGAL_DOCS, LEGAL_PLACEHOLDER_SLUGS, LEGAL_DOC_SLUGS } from "@/lib/lega
 
 const ROOT = process.cwd();
 const CONTENT_DIR = path.join(ROOT, "src", "content", "legal");
-const PUBLISHED_CONTENT = ["privacy", "accessibility", "dpa", "governance"] as const;
+const PUBLISHED_CONTENT = [
+  "privacy",
+  "accessibility",
+  "dpa",
+  "governance",
+  "security",
+  "incident-response",
+  "breach",
+] as const;
 
 function pagePathFor(href: string): string {
   const segments = href.split("/").filter(Boolean);
@@ -47,6 +55,18 @@ describe("legal document registry", () => {
     expect(governance?.published).toBe(true);
     expect(governance?.href).toBe("/legal/governance");
   });
+
+  it("publishes the security, incident-response and breach procedures", () => {
+    for (const [slug, href] of [
+      ["security", "/legal/security"],
+      ["incident-response", "/legal/incident-response"],
+      ["breach", "/legal/breach"],
+    ] as const) {
+      const doc = LEGAL_DOCS.find((d) => d.slug === slug);
+      expect(doc?.published, `${slug} is still a placeholder`).toBe(true);
+      expect(doc?.href).toBe(href);
+    }
+  });
 });
 
 describe("legal content", () => {
@@ -71,5 +91,30 @@ describe("legal content", () => {
     const privacy = fs.readFileSync(path.join(CONTENT_DIR, "privacy.md"), "utf8");
     expect(privacy).toMatch(/\]\(\/cookies\)/);
     expect(privacy).toMatch(/\]\(\/legal\/dpa\)/);
+  });
+
+  it("cross-links the security, incident and breach procedures", () => {
+    const security = fs.readFileSync(path.join(CONTENT_DIR, "security.md"), "utf8");
+    const incident = fs.readFileSync(path.join(CONTENT_DIR, "incident-response.md"), "utf8");
+    const breach = fs.readFileSync(path.join(CONTENT_DIR, "breach.md"), "utf8");
+
+    expect(security).toMatch(/\]\(\/legal\/incident-response\)/);
+    expect(security).toMatch(/\]\(\/legal\/breach\)/);
+    expect(incident).toMatch(/\]\(\/legal\/breach\)/);
+    expect(breach).toMatch(/\]\(\/legal\/incident-response\)/);
+    expect(breach).toMatch(/\]\(\/legal\/security\)/);
+    for (const text of [security, incident, breach]) {
+      expect(text).toMatch(/\]\(\/privacy\)/);
+      expect(text).toMatch(/\{\{SUPPORT_EMAIL\}\}/);
+    }
+  });
+
+  it("states the UK GDPR breach duties without implying compliance", () => {
+    const breach = fs.readFileSync(path.join(CONTENT_DIR, "breach.md"), "utf8");
+    expect(breach).toMatch(/72 hours/);
+    expect(breach).toMatch(/Information Commissioner/);
+    expect(breach).toMatch(/Articles? 33/);
+    expect(breach).toMatch(/without undue delay/);
+    expect(breach).toMatch(/without making a|does not by itself establish compliance/);
   });
 });

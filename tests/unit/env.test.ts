@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { env, parseAppUrl, parsePort, parseUserIdAllowlist } from "@/lib/env";
+import { env, parseAppUrl, parsePort, parsePositiveInt, parseUserIdAllowlist } from "@/lib/env";
 
 describe("env object — D-06 no dead SQLite fallback", () => {
   it("does not expose a databaseUrl field", () => {
@@ -58,6 +58,25 @@ describe("parsePort — EMAIL_PORT validation", () => {
     expect(parsePort("abc", 587)).toBe(587);
     expect(parsePort("", 587)).toBe(587);
     expect(parsePort("587.5", 587)).toBe(587);
+  });
+});
+
+describe("parsePositiveInt — AI daily limit validation", () => {
+  it("accepts positive integers", () => {
+    expect(parsePositiveInt("1", 50)).toBe(1);
+    expect(parsePositiveInt("200", 50)).toBe(200);
+  });
+
+  it("falls back on zero, negative, fractional, and non-numeric values", () => {
+    expect(parsePositiveInt("0", 50)).toBe(50);
+    expect(parsePositiveInt("-1", 50)).toBe(50);
+    expect(parsePositiveInt("1.5", 50)).toBe(50);
+    expect(parsePositiveInt("abc", 50)).toBe(50);
+    expect(parsePositiveInt(undefined, 50)).toBe(50);
+  });
+
+  it("exposes a default per-user AI limit", () => {
+    expect(env.aiUserDailyLimit).toBeGreaterThan(0);
   });
 });
 

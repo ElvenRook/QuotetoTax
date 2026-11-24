@@ -70,11 +70,15 @@ export const LEGAL_DOCS: LegalDoc[] = [
     slug: "security",
     title: "Security Policy",
     summary: "Controls protecting the service: encryption, access, testing and review.",
+    href: "/legal/security",
+    published: true,
   },
   {
     slug: "incident-response",
     title: "Incident Response Procedure",
     summary: "How we detect, triage, contain and communicate during an incident.",
+    href: "/legal/incident-response",
+    published: true,
   },
   {
     slug: "subprocessors",
@@ -90,6 +94,8 @@ export const LEGAL_DOCS: LegalDoc[] = [
     slug: "breach",
     title: "Data Breach Procedure",
     summary: "Assessment and 72-hour UK GDPR notification steps for a personal-data breach.",
+    href: "/legal/breach",
+    published: true,
   },
   {
     slug: "business-continuity",

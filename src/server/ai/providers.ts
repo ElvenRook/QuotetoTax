@@ -82,7 +82,8 @@ function isProviderHealthy(name: string): boolean {
  * 1. AI_PROVIDERS JSON array (if set)
  * 2. Legacy single-provider OPENAI_API_KEY / OPENAI_BASE_URL / AI_MODEL
  * 3. Ollama Cloud — OLLAMA_API_KEY (https://ollama.com/v1), model
- *    OLLAMA_MODEL or gemma4:31b
+ *    OLLAMA_MODEL or phi4-mini (local tag; set OLLAMA_MODEL to a cloud model
+ *    when using Ollama Cloud)
  * 4. Empty array (offline-only mode)
  */
 export function getProviderChain(): AiProviderConfig[] {
@@ -132,7 +133,7 @@ export function getProviderChain(): AiProviderConfig[] {
         name: "ollama-cloud",
         baseUrl: "https://ollama.com/v1",
         apiKey: ollamaApiKey,
-        model: process.env.OLLAMA_MODEL?.trim() || "gemma4:31b",
+        model: process.env.OLLAMA_MODEL?.trim() || "phi4-mini",
         priority: nextPriority,
       },
     ];

@@ -151,7 +151,10 @@ export async function runAiAction<A extends AiAction>(
   input: Record<string, unknown>,
 ): Promise<{ output: AiOutput<A>; raw: string }> {
   if (!isAiConfigured()) {
-    throw new ApiError("AI is not configured. Add OLLAMA_API_KEY (or OPENAI_API_KEY / AI_PROVIDERS) to your environment.", 503);
+    throw new ApiError(
+      "AI is not configured. For free local AI, set OPENAI_BASE_URL to your local Ollama endpoint and OPENAI_API_KEY to a placeholder. Alternatively set AI_PROVIDERS or OLLAMA_API_KEY for a hosted provider.",
+      503,
+    );
   }
 
   const schema = AI_SCHEMAS[action];
@@ -273,7 +276,7 @@ export async function recordAiGeneration(input: {
 }
 
 // ---------------------------------------------------------------------------
-// Cost controls (§15 AI-02): per-tenant daily budget + prompt retention
+// Cost controls (§15 AI-02): per-tenant + per-user daily budgets
 // ---------------------------------------------------------------------------
 
 /** Start of the current UTC day — the quota window. */
@@ -283,16 +286,16 @@ function utcStartOfToday(): Date {
 }
 
 /**
- * Count today's provider-backed generations for a business.
+ * Count today's provider-backed generations for one scope (business or user).
  *
  * Offline generations (`model = "offline-starter"`) are deterministic and
  * free, so they never count. Rows with `errorCode = "fallback_offline"` DO
  * count: a real provider attempt was made before falling back.
  */
-async function aiDailyUsage(businessId: string): Promise<number> {
+async function aiDailyUsage(scope: { businessId?: string; userId?: string }): Promise<number> {
   return db.aiGeneration.count({
     where: {
-      businessId,
+      ...scope,
       createdAt: { gte: utcStartOfToday() },
       OR: [
         { model: { not: OFFLINE_MODEL } },
@@ -302,32 +305,51 @@ async function aiDailyUsage(businessId: string): Promise<number> {
   });
 }
 
+/** Shared 429 + audit behaviour for either daily budget. */
+async function enforceDailyLimit(
+  scope: "business" | "user",
+  used: number,
+  limit: number,
+  ctx: { businessId: string; userId?: string; ip?: string | null },
+): Promise<void> {
+  if (used < limit) return;
+
+  await writeAudit({
+    action: "ai.quota_exceeded",
+    businessId: ctx.businessId,
+    userId: ctx.userId ?? null,
+    ip: ctx.ip ?? null,
+    metadata: { scope, used, limit },
+  });
+  throw new ApiError(
+    scope === "user"
+      ? `Daily AI limit reached for this user (${limit} provider-backed generations per day). Try again after midnight UTC, or use offline mode.`
+      : `Daily AI limit reached (${limit} provider-backed generations per day). Try again after midnight UTC, or use offline mode.`,
+    429,
+  );
+}
+
 /**
- * Enforce the per-tenant daily AI budget (threat model T12 → §15).
+ * Enforce both daily AI budgets (threat model T12 → §15).
  *
- * Throws 429 (and writes an `ai.quota_exceeded` audit row) once a business has
- * used its `AI_DAILY_LIMIT` provider-backed generations today. Callers must
- * only invoke this on the online path — offline/privacy-mode runs are free.
+ * 1. `AI_DAILY_LIMIT` — provider-backed generations per business, per UTC day.
+ * 2. `AI_USER_DAILY_LIMIT` — the same generations per signed-in user, across
+ *    every business that user belongs to. It is skipped only when no userId is
+ *    supplied (e.g. a system-triggered OCR retry).
+ *
+ * Throws 429 (and writes an `ai.quota_exceeded` audit row with a `scope`
+ * metadata field) at the first limit reached. Callers must only invoke this on
+ * the online path — offline/privacy-mode runs are free.
  */
 export async function assertAiDailyQuota(
   businessId: string,
   opts: { userId?: string; ip?: string | null } = {},
 ): Promise<void> {
-  const limit = env.aiDailyLimit;
-  const used = await aiDailyUsage(businessId);
-  if (used < limit) return;
+  const ctx = { businessId, userId: opts.userId, ip: opts.ip };
 
-  await writeAudit({
-    action: "ai.quota_exceeded",
-    businessId,
-    userId: opts.userId ?? null,
-    ip: opts.ip ?? null,
-    metadata: { used, limit },
-  });
-  throw new ApiError(
-    `Daily AI limit reached (${limit} provider-backed generations per day). Try again after midnight UTC, or use offline mode.`,
-    429,
-  );
+  await enforceDailyLimit("business", await aiDailyUsage({ businessId }), env.aiDailyLimit, ctx);
+  if (!opts.userId) return;
+  await enforceDailyLimit("user", await aiDailyUsage({ userId: opts.userId }), env.aiUserDailyLimit, ctx);
 }
 
 /**

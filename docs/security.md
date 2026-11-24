@@ -191,14 +191,16 @@ AI rate-limit rejects on `/api/ai`, floor-plan detection and receipt OCR feed th
 
 ### AI Cost Controls
 
-**Status: Per-business daily budget (audit §15, AI-02)**
+**Status: Per-business and per-user daily budgets (audit §15, AI-02)**
 
 | Control | Value |
 |---------|-------|
-| Variable | `AI_DAILY_LIMIT` (default 200) |
-| Scope | Provider-backed generations per business per UTC day — `/api/ai`, floor-plan detect and receipt OCR share the budget |
+| Business variable | `AI_DAILY_LIMIT` (default 200) |
+| Business scope | Provider-backed generations per business per UTC day — `/api/ai`, floor-plan detect and receipt OCR share the budget |
+| User variable | `AI_USER_DAILY_LIMIT` (default 50) |
+| User scope | The same generations per signed-in user per UTC day, across every business that user belongs to; applied on top of the business cap |
 | Free paths | Offline generation and privacy mode are never counted (they make no provider call) |
-| On breach | 429 + `ai.quota_exceeded` audit row (checked before any provider request) |
+| On breach | 429 + `ai.quota_exceeded` audit row with `scope: "business"` or `scope: "user"` (checked before any provider request) |
 | Privacy mode | Vision endpoints return a local stub / 409 *before* any image reaches a provider (AI-01) |
 | Retention | Prompts/responses in `AiGeneration` are blanked after 365 days by `npm run db:purge-retired` (dry-run first) — AI-05 |
 
@@ -348,6 +350,10 @@ jurisdiction (`docs/gdpr.md`).
 
 ## Incident Response
 
+**In-app procedures:** `/legal/security` (published policy),
+`/legal/incident-response` (full response lifecycle), `/legal/breach`
+(UK GDPR assessment and notification). Sources: `src/content/legal/*.md`.
+
 ### Severity Levels
 
 | Level | Example | Response |
@@ -355,6 +361,10 @@ jurisdiction (`docs/gdpr.md`).
 | SEV-1 | Credential compromise, data exfiltration | Rotate secrets, revoke sessions, inspect DB |
 | SEV-2 | Abuse, partial outage | Contain via rate limits, investigate audit log |
 | SEV-3 | Low-risk anomaly | Log, monitor, review at maintenance window |
+
+Severity definitions in the published procedure match this table; it adds
+acknowledgement/containment times, the evidence-preservation rule and the
+escalation ladder.
 
 ### Contact Information
 
@@ -424,6 +434,7 @@ See **`docs/emergency-contacts.md`** (vendor channels + secret locations) and
 - `docs/disaster-recovery.md` · `docs/change-management.md` · `docs/vendor-risk-register.md`
 - `docs/log-retention-policy.md` · `docs/log-query-runbook.md`
 - `docs/escalation-matrix.md` · `docs/emergency-contacts.md`
+- In app: `/legal/security` · `/legal/incident-response` · `/legal/breach`
 
 ---
 

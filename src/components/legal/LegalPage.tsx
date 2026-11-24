@@ -63,6 +63,15 @@ export function LegalPage({
           <Link href="/legal/governance" className="font-medium text-primary-700 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-400">
             Governance
           </Link>
+          <Link href="/legal/security" className="font-medium text-primary-700 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-400">
+            Security
+          </Link>
+          <Link href="/legal/incident-response" className="font-medium text-primary-700 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-400">
+            Incident response
+          </Link>
+          <Link href="/legal/breach" className="font-medium text-primary-700 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-400">
+            Data breach
+          </Link>
         </nav>
 
         <footer className="mt-3 text-center text-xs text-slate-500 dark:text-zinc-400">

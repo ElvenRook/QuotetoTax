@@ -11,7 +11,14 @@ import { env } from "@/lib/env";
  * `{{SUPPORT_EMAIL}}` and `{{APP_URL}}` are substituted at render time so the
  * documents never hard-code operator-specific configuration.
  */
-export type LegalContentSlug = "privacy" | "accessibility" | "dpa" | "governance";
+export type LegalContentSlug =
+  | "privacy"
+  | "accessibility"
+  | "dpa"
+  | "governance"
+  | "security"
+  | "incident-response"
+  | "breach";
 
 export async function getLegalContent(slug: LegalContentSlug): Promise<string> {
   const file = path.join(process.cwd(), "src", "content", "legal", `${slug}.md`);

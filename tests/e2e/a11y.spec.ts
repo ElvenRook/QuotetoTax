@@ -115,11 +115,14 @@ test.describe("Accessibility (axe, WCAG 2.2 AA)", () => {
         "/legal",
         "/legal/dpa",
         "/legal/governance",
+        "/legal/security",
+        "/legal/incident-response",
+        "/legal/breach",
         "/docs/api",
       ];
 
       test("public legal and docs routes", async ({ page }) => {
-        test.setTimeout(180_000);
+        test.setTimeout(240_000);
         await page.addInitScript(() => {
           localStorage.setItem("qtt.cookie-banner-dismissed", "1");
         });

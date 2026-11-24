@@ -59,6 +59,12 @@ export function parseSessionSeconds(raw: string | undefined, fallback: number): 
   return Number.isInteger(n) && n > 0 ? n : fallback;
 }
 
+/** Validate a positive integer limit, else the fallback. Used by AI budgets. */
+export function parsePositiveInt(raw: string | undefined, fallback: number): number {
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+}
+
 export const env = {
   authSecret: text("BETTER_AUTH_SECRET"),
   appUrl: parseAppUrl(text("APP_URL") || fallbackAppUrl),
@@ -68,18 +74,19 @@ export const env = {
   // AI — optional (single-provider legacy or multi-provider AI_PROVIDERS)
   aiApiKey: text("OPENAI_API_KEY"),
   aiBaseUrl: text("OPENAI_BASE_URL") || "https://api.openai.com/v1",
-  aiModel: text("AI_MODEL") || "gpt-4o-mini",
+  // Default to the free local Ollama tag. A placeholder OPENAI_API_KEY is
+  // still required by the OpenAI-compatible client; local Ollama ignores it.
+  aiModel: text("AI_MODEL") || "phi4-mini",
   aiProviders: text("AI_PROVIDERS"), // JSON array for multi-provider fallback
   // Ollama Cloud — OpenAI-compatible (https://ollama.com/v1). Server-side key
   // only (never NEXT_PUBLIC_*); joined to the provider chain in
   // src/server/ai/providers.ts and sufficient on its own.
   ollamaApiKey: text("OLLAMA_API_KEY"),
-  // §15 AI-02: daily provider-backed AI budget per business (UTC day).
-  // Offline generations are deterministic and free — they are never counted.
-  aiDailyLimit: (() => {
-    const n = Number(process.env.AI_DAILY_LIMIT || "200");
-    return Number.isInteger(n) && n > 0 ? n : 200;
-  })(),
+  // §15 AI-02: daily provider-backed AI budgets (UTC day). Offline generations
+  // are deterministic and free — they are never counted. The per-user cap is
+  // additional to the per-business cap and applies across a user's businesses.
+  aiDailyLimit: parsePositiveInt(process.env.AI_DAILY_LIMIT, 200),
+  aiUserDailyLimit: parsePositiveInt(process.env.AI_USER_DAILY_LIMIT, 50),
 
   // Email — SMTP (any provider) or Resend HTTP API, optional
   emailProvider: text("EMAIL_PROVIDER") || "smtp", // "smtp" | "resend" | "e2e" (e2e = test stub, never sends)

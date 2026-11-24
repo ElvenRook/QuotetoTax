@@ -18,11 +18,11 @@ absence of an in-app draft banner.
 | Data Processing Agreement | `/legal/dpa` | Product owner | 2026-09-19 | 2027-09 |
 | Privacy and Data Governance Controls | `/legal/governance` | Product owner | 2026-09-19 | 2027-09 |
 | Data Retention Policy | `/legal/retention` | Product owner | 2026-11 (placeholder) | 2027-02 |
-| Security Policy | `/legal/security` | Product owner | 2026-11 (placeholder) | 2027-02 |
-| Incident Response Procedure | `/legal/incident-response` | Product owner | 2026-11 (placeholder) | 2027-02 |
+| Security Policy | `/legal/security` | Product owner | 2026-11-24 | 2027-11 |
+| Incident Response Procedure | `/legal/incident-response` | Product owner | 2026-11-24 | 2027-11 |
 | Subprocessor Register | `/legal/subprocessors` | Product owner | 2026-11 (placeholder) | 2027-02 |
 | AI Usage Policy | `/legal/ai-usage` | Product owner | 2026-11 (placeholder) | 2027-02 |
-| Data Breach Procedure | `/legal/breach` | Product owner | 2026-11 (placeholder) | 2027-02 |
+| Data Breach Procedure | `/legal/breach` | Product owner | 2026-11-24 | 2027-11 |
 | Business Continuity Plan | `/legal/business-continuity` | Product owner | 2026-11 (placeholder) | 2027-02 |
 
 Index page: `/legal` (source: `src/lib/legal-docs.ts`). Published policy bodies
@@ -37,7 +37,12 @@ live as markdown in `src/content/legal/` and are rendered by
   are deliberately not invented: they are stated as available on request until
   the operator supplies them.
 - Documents marked *placeholder* render with the in-app draft banner; their
-  final wording must be confirmed before launch.
+  final wording must be confirmed before launch. The security policy, incident
+  response procedure and data breach procedure were published with full wording
+  on 2026-11-24 (sources: `src/content/legal/security.md`,
+  `src/content/legal/incident-response.md`, `src/content/legal/breach.md`); they
+  still require the same professional legal read as every other published
+  policy.
 - The Cookie & Storage Policy is drift-guarded by
   `tests/unit/cookie-policy.test.ts` — it must list every cookie and
   browser-storage key the code sets.
