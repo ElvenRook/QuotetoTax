@@ -208,7 +208,7 @@ export function TaxQuartersDashboard() {
   if (loading) {
     return (
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">Tax Quarters</h1>
+        <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Tax Quarters</h1>
         <div className="flex justify-center py-16"><Spinner /></div>
       </div>
     );
@@ -315,15 +315,25 @@ export function TaxQuartersDashboard() {
         <div className="grid gap-4 sm:grid-cols-3">
           <Card className="p-4">
             <p className="text-xs font-medium text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Total Income</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900">{formatPenceAsGBP(ytd.totalIncomePence)}</p>
+            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(ytd.totalIncomePence)}</p>
           </Card>
           <Card className="p-4">
             <p className="text-xs font-medium text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Total Expenses</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900">{formatPenceAsGBP(ytd.totalExpensesPence)}</p>
+            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(ytd.totalExpensesPence)}</p>
           </Card>
-          <Card className={cn("p-4", ytd.totalNetPence < 0 && "border-red-200 bg-red-50")}>
+          {/* `!` (Tailwind v4 suffix) is required: the Card's own bg-white /
+              dark:bg-zinc-900 and border-slate-200 / dark:border-zinc-800 are
+              emitted later in the stylesheet, so plain bg-red-50/border-red-200
+              would lose the cascade and never render the loss warning. */}
+          <Card
+            className={cn(
+              "p-4",
+              ytd.totalNetPence < 0 &&
+                "border-red-200! bg-red-50! dark:border-red-900! dark:bg-red-950!",
+            )}
+          >
             <p className="text-xs font-medium text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Net Profit/Loss</p>
-            <p className={cn("mt-1 text-2xl font-bold", ytd.totalNetPence >= 0 ? "text-green-700 dark:text-green-400" : "text-red-700")}>
+            <p className={cn("mt-1 text-2xl font-bold", ytd.totalNetPence >= 0 ? "text-green-700 dark:text-green-400" : "text-red-700 dark:text-red-400")}>
               {ytd.totalNetPence >= 0 ? <TrendingUp className="inline size-5 mr-1" aria-hidden /> : <TrendingDown className="inline size-5 mr-1" aria-hidden />}
               {formatPenceAsGBP(ytd.totalNetPence)}
             </p>
@@ -395,7 +405,7 @@ export function TaxQuartersDashboard() {
                   {selectedQuarter.expenseCategories.map((cat) => (
                     <div key={cat.hmrcCategoryId} className="flex items-center justify-between px-3 py-2">
                       <span className="text-sm text-slate-700 dark:text-zinc-300">{cat.hmrcCategoryName}</span>
-                      <span className="text-sm font-medium text-slate-900">{formatPenceAsGBP(cat.amountPence)}</span>
+                      <span className="text-sm font-medium text-slate-900 dark:text-zinc-100">{formatPenceAsGBP(cat.amountPence)}</span>
                     </div>
                   ))}
                 </div>
