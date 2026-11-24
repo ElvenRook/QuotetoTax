@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ShieldEllipsis, Sparkles, CalendarDays, Bell, Users, Clock, CreditCard, Monitor, Plug, ChevronDown, ImagePlus, ClipboardList } from "lucide-react";
+import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ShieldEllipsis, Sparkles, CalendarDays, Bell, Users, Clock, CreditCard, Monitor, Plug, ChevronDown, ImagePlus, ClipboardList, KeyRound } from "lucide-react";
 import { Card, Spinner } from "@/components/ui/display";
 import { COPYRIGHT_NOTICE } from "@/lib/copyright";
 import { APP_VERSION } from "@/lib/version";
@@ -18,13 +18,14 @@ import { TermsSection } from "@/components/settings/TermsSection";
 import { BankSection } from "@/components/settings/BankSection";
 import { StripeSection } from "@/components/settings/StripeSection";
 import { IntegrationsSection } from "@/components/settings/IntegrationsSection";
+import { ApiKeysSection } from "@/components/settings/ApiKeysSection";
 import { NotificationPreferencesSection } from "@/components/settings/NotificationPreferencesSection";
 import { BrandingSection } from "@/components/settings/BrandingSection";
 import { useRealtimeSync } from "@/components/ui/useRealtimeSync";
 import { cn } from "@/lib/cn";
 import { clientApi, errorMessage, fieldErrors, type FieldErrors } from "@/lib/client-api";
 
-type Section = "profile" | "defaults" | "terms" | "bank" | "payments" | "privacy" | "tax" | "reminders" | "checklists" | "integrations" | "notifications" | "branding";
+type Section = "profile" | "defaults" | "terms" | "bank" | "payments" | "privacy" | "tax" | "reminders" | "checklists" | "integrations" | "notifications" | "branding" | "apikeys";
 
 const SECTION_OPTIONS: Array<{ key: Section; label: string; icon: typeof Building2 }> = [
   { key: "profile", label: "Business profile", icon: Building2 },
@@ -39,6 +40,7 @@ const SECTION_OPTIONS: Array<{ key: Section; label: string; icon: typeof Buildin
   { key: "privacy", label: "Data & privacy", icon: ShieldEllipsis },
   { key: "branding", label: "Branding", icon: Sparkles },
   { key: "integrations", label: "Integrations", icon: Plug },
+  { key: "apikeys", label: "API keys", icon: KeyRound },
 ];
 
 interface BusinessData {
@@ -459,6 +461,8 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
         <Card className="p-4 sm:p-5 lg:p-6">
           {section === "integrations" ? (
             <IntegrationsSection />
+          ) : section === "apikeys" ? (
+            <ApiKeysSection />
           ) : (
           <form onSubmit={submit} noValidate>
             {section === "profile" ? <ProfileSection profile={profile} setP={setP} /> : null}

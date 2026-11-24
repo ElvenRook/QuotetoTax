@@ -20,23 +20,49 @@ function sweep(now: number) {
 }
 
 /**
+ * Rate-limit decision for one bucket — returned so callers (e.g. /api/v1)
+ * can emit the informational `X-RateLimit-*` headers.
+ */
+export interface RateLimitDecision {
+  allowed: boolean;
+  limit: number;
+  /** Requests still allowed in the current window (0 once blocked). */
+  remaining: number;
+  /** Seconds until the current window resets. */
+  resetAfterSeconds: number;
+}
+
+/** Boolean wrapper for callers that only need allow/deny (see rateLimitHeaders). */
+function rateLimit(bucketKey: string, opts: { limit: number; windowMs: number }, ctx?: { ip?: string | null }): boolean {
+  return rateLimitCheck(bucketKey, opts, ctx).allowed;
+}
+
+/**
  * Fixed-window in-memory rate limiter, keyed by a bucket key (e.g. "ip:route").
- * Returns true when the request is allowed; otherwise the caller should return
- * a 429. In-memory only — sufficient for a single-instance deployment.
+ * In-memory only — sufficient for a single-instance deployment.
  *
  * Every rejection is recorded as a best-effort audit event
  * (`security.rate_limited`) — once per fixed window per bucket — so a rate-limit
  * decision survives redeploys (in-memory state does not) and can be surfaced via
  * /api/security for incident response (SOC 2 CC7.1 / CC7.2).
  */
-function rateLimit(bucketKey: string, opts: { limit: number; windowMs: number }, ctx?: { ip?: string | null }): boolean {
+export function rateLimitCheck(
+  bucketKey: string,
+  opts: { limit: number; windowMs: number },
+  ctx?: { ip?: string | null },
+): RateLimitDecision {
   const now = Date.now();
   sweep(now);
 
   const entry = buckets.get(bucketKey);
   if (!entry || entry.resetAt <= now) {
     buckets.set(bucketKey, { count: 1, resetAt: now + opts.windowMs, logged: false });
-    return true;
+    return {
+      allowed: true,
+      limit: opts.limit,
+      remaining: Math.max(0, opts.limit - 1),
+      resetAfterSeconds: Math.ceil(opts.windowMs / 1000),
+    };
   }
   entry.count += 1;
   const allowed = entry.count <= opts.limit;
@@ -50,7 +76,12 @@ function rateLimit(bucketKey: string, opts: { limit: number; windowMs: number },
       metadata: { bucket: bucketKey, limit: opts.limit, windowMs: opts.windowMs },
     });
   }
-  return allowed;
+  return {
+    allowed,
+    limit: opts.limit,
+    remaining: Math.max(0, opts.limit - entry.count),
+    resetAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
+  };
 }
 
 export function rateLimitHeaders(bucketKey: string, opts: { limit: number; windowMs: number }, ctx?: { ip?: string | null }): NextResponse | null {

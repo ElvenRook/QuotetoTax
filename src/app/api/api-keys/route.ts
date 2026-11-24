@@ -6,9 +6,10 @@ import { handleApiError, jsonOk, jsonError, readJson } from "@/server/api-utils"
 import { writeAudit } from "@/server/audit";
 import { createApiKey, listApiKeys } from "@/server/api-keys";
 import { z } from "zod";
+import { API_KEY_SCOPES } from "@/lib/api-reference";
 
-/** AP-05: allowlist of scopes v1 routes actually enforce. */
-export const API_KEY_SCOPES = ["read:quotes", "read:invoices", "read:clients"] as const;
+export { API_KEY_SCOPES };
+export type { ApiScope } from "@/lib/api-reference";
 
 const CreateApiKeySchema = z.object({
   name: z.string().min(1).max(100),
