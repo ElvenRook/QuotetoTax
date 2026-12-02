@@ -248,8 +248,13 @@ export function Calendar() {
             <div className="min-w-0 flex-1">
               {/* Weekday header + month grid share one scroll container: on very
                   narrow phones the grid keeps 44px-wide day cells and scrolls
-                  horizontally instead of squeezing below the touch target. */}
-              <div className="overflow-x-auto pb-1">
+                  horizontally instead of squeezing below the touch target.
+                  `contain:paint` keeps that scrollable overflow inside this
+                  container — without it Chromium still reports a ~2px wider
+                  document at 320px (scrollWidth 322) even though the grid is
+                  already clipped by overflow-x-auto, failing the responsive
+                  audit's horizontal-overflow check. */}
+              <div className="overflow-x-auto pb-1 [contain:paint]">
                 {/* Weekday header */}
                 <div className="grid min-w-[20.75rem] grid-cols-7 sm:min-w-[21.5rem]">
                   {WEEKDAY_LABELS.map((w, i) => (
