@@ -56,8 +56,10 @@ function setMockSession(session: unknown) {
 
 function buildSession(userId: string, orgId?: string) {
   return {
-    user: { id: userId, name: "Test User", email: "test@test.test" },
-    session: { activeOrganizationId: orgId ?? null },
+    // MFA is mandatory: a real session reaching a route has already proven a
+    // second factor, and the owner is TOTP-enrolled.
+    user: { id: userId, name: "Test User", email: "test@test.test", twoFactorEnabled: true },
+    session: { activeOrganizationId: orgId ?? null, mfaVerified: true },
   };
 }
 

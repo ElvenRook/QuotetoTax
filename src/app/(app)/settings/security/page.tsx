@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { SecuritySettings } from "@/components/settings/SecuritySettings";
-import { env } from "@/lib/env";
 
 export const metadata: Metadata = { title: "Account security" };
 
@@ -16,12 +15,13 @@ export default function SecurityPage() {
         <ArrowLeft className="size-4" aria-hidden />
         Back to settings
       </Link>
-      <h1 className="text-xl font-semibold text-slate-900">Account security</h1>
+      <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Account security</h1>
       <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
-        Protect your account with two-factor authentication.
+        Two-factor authentication is required on every account. Manage your authenticator app, passkeys and
+        backup codes here.
       </p>
       <div className="mt-6 max-w-lg">
-        <SecuritySettings require2fa={env.require2fa} />
+        <SecuritySettings />
       </div>
     </div>
   );

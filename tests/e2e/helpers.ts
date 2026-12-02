@@ -1,10 +1,103 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 export const OWNER_EMAIL = "owner@example.com";
 export const OWNER_PASSWORD = "Passw0rd!2026";
+
+/* --------------------------------------------------------------------------
+ * Mandatory TOTP MFA in E2E
+ * --------------------------------------------------------------------------
+ * There is no bypass: the seed owner enrols a real authenticator through the
+ * real API in global-setup, and every signIn() enters a real TOTP code. The
+ * shared secret lives in a temp file (like the credentials lock) because
+ * global-setup runs once in the runner process while the tests run in workers. */
+
+const OWNER_TOTP_FILE = path.join(os.tmpdir(), "qtt-e2e-owner-totp.txt");
+const TOTP_PERIOD_MS = 30_000;
+
+function base32Decode(input: string): Buffer {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0;
+  let value = 0;
+  const out: number[] = [];
+  for (const ch of input.replace(/=+$/, "").toUpperCase()) {
+    const idx = alphabet.indexOf(ch);
+    if (idx < 0) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(out);
+}
+
+/** RFC 6238 TOTP (sha1, 6 digits, 30s) — what every authenticator app produces. */
+export function currentTotp(secret: string, now = Date.now()): string {
+  const counter = Math.floor(now / TOTP_PERIOD_MS);
+  const buf = Buffer.alloc(8);
+  buf.writeUInt32BE(Math.floor(counter / 2 ** 32), 0);
+  buf.writeUInt32BE(counter >>> 0, 4);
+  const hmac = crypto.createHmac("sha1", base32Decode(secret)).update(buf).digest();
+  const offset = hmac[hmac.length - 1]! & 0x0f;
+  const code =
+    (((hmac[offset]! & 0x7f) << 24) |
+      (hmac[offset + 1]! << 16) |
+      (hmac[offset + 2]! << 8) |
+      hmac[offset + 3]!) %
+    1_000_000;
+  return String(code).padStart(6, "0");
+}
+
+/** `otpauth://totp/QuotetoTax:me@x.com?secret=JBSWY3DPEHPK3PXP...` → the secret. */
+export function secretFromOtpauthUri(uri: string): string {
+  return new URL(uri).searchParams.get("secret") ?? "";
+}
+
+export function writeOwnerTotpSecret(secret: string): string {
+  fs.writeFileSync(OWNER_TOTP_FILE, secret.trim(), "utf8");
+  return OWNER_TOTP_FILE;
+}
+
+export function readOwnerTotpSecret(): string {
+  return fs.readFileSync(OWNER_TOTP_FILE, "utf8").trim();
+}
+
+export function ownerTotpFilePath(): string {
+  return OWNER_TOTP_FILE;
+}
+
+/** Sleep until the next code window, never submitting a code that is about to
+ *  expire mid-request (a boundary race otherwise looks like a wrong code). */
+async function freshTotp(secret: string): Promise<string> {
+  const msLeft = TOTP_PERIOD_MS - (Date.now() % TOTP_PERIOD_MS);
+  if (msLeft < 3_000) await new Promise((r) => setTimeout(r, msLeft + 250));
+  return currentTotp(secret);
+}
+
+/** Enter a TOTP code on /auth/two-factor and wait for the app. A rejected code
+ *  (clock skew, window boundary) retries once with the next window. */
+export async function completeTotpChallenge(page: Page): Promise<void> {
+  const secret = readOwnerTotpSecret();
+  await expect(page.locator("#mfa-code")).toBeVisible({ timeout: 30_000 });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await fillStable(page.locator("#mfa-code"), await freshTotp(secret));
+    await page.getByRole("button", { name: "Verify", exact: true }).click();
+    const landed = await page
+      .waitForURL(/\/dashboard/, { timeout: 30_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (landed) return;
+    await page.waitForTimeout(1_000);
+  }
+  throw new Error(
+    `TOTP challenge did not pass (still at ${page.url()}). Ensure global-setup enrolled the owner.`,
+  );
+}
 
 /** Cross-worker lock guarding the shared owner credentials. user-profile.spec
  *  changes the seed account's password mid-run (seed → temp → seed); until it
@@ -250,12 +343,17 @@ export async function signIn(page: Page) {
   // and never retry on anything other than the credential-rejection alert.
   for (let attempt = 0; ; attempt++) {
     await waitForOwnerCredentials();
-    await page.getByRole("button", { name: "Sign in" }).click();
-    const landed = await page
-      .waitForURL(/\/dashboard/)
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    // Two possible outcomes: the second-factor challenge (MFA is mandatory)
+    // or straight through to the app. Anything else is a credential rejection.
+    const leftSignin = await page
+      .waitForURL(/\/auth\/two-factor|\/dashboard/, { timeout: 30_000 })
       .then(() => true)
       .catch(() => false);
-    if (landed) break;
+    if (leftSignin) {
+      if (/\/auth\/two-factor/.test(page.url())) await completeTotpChallenge(page);
+      break;
+    }
     const rejected = await page
       .getByText("Incorrect email or password.")
       .first()

@@ -106,6 +106,16 @@ test.describe("Accessibility (axe, WCAG 2.2 AA)", () => {
         await expectNoSeriousViolations(page, theme);
       });
 
+      // The second-factor challenge is reachable while signed out (password
+      // sign-in creates no session — the challenge rides a short-lived
+      // two_factor cookie), so it scans like any other public auth screen.
+      test("two-factor challenge page", async ({ page }) => {
+        test.setTimeout(60_000);
+        await gotoStable(page, "/auth/two-factor");
+        await expect(page.locator("#mfa-code")).toBeVisible();
+        await expectNoSeriousViolations(page, theme);
+      });
+
       // Public legal / docs pages — no auth, static content, scanned in both themes.
       const publicRoutes: readonly string[] = [
         "/terms",
@@ -156,6 +166,7 @@ test.describe("Accessibility (axe, WCAG 2.2 AA)", () => {
         "/cis",
         "/vat",
         "/settings",
+        "/settings/security",
         "/dashboard/tax-quarters",
       ].filter((r) => (APP_SCREENS as readonly string[]).includes(r));
 
@@ -367,7 +378,7 @@ test.describe("Accessibility (axe, WCAG 2.2 AA)", () => {
       await expectNoHorizontalOverflow(page);
       // The auth layout renders a marketing h1 alongside the card h1 — scope by name.
       await expect(page.getByRole("heading", { name: "Sign in", level: 1 })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
 
       await signIn(page);
       for (const route of ["/dashboard", "/clients", "/settings"]) {

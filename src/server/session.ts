@@ -6,7 +6,7 @@ import { auth, type Session } from "@/server/auth";
 import { db } from "@/server/db";
 import { env } from "@/lib/env";
 import { getBusinessByOwnerIdOrDefault } from "@/server/businesses";
-import { ApiError } from "@/server/errors";
+import { ApiError, MfaRequiredError } from "@/server/errors";
 import type { Business } from "@prisma/client";
 
 export type SessionResult = Session & { uaChanged: boolean };
@@ -56,19 +56,25 @@ export interface GetSessionOptions {
  * Central session gate for the whole app.
  *
  * 1. Reads the session via better-auth (60s cookie cache applies).
- * 2. Enforces the idle timeout — revokes (deletes) sessions idle longer than
+ * 2. If the cached session says MFA is outstanding, re-reads authoritatively
+ *    so a just-completed verification is never missed (see the MFA note
+ *    below). This is the only extra read, and only while pending.
+ * 3. Enforces the idle timeout — revokes (deletes) sessions idle longer than
  *    env.sessionIdleTimeout and returns null.
- * 3. Marks activity: bumps session.updatedAt at most once a minute. With
+ * 4. Marks activity: bumps session.updatedAt at most once a minute. With
  *    session.disableSessionRefresh the DB row is otherwise never written, so
  *    updatedAt is a pure activity marker — this is what the idle check reads.
- * 4. Flags user-agent family changes (session/device hijack heuristic).
+ * 5. Flags user-agent family changes (session/device hijack heuristic).
  *
  * Every authenticated code path must come through here — calling
  * auth.api.getSession directly bypasses idle enforcement.
  */
 export async function getSession(opts: GetSessionOptions = {}): Promise<SessionResult | null> {
   const h = opts.headers ?? (await headers());
-  const session = await auth.api.getSession({ headers: h });
+  const cached = await auth.api.getSession({ headers: h });
+  if (!cached?.session) return null;
+
+  const session = await resolveMfaState(cached, h);
   if (!session?.session) return null;
 
   // Idle timeout: revoke session if last activity exceeds threshold
@@ -130,7 +136,7 @@ export async function requireUser(): Promise<SessionResult> {
   const result = await getSession();
   if (!result?.user) redirect("/auth/signin");
   assertEmailVerifiedPage(result!.user);
-  await require2faPage(result!);
+  assertMfaVerifiedPage(result!);
   return result!;
 }
 
@@ -153,74 +159,76 @@ export async function requireApiUser(): Promise<SessionResult> {
   const result = await getSession();
   if (!result?.user) throw new ApiError("Not signed in", 401);
   assertEmailVerifiedApi(result!.user);
-  await require2fa(result!);
+  assertMfaVerifiedApi(result!);
   return result!;
 }
 
 // ---------------------------------------------------------------------------
-// 2FA enforcement
+// MFA enforcement (mandatory for every account)
 // ---------------------------------------------------------------------------
+//
+// MFA state is per SESSION, not per account: `session.session.mfaVerified`.
+// `false`/`undefined` means the session has not proven a second factor yet and
+// may only reach the two MFA pages and the small Better Auth endpoint
+// allowlist (see src/app/api/auth/[...all]/route.ts).
+//
+// Fail-safe direction: a session created by any path that isn't explicitly
+// known to have completed a ceremony is pending, so a future sign-in method
+// can never silently bypass MFA. `true` is written only by the route wrapper
+// after `/two-factor/verify-totp`, `/two-factor/verify-backup-code` or
+// `/passkey/verify-authentication`, and for pre-existing sessions grandfathered
+// at cutover (`mfaMethod = "legacy"`, bounded by SESSION_MAX_AGE).
 
-const GRACE_PERIOD_DAYS = 7;
-const GRACE_PERIOD_MS = GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000;
+/** True when this session has satisfied the second-factor requirement. */
+export function sessionHasMfa(session: Session): boolean {
+  return session.session.mfaVerified === true;
+}
 
 /**
- * Check whether a user has satisfied the 2FA requirement.
- * Returns { ok: true } if 2FA is not required or the user has it enabled
- * (or is still within the grace period).
- * Returns { ok: false, reason } otherwise.
+ * Where a pending session must go to finish authentication.
  *
- * Fast path: the session user already carries `twoFactorEnabled` (from the
- * twoFactor plugin), so enabled users never hit the DB here. The User lookup
- * is only needed to read the grace-period timestamp for users who have not
- * set up 2FA yet.
+ * `user.twoFactorEnabled` is only set by better-auth once a TOTP code has
+ * actually been verified — `/two-factor/enable` does not set it — so it
+ * reliably distinguishes "has a verified factor, challenge it" from "never
+ * enrolled, force enrolment". No extra query: the flag rides the session user.
  */
-async function check2fa(user: {
-  id: string;
-  twoFactorEnabled?: boolean | null;
-}): Promise<{ ok: true } | { ok: false; reason: string }> {
-  if (!env.require2fa) return { ok: true };
-
-  if (user.twoFactorEnabled) return { ok: true };
-
-  const row = await db.user.findUnique({
-    where: { id: user.id },
-    select: { twoFactorEnabled: true, twoFactorGracePeriodEndsAt: true },
-  });
-  if (!row) return { ok: true }; // user not found — let other guards handle it
-
-  if (row.twoFactorEnabled) return { ok: true };
-
-  // Set grace period if not already set (first time enforcement hits this user)
-  if (!row.twoFactorGracePeriodEndsAt) {
-    const endsAt = new Date(Date.now() + GRACE_PERIOD_MS);
-    await db.user.update({ where: { id: user.id }, data: { twoFactorGracePeriodEndsAt: endsAt } }).catch(() => {});
-    return { ok: true }; // allow access during the newly started grace period
-  }
-
-  // Still within grace period?
-  if (new Date() < row.twoFactorGracePeriodEndsAt) return { ok: true };
-
-  return {
-    ok: false,
-    reason: "Two-factor authentication is required. Please set up 2FA to continue.",
-  };
+export function mfaPendingDestination(session: Session): string {
+  return session.user.twoFactorEnabled ? "/auth/two-factor" : "/auth/setup-2fa";
 }
 
 /**
- * Route-handler guard. Throws 403 with code "2FA_REQUIRED" if the user
- * has not enabled 2FA and the grace period has elapsed.
+ * Read the current MFA state when the 60s cookie cache says pending.
+ *
+ * The cookie cache is minted on the last getSession() and cannot be rewritten
+ * from a Server Component, so immediately after verification the cache can
+ * still say `mfaVerified: false` while the DB row says true. Without this
+ * fallback the user would be bounced back to the challenge page they just
+ * completed, for up to 60 seconds. One authoritative read only happens while
+ * pending; verified sessions never pay it.
  */
-export async function require2fa(session: Session): Promise<void> {
-  const result = await check2fa(session.user);
-  if (!result.ok) throw new ApiError(result.reason, 403);
+async function resolveMfaState(
+  cached: NonNullable<Awaited<ReturnType<typeof auth.api.getSession>>>,
+  h: Headers,
+): Promise<Session | null> {
+  if (cached.session.mfaVerified === true) return cached;
+  // Promise.resolve().then() rather than `.catch()` directly: mocked
+  // `auth.api.getSession` implementations in the unit/integration suites
+  // return plain objects, and they must not turn this fallback into a 500.
+  const authoritative = await Promise.resolve()
+    .then(() => auth.api.getSession({ headers: h, query: { disableCookieCache: true } }))
+    .catch(() => null);
+  // A null here means the session was revoked after the cache was written —
+  // treat it as signed out rather than trusting stale data.
+  return authoritative;
 }
 
-/**
- * Server-component guard. Redirects to /settings/security when 2FA is
- * required but not yet enabled and the grace period has elapsed.
- */
-export async function require2faPage(session: Session): Promise<void> {
-  const result = await check2fa(session.user);
-  if (!result.ok) redirect("/settings/security");
+/** Page guard: send a session that has not proven a second factor to MFA. */
+export function assertMfaVerifiedPage(session: Session): void {
+  if (!sessionHasMfa(session)) redirect(mfaPendingDestination(session));
 }
+
+/** Route-handler guard: 403 (with the destination) for a pending session. */
+export function assertMfaVerifiedApi(session: Session): void {
+  if (!sessionHasMfa(session)) throw new MfaRequiredError(mfaPendingDestination(session));
+}
+

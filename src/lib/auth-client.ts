@@ -2,9 +2,14 @@
 
 import { createAuthClient } from "better-auth/react";
 import { twoFactorClient, organizationClient } from "better-auth/client/plugins";
+import { passkeyClient } from "@better-auth/passkey/client";
 
 export const authClient = createAuthClient({
-  plugins: [twoFactorClient(), organizationClient()],
+  plugins: [
+    twoFactorClient(),
+    passkeyClient(),
+    organizationClient(),
+  ],
 });
 
 export const {

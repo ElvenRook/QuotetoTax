@@ -3,6 +3,7 @@ import "server-only";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { organization, twoFactor } from "better-auth/plugins";
+import { passkey } from "@better-auth/passkey";
 import { createAccessControl } from "better-auth/plugins/access";
 import { nextCookies } from "better-auth/next-js";
 import { db } from "@/server/db";
@@ -212,12 +213,41 @@ export const auth = betterAuth({
     disableSessionRefresh: true,
     freshAge: 60 * 60 * 12, // sensitive ops require session < 12h old
     cookieCache: { enabled: true, maxAge: 1 * 60 },
+    // Per-session MFA state (see prisma/schema.prisma `Session`). Exposed on
+    // getSession() so the app gate can read it from the 60s cookie cache.
+    // `input: false` is the load-bearing part: no client-supplied body can
+    // ever set these, so only server code (the Better Auth route wrapper,
+    // after a successful verification ceremony) can flip them.
+    additionalFields: {
+      mfaVerified: {
+        type: "boolean",
+        required: false,
+        defaultValue: false,
+        input: false,
+      },
+      mfaVerifiedAt: { type: "date", required: false, input: false },
+      mfaMethod: { type: "string", required: false, input: false },
+    },
   },
   rateLimit: {
     enabled: true,
     window: 60,
     max: 100,
   },
+  // Endpoints removed at the router level (404 before any handler runs).
+  //
+  //  - /two-factor/disable: MFA is mandatory, so self-service removal must not
+  //    exist. Recovery is backup codes or the operator reset script
+  //    (scripts/reset-mfa.ts). Removing the endpoint entirely is stronger than
+  //    a runtime check — there is no code path left to call.
+  //  - /two-factor/send-otp + /verify-otp: the OTP provider was never
+  //    configured (see the emailOTP note below), so these only ever returned
+  //    an error. Dropping them shrinks the unauthenticated-ish surface.
+  disabledPaths: [
+    "/two-factor/disable",
+    "/two-factor/send-otp",
+    "/two-factor/verify-otp",
+  ],
   advanced: {
     cookiePrefix: "qtt",
     cookieSameSite: "lax",
@@ -237,6 +267,27 @@ export const auth = betterAuth({
   plugins: [
     twoFactor({
       issuer: "QuotetoTax",
+      // Google-only accounts have no credential/password row at all. Without
+      // this, /two-factor/enable would demand a password they cannot supply
+      // and mandatory enrolment would be impossible for them. Credential
+      // users are still challenged for their password (shouldRequirePassword
+      // returns true whenever a password hash exists).
+      allowPasswordless: true,
+    }),
+    // FIDO2 / WebAuthn passkeys. userVerification "required" means the
+    // authenticator must prove a local user gesture AND possession of the
+    // key for every ceremony — possession + gesture is two factors, which is
+    // why a verified passkey satisfies MFA (see src/server/session.ts).
+    // authenticatorAttachment is deliberately unset: platform passkeys
+    // (Face ID / Touch ID / Windows Hello) and roaming USB/NFC security keys
+    // are both accepted. residentKey "preferred" enables discoverable
+    // credentials, which is what conditional UI (autofill) relies on.
+    passkey({
+      rpName: "QuotetoTax",
+      authenticatorSelection: {
+        userVerification: "required",
+        residentKey: "preferred",
+      },
     }),
     // emailOTP removed: no UI uses it, and its /sign-in/email-otp endpoint
     // could mint sessions for unverified users (OTP possession auto-promotes

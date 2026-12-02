@@ -18,14 +18,20 @@ vi.mock("@/server/db", () => ({
 }));
 
 vi.mock("@/lib/env", () => ({
-  env: { sessionIdleTimeout: 7200, require2fa: false },
+  env: { sessionIdleTimeout: 7200 },
 }));
 
 vi.mock("@/server/businesses", () => ({
   getBusinessByOwnerIdOrDefault: vi.fn(),
 }));
 
-import { getSession, SESSION_TOUCH_THROTTLE_MS } from "@/server/session";
+import {
+  getSession,
+  SESSION_TOUCH_THROTTLE_MS,
+  sessionHasMfa,
+  mfaPendingDestination,
+  assertMfaVerifiedApi,
+} from "@/server/session";
 
 const IDLE_MS = 7200 * 1000;
 
@@ -138,5 +144,57 @@ describe("getSession — UA consistency", () => {
     authGetSession.mockResolvedValue(makeSession({ userAgent: null }));
     const s = await getSession({ headers: new Headers() });
     expect(s?.uaChanged).toBe(false);
+  });
+});
+
+describe("mandatory MFA gate", () => {
+  it("treats only mfaVerified === true as satisfied", () => {
+    expect(sessionHasMfa(makeSession() as never)).toBe(false);
+    expect(sessionHasMfa(makeSession({ mfaVerified: false }) as never)).toBe(false);
+    expect(sessionHasMfa(makeSession({ mfaVerified: true }) as never)).toBe(true);
+  });
+
+  it("sends never-enrolled users to enrolment and enrolled users to the challenge", () => {
+    const base = makeSession();
+    expect(mfaPendingDestination(base as never)).toBe("/auth/setup-2fa");
+    expect(
+      mfaPendingDestination({ ...base, user: { ...base.user, twoFactorEnabled: true } } as never),
+    ).toBe("/auth/two-factor");
+  });
+
+  it("throws 403 with a destination from route handlers", () => {
+    expect(() => assertMfaVerifiedApi(makeSession() as never)).toThrowError(
+      expect.objectContaining({ status: 403, destination: "/auth/setup-2fa" }),
+    );
+    expect(() => assertMfaVerifiedApi(makeSession({ mfaVerified: true }) as never)).not.toThrow();
+  });
+
+  it("re-reads authoritatively when the cookie cache says pending", async () => {
+    // First call = cached (stale: still pending); second = DB truth (verified).
+    authGetSession
+      .mockResolvedValueOnce(makeSession({ mfaVerified: false }))
+      .mockResolvedValueOnce(makeSession({ mfaVerified: true }));
+
+    const s = await getSession({ headers: H() });
+
+    expect(s?.session.mfaVerified).toBe(true);
+    expect(authGetSession).toHaveBeenCalledTimes(2);
+    expect(authGetSession).toHaveBeenLastCalledWith({
+      headers: expect.any(Headers),
+      query: { disableCookieCache: true },
+    });
+  });
+
+  it("never pays the extra read once the cache is verified", async () => {
+    authGetSession.mockResolvedValue(makeSession({ mfaVerified: true }));
+    await getSession({ headers: H() });
+    expect(authGetSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats a failed re-read as signed out (revoked session)", async () => {
+    authGetSession
+      .mockResolvedValueOnce(makeSession({ mfaVerified: false }))
+      .mockResolvedValueOnce(null);
+    expect(await getSession({ headers: H() })).toBeNull();
   });
 });

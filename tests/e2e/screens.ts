@@ -31,6 +31,7 @@ export const APP_SCREENS = [
   "/time-tracking",
   "/assets",
   "/settings",
+  "/settings/security",
   "/settings/team",
   "/help",
   "/help/getting-started",

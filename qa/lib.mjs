@@ -1,12 +1,102 @@
 import { chromium } from "@playwright/test";
+import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 export const BASE = process.env.QA_BASE || "http://localhost:3000";
 export const OWNER_EMAIL = "owner@example.com";
 export const OWNER_PASSWORD = "Passw0rd!2026";
 export const SHOT_DIR = path.join(process.cwd(), "qa-artifacts");
+// MFA is mandatory, so QA signs in with a real TOTP code. The harness enrols
+// the owner the first time it lands on /auth/setup-2fa and caches the secret
+// here; set QA_TOTP_SECRET to reuse a specific authenticator instead, or run
+// `npm run auth:reset-mfa -- --email owner@example.com --confirm owner@example.com`
+// to start over (support recovery path, audited).
+export const TOTP_SECRET_FILE = process.env.QA_TOTP_FILE || path.join(os.tmpdir(), "qtt-qa-totp.txt");
 fs.mkdirSync(SHOT_DIR, { recursive: true });
+
+function base32Decode(input) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0;
+  let value = 0;
+  const out = [];
+  for (const ch of input.replace(/=+$/, "").toUpperCase()) {
+    const idx = alphabet.indexOf(ch);
+    if (idx < 0) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return Uint8Array.from(out);
+}
+
+export function currentTotp(secret, now = Date.now()) {
+  const counter = Math.floor(now / 30000);
+  const buf = Buffer.alloc(8);
+  buf.writeUInt32BE(Math.floor(counter / 2 ** 32), 0);
+  buf.writeUInt32BE(counter >>> 0, 4);
+  const hmac = crypto.createHmac("sha1", base32Decode(secret)).update(buf).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const code =
+    (((hmac[offset] & 0x7f) << 24) |
+      (hmac[offset + 1] << 16) |
+      (hmac[offset + 2] << 8) |
+      hmac[offset + 3]) %
+    1000000;
+  return String(code).padStart(6, "0");
+}
+
+export function readTotpSecret() {
+  if (process.env.QA_TOTP_SECRET) return process.env.QA_TOTP_SECRET.trim();
+  return fs.readFileSync(TOTP_SECRET_FILE, "utf8").trim();
+}
+
+async function freshTotp(secret) {
+  const left = 30000 - (Date.now() % 30000);
+  if (left < 3000) await new Promise((r) => setTimeout(r, left + 250));
+  return currentTotp(secret);
+}
+
+/** Complete the second factor at /auth/two-factor (or enrol if asked to). */
+async function completeMfa(page) {
+  if (/\/auth\/setup-2fa/.test(page.url())) {
+    const enable = await page.request.post(`${BASE}/api/auth/two-factor/enable`, {
+      headers: { Origin: BASE },
+      data: { password: OWNER_PASSWORD },
+    });
+    if (!enable.ok()) throw new Error(`QA MFA enrolment failed: ${enable.status()} ${await enable.text()}`);
+    const { totpURI } = await enable.json();
+    const secret = new URL(totpURI).searchParams.get("secret");
+    fs.writeFileSync(TOTP_SECRET_FILE, secret, "utf8");
+    const verify = await page.request.post(`${BASE}/api/auth/two-factor/verify-totp`, {
+      headers: { Origin: BASE },
+      data: { code: await freshTotp(secret) },
+    });
+    if (!verify.ok()) throw new Error(`QA MFA verification failed: ${verify.status()} ${await verify.text()}`);
+    return;
+  }
+  if (!/\/auth\/two-factor/.test(page.url())) {
+    throw new Error(`QA sign-in stopped at ${page.url()} (not the MFA challenge)`);
+  }
+  const secret = readTotpSecret();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await page.locator("#mfa-code").fill(await freshTotp(secret));
+    await page.getByRole("button", { name: "Verify", exact: true }).click();
+    const landed = await page
+      .waitForURL(/\/dashboard/, { timeout: 30000 })
+      .then(() => true)
+      .catch(() => false);
+    if (landed) return;
+    await page.waitForTimeout(1000);
+  }
+  throw new Error(
+    `QA MFA challenge failed. The cached secret (${TOTP_SECRET_FILE}) may be stale — run the auth:reset-mfa script.`,
+  );
+}
 
 export async function newBrowser() {
   return chromium.launch({ args: ["--disable-dev-shm-usage"] });
@@ -55,7 +145,9 @@ export async function signIn(page, email = OWNER_EMAIL, password = OWNER_PASSWOR
   ).catch(() => {});
   await page.locator("#email").fill(email);
   await page.locator("#password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).first().click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
+  await page.waitForURL(/\/dashboard|\/auth\/two-factor|\/auth\/setup-2fa/, { timeout: 30000 });
+  if (!/\/dashboard/.test(page.url())) await completeMfa(page);
   await page.waitForURL(/\/dashboard/, { timeout: 30000 });
   await page.waitForTimeout(1200);
 }

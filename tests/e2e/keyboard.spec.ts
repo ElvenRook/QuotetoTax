@@ -1,5 +1,14 @@
 import { test, expect } from "@playwright/test";
-import { gotoStable, signIn, stamp, fillStable, OWNER_EMAIL, OWNER_PASSWORD } from "./helpers";
+import {
+  gotoStable,
+  signIn,
+  stamp,
+  fillStable,
+  currentTotp,
+  readOwnerTotpSecret,
+  OWNER_EMAIL,
+  OWNER_PASSWORD,
+} from "./helpers";
 
 /**
  * Phase 5 automated keyboard journey (docs/accessibility-plan.md).
@@ -51,7 +60,34 @@ test.describe("Keyboard operability (Phase 5)", () => {
     );
     expect(onSubmit, "submit button never received keyboard focus").toBe(true);
     await page.keyboard.press("Enter");
-    await page.waitForURL(/\/dashboard/, { timeout: 60_000 });
+
+    // MFA is mandatory: the password step ends on the second-factor challenge,
+    // which must itself be keyboard-operable (focus lands on the code field).
+    await page.waitForURL(/\/auth\/two-factor/, { timeout: 60_000 });
+    for (let i = 0; i < 10; i++) {
+      if (await page.evaluate(() => document.activeElement?.id === "mfa-code")) break;
+      await page.keyboard.press("Tab");
+    }
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe("mfa-code");
+
+    const secret = readOwnerTotpSecret();
+    let landed = false;
+    for (let attempt = 0; attempt < 2 && !landed; attempt++) {
+      // Never submit a code that expires mid-request (window boundary).
+      const left = 30_000 - (Date.now() % 30_000);
+      if (left < 3_000) await page.waitForTimeout(left + 250);
+      if (attempt > 0) {
+        await page.keyboard.press("ControlOrMeta+a");
+        await page.keyboard.press("Backspace");
+      }
+      await page.keyboard.type(currentTotp(secret));
+      await page.keyboard.press("Enter");
+      landed = await page
+        .waitForURL(/\/dashboard/, { timeout: 30_000 })
+        .then(() => true)
+        .catch(() => false);
+    }
+    expect(landed, "TOTP step did not complete with the keyboard").toBe(true);
   });
 
   test("skip link is the first tab stop and moves focus to main", async ({ page }) => {

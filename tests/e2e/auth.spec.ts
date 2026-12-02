@@ -11,7 +11,7 @@ test("sign-in shows an error for invalid credentials", async ({ page }) => {
   await gotoStable(page, "/auth/signin");
   await fillStable(page.locator("#email"), OWNER_EMAIL);
   await fillStable(page.locator("#password"), "WrongPass!2026");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(formAlert(page)).toBeVisible();
   await expect(page).toHaveURL(/\/auth\/signin/);
 });
@@ -199,7 +199,7 @@ test.describe("signin with unverified email", () => {
     await gotoStable(page, "/auth/signin");
     await fillStable(page.locator("#email"), email);
     await fillStable(page.locator("#password"), password);
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(/\/auth\/verify-email/);
     await expect(page.getByText(email)).toBeVisible();
   });
@@ -228,7 +228,7 @@ test.describe("signin form", () => {
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
     await expect(page.locator("#email")).toBeVisible();
     await expect(page.locator("#password")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   });
 
   test("signin has forgot password link", async ({ page }) => {

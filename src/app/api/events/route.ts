@@ -1,7 +1,7 @@
 import { addClient, startHeartbeat } from "@/server/broadcast";
 import { headers } from "next/headers";
 import { db } from "@/server/db";
-import { getSession, require2fa } from "@/server/session";
+import { getSession, sessionHasMfa } from "@/server/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,9 +34,9 @@ export async function GET() {
   if (session.user.emailVerified === false) {
     return new Response("Email not verified", { status: 403 });
   }
-  try {
-    await require2fa(session);
-  } catch {
+  // Mandatory MFA: a session that has not proven a second factor must not
+  // open the realtime stream (the per-beat validator re-checks the same flag).
+  if (!sessionHasMfa(session)) {
     return new Response("Two-factor authentication required", { status: 403 });
   }
 
@@ -72,7 +72,7 @@ export async function GET() {
       const s = await getSession({ headers: vh, touch: false });
       if (!s?.user) return false;
       if (s.user.emailVerified === false) return false;
-      await require2fa(s);
+      if (!sessionHasMfa(s)) return false;
       if (validateBeat++ % 5 !== 0) return true;
       const biz = await db.business.findFirst({
         where: { ownerId: s.user.id, deletedAt: null },

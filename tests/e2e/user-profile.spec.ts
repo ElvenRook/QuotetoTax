@@ -3,6 +3,7 @@ import {
   signIn,
   gotoStable,
   fillStable,
+  completeTotpChallenge,
   acquireOwnerCredentials,
   OWNER_EMAIL,
   OWNER_PASSWORD,
@@ -89,7 +90,14 @@ async function signInWith(page: Page, password: string) {
   await gotoStable(page, "/auth/signin");
   await fillStable(page.locator("#email"), OWNER_EMAIL);
   await fillStable(page.locator("#password"), password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  // MFA is mandatory — a successful password step lands on the challenge.
+  const leftSignin = await page
+    .waitForURL(/\/auth\/two-factor|\/dashboard/, { timeout: 30_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!leftSignin) throw new Error(`sign-in did not leave /auth/signin (at ${page.url()})`);
+  if (/\/auth\/two-factor/.test(page.url())) await completeTotpChallenge(page);
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 });
 }
 

@@ -3,9 +3,13 @@ import "server-only";
 import { redirect } from "next/navigation";
 import type { Session } from "@/server/auth";
 import { db } from "@/server/db";
-import { env } from "@/lib/env";
-import { ApiError } from "@/server/errors";
-import { assertEmailVerifiedApi, EMAIL_NOT_VERIFIED_MSG, getSession } from "@/server/session";
+import { ApiError, MfaRequiredError } from "@/server/errors";
+import {
+  assertEmailVerifiedApi,
+  assertMfaVerifiedApi,
+  EMAIL_NOT_VERIFIED_MSG,
+  getSession,
+} from "@/server/session";
 import { toAppRole, type AppRole } from "@/server/rbac";
 import type { Business } from "@prisma/client";
 
@@ -23,13 +27,6 @@ export interface OrgContext {
   uaChanged: boolean;
 }
 
-// ---------------------------------------------------------------------------
-// 2FA enforcement (shared with session.ts)
-// ---------------------------------------------------------------------------
-
-const GRACE_PERIOD_DAYS = 7;
-const GRACE_PERIOD_MS = GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000;
-
 /**
  * Auto-resolve persistence guard.
  *
@@ -43,37 +40,6 @@ const GRACE_PERIOD_MS = GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000;
 const ORG_RESOLVE_TTL_MS = 120_000;
 const ORG_RESOLVE_MAX_ENTRIES = 1000;
 const orgResolveCache = new Map<string, { orgId: string; ts: number }>();
-
-async function check2fa(user: {
-  id: string;
-  twoFactorEnabled?: boolean | null;
-}): Promise<{ ok: true } | { ok: false; reason: string }> {
-  if (!env.require2fa) return { ok: true };
-
-  // Fast path: session user already carries this from the twoFactor plugin.
-  if (user.twoFactorEnabled) return { ok: true };
-
-  const row = await db.user.findUnique({
-    where: { id: user.id },
-    select: { twoFactorEnabled: true, twoFactorGracePeriodEndsAt: true },
-  });
-  if (!row) return { ok: true };
-
-  if (row.twoFactorEnabled) return { ok: true };
-
-  if (!row.twoFactorGracePeriodEndsAt) {
-    const endsAt = new Date(Date.now() + GRACE_PERIOD_MS);
-    await db.user.update({ where: { id: user.id }, data: { twoFactorGracePeriodEndsAt: endsAt } }).catch(() => {});
-    return { ok: true };
-  }
-
-  if (new Date() < row.twoFactorGracePeriodEndsAt) return { ok: true };
-
-  return {
-    ok: false,
-    reason: "Two-factor authentication is required. Please set up 2FA to continue.",
-  };
-}
 
 /**
  * Resolve the active organization from the session.
@@ -90,9 +56,10 @@ export async function requireOrg(): Promise<OrgContext> {
   // it must check independently of session.ts's requireUser/requireApiUser.
   assertEmailVerifiedApi(session.user);
 
-  // 2FA enforcement — block access if 2FA is required but not enabled
-  const twoFA = await check2fa(session.user);
-  if (!twoFA.ok) throw new ApiError(twoFA.reason, 403);
+  // Mandatory MFA — same shared gate as every other authenticated entry point.
+  // Throws MfaRequiredError (403 + destination) so requireOrgPage can redirect
+  // and API handlers can tell the client where to go.
+  assertMfaVerifiedApi(session);
 
   let orgId = session.session.activeOrganizationId;
 
@@ -202,6 +169,7 @@ export async function requireOrgPage(): Promise<OrgContext> {
     return await requireOrg();
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) redirect("/auth/signin");
+    if (e instanceof MfaRequiredError) redirect(e.destination);
     if (e instanceof ApiError && e.status === 400) redirect("/onboarding");
     if (e instanceof ApiError && e.status === 403 && e.message === EMAIL_NOT_VERIFIED_MSG) {
       redirect("/auth/verify-email");

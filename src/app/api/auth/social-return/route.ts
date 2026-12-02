@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { env } from "@/lib/env";
+import { safeNext } from "@/lib/safe-next";
+
+/** Same-site relative paths only — never open-redirect after authentication. */
+export { safeNext };
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,15 +25,6 @@ export const dynamic = "force-dynamic";
  * still lands and the session simply keeps its original (absolute-lifetime)
  * cookie.
  */
-
-/** Same-site relative paths only — never open-redirect after authentication. */
-export function safeNext(value: string | null): string {
-  if (!value) return "/dashboard";
-  if (!value.startsWith("/")) return "/dashboard";
-  if (value.startsWith("//")) return "/dashboard";
-  if (value.startsWith("/\\")) return "/dashboard";
-  return value;
-}
 
 export async function GET(req: NextRequest) {
   const next = safeNext(req.nextUrl.searchParams.get("next"));

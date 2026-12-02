@@ -11,7 +11,7 @@ try {
     await gotoStable(page, "/auth/signin");
     await fillStable(page.locator("#email"), "owner@example.com");
     await fillStable(page.locator("#password"), "Passw0rd!2026");
-    await page.getByRole("button", { name: "Sign in" }).first().click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
     const landed = await page.waitForURL(/\/dashboard/, { timeout: 30000 }).then(() => true).catch(() => false);
     const h1 = landed ? await page.getByRole("heading", { level: 1 }).textContent().catch(() => "") : "";
     results.push(report(S, "happy-path sign-in lands on dashboard", landed && /dashboard/i.test(h1), `h1=${h1}`, evidence));
@@ -26,7 +26,7 @@ try {
     await gotoStable(page, "/auth/signin");
     await fillStable(page.locator("#email"), "owner@example.com");
     await fillStable(page.locator("#password"), "WrongPassword99!");
-    await page.getByRole("button", { name: "Sign in" }).first().click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
     await page.waitForTimeout(2500);
     const stayed = page.url().includes("/auth/signin");
     const errVisible = await page.getByText("Incorrect email or password.").isVisible().catch(() => false);
@@ -40,7 +40,7 @@ try {
     await gotoStable(page, "/auth/signin");
     await fillStable(page.locator("#email"), "nobody-here-12345@example.com");
     await fillStable(page.locator("#password"), "SomePassword123!");
-    await page.getByRole("button", { name: "Sign in" }).first().click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
     await page.waitForTimeout(2500);
     const stayed = page.url().includes("/auth/signin");
     const errVisible = await page.getByText("Incorrect email or password.").isVisible().catch(() => false);
@@ -51,7 +51,7 @@ try {
   {
     const { page, evidence } = await newPage(browser);
     await gotoStable(page, "/auth/signin");
-    await page.getByRole("button", { name: "Sign in" }).first().click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
     await page.waitForTimeout(1500);
     const stayed = page.url().includes("/auth/signin");
     results.push(report(S, "empty fields → stays on signin (required validation)", stayed, `stayed=${stayed}`, evidence));
@@ -63,7 +63,7 @@ try {
     await gotoStable(page, "/auth/signin");
     await fillStable(page.locator("#email"), "' OR '1'='1' --");
     await fillStable(page.locator("#password"), "' OR '1'='1' --");
-    await page.getByRole("button", { name: "Sign in" }).first().click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
     await page.waitForTimeout(2500);
     const stayed = page.url().includes("/auth/signin") || page.url().includes("/auth/verify-email");
     const alertText = await page.locator('[role="alert"]').first().textContent().catch(() => "");
@@ -79,7 +79,7 @@ try {
     for (let i = 0; i < 6; i++) {
       await page.locator("#email").fill("ratelimit-test@example.com");
       await page.locator("#password").fill(`BadPass${i}!23456`);
-      await page.getByRole("button", { name: "Sign in" }).first().click();
+      await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
       await page.waitForTimeout(1800);
       lastMsg = await page.locator('[role="alert"]').first().textContent().catch(() => "");
     }
@@ -122,7 +122,7 @@ try {
     // complete sign-in → should land back on /quotations
     await fillStable(page.locator("#email"), "owner@example.com");
     await fillStable(page.locator("#password"), "Passw0rd!2026");
-    await page.getByRole("button", { name: "Sign in" }).first().click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
     const finalUrl = await page.waitForURL(/\/dashboard|\/quotations/, { timeout: 30000 }).then(() => page.url()).catch(() => page.url());
     results.push(report(S, "post-signin redirect honours ?next=/quotations", finalUrl.includes("/quotations"), `final=${finalUrl}`, evidence));
   }
@@ -133,7 +133,7 @@ try {
     await gotoStable(page, "/auth/signin?next=https://evil.example.com/phish");
     await fillStable(page.locator("#email"), "owner@example.com");
     await fillStable(page.locator("#password"), "Passw0rd!2026");
-    await page.getByRole("button", { name: "Sign in" }).first().click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
     await page.waitForTimeout(3000);
     const url = page.url();
     results.push(report(S, "?next=https://evil.example.com → no open redirect", !url.includes("evil.example.com"), `url=${url}`, evidence));
@@ -143,7 +143,7 @@ try {
     await gotoStable(page, "/auth/signin?next=//evil.example.com");
     await fillStable(page.locator("#email"), "owner@example.com");
     await fillStable(page.locator("#password"), "Passw0rd!2026");
-    await page.getByRole("button", { name: "Sign in" }).first().click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
     await page.waitForTimeout(3000);
     const url = page.url();
     results.push(report(S, "?next=//evil.example.com → no protocol-relative redirect", !url.includes("evil.example.com"), `url=${url}`, evidence));

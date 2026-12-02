@@ -102,10 +102,21 @@ export function proxy(request: NextRequest) {
   const isAuthed = Boolean(sessionCookie);
 
   // Signed-in users may use reset-password (it performs a password change
-  // against the live session) and sign-in/sign-up (a stale cookie can make
+  // against the live session), sign-in/sign-up (a stale cookie can make
   // isAuthed true while the session is actually gone — the page-level
-  // getSession() validates against the DB and handles the real redirect).
-  const authAllowedWhenAuthed = ["/auth/reset-password", "/auth/signin", "/auth/signup", "/auth/verify-email"];
+  // getSession() validates against the DB and handles the real redirect), and
+  // the two MFA screens. The MFA screens are the whole point of the gate: a
+  // signed-in session that has not proven a second factor is redirected there
+  // by the server guards (session.ts / org.ts), so bouncing /auth/two-factor
+  // to /dashboard here would loop forever.
+  const authAllowedWhenAuthed = [
+    "/auth/reset-password",
+    "/auth/signin",
+    "/auth/signup",
+    "/auth/verify-email",
+    "/auth/two-factor",
+    "/auth/setup-2fa",
+  ];
   if (
     isAuthed &&
     authPrefixes.some((p) => pathname === p || pathname.startsWith(p + "/")) &&
