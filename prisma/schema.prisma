@@ -245,6 +245,7 @@ model User {
   invoicePayments  InvoicePayment[]
   auditEvents      AuditEvent[]
   twoFactor        TwoFactor?
+  passkeys         Passkey[]
   members          Member[]
   invitationsSent  Invitation[]        @relation("invitation_inviter")
   teamMemberships  TeamMember[]
@@ -269,6 +270,15 @@ model Session {
   user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade, name: "user_sessions")
   activeOrganizationId   String?
   activeTeamId           String?
+  // MFA satisfaction for THIS session (not the account). Default false so a
+  // session created by any path that has not proven a second factor is
+  // treated as pending. Written only by the Better Auth route wrapper after a
+  // successful /two-factor/verify-* or /passkey/verify-authentication; the
+  // fields are declared `input: false` in auth.ts so no client can set them.
+  mfaVerified            Boolean   @default(false)
+  mfaVerifiedAt          DateTime?
+  /// "totp" | "backup-code" | "passkey" | "legacy" (grandfathered at cutover)
+  mfaMethod              String?
 
   @@index([userId])
 }
@@ -317,6 +327,31 @@ model TwoFactor {
   updatedAt               DateTime  @updatedAt
 
   @@map("twoFactor")
+}
+
+// Better Auth passkey plugin (FIDO2 / WebAuthn). The server stores only the
+// credential's PUBLIC key — private keys never leave the authenticator — plus
+// the assertion counter, which is used for cloned-authenticator detection.
+// `deviceType` is "singleDevice" (hardware/device-bound) or "multiDevice"
+// (synced, e.g. iCloud Keychain / 1Password); `backedUp` mirrors the
+// credential's backup-eligibility flag. `aaguid` identifies the authenticator
+// model and is used only for display labels.
+model Passkey {
+  id           String   @id @default(cuid())
+  name         String?
+  publicKey    String
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialID String   @unique
+  counter      Int
+  deviceType   String
+  backedUp     Boolean
+  transports   String?
+  createdAt    DateTime @default(now())
+  aaguid       String?
+
+  @@index([userId])
+  @@map("passkey")
 }
 
 // ---------------------------------------------------------------------------
