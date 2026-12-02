@@ -38,16 +38,19 @@
     "deploy:reenable": "tsx scripts/deploy-reenable.ts"
   },
   "dependencies": {
+    "@better-auth/passkey": "^1.7.29",
     "@dnd-kit/core": "^6.3.1",
     "@fontsource/barlow": "^5.3.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@react-pdf/renderer": "^4.6.0",
     "@sentry/nextjs": "^11.12.0",
+    "@simplewebauthn/browser": "^13.3.0",
+    "@simplewebauthn/server": "^13.3.3",
     "@tailwindcss/postcss": "^4",
     "@tailwindcss/typography": "^0.5.20",
     "archiver": "^8.0.0",
-    "better-auth": "^1.7.22",
+    "better-auth": "^1.7.29",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "lucide-react": "^1.72.0",
@@ -58,6 +61,7 @@
     "papaparse": "^5.7.1",
     "pdf-to-img": "^7.0.0",
     "pg-boss": "^12.38.2",
+    "qrcode.react": "^4.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "^10.1.0",
@@ -105,11 +109,12 @@
     "effect": "^3.22.5",
     "postcss-selector-parser": "^6.1.5",
     "readdir-glob": {
-      "minimatch": "^11.0.1"
+      "minimatch": "^11.0.8"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.1"
-    }
+      "minimatch": "^11.0.8"
+    },
+    "cross-spawn": "^7.1.2"
   },
   "allowScripts": {
     "prisma": true,
