@@ -39,7 +39,7 @@ export async function getStripeClient(businessId: string): Promise<Stripe | null
   const stripe = new Stripe(secretKey, {
     // SDK v23 pins the API version in its generated types — the literal
     // must match or the client fails to typecheck.
-    apiVersion: "2026-10-28.endive",
+    apiVersion: "2026-11-18.endive",
     stripeAccount: settings.stripeAccountId,
   });
 
