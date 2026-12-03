@@ -52,7 +52,15 @@ export function currentTotp(secret, now = Date.now()) {
 
 export function readTotpSecret() {
   if (process.env.QA_TOTP_SECRET) return process.env.QA_TOTP_SECRET.trim();
-  return fs.readFileSync(TOTP_SECRET_FILE, "utf8").trim();
+  try {
+    return fs.readFileSync(TOTP_SECRET_FILE, "utf8").trim();
+  } catch {
+    throw new Error(
+      `QA has no cached TOTP secret (${TOTP_SECRET_FILE}). Run the suite again so it ` +
+        `enrols the owner from /auth/setup-2fa, or reset the factor first: ` +
+        `npm run auth:reset-mfa -- --email ${OWNER_EMAIL} --confirm ${OWNER_EMAIL}`,
+    );
+  }
 }
 
 async function freshTotp(secret) {
@@ -61,33 +69,39 @@ async function freshTotp(secret) {
   return currentTotp(secret);
 }
 
-/** Complete the second factor at /auth/two-factor (or enrol if asked to). */
-async function completeMfa(page) {
-  if (/\/auth\/setup-2fa/.test(page.url())) {
-    const enable = await page.request.post(`${BASE}/api/auth/two-factor/enable`, {
-      headers: { Origin: BASE },
-      data: { password: OWNER_PASSWORD },
-    });
-    if (!enable.ok()) throw new Error(`QA MFA enrolment failed: ${enable.status()} ${await enable.text()}`);
-    const { totpURI } = await enable.json();
-    const secret = new URL(totpURI).searchParams.get("secret");
-    fs.writeFileSync(TOTP_SECRET_FILE, secret, "utf8");
-    const verify = await page.request.post(`${BASE}/api/auth/two-factor/verify-totp`, {
-      headers: { Origin: BASE },
-      data: { code: await freshTotp(secret) },
-    });
-    if (!verify.ok()) throw new Error(`QA MFA verification failed: ${verify.status()} ${await verify.text()}`);
-    return;
-  }
+/**
+ * Complete the second factor. With 2FA pending Better Auth sets no session
+ * cookie (only `qtt.two_factor`), so `get-session` is null here and the page
+ * URL is the only reliable signal:
+ *   /auth/two-factor  → factor enrolled, answer the challenge
+ *   /auth/setup-2fa   → no factor yet, enrol one
+ */
+export async function completeMfa(page) {
+  if (/\/auth\/setup-2fa/.test(page.url())) return enrolMfa(page);
+
   if (!/\/auth\/two-factor/.test(page.url())) {
     throw new Error(`QA sign-in stopped at ${page.url()} (not the MFA challenge)`);
   }
   const secret = readTotpSecret();
   for (let attempt = 0; attempt < 3; attempt++) {
+    // Client component: wait for it to paint instead of racing hydration.
+    const ready = await page
+      .locator("#mfa-code")
+      .waitFor({ state: "visible", timeout: 20000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!ready) {
+      // The page can bounce (setup redirect, already-verified redirect).
+      if (/\/auth\/setup-2fa/.test(page.url())) return enrolMfa(page);
+      if (!/\/auth\//.test(page.url())) return;
+      await page.waitForTimeout(500);
+      continue;
+    }
     await page.locator("#mfa-code").fill(await freshTotp(secret));
     await page.getByRole("button", { name: "Verify", exact: true }).click();
+    // Honour the pending `next` (e.g. ?next=/quotations), not just /dashboard.
     const landed = await page
-      .waitForURL(/\/dashboard/, { timeout: 30000 })
+      .waitForURL((u) => !/\/auth\//.test(u.toString()), { timeout: 30000 })
       .then(() => true)
       .catch(() => false);
     if (landed) return;
@@ -96,6 +110,26 @@ async function completeMfa(page) {
   throw new Error(
     `QA MFA challenge failed. The cached secret (${TOTP_SECRET_FILE}) may be stale — run the auth:reset-mfa script.`,
   );
+}
+
+/** Enrol a fresh authenticator through the real API and cache its secret. */
+async function enrolMfa(page) {
+  const enable = await page.request.post(`${BASE}/api/auth/two-factor/enable`, {
+    headers: { Origin: BASE },
+    data: { password: OWNER_PASSWORD },
+  });
+  if (!enable.ok())
+    throw new Error(
+      `QA MFA enrolment failed: ${enable.status()} ${await enable.text()} (url=${page.url()})`,
+    );
+  const { totpURI } = await enable.json();
+  const secret = new URL(totpURI).searchParams.get("secret");
+  const verify = await page.request.post(`${BASE}/api/auth/two-factor/verify-totp`, {
+    headers: { Origin: BASE },
+    data: { code: await freshTotp(secret) },
+  });
+  if (!verify.ok()) throw new Error(`QA MFA verification failed: ${verify.status()} ${await verify.text()}`);
+  fs.writeFileSync(TOTP_SECRET_FILE, secret, "utf8");
 }
 
 export async function newBrowser() {
@@ -137,17 +171,51 @@ export async function newPage(browser, opts = {}) {
 
 export async function signIn(page, email = OWNER_EMAIL, password = OWNER_PASSWORD) {
   await page.goto(`${BASE}/auth/signin`, { waitUntil: "domcontentloaded", timeout: 60000 });
-  await page.waitForFunction(
-    () => Array.from(document.querySelectorAll("input, button")).every((el) =>
-      Object.getOwnPropertyNames(el).some((k) => k.startsWith("__react")),
-    ),
-    { timeout: 45000 },
-  ).catch(() => {});
-  await page.locator("#email").fill(email);
-  await page.locator("#password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
-  await page.waitForURL(/\/dashboard|\/auth\/two-factor|\/auth\/setup-2fa/, { timeout: 30000 });
-  if (!/\/dashboard/.test(page.url())) await completeMfa(page);
+  await waitForHydration(page);
+  // A cold dev-server compile can still hand us an un-hydrated form, and a
+  // click on it is silently swallowed (no request, no navigation). Retry the
+  // submit until the page actually leaves /auth/signin.
+  let left = false;
+  for (let attempt = 0; attempt < 4 && !left; attempt++) {
+    await page.locator("#email").waitFor({ state: "visible", timeout: 20000 }).catch(() => {});
+    await fillStable(page.locator("#email"), email);
+    await fillStable(page.locator("#password"), password);
+    // A dev-server recompile can detach the button mid-click; treat that as
+    // "not submitted" and retry rather than burning the action timeout.
+    await page
+      .getByRole("button", { name: "Sign in", exact: true })
+      .first()
+      .click({ timeout: 10000 })
+      .catch(() => {});
+    left = await page
+      .waitForURL((u) => !/\/auth\/signin/.test(u.toString()), { timeout: 12000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!left) {
+      await page.waitForTimeout(800);
+      await waitForHydration(page);
+    }
+  }
+  if (!left) throw new Error(`QA sign-in did not leave /auth/signin (at ${page.url()})`);
+  // Wait for the post-password state. When no factor is enrolled the client
+  // pushes /dashboard and the server gate then redirects to /auth/setup-2fa,
+  // so only accept a /dashboard that has settled before deciding.
+  const deadline = Date.now() + 30000;
+  for (;;) {
+    const url = page.url();
+    if (/\/auth\/(two-factor|setup-2fa)/.test(url)) break;
+    if (/\/dashboard/.test(url)) {
+      await page.waitForTimeout(800);
+      if (/\/dashboard/.test(page.url())) break;
+      continue;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`QA sign-in stopped at ${url} (not the app or an MFA screen)`);
+    }
+    await page.waitForTimeout(150);
+  }
+  await completeMfa(page);
+  await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.waitForURL(/\/dashboard/, { timeout: 30000 });
   await page.waitForTimeout(1200);
 }

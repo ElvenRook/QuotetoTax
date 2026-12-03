@@ -7,7 +7,19 @@ import path from "node:path";
 // Next.js also loads .env when it spawns the webServer, but Next gives
 // existing process env precedence over .env — so without this load the
 // e2e BETTER_AUTH_SECRET below would be baked in as the process default.
-loadDotenv({ path: path.resolve(__dirname, ".env") });
+//
+// Path order mirrors Next.js's own precedence (.env.local wins over .env).
+// The dev server (:3000) and the e2e server (:3100) share DATABASE_URL, and
+// TOTP secrets / OAuth tokens are encrypted with BETTER_AUTH_SECRET. If the
+// two processes disagree, every `twoFactor` row written by one is
+// undecryptable by the other (`Error: invalid tag` on verify-totp), so this
+// MUST resolve the same secret the dev server uses.
+loadDotenv({
+  path: [
+    path.resolve(__dirname, ".env.local"),
+    path.resolve(__dirname, ".env"),
+  ],
+});
 
 const BASE_URL = "http://localhost:3100";
 

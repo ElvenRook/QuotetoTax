@@ -1,4 +1,4 @@
-import { newBrowser, newPage, signIn, signOut, shot, report, gotoStable, api, waitForHydration, fillStable } from "./lib.mjs";
+import { newBrowser, newPage, signIn, signOut, shot, report, gotoStable, api, waitForHydration, fillStable, completeMfa, currentTotp, readTotpSecret } from "./lib.mjs";
 
 const results = [];
 const S = "auth";
@@ -8,12 +8,13 @@ try {
   // ---------- 1. Happy-path sign-in ----------
   {
     const { page, evidence } = await newPage(browser);
-    await gotoStable(page, "/auth/signin");
-    await fillStable(page.locator("#email"), "owner@example.com");
-    await fillStable(page.locator("#password"), "Passw0rd!2026");
-    await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
-    const landed = await page.waitForURL(/\/dashboard/, { timeout: 30000 }).then(() => true).catch(() => false);
-    const h1 = landed ? await page.getByRole("heading", { level: 1 }).textContent().catch(() => "") : "";
+    // MFA is mandatory, so use the shared helper (password + second factor,
+    // enrolling the owner on /auth/setup-2fa the first time).
+    await signIn(page);
+    const landed = /\/dashboard/.test(page.url());
+    const h1 = landed
+      ? await page.getByRole("heading", { level: 1 }).textContent().catch(() => "")
+      : "";
     results.push(report(S, "happy-path sign-in lands on dashboard", landed && /dashboard/i.test(h1), `h1=${h1}`, evidence));
     results.push(report(S, "no page errors on sign-in", evidence.pageErrors.length === 0, JSON.stringify({ pe: evidence.pageErrors.slice(0, 3) }), evidence));
     results.push(report(S, "no 404s on sign-in page", evidence.notFound.length === 0, JSON.stringify(evidence.notFound.slice(0, 5)), evidence));
@@ -119,10 +120,15 @@ try {
     results.push(report(S, "signed-out visit to /quotations → redirected to signin", url.includes("/auth/signin"), `url=${url}`, evidence));
     const hasNext = url.includes("next=");
     results.push(report(S, "sign-in URL carries ?next= for post-login redirect", hasNext, `url=${url}`));
-    // complete sign-in → should land back on /quotations
+    // complete sign-in → should land back on /quotations. Re-open the captured
+    // sign-in URL so the form mounts cleanly (the /quotations redirect can
+    // leave the first paint un-hydrated).
+    await gotoStable(page, url.replace("http://localhost:3000", ""));
     await fillStable(page.locator("#email"), "owner@example.com");
     await fillStable(page.locator("#password"), "Passw0rd!2026");
     await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
+    await page.waitForURL(/\/auth\/(two-factor|setup-2fa)|\/quotations/, { timeout: 30000 }).catch(() => {});
+    if (!/\/quotations/.test(page.url())) await completeMfa(page);
     const finalUrl = await page.waitForURL(/\/dashboard|\/quotations/, { timeout: 30000 }).then(() => page.url()).catch(() => page.url());
     results.push(report(S, "post-signin redirect honours ?next=/quotations", finalUrl.includes("/quotations"), `final=${finalUrl}`, evidence));
   }
@@ -235,19 +241,37 @@ try {
   }
 
   // ---------- 15. Session cookie flags (curl — deterministic) ----------
+  // MFA is mandatory: the password step only returns `twoFactorRedirect`, so
+  // the real session cookie is minted by the second-factor verification. Drive
+  // the whole ceremony with a cookie jar and inspect that response.
   {
     const { execSync } = await import("node:child_process");
+    const fs = await import("node:fs");
+    const nodeOs = await import("node:os");
+    const nodePath = await import("node:path");
     const ip = `10.99.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}`;
-    const out = execSync(
-      `curl.exe -s -i -X POST http://localhost:3000/api/auth/sign-in/email -H "Content-Type: application/json" -H "x-forwarded-for: ${ip}" --data-binary "@qa/body.json"`,
+    const jar = nodePath.join(nodeOs.tmpdir(), `qtt-qa-jar-${Date.now()}.txt`);
+    const totpBody = nodePath.join(nodeOs.tmpdir(), `qtt-qa-totp-${Date.now()}.json`);
+    const headers = `-H "Content-Type: application/json" -H "Origin: http://localhost:3000" -H "x-forwarded-for: ${ip}"`;
+    const signIn = execSync(
+      `curl.exe -s -i -c "${jar}" ${headers} -X POST http://localhost:3000/api/auth/sign-in/email --data-binary "@qa/body.json"`,
       { encoding: "utf8", timeout: 30000 },
     );
+    fs.writeFileSync(totpBody, JSON.stringify({ code: currentTotp(readTotpSecret()) }), "utf8");
+    const out = execSync(
+      `curl.exe -s -i -b "${jar}" ${headers} -X POST http://localhost:3000/api/auth/two-factor/verify-totp --data-binary "@${totpBody}"`,
+      { encoding: "utf8", timeout: 30000 },
+    );
+    fs.rmSync(totpBody, { force: true });
+    fs.rmSync(jar, { force: true });
     const setCookieBlock = out.split(/\r?\n/).filter((l) => l.toLowerCase().startsWith("set-cookie")).join("\n");
-    const status200 = /^HTTP\/1\.1 200/m.test(out);
+    const signedIn = /^HTTP\/1\.1 200/m.test(signIn);
+    const verified = /^HTTP\/1\.1 200/m.test(out);
     const hasHttpOnly = /httponly/i.test(setCookieBlock);
     const hasSameSite = /samesite=lax/i.test(setCookieBlock);
     const hasMaxAge12h = /Max-Age=43200/i.test(setCookieBlock);
-    results.push(report(S, "sign-in via curl → 200", status200, ""));
+    results.push(report(S, "sign-in via curl → 200", signedIn, ""));
+    results.push(report(S, "second factor via curl → 200", verified, out.split(/\r?\n/)[0] || ""));
     results.push(report(S, "session cookie is HttpOnly", hasHttpOnly, setCookieBlock.slice(0, 100)));
     results.push(report(S, "session cookie is SameSite=Lax", hasSameSite, setCookieBlock.slice(0, 100)));
     results.push(report(S, "session cookie has 12h absolute Max-Age", hasMaxAge12h, setCookieBlock.slice(0, 100)));
