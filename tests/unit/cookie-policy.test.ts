@@ -69,7 +69,6 @@ describe("Cookie & Storage Policy inventory", () => {
       "qtt.session_data",
       "qtt.dont_remember",
       "qtt.two_factor",
-      "qtt.trust_device",
       "qtt.portal-session",
     ];
     const missing = cookies.filter((name) => !PAGE.includes(name));

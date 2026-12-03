@@ -21,7 +21,7 @@ export interface LegalDoc {
 export const LEGAL_DOCS: LegalDoc[] = [
   {
     slug: "terms",
-    title: "Terms of Service",
+    title: "Terms & Conditions",
     summary: "The agreement governing your use of QuotetoTax.",
     href: "/terms",
     published: true,

@@ -11,7 +11,7 @@ absence of an in-app draft banner.
 
 | Policy | URL | Owner | Last reviewed | Next review |
 | --- | --- | --- | --- | --- |
-| Terms of Service | `/terms` | Product owner | 2026-08 (draft) | 2027-08 |
+| Terms & Conditions | `/terms` | Product owner | 2026-12-03 | 2027-12 |
 | Privacy Policy | `/privacy` | Product owner | 2026-11-10 | 2027-11 |
 | Cookie & Storage Policy | `/cookies` | Product owner | 2026-11 | 2027-11 |
 | Accessibility Statement | `/accessibility` | Product owner | 2026-10-16 | 2027-10 |
@@ -36,6 +36,17 @@ live as markdown in `src/content/legal/` and are rendered by
   supplied policy set (November 2026). Entity-specific registration details
   are deliberately not invented: they are stated as available on request until
   the operator supplies them.
+- The Terms & Conditions were adapted from the operator's supplied draft
+  (December 2026) to the product that actually ships: mandatory TOTP MFA and
+  passkeys, browser-session cookies with 2h idle / 12h absolute expiry, no
+  subscription billing (the hosted service is currently free), Stripe Connect
+  for the customer's own payments, no direct HMRC submission, and the real
+  retention periods (6 years for invoices, 12 months for rejected quotations,
+  30-day share links, and deletion of data with no legal retention requirement
+  within a reasonable period after account closure). Entity details remain
+  available on request; the liability cap is £100 or the Fees paid in the
+  preceding 12 months, whichever
+  is greater.
 - Documents marked *placeholder* render with the in-app draft banner; their
   final wording must be confirmed before launch. The security policy, incident
   response procedure and data breach procedure were published with full wording

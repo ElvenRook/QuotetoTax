@@ -119,6 +119,18 @@ export default function SignUpForm({ emailConfigured }: { emailConfigured: boole
         <Button type="submit" loading={isPending} loadingLabel="Creating account…" fullWidth>
           Create account
         </Button>
+
+        <p className="text-center text-xs text-slate-500 dark:text-zinc-400">
+          By creating an account you agree to our{" "}
+          <Link href="/terms" className="font-medium text-primary-700 hover:underline dark:text-primary-400">
+            Terms &amp; Conditions
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy" className="font-medium text-primary-700 hover:underline dark:text-primary-400">
+            Privacy Policy
+          </Link>
+          .
+        </p>
       </form>
 
       <p className="mt-6 text-center text-sm text-slate-500">

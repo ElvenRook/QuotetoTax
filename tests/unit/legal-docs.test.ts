@@ -12,6 +12,7 @@ import { LEGAL_DOCS, LEGAL_PLACEHOLDER_SLUGS, LEGAL_DOC_SLUGS } from "@/lib/lega
 const ROOT = process.cwd();
 const CONTENT_DIR = path.join(ROOT, "src", "content", "legal");
 const PUBLISHED_CONTENT = [
+  "terms",
   "privacy",
   "accessibility",
   "dpa",
@@ -84,7 +85,30 @@ describe("legal content", () => {
       expect(text, slug).not.toMatch(/\[INSERT/i);
       expect(text, slug).not.toMatch(/TODO/i);
       expect(text, slug).not.toMatch(/\{Trading name\}|\{Contact email\}/);
+      expect(text, slug).not.toMatch(/\[LIABILITY FLOOR\]|\[FREE PLAN CAP\]|\[LEGAL NOTICE POSTAL ADDRESS\]/);
+      expect(text, slug).not.toMatch(/\bN\/A\b/);
     }
+  });
+
+  it("keeps the terms linked to the incorporated policies", () => {
+    const terms = fs.readFileSync(path.join(CONTENT_DIR, "terms.md"), "utf8");
+    expect(terms).toMatch(/\]\(\/privacy\)/);
+    expect(terms).toMatch(/\]\(\/cookies\)/);
+    expect(terms).toMatch(/\]\(\/legal\/dpa\)/);
+    expect(terms).toMatch(/\]\(\/legal\/security\)/);
+    expect(terms).toMatch(/\{\{SUPPORT_EMAIL\}\}/);
+  });
+
+  it("describes the app's actual MFA and retention rules", () => {
+    const terms = fs.readFileSync(path.join(CONTENT_DIR, "terms.md"), "utf8");
+    expect(terms).toMatch(/MFA is mandatory/i);
+    expect(terms).toMatch(/passkey/i);
+    expect(terms).toMatch(/6 years from the invoice issue date/);
+    expect(terms).toMatch(/12 months from rejection/);
+    expect(terms).toMatch(/30 days from creation/);
+    expect(terms).toMatch(/within a reasonable period/);
+    // No subscription billing ships today — the terms must not invent one.
+    expect(terms).toMatch(/currently provided free of charge/i);
   });
 
   it("keeps the privacy policy linked to the cookie inventory", () => {

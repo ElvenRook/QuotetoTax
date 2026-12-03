@@ -328,4 +328,4 @@ You also have the right to complain to the UK Information Commissioner's Office:
 - **ICO website:** [ico.org.uk](https://ico.org.uk/)
 - **ICO helpline:** 0303 123 1113
 
-Related documents: [Cookie & Storage Policy](/cookies), [Data Processing Agreement](/legal/dpa), [Accessibility Statement](/accessibility) and [Terms of Service](/terms).
+Related documents: [Cookie & Storage Policy](/cookies), [Data Processing Agreement](/legal/dpa), [Accessibility Statement](/accessibility) and [Terms & Conditions](/terms).

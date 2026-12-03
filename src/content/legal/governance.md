@@ -112,9 +112,9 @@ QuotetoTax maintains appropriate evidence of compliance, including where applica
 
 This document does not replace the [Privacy Policy](/privacy). The Privacy Policy explains controller processing involving website visitors, account holders, customers, prospects, suppliers, support users, payment users, marketing contacts and other individuals whose information QuotetoTax processes as controller. This document and the [DPA](/legal/dpa) primarily govern processor processing performed for customers.
 
-## 23. Relationship with the Terms of Service
+## 23. Relationship with the Terms & Conditions
 
-Where this document conflicts with mandatory Data Protection Legislation, applicable law prevails. Where it conflicts with the Terms of Service about the processing of Customer Personal Data, the data protection provisions prevail to the extent of the conflict. Commercial provisions not relating to data protection remain governed by the Terms of Service.
+Where this document conflicts with mandatory Data Protection Legislation, applicable law prevails. Where it conflicts with the Terms & Conditions about the processing of Customer Personal Data, the data protection provisions prevail to the extent of the conflict. Commercial provisions not relating to data protection remain governed by the Terms & Conditions.
 
 ## 24. Severability
 

@@ -12,6 +12,7 @@ import { env } from "@/lib/env";
  * documents never hard-code operator-specific configuration.
  */
 export type LegalContentSlug =
+  | "terms"
   | "privacy"
   | "accessibility"
   | "dpa"

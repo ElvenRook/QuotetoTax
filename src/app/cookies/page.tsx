@@ -47,14 +47,6 @@ const COOKIES: StorageRow[] = [
     duration: "Browser session",
   },
   {
-    name: "qtt.trust_device",
-    purpose:
-      "Set only when you tick “trust this device” during 2FA, so you aren't challenged again on that browser.",
-    party: "First party",
-    kind: "Cookie",
-    duration: "30 days",
-  },
-  {
     name: "qtt.portal-session",
     purpose:
       "Signs clients in to the self-service portal after they use an emailed magic link. Only set for portal clients.",
@@ -253,7 +245,7 @@ export default function CookiesPage() {
         </Link>{" "}
         ·{" "}
         <Link href="/terms" className="font-medium text-primary-700 underline underline-offset-2 dark:text-primary-400">
-          Terms of Service
+          Terms &amp; Conditions
         </Link>{" "}
         ·{" "}
         <Link href="/accessibility" className="font-medium text-primary-700 underline underline-offset-2 dark:text-primary-400">
