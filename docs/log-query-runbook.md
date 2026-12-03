@@ -55,8 +55,11 @@ These `context` values are the security-relevant ones (`src/server/audit.ts`):
 
 | `context` / `action` | Meaning | Severity cue |
 |---|---|---|
-| `auth.signin_failed` | Wrong password/2FA | SEV-3 unless clustered |
+| `auth.signin_failed` | Wrong password or second factor | SEV-3 unless clustered |
 | `auth.signin_blocked` | Account lockout / limiter | SEV-3, watch for spread across accounts |
+| `auth.mfa_blocked` | A guarded page/API rejected a session that has not completed the mandatory second factor | SEV-3 — can be a stale tab, but a burst means probing |
+| `auth.mfa_verified` | Challenge completed (`totp` / `backup_code` / `passkey`) | informational; correlate with sign-ins |
+| `auth.mfa_reset` | Operator cleared a user's TOTP factor (`npm run auth:reset-mfa`) | SEV-2 if unexpected — verify with the user |
 | `security.rate_limited` | Rate limit rejection (persisted via `security.rate_limited` audit action; surfaced via `/api/security`) | SEV-2 if volume |
 | `auth.guard_blocked` | Behavioural guard throttled/banned an address | SEV-2 if volume |
 | `guard.escalate` | Guard moved observe → throttle → ban | SEV-2 signal |

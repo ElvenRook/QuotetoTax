@@ -44,7 +44,7 @@
 - **Framework:** Next.js 16 (App Router, Turbopack), React 19, TypeScript strict
 - **Node.js:** 20+ required (CI and dev run 24 LTS)
 - **Route protection + CSP live in `src/proxy.ts`** — Next 16 renamed middleware → proxy; there is **no** `src/middleware.ts`
-- **Auth:** Better Auth + Prisma adapter, cookie prefix `qtt`, session policy = 2h idle timeout + 12h absolute lifetime + browser-session cookies (closing the browser signs out; `SESSION_IDLE_TIMEOUT`/`SESSION_MAX_AGE`, no sliding refresh), 2FA plugin, rate limit 100 req/min; min password 12 chars; password reset silently can't send unless `EMAIL_*` is configured
+- **Auth:** Better Auth + Prisma adapter, cookie prefix `qtt`, session policy = 2h idle timeout + 12h absolute lifetime + browser-session cookies (closing the browser signs out; `SESSION_IDLE_TIMEOUT`/`SESSION_MAX_AGE`, no sliding refresh), **mandatory TOTP MFA** (`twoFactor` plugin; `Session.mfaVerified` is asserted by every guard — pages redirect to `/auth/two-factor` or `/auth/setup-2fa`, APIs return 403) plus **FIDO2/passkeys** (`@better-auth/passkey`, `userVerification: "required"`, platform + roaming keys) as a primary credential, rate limit 100 req/min; min password 12 chars; password reset silently can't send unless `EMAIL_*` is configured
 - **Database:** PostgreSQL 17 **running locally** (winget install; Windows service `postgresql-x64-17`, port 5432). Two local DBs via `.env`: `DATABASE_URL` → `qtt_dev_clean` (app dev), `TEST_DATABASE_URL`/`DATABASE_URL_DIRECT` → `qtt_dev` (DB-backed tests + fixtures). Schema provider is `postgresql` — `file:` (SQLite) URLs are rejected with P1012. **Prisma 7:** no `url`/`directUrl` in `schema.prisma` (P1012) — the single migrate/CLI URL lives in `prisma.config.ts` (`env("DATABASE_URL")`); every `PrismaClient()` needs the `@prisma/adapter-pg` driver adapter (see `createPrismaClient()` in `src/server/prisma-client.ts`)
 - **Styling:** Tailwind CSS v4, `@tailwindcss/postcss`
 - **PDF:** `@react-pdf/renderer`; **Email:** nodemailer (SMTP, any provider) or Resend HTTP API via `EMAIL_PROVIDER` (`e2e` = test-only stub, never sends) — see `docs/email.md`
@@ -127,6 +127,14 @@ Protected prefixes: `/dashboard`, `/quotations`, `/invoices`, `/clients`, `/cale
 Proxy reads `qtt` session cookie via `better-auth/cookies`
 **Client Self-Service Portal** (`/portal/*`) uses its own session system (`qtt.portal-session`), NOT Better Auth — it must NOT be in `protectedPrefixes` (would redirect to `/auth/signin`) or `authPrefixes` (would redirect signed-in users). Portal routes are publicly accessible; session validation happens in the layout
 
+**Mandatory MFA + passkeys (no bypass):**
+- Every signed-in session must satisfy MFA before any app page/API: `assertMfaVerifiedPage` (redirect to `/auth/two-factor` when `user.twoFactorEnabled`, else `/auth/setup-2fa`) and `assertMfaVerifiedApi` (403 `MFA_REQUIRED` + `destination`) run inside `requireUser`/`requireApiUser`/`requireOrg`; the SSE stream checks `sessionHasMfa` directly. `Session.mfaVerified` is the single flag — never trust the cookie cache alone (`resolveMfaState` re-reads authoritatively while pending)
+- Marking happens in the Better Auth route wrapper (`src/app/api/auth/[...all]/route.ts`): after a 200 from `/two-factor/verify-totp`, `/two-factor/verify-backup-code` or `/passkey/verify-authentication`, read the live session from the response's own `Set-Cookie` (enrolment replaces the token — never parse `body.token`), then `db.session.updateMany({ token, mfaVerified: false } → true)` and clear the `*.session_data` cache cookie so the next read re-mints with `mfaVerified: true`
+- Only POST is MFA-gated in the wrapper; GET stays a passthrough. `/two-factor/disable`, `/two-factor/send-otp`, `/two-factor/verify-otp` are removed via top-level `disabledPaths` (404)
+- Passkeys: `authenticatorSelection.userVerification = "required"` (a verified assertion is MFA-equivalent), `residentKey: "preferred"`; both platform and roaming authenticators enrol. Sign-in offers a passwordless passkey button plus conditional UI (`autocomplete="username webauthn"`)
+- E2E/QA never bypass MFA: `tests/e2e/global-setup.ts` resets the seed owner's factor by SQL, enrols through the real API and writes the secret to `%TEMP%\qtt-e2e-owner-totp.txt`; `signIn()` answers a real TOTP. QA enrols on demand or reads `QA_TOTP_SECRET` / `%TEMP%\qtt-qa-totp.txt`
+- Operator recovery only: `npm run auth:reset-mfa -- --email <address>` (dry-run by default, `auth.mfa_reset` audit row). WebAuthn needs a secure context — `http://localhost` works, a LAN IP does not (RP ID cannot be an IP)
+
 **CSP & nonce:**
 CSP is built per-request in `src/lib/csp.ts` and emitted by the proxy via the `x-nonce` request header — do **not** add a static CSP to `next.config.ts` (it needs the per-request nonce)
 Root layout `await headers()` (src/app/layout.tsx) is required so Next attaches the nonce to inline scripts — keep it
@@ -177,7 +185,7 @@ Never block paste or add cognitive-function tests on auth forms (3.3.7/3.3.8)
   - `SUPPORT_EMAIL` (email-only customer support address shown on `/s/[token]` and the portal; falls back to `support@example.com` placeholder)
   - `SESSION_IDLE_TIMEOUT` (seconds, default 7200 = 2h — revoke after inactivity)
   - `SESSION_MAX_AGE` (seconds, default 43200 = 12h — absolute session lifetime, never extended)
-  - `REQUIRE_2FA` (`"true"` to enforce 2FA setup — 7-day grace period)
+  - **No `REQUIRE_2FA`** — MFA is always on (mandatory TOTP enrolment + passkeys, no env flag, no grace period, no bypass). Operator recovery for a lost authenticator: `npm run auth:reset-mfa -- --email <address>` (dry-run by default; writes an `auth.mfa_reset` audit row)
   - `SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_DSN` (error tracking)
   - `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (bot challenge)
   - `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` + `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED` (Google sign-in; server pair gates provider, public flag gates button)
@@ -243,6 +251,8 @@ What rotating the secret DOES break — check both before rotating in production
 10. **Quote → job → invoice (one-click)** — the canonical money path is quote → job → invoice. The UI chains `POST /api/quotations/{id}/accept-to-job` → `POST /api/jobs/{id}/create-invoice` (`src/components/invoices/NewInvoice.tsx` when a quoteId is present; `src/components/dashboard/InvoicingDueCard.tsx` on the dashboard). `POST /api/invoices` still accepts `sourceQuotationId` for backward compat, but new UI must go through the job so job-costing data links. DRAFT quotes no longer expose ACCEPTED/REJECTED status actions (only SENT + ARCHIVED) — acceptance arrives via the share link `/s/[token]` or the accept-to-job endpoint
 11. **`?new=1` after quote create** — the quotation editor's details gate (missing client/title blocks Continue) is suppressed for brand-new quotes via a `startedNew` session ref; the create→edit redirect must propagate `?new=1` (see `src/app/(app)/quotations/[id]/page.tsx` → `QuoteEditor` `isNewSession`) or the gate blocks the user immediately after create
 12. **Branding fallbacks return SVG, never 404** — `/api/app-branding/icon` and `/api/app-branding/logo` return a `FALLBACK_LOGO` SVG (200, `image/svg+xml`, `must-revalidate`) when no asset is configured; don't "fix" them to 404 — dashboards/PDFs render the fallback
+13. **"Sign in" is not a unique button name** — the sign-in page also renders "Sign in with a passkey", so Playwright locators for the submit button must use `exact: true`. Better Auth endpoint POSTs from `page.request` need an explicit `Origin` header (otherwise 403 `MISSING_OR_NULL_ORIGIN`)
+14. **MFA is not test-optional** — there is no flag to disable it for tests. E2E enrols the seed owner through the real API in `global-setup.ts` and `signIn()` answers a real TOTP; a spec that mocks a session must set `session.mfaVerified: true` (plus `user.twoFactorEnabled: true` when it models an enrolled owner) or every guarded route returns 403
 
 ---
 
@@ -259,7 +269,7 @@ What rotating the secret DOES break — check both before rotating in production
 | `src/lib/validators.ts` | Zod schemas (`optionalUrl` accepts null, lenient `optionalPhone`, `bpInt` 0..100000) |
 | `src/lib/client-api.ts` | Client-side fetch envelope, `ClientApiError`, `fieldErrors` |
 | `src/lib/csv-clients.ts` | Client CSV/paste import (`/api/clients/import`) — column mapping, dedupe, custom-field values (`custom:`/`new:` prefixes) |
-| `src/server/auth.ts` | Better Auth config (2FA, rate limit, cookie prefix) |
+| `src/server/auth.ts` | Better Auth config (mandatory TOTP `twoFactor`, `passkey`, rate limit, cookie prefix, `disabledPaths`) |
 | `src/server/db.ts` | Prisma singleton |
 | `src/server/quotations.ts` / `invoices.ts` | Core business logic + money BigInt↔number boundary |
 | `src/server/shares.ts` | 30-day share links (`SHARE_LINK_TTL_DAYS`) for WhatsApp/copy — token = capability, AI-review gate, `getShare` DTO for the public `/s/[token]` page |

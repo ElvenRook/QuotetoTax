@@ -17,7 +17,7 @@ Treats authentication (§5) and authorisation as separate controls. Covers §6's
 | R-07 | Medium | Permission layer bypassed on 24 methods: `requireOrg` but no `authorizeOrg` — membership-only mutations/reads (table below) | tax-quarter expenses, import providers, integrations GET, sweep, routes, interest, PDFs | Confirmed (static, all 218 files swept) | Authenticated member (lowest role) | Vertical escalation inside the org (e.g. member deletes tax expenses, disconnects accounting OAuth, reads integration state); **no cross-tenant escape** (all tenant-scoped) |
 | R-08 | Medium | Purchase-order update writes `jobId`/`quotationId` verbatim — foreign-tenant FK attach | `src/server/purchase-orders.ts:427-428` (create path validates; update does not) | Confirmed (static) | Session + victim job/quote id | Link your PO to another tenant's job/quotation → relation-join reads can surface foreign titles/addresses |
 | R-09 | Low | Three-way RBAC matrix drift (MATRIX ↔ `auth.ts` roles ↔ route strings): fail-closed owner-only surprises, dead admin powers, wrong-resource gate on test-email | `rbac.ts:11-60`, `auth.ts:40-129`, `api/settings/test-email/route.ts:20` | Confirmed (static) | Admin (test-email abuse: arbitrary-address send, 5/min) | Availability/consistency defects + minor email-abuse vector; no escalation to owner |
-| R-10 | Low | `/api/events` SSE residuals (T9): skips 2FA/org checks, no mid-stream session revalidation, owner-only subscription, arbitrary business when multi-owner | `api/events/route.ts:19-63` | Confirmed — **no cross-tenant leak found** | Stolen live cookie extends data-plane access without 2FA re-check until stream close | Defense-in-depth gap; functional gaps (members get 404, no realtime) |
+| R-10 | Low | `/api/events` SSE residuals (T9): skips org checks, no mid-stream session revalidation, owner-only subscription, arbitrary business when multi-owner | `api/events/route.ts` | **Fixed 2026-12-02** (mandatory MFA + per-heartbeat revalidation) — **no cross-tenant leak found** | Stolen live cookie keeps a stream only while the session and MFA state revalidate | Defense-in-depth gap; functional gaps (members get 404, no realtime) |
 | R-11 | Low | Pending invitation **emails + roles** listable by any member (membership-only endpoint) | better-auth `crud-invites.mjs:525-541` | Confirmed (library) | Authenticated member | Workforce/structure disclosure inside org (recipient emails, offered roles) |
 | R-12 | Low | Client-only navigation filtering; settings pages have no server-side role gate (API enforces) | `AppShell.tsx:79-87`; settings pages | Confirmed (static) | Any signed-in role via direct URL | Page shells render for members; data/mutations still blocked at API — defence rests on one layer |
 | R-13 | Informational | `can()` short-circuits `role === "owner"` to `true` for **any** permission string, including typos | `rbac.ts:67`; mirror `rbac-utils.ts:59` | Confirmed | Owner only (already all-powerful) | No security impact; masks permission-string errors in owner paths |
@@ -386,7 +386,7 @@ Drift test green; admin can save business settings **if** that's the product dec
 Status: Confirmed — threat T9 assessed, cross-tenant leak **not** reproduced
 
 Risk:
-The stream uses lightweight auth (`events/route.ts:19-38`): session + email-verified + `business.findFirst({ ownerId })`, explicitly skipping `requireOrg` (comment `:15-17` — 5+ DB queries, mobile timeouts). Verified behaviour: fan-out is keyed by the subscriber's **own** `ownerId` business (`broadcast.ts` `Map<businessId, …>`), payloads are `{type, domain, id}` only, no record bodies → **no cross-tenant leak path found**. Residuals: (a) no 2FA (`REQUIRE_2FA`) check — a session that would be blocked on normal APIs keeps its data plane; (b) **no mid-stream revalidation** — connection lives until client/server closes despite logout, role change, or org removal (heartbeat only, `:87-101`); (c) non-owner org members get 404 → no realtime for staff (functional); (d) multi-business owner: `findFirst` without `orderBy` picks an arbitrary business (nondeterminism); (e) logs `businessId`/`userId` per connect (`:44,:51`) — acceptable.
+The stream uses lightweight auth (`events/route.ts`): session + email-verified + **mandatory MFA** (`sessionHasMfa`) + `business.findFirst({ ownerId })`, explicitly skipping `requireOrg` (5+ DB queries, mobile timeouts). Verified behaviour: fan-out is keyed by the subscriber's **own** `ownerId` business (`broadcast.ts` `Map<businessId, …>`), payloads are `{type, domain, id}` only, no record bodies → **no cross-tenant leak path found**. Residuals at audit time: (a) no 2FA (`REQUIRE_2FA`) check — remediated 2026-12-02: MFA is mandatory and the stream asserts `sessionHasMfa`; (b) **no mid-stream revalidation** — remediated: per-heartbeat revalidation closes revoked/logged-out streams; (c) non-owner org members get 404 → no realtime for staff (functional); (d) multi-business owner: `findFirst` without `orderBy` picks an arbitrary business (nondeterminism); (e) logs `businessId`/`userId` per connect — acceptable.
 
 Affected Area:
 `src/app/api/events/route.ts` (full file read); `src/server/broadcast.ts`; threat TB-3b / T9.
@@ -401,10 +401,10 @@ Reproduction / Test:
 Static trace of guard → ownerId resolution → broadcast map. Live stream test: Not Executed (production); local e2e feasible.
 
 Recommended Fix:
-Add the same lightweight `check2fa` used elsewhere (one query); re-validate session on heartbeat (every 30 s, reuse connection close); `orderBy: { createdAt: "asc" }` for multi-business determinism; consider closing streams on `revokeOtherSessions`.
+Add the same lightweight MFA check used elsewhere (mandatory now — `sessionHasMfa`); re-validate session on heartbeat (every 30 s, reuse connection close); `orderBy: { createdAt: "asc" }` for multi-business determinism; consider closing streams on `revokeOtherSessions`.
 
 Regression Test:
-Unit: heartbeat closes stream when session revoked; 2FA-required user without 2FA → 403 on connect.
+Unit: heartbeat closes stream when session revoked; a session that has not completed MFA → 403 on connect.
 
 Verification:
 Sign out while connected → stream closes within one heartbeat.
@@ -497,7 +497,7 @@ User approved §6 fixes ("Approve all fixes"). Applied + gated (lint ✓, typech
 | R-07 | **Fixed** | `authorizeOrg` added to all 24 methods (tax expense, import providers, integrations, sweep, interest, routes, cost-summary, invoice/quote/credit-note PDFs, receipts image, PO PDF broken call repaired). Documented allowlist: `import/status/[jobId]` (manual businessId check), notifications ×2 (self-scoped), stripe onboarding return (requireOrg + own-business refresh), `api/events` (custom session+2FA+ownership auth, never calls requireOrg) |
 | R-08 | **Fixed** | `updatePurchaseOrder` validates jobId/quotationId `{id, businessId}` → 404; null clears allowed |
 | R-09 | **Partially fixed** | `email:test` permission added owner+admin in both MATRIXs; test-email route → `authorizeOrg(..., "email:test")`. Remaining: admin business/settings matrix normalization = product call (open question below) |
-| R-10 | **Fixed** | `/api/events`: require2fa + emailVerified on connect; per-heartbeat `validate` closure re-runs session/2FA/emailVerified/ownership; deterministic `orderBy: { createdAt: "asc" }`; broadcast `Connection.validate` + drop + empty-bucket prune |
+| R-10 | **Fixed** | `/api/events`: mandatory-MFA (`sessionHasMfa`) + emailVerified on connect; per-heartbeat `validate` closure re-runs session/MFA/emailVerified/ownership; deterministic `orderBy: { createdAt: "asc" }`; broadcast `Connection.validate` + drop + empty-bucket prune |
 | R-11 | Documented | Product call unchanged |
 | R-12 | Documented | — |
 | R-13 | Documented | — |

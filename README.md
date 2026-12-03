@@ -29,7 +29,7 @@ Stop wrestling with spreadsheets, chasing late payments, and guessing at job cos
 | **Calendar** | Month-grid view with scheduled jobs from quote dates plus your own events |
 | **Assets** | Register tools, vehicles, and equipment; track purchase cost, straight-line depreciation, and disposal |
 | **Recurring** | Set up recurring invoice templates that auto-generate invoices on a schedule |
-| **Security** | Turnstile bot challenge, Google sign-in, 2FA, behavioural rate limiting, per-request CSP with nonces, tenant-isolated data |
+| **Security** | Turnstile bot challenge, Google sign-in, mandatory TOTP MFA + passkeys, behavioural rate limiting, per-request CSP with nonces, tenant-isolated data |
 
 ---
 
@@ -39,7 +39,7 @@ Stop wrestling with spreadsheets, chasing late payments, and guessing at job cos
 |-------|------------|
 | Framework | Next.js 16 (App Router, Turbopack) |
 | UI | React 19, Tailwind CSS v4, lucide-react icons |
-| Auth | Better Auth with Prisma adapter — 2h idle / 12h absolute session timeouts, session cookies, 2FA, Google OAuth, optional Turnstile |
+| Auth | Better Auth with Prisma adapter - 2h idle / 12h absolute session timeouts, session cookies, mandatory TOTP MFA + passkeys, Google OAuth, optional Turnstile |
 | Database | Prisma + PostgreSQL 17 (local — `localhost:5432/qtt_dev`, see `.env`) |
 | PDF | `@react-pdf/renderer` — branded quotation & invoice PDFs |
 | Email | nodemailer (SMTP) or Resend HTTP API via `EMAIL_PROVIDER` |

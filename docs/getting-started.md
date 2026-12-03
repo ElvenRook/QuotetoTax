@@ -88,7 +88,13 @@ yourname2026
 
 A good password should be difficult for somebody else to guess.
 
-If QuotetoTax offers additional security options, such as multi-factor authentication, consider turning them on.
+QuotetoTax **requires** multi-factor authentication. On your first sign-in you
+will be asked to set up an authenticator app (scan the QR code, then enter the
+6-digit code) and you are shown 10 single-use backup codes — store those
+somewhere safe. After that, every sign-in asks for a code from your app. If your
+phone supports it (or you have a USB/NFC security key), you can also add a
+passkey under **Settings → Security** and use that instead — a passkey sign-in
+counts as your second factor.
 
 ---
 

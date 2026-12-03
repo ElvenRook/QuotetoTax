@@ -220,8 +220,13 @@ Companion doc: `SECURITY.md` (layer status + known gaps). This section is the
 - [ ] Turnstile **enabled with real prod keys** — `NEXT_PUBLIC_TURNSTILE_SITE_KEY`
       + `TURNSTILE_SECRET_KEY` are currently optional; without them sign-in /
       sign-up / forgot-password / portal magic-link run unchallenged.
-- [ ] Decide `REQUIRE_2FA` posture for production (grace period is 7 days per
-      account when set to `"true"`).
+- [ ] MFA rollout verified in prod: every account is forced through
+      `/auth/setup-2fa` on first sign-in, and the operator reset script works
+      (`npm run auth:reset-mfa -- --email <address>`, dry-run first). There is
+      no `REQUIRE_2FA` flag any more — MFA is unconditional.
+- [ ] Passkey RP config matches the prod origin — WebAuthn needs a secure
+      context and an RP ID that is a **domain** (never an IP); `APP_URL` must be
+      the canonical HTTPS host or passkeys will not enrol/authenticate.
 - [ ] Session policy unchanged from defaults unless deliberate:
       `SESSION_IDLE_TIMEOUT` (2 h) / `SESSION_MAX_AGE` (12 h).
 
@@ -273,5 +278,6 @@ the two properties being traded.
 
 - [ ] `npm run deploy:reenable` (§6) — ops fleet + Strix back on.
 - [ ] CI green on the release commit; production dependency audit clean.
-- [ ] Sign-in, password reset, 2FA, and webhook receipt exercised manually
-      against the prod URL (`docs/playbook` drills).
+- [ ] Sign-in, MFA challenge (TOTP + backup code + passkey), password reset,
+      and webhook receipt exercised manually against the prod URL
+      (`docs/playbook` drills).

@@ -107,9 +107,13 @@ Enable on **every** account below before applying; re-check at renewal.
 | LinkedIn / other business social | Yes | ☐ | | ☐ |
 | Windows Hello / PIN on devices | Yes | ☐ | device unlock | ☐ |
 
-App-side note: QuotetoTax *ships* TOTP 2FA to its users (`REQUIRE_2FA`,
-Better Auth 2FA plugin) — that's product, not our own org hygiene; the table
-above is the org side.
+App-side note: QuotetoTax *ships* mandatory MFA to its users — every account
+must enrol TOTP before it can reach any page or API, passkeys (platform +
+roaming hardware keys) are an additional primary credential, and the gate has
+no disable switch or env flag (Better Auth `twoFactor` + `passkey` plugins,
+`Session.mfaVerified`). That's product, not our own org hygiene; the table
+above is the org side. Operator recovery for a lost authenticator is
+`npm run auth:reset-mfa -- --email <address>` (audited).
 
 ## 4. Secure configuration checklist
 
@@ -152,7 +156,7 @@ Assessors like concrete artefacts. Most answers already exist in this repo:
 | Firewalls / boundary | Device firewall on (§4); app-level edge: rate limits, Turnstile, behavioural guard (`SECURITY.md` layer table) |
 | Secure configuration | `SECURITY.md` "Layer status" (auth hardening, header/CSP config, secret handling); no committed secrets (`.env` git-ignored, gitleaks in `security:full`) |
 | Security updates | §5 policy above; Dependabot + `npm audit` via GitHub; runtime pinned in lockfile |
-| User access control | Single-operator model — every mutation guarded by `requireApiUser()`/`requireOrg()`; no shared accounts; 2FA available for portal users; admin access = device login only (least privilege by design) |
+| User access control | Single-operator model - every mutation guarded by `requireApiUser()`/`requireOrg()`; no shared accounts; **mandatory TOTP MFA + passkeys for every user** (no bypass, no disable); admin access = device login only (least privilege by design) |
 | Malware protection | Windows Defender (§4); file-upload hardening in app (magic-byte sniffing, `assertSafePath` — `SECURITY.md` §12); supply-chain scanning (`security:full`) |
 | Backups / resilience | `npm run db:backup` (pg_dump + attachment zip, 14 kept) + `files:backup`; restore runbook in `AGENTS.md` |
 | Incident response | `SECURITY.md` runbook (severity levels, triage, alerting, evidence preservation) |

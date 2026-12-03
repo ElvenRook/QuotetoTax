@@ -59,7 +59,7 @@ All five top competitors now ship AI — the September claim that "nobody has AI
 | Bank reconciliation (CSV) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Tax pack export (IRIS/Sage) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Floor plan takeoff | ✅ AI room detect | ❌ | ❌ | ❌ | ❌ | ✅ Blu |
-| 2FA + behavioural guard | ✅ TOTP + guard + Turnstile | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Mandatory MFA + passkeys + behavioural guard | ✅ TOTP (no bypass) + passkeys + guard + Turnstile | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Tenant isolation (proven) | ✅ Dedicated integration suite | N/A | N/A | N/A | N/A | N/A |
 | GDPR automation (erasure/SAR/purge) | ✅ | ⚠️ | ⚠️ | ⚠️ | ⚠️ | ⚠️ |
 | Dark mode / quote kanban | ✅ / ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
@@ -75,7 +75,7 @@ All five top competitors now ship AI — the September claim that "nobody has AI
 4. **Zero-float money.** Integer pence (`BigInt`) throughout, basis points for percentages. No floating-point rounding anywhere in the calculation chain.
 5. **GDPR by design.** Automated retention purge (6-year invoices, 12-month rejected quotes), Art. 17 erasure with statutory overrides, Art. 15 SAR export.
 6. **E-signatures built in.** Typed-name acceptance on share links with audit trail (IP, UA, timestamp), signed-PDF email to both parties — no third-party signing service.
-7. **Comprehensive security.** TOTP 2FA + backup codes, adaptive behavioural guard, per-request nonce CSP, Turnstile, proven tenant-isolation integration suite.
+7. **Comprehensive security.** Mandatory TOTP MFA with passkeys (FIDO2, user-verified) and backup codes, adaptive behavioural guard, per-request nonce CSP, Turnstile, proven tenant-isolation integration suite.
 8. **Tax pack for accountants.** IRIS + Sage + CSV export in a ZIP. Bridges business data to accountant submission tools — nobody else offers this.
 9. **Certificates at every tier.** ~41 types (CP12, CP14, EICR, F-Gas, MCS, EPC…) included free; Tradify gates theirs behind Pro, Powered Now behind Professional.
 

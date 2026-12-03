@@ -16,7 +16,7 @@
 | Unauthenticated internet attacker | **Yes — primary** | `/auth/*`, `/portal/auth/request-link`, `/api/*` public/webhook/cron, `/s/[token]`, scanner traffic at TB-1 | Turnstile + guard + rate limits are optional/in-memory — see controls per boundary |
 | Authenticated low-privilege user (`member` role) | **Yes** | App API with own session; RBAC limits deletes/settings; `authorizeOrg()` + custom permissions | Highest-value *in-tenant* abuser |
 | Malicious customer/user in multi-tenant env | **Yes** | Another org's owner/admin/member; also **portal client** of *their* tenant | Cross-tenant read = top business impact |
-| Compromised user account | **Yes** | Phished password + unverified 2FA state; session cookie theft | 2FA optional unless `REQUIRE_2FA=true`; 7-day grace (`session.ts:119-153`) |
+| Compromised user account | **Yes** | Phished password + unverified MFA state; session cookie theft | **Mandatory TOTP MFA** (enforced in every guard, no disable, no grace) + FIDO2/passkeys with user verification; backup codes + operator reset (`auth:reset-mfa`) — remediated 2026-12-02 |
 | Malicious administrator | **Yes (org admin)** | Team mgmt, API keys, webhooks, settings read | No platform-level admin exists |
 | Insider threat | Yes | Legitimate credentials + exports (`/api/export/*`, privacy export) | Audit trail (`AuditEvent`) is the detective control |
 | Compromised third-party integration | Yes | Xero/QuickBooks/FreeAgent OAuth tokens; Resend/SMTP; Stripe | OAuth tokens AES-encrypted; outbound calls use stored tokens (`import/*`) |
@@ -43,10 +43,10 @@ Format per boundary: **assets · actors · entry points · assumptions · contro
 
 ### TB-2 — Browser → Page guards (`requireUser` / `requireOrgPage`)
 - **Assets:** all app pages (tenant data rendered server-side).
-- **Actors:** unauthenticated attacker with stolen/fored `qtt_*` cookie; unverified-email user; user past 2FA grace.
+- **Actors:** unauthenticated attacker with stolen/fored `qtt_*` cookie; unverified-email user; user who has not completed the mandatory second factor.
 - **Entry:** any `protectedPrefixes` page (`proxy.ts:5`).
-- **Assumptions:** proxy cookie check is *presence only* (`proxy.ts:61-67`) — real security is DB session validation here.
-- **Controls:** `getSession()` against DB, idle timeout (`SESSION_IDLE_TIMEOUT`, default 2 h) + absolute lifetime (`SESSION_MAX_AGE`, default 12 h, no sliding refresh), `assertEmailVerifiedPage`, `require2faPage` (grace 7 days), org membership + business resolution.
+- **Assumptions:** proxy cookie check is *presence only* (`proxy.ts:61-67`) - real security is DB session validation here.
+- **Controls:** `getSession()` against DB, idle timeout (`SESSION_IDLE_TIMEOUT`, default 2 h) + absolute lifetime (`SESSION_MAX_AGE`, default 12 h, no sliding refresh), `assertEmailVerifiedPage`, `assertMfaVerifiedPage` (mandatory TOTP/passkey — redirect to `/auth/two-factor` or `/auth/setup-2fa`; no grace period), org membership + business resolution.
 - **Attack paths:** forged cookie → must pass Better Auth signature/DB lookup; stale session after password reset (mitigated: `revokeSessionsOnPasswordReset: true`, `auth.ts:166`); idle timeout enforced centrally in `getSession()` — both page guards and API guards (`requireOrg`, `/api/events`) route through it.
 - **Impact of failure:** full tenant UI exposure.
 
@@ -55,7 +55,7 @@ Format per boundary: **assets · actors · entry points · assumptions · contro
 - **Actors:** unauthenticated callers, cross-tenant user, low-privilege member, stolen session.
 - **Entry:** ~218 API route files.
 - **Assumptions:** every handler calls `requireOrg()`; every read/write constrains `businessId` from `OrgContext` (never from client payload); no RLS behind this (§2 note 2).
-- **Controls:** session + emailVerified + 2FA in `requireOrg` (`org.ts:64-75`); membership check (`org.ts:102-105`); role matrix + custom `TeamMemberPermission` via `authorizeOrg`; DAO `findFirst({ id, businessId })` → 404 convention; isolation integration suite; mass-assignment whitelist `splitPatch`; Zod on mutations; 2 MB body cap; in-memory rate limits on hot routes; `AuditEvent` writes.
+- **Controls:** session + emailVerified + mandatory MFA in `requireOrg` (`org.ts`); membership check (`org.ts:102-105`); role matrix + custom `TeamMemberPermission` via `authorizeOrg`; DAO `findFirst({ id, businessId })` → 404 convention; isolation integration suite; mass-assignment whitelist `splitPatch`; Zod on mutations; 2 MB body cap; in-memory rate limits on hot routes; `AuditEvent` writes.
 - **Likely attack paths (priority order):**
   1. **IDOR** — swap `[id]` where a handler forgets `businessId` (regression risk; suite is the guard).
   2. **Missing `requireOrg`/`authorizeOrg` on a new or obscure route** — grep in §9 will enumerate exceptions (known: `/api/events` lightweight guard — see TB-3b).
@@ -65,7 +65,7 @@ Format per boundary: **assets · actors · entry points · assumptions · contro
 
 ### TB-3b — `/api/events` SSE lightweight guard
 - **Assets:** real-time event stream scoped to a business.
-- **Evidence:** skips `requireOrg` (and thus custom permissions, active-org check, 2FA) — session + `business.ownerId` lookup only (`events/route.ts:19-38`).
+- **Evidence:** skips `requireOrg` (and thus custom permissions, active-org check) - session + mandatory-MFA check + `business.ownerId` lookup only (`events/route.ts`). *(Remediated 2026-12-02: the stream now asserts `sessionHasMfa` and revalidates per heartbeat.)*
 - **Attack paths:** team member who is *not* the owner gets 404 (functional gap, not a leak); owner with stale org context still streams; confirm events never include other tenants' payloads (verify §6/§9).
 - **Impact if wrong:** potential event cross-talk or authz bypass on stream data. *Classify in §6.*
 

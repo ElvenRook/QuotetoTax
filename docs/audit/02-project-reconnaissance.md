@@ -114,7 +114,7 @@
 2. **Tenancy = one Postgres role, no RLS** — every tenant boundary lives in application code (`businessId` in DAO `where` clauses). Isolation suite `tests/integration/isolation.test.ts` is the regression guard.
 3. **Two session systems + two capability tokens** — portal and share links bypass Better Auth entirely; each must be tested for scope containment (§5/§6/§7).
 4. **Webhooks and cron are the only secret-authenticated public writers** — Stripe (signature over raw body), email webhooks (`WEBHOOK_SECRET`, constant-time), cron (`CRON_SECRET`, constant-time).
-5. **SSE `/api/events` deliberately uses a lightweight guard** (session + `business.ownerId` lookup; skips `requireOrg`, custom-permission and 2FA checks — `src/app/api/events/route.ts:12-38`) — flag for §5/§6 follow-up: verify no over-broad event fan-out across orgs.
+5. **SSE `/api/events` deliberately uses a lightweight guard** (session + mandatory MFA (`sessionHasMfa`) + `business.ownerId` lookup; skips `requireOrg` and custom-permission checks — `src/app/api/events/route.ts`) — flagged for §5/§6 follow-up: verify no over-broad event fan-out across orgs. *(MFA check added 2026-12-02 when MFA became mandatory.)*
 6. **`.env.local`** holds a dev `DATABASE_URL` + `BETTER_AUTH_SECRET` (gitignored — confirmed not tracked). `roots.sst` (885 KB CA bundle) is gitignored. **`cookie.txt` (135 B) IS git-tracked** — deferred to §4 secrets audit; contents not printed here per safety gate.
 
 ## D. Attack-surface inventory (concise)
@@ -149,7 +149,7 @@
 | 1 | `cookie.txt` git-tracked (135 B) — classify content without printing; rotate if live | §4 |
 | 2 | `BETTER_AUTH_SECRET: e2e-only-secret-not-for-production-use-…` literal in `ci.yml` — test-only value, but classify | §4/§21 |
 | 3 | CI e2e jobs consume `secrets.DATABASE_URL` — determine whether that points at shared Neon data | §21 |
-| 4 | `/api/events` SSE skips `requireOrg`/2FA/custom permissions; scopes by `business.ownerId` | §5/§6 |
+| 4 | `/api/events` SSE skips `requireOrg`/custom permissions; scopes by `business.ownerId` (MFA is asserted since 2026-12-02) | §5/§6 |
 | 5 | Generic `/api/email/webhook` passes `secret` **in body** vs Resend route's header auth — verify comparison + fail modes | §13 |
 | 6 | Outbound webhook URL validation (F04) and HMAC format — re-verify at enforcement point | §13 |
 | 7 | Stripe webhook: `businessId` query-param lookup path for signature verification — confirm per-account secret selection logic | §13/§14 |

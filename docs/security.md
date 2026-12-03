@@ -88,14 +88,21 @@ Attachments are stored in the `STORAGE_DIR` directory (default: `./data/attachme
 | SameSite policy | `lax` | CSRF protection while allowing navigation |
 | Secure cookies | HTTPS only | Set when `APP_URL` uses HTTPS |
 
-### Two-Factor Authentication (2FA)
+### Two-Factor Authentication (TOTP) and Passkeys
+
+MFA is **mandatory for every account** — there is no enable/disable switch in
+Settings and no bypass path (no env flag, no trusted-device cookie, and the
+E2E/QA harnesses enrol and answer a real TOTP).
 
 | Setting | Value | Description |
 |---------|-------|-------------|
-| Method | TOTP (Time-based One-Time Password) | Compatible with Google Authenticator, Authy, etc. |
-| Enforcement | Optional | Enable via `REQUIRE_2FA=true` environment variable |
-| Grace period | 7 days | Time for existing users to set up 2FA when enforcement is enabled |
-| Backup codes | 10 single-use codes | Stored encrypted in database |
+| Method | TOTP (Time-based One-Time Password) | Compatible with Google Authenticator, 1Password, Authy, etc. |
+| Enforcement | Mandatory | Enrolment is forced at `/auth/setup-2fa` before any app route or API is reachable; the password step of every sign-in ends on `/auth/two-factor` |
+| Session gate | `Session.mfaVerified` | `requireUser`/`requireApiUser`/`requireOrg` and the SSE stream all assert it (pages redirect, APIs return 403 with a destination) |
+| Passkeys | FIDO2/WebAuthn (platform + roaming) | Additional primary credential; authentication uses `userVerification: "required"`, so a verified assertion satisfies MFA. Same-device and USB/NFC security keys supported |
+| Backup codes | 10 single-use codes | Stored encrypted; usable from the challenge page; regenerable from Settings → Security behind a password prompt |
+| Recovery | Operator-run reset | `npm run auth:reset-mfa -- --email <address>` clears the TOTP factor (dry-run by default) and writes an `auth.mfa_reset` audit row. No self-service disable |
+| Audit trail | `AiGeneration`-style rows in `AuditEvent` | `auth.mfa_blocked` (gate rejection), `auth.mfa_verified` (ceremony completed), `auth.mfa_reset` (operator reset) |
 
 ### OAuth Providers
 
@@ -230,7 +237,7 @@ AI rate-limit rejects on `/api/ai`, floor-plan detection and receipt OCR feed th
 | `AiGeneration` | All AI interactions with prompts and outcomes |
 
 **Captured events:**
-- Authentication events (sign-in, sign-out, password reset, 2FA)
+- Authentication events (sign-in, sign-out, password reset, MFA challenge blocked/verified, operator MFA reset)
 - Data mutations (create, update, delete for all resources)
 - Security events (rate limit hits, guard escalations, blocked attempts)
 - System events (email sends, AI generations, share link access)
@@ -388,7 +395,7 @@ See **`docs/emergency-contacts.md`** (vendor channels + secret locations) and
 
 | SOC 2 Control | Status | Evidence |
 |---------------|--------|----------|
-| CC6.1 (Logical Access) | ✅ | RBAC, 2FA, session management |
+| CC6.1 (Logical Access) | ✅ | RBAC, mandatory TOTP MFA + passkeys, session management |
 | CC6.2 (Access Enforcement) | ✅ | Authorization checks on every mutation |
 | CC6.3 (Role-Based Access) | ✅ | Owner/admin/member roles with granular permissions |
 | CC6.6 (System Boundaries) | ✅ | CSP, rate limiting, behavioral guard |

@@ -11,7 +11,7 @@ Scope: full auth lifecycle — sign-up/in/out, verification, password create/res
 | A-01 | Medium | Forgot-password protections are dead code — endpoint path mismatch | `src/app/api/auth/[...all]/route.ts:23,73-80` vs actual `/request-password-reset` | Confirmed | Unauthenticated; today only library 3/min/IP remains | Reset-email flood; silent Turnstile gap creates false assurance when enabled |
 | A-02 | Medium | Idle timeout not enforced on `requireOrg` routes and defeated by session refresh for gaps > 24 h | `src/server/org.ts:66`; `src/server/session.ts:40-46`; better-auth `session.mjs:171-207` | Confirmed (code-trace; live session ageing Not Executed — Production Safety Restriction) | Stolen cookie used against APIs; idle gaps > 24 h | Stolen sessions outlive the documented 12 h idle window (T5) |
 | A-03 | Medium | Integration OAuth (Xero/QuickBooks/FreeAgent) state verification non-functional — value never compared, SQLite-dialect SQL fails on Postgres | `src/server/oauth.ts:180-206,229-253` | Confirmed (runtime parse test) | Currently fail-closed (feature dead); latent CSRF if storage naively fixed | Broken connect feature + non-functional CSRF control |
-| A-04 | Medium | 2FA backup codes unusable in UI — recovery promise is false; device loss = lockout | `signin/page.tsx:70-86`, `SecuritySettings.tsx:221-233`; library endpoint exists unused | Confirmed | n/a (availability) | Account lockout on authenticator loss; no admin reset path |
+| A-04 | Medium | 2FA backup codes unusable in UI — recovery promise is false; device loss = lockout | `signin/page.tsx:70-86`, `SecuritySettings.tsx:221-233`; library endpoint exists unused | **Fixed 2026-12-02** — backup codes + passkeys + audited operator reset | n/a (availability) | Account lockout on authenticator loss; no admin reset path |
 | A-05 | Medium | Auth-triggered email flooding: per-address limits absent on sign-up/verification paths; guard never observes them | `sign-up` hook, `/send-verification-email`, `route.ts:116` | Confirmed (bounded by library per-IP caps) | Unauthenticated | Victim inbox flooding, Resend quota burn, Verification-row write amplification |
 | A-06 | Low | Invitation acceptance UI missing — emailed links 404 | `auth.ts:243`, `api/team/invite/route.ts:53`; no page under `src/app/**/accept-invitation` | Confirmed | n/a (no bypass found) | Broken invite flow; invitations expire unused (functional) |
 | A-07 | Low | Session list/individual revoke gated by 12 h session freshness — UI broken for long-lived sessions | better-auth `session.mjs:340-343` (`freshSessionMiddleware`), `auth.ts:203` | Confirmed | n/a | Cannot inspect/revoke individual stolen sessions after 12 h (bulk revoke workaround exists) |
@@ -21,7 +21,7 @@ Scope: full auth lifecycle — sign-up/in/out, verification, password create/res
 | A-11 | Informational | Account deletion unavailable (library guard: disabled) | better-auth `update-user.mjs:294-297` | Confirmed | n/a | GDPR erasure ≠ account deletion (§25 cross-ref) |
 | A-12 | Informational | Email change unavailable (library guard: disabled) — no email-change takeover surface | better-auth `update-user.mjs:440-442` | Confirmed | n/a | No feature; no risk |
 | A-13 | Informational | `freshAge` has no app-level step-up semantics; comment overstates coverage | `auth.ts:203`; library-wired only (`account.mjs:266`, `session.mjs:343`) | Confirmed | n/a | No re-auth step-up for sensitive app operations |
-| A-14 | Informational | `check2fa` duplicated in two files — divergence risk | `session.ts:128-153` vs `org.ts:34-57` | Confirmed | n/a | Future fix applied to one copy only |
+| A-14 | Informational | `check2fa` duplicated in two files — divergence risk | `session.ts` vs `org.ts` | **Resolved 2026-12-02** — replaced by the shared `sessionHasMfa`/`assertMfaVerified*` helpers | n/a | Future fix applied to one copy only |
 
 ---
 
@@ -163,9 +163,17 @@ Connect flow end-to-end against provider sandbox; tampered `state` query param �
 
 ---
 
-### [Medium] 2FA backup codes unusable in UI — advertised recovery path is false; authenticator loss locks the account
+### [Medium] 2FA backup codes unusable in UI - advertised recovery path is false; authenticator loss locks the account
 
-Status: Confirmed
+Status: **Fixed 2026-12-02** (backup-code entry on `/auth/two-factor`, plus passkeys and an operator reset script)
+
+> **Remediation (2026-12-02):** MFA is now mandatory and the challenge page
+> (`src/components/auth/TwoFactorChallenge.tsx` → `POST /two-factor/verify-backup-code`)
+> accepts single-use backup codes alongside TOTP and passkeys, so the promised
+> recovery path is real. A verified passkey (`userVerification: "required"`) also
+> satisfies MFA, and `npm run auth:reset-mfa -- --email <address>` gives support an
+> audited (`auth.mfa_reset`) reset path. `REQUIRE_2FA` no longer exists — the gate
+> is unconditional. E2E coverage lives in `tests/e2e/mfa.spec.ts`.
 
 Risk:
 During 2FA setup the UI shows backup codes with the explicit promise "Each code can be used once to sign in if you lose your authenticator app" (`SecuritySettings.tsx:224`). No screen accepts them: the sign-in 2FA step client-validates `/^\d{6}$/` and `maxLength={6}` (`signin/page.tsx:73-75,110-117`) and only ever calls `twoFactor.verifyTotp` (line 78). better-auth exposes `POST /two-factor/verify-backup-code` with full sign-in support (`backup-codes/index.mjs:89-233`, including attempt limiting and single-use rotation), but no app code calls it (`grep verifyBackupCode src/` → 0). The `emailOTP` plugin was deliberately removed (`auth.ts:231-235`) and `/auth/enter-code` is just a verify-email redirect — so there is **no** alternative self-service recovery, and no admin 2FA-reset path.
@@ -451,8 +459,8 @@ Identical logic (grace-period write, 7-day window) exists in `src/server/session
 
 | Check | Result | Evidence |
 |---|---|---|
-| Authentication bypass (pages) | ✅ proxy is presence-only **by design** (documented `proxy.ts:61-67`); real enforcement `requireUser`→`getSession` DB lookup + `assertEmailVerifiedPage` + `require2faPage` | `session.ts:84-90` |
-| Authentication bypass (APIs) | ✅ `requireApiUser`/`requireOrg` both do DB session + emailVerified + 2FA (`session.ts:107-113`, `org.ts:64-75`); completeness of per-route guard coverage is §6/§9 scope (known exception: `/api/events` TB-3b) | threat model TB-3 |
+| Authentication bypass (pages) | ✅ proxy is presence-only **by design** (documented `proxy.ts:61-67`); real enforcement `requireUser`→`getSession` DB lookup + `assertEmailVerifiedPage` + `assertMfaVerifiedPage` (mandatory, no grace) | `session.ts` |
+| Authentication bypass (APIs) | ✅ `requireApiUser`/`requireOrg` both do DB session + emailVerified + mandatory MFA (`session.ts`, `org.ts`); completeness of per-route guard coverage is §6/§9 scope (the SSE stream now checks `sessionHasMfa` too — TB-3b) | threat model TB-3 |
 | Sign-up enumeration | ✅ duplicate returns **same generic 200** + synthetic user + password hash for timing (`sign-up.mjs:163-211`); `onExistingUserSignUp` never alters the response (`auth.ts:167-171`) | library source |
 | Sign-in enumeration | ✅ unknown email / bad password → identical 401 `INVALID_EMAIL_OR_PASSWORD` + dummy hash (`sign-up`-style, `sign-in.mjs:321-338`); UI maps 401/400 to generic copy (`signin/page.tsx:228-233`) | library + UI |
 | Verification-status leak on sign-in | ✅ `EMAIL_NOT_VERIFIED` thrown **only after** password verify succeeds (`sign-in.mjs:333-352`); `sendOnSignIn` likewise post-password — no unauthenticated email trigger | library source |
@@ -472,13 +480,13 @@ Identical logic (grace-period write, 7-day window) exists in `src/server/session
 | Authentication state races | ✅ reset/portal tokens atomically consumed (`consumeVerificationValue`, `verifyMagicLinkToken` usedAt stamp); session refresh failure deletes cookie instead of half-updating (`session.mjs:196-201`); backup-code rotation via compare-and-set (`backup-codes/index.mjs:216-227`) | library source |
 | Concurrent sessions | ✅ allowed by design with full UI: list, per-device revoke, revoke-others (`SessionSettings.tsx`, `SecuritySettings.tsx:280-284`); ⚠️ list freshness (A-07) | UI source |
 | Trusted device | ✅ not implemented; `rememberMe` checkbox → `dontRememberMe` session-cookie (no maxAge) vs 7 d cookie (`signin/page.tsx:28,171-179`, `sign-in.mjs:354`) | — |
-| 2FA enforcement | ✅ `twoFactor` plugin; enable/disable require current password (`SecuritySettings.tsx:53,93`); TOTP 5-attempt lockout + `lockedUntil` (`totp/index.mjs:184-201`); `REQUIRE_2FA` grace 7 d enforced in **all three** guards (`session.ts:159-171`, `org.ts:73-75`); disable blocked when required (`SecuritySettings.tsx:170-174`) | quoted |
-| 2FA secrets at rest | ✅ **TOTP secret and backup codes encrypted** (symmetric with app secret): `two-factor/index.mjs:134-148` (`symmetricEncrypt`, `encryptedBackupCodes`), plugin default `storeBackupCodes: "encrypted"`. **Corrects §4 open question and part of S-13:** the TwoFactor columns are ciphertext, not plaintext (webhook HMAC claim in S-13 unaffected — §18/§25) | library source |
+| 2FA enforcement | ✅ Mandatory TOTP (no disable path, no env flag, no grace): `assertMfaVerifiedPage/Api` in `session.ts`/`org.ts` gate every page + API; `/two-factor/disable`, `/two-factor/send-otp`, `/two-factor/verify-otp` are removed via `disabledPaths`; TOTP 10-attempt lockout + `lockedUntil`; backup codes and passkeys (`userVerification: "required"`) satisfy the challenge; marking + stale-cache clear in the better-auth route wrapper; `auth.mfa_blocked`/`auth.mfa_verified` audit rows *(2026-12-02)* | quoted |
+| 2FA secrets at rest | ✅ **TOTP secret and backup codes encrypted** (symmetric with app secret): `two-factor/index.mjs:134-148` (`symmetricEncrypt`, `encryptedBackupCodes`), plugin default `storeBackupCodes: "encrypted"`. **Corrects §4 open question and part of S-13:** the TwoFactor columns are ciphertext, not plaintext (webhook HMAC claim in S-13 unaffected — §18/§25). Passkey public keys/credential IDs live in the new `Passkey` model (no secrets) | library source |
 | Portal session integrity | ✅ 192-bit `randomBytes` tokens (magic + session), DB-validated every request (`portal-auth.ts:17-22`, layout `portal/layout.tsx:23-35`), 15 min / 30 d TTLs, atomic single-use, per-IP 5/15 min + 10/15 min limits, generic responses, Turnstile hook (unconfigured today), fixed redirect | `client-auth.ts`, routes |
 | Invitation security | ✅ 48 h expiry, accept requires session + exact recipient email, listing requires verified email, cancel/roles RBAC-gated (`create` owner/admin only, `auth.ts:59,83,105,126`) | library + config |
 | Sign-out | ✅ server session row deletion + cookie clear; CSRF-protected (SameSite + origin check); portal signout clears cookie `maxAge:0` | `sign-out` via catch-all, `signout/route.ts:21-27` |
 | Guard/Turnstile wiring that DOES match | ✅ `/sign-in/email`, `/sign-up/email`, `/reset-password` match `TURNSTILE_PATHS` (library endpoints confirmed at `sign-in.mjs:242`, `sign-up` + `password.mjs:130`); portal `request-link` has its own Turnstile+limit+audit | wrapper + library |
-| Tests covering auth | ✅ e2e `auth.spec.ts` (bad creds, redirect, complexity, signup→verify, unverified redirect), `rbac.spec.ts`; unit `password-policy`, `security-guard`, `client-auth` (portal), `existing-signup-emails`; integration `portal-api`, `rbac-api`. **Gaps:** no test for `TURNSTILE_PATHS`↔real-endpoint matching, idle timeout, invitation accept, backup-code recovery, OAuth state | test tree grep |
+| Tests covering auth | ✅ e2e `auth.spec.ts` (bad creds, redirect, complexity, signup→verify, unverified redirect), `rbac.spec.ts`, **`mfa.spec.ts` (mandatory challenge, TOTP, backup code, passkey enrolment, settings, reset script smoke)**; unit `password-policy`, `security-guard`, `client-auth` (portal), `existing-signup-emails`, **`session-gate.test.ts` (MFA state/destination/guards)**; integration `portal-api`, `rbac-api`. **Gaps:** no test for `TURNSTILE_PATHS`↔real-endpoint matching, idle timeout, invitation accept, OAuth state | test tree grep |
 
 Threat-model cross-check: **T2 (stuffing)** — controls confirmed with residuals A-01/A-05/A-09 + Turnstile-config open question. **T5 (stolen cookie)** — cookie flags, revoke tools, reset-revocation confirmed; idle-timeout weakness = A-02, targeted-revoke visibility = A-07. **T3 portal leg** — verified clean here; `/s/[token]` leg remains §16. **T4** — §13. Correction to threat model TB-4 row: Turnstile's "4 paths" include one phantom path (A-01), and the sign-up path has no per-email limit (A-05).
 
@@ -497,7 +505,7 @@ Threat-model cross-check: **T2 (stuffing)** — controls confirmed with residual
 2. **Confirm Turnstile configuration on the host** (open question — decides residual risk for A-01/A-05 and the §2 threat-model row).
 3. **A-02:** centralise session retrieval so `requireOrg` applies idle timeout, and stop relying on `updatedAt` (library-rewritten) for idleness; fix the "absolute 7 d" comment/behaviour.
 4. **A-03:** rewrite OAuth state store with Prisma + value comparison + tests; until then, treat Xero/QuickBooks/FreeAgent connect as broken (it cannot work today).
-5. **A-04:** add backup-code entry to the 2FA sign-in step (library endpoint ready); document admin 2FA recovery for `REQUIRE_2FA`.
+5. **A-04 ✅ done 2026-12-02:** backup-code entry added to the MFA challenge, passkeys now satisfy MFA, and `npm run auth:reset-mfa` provides the audited operator recovery path (the `REQUIRE_2FA` mode no longer exists).
 6. **A-06:** build `/auth/accept-invitation` (or pause invitation emails). Correct recon doc line claiming the page exists.
 7. **A-07/A-08:** session-list fallback with bulk revoke; apply complexity check to `/change-password` (or disable it).
 8. Carried user actions: **S-02 password rotation still OPEN** (user confirmed not yet done); **S-03 accepted as-is** (decision recorded 2026-09-23 — e2e/README constants depend on it).
