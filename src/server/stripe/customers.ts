@@ -21,7 +21,8 @@ export async function findOrCreateStripeCustomer(
 
   const customer = await stripe.customers.create(
     {
-      email,
+      // Omit rather than send "" — Stripe validates the field when present.
+      email: email || undefined,
       name: name ?? undefined,
       metadata: { clientId, businessId },
     },

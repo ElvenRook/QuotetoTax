@@ -58,6 +58,12 @@ export const nullableUrl = z.preprocess(
   z.url().max(2048).nullable().optional(),
 );
 
+/** Nullable link that is safe to render as an `href` — http(s) only. */
+export const nullableHttpUrl = z.preprocess(
+  (v) => (v === undefined ? undefined : v === null || v === "" ? null : v),
+  z.url({ protocol: /^https?$/ }).max(2048).nullable().optional(),
+);
+
 // Lenient URL for client websites: accepts "facebook.com/foo" (no scheme) by
 // prepending https:// — CSV exports rarely include the protocol.
 export const nullableLooseUrl = z.preprocess(
@@ -154,6 +160,9 @@ export const businessSettingsUpdateSchema = z.object({
   reminderConfigJson: nullableText(1000),
   mileageRateConfig: nullableText(2000),
   bankPaymentReference: nullableText(50),
+  // Bring-your-own payment link (Stripe/PayPal/Square payment page). Shown to
+  // clients alongside bank details on the public invoice page and emails.
+  paymentLinkUrl: nullableHttpUrl,
   gasSafeRegistrationNumber: nullableText(32),
   niceicRegistrationNumber: nullableText(32),
   ecaRegistrationNumber: nullableText(32),

@@ -718,6 +718,10 @@ model BusinessSettings {
   // Bank transfer reference (shown on invoices for manual FPS/CHAPS)
   bankPaymentReference String?
 
+  // Bring-your-own payment link (e.g. Stripe Payment Link, PayPal.me). Offered
+  // alongside bank transfer on the public invoice page and invoice emails.
+  paymentLinkUrl String?
+
   // Background bank auto-match (Phase B) — opt-in per business, default off.
   // bankAutoMatchEnabledAt = the false→true transition cut-off: only bank
   // transactions imported at/after that instant are eligible (enabling the

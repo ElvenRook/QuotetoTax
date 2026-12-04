@@ -2203,6 +2203,26 @@ from the browser alone.
 
 Stripe webhook events should be verified and recorded.
 
+## **77.1 Enabler payment model (invoice payments)**
+
+QuotetoTax does **not** process invoice money and does not take a cut. The
+business chooses how it gets paid:
+
+1. **Bank transfer** — the default. Bank details plus a reference
+   (`<prefix>/<invoice number>`) appear on the invoice PDF, the public page and
+   the email, and drive automatic import matching.
+2. **Card (optional)** — a connected, charges-enabled Stripe account can take
+   the outstanding balance through Stripe Checkout from the public invoice page.
+3. **Bring-your-own payment link** — any payment-page URL the business already
+   uses (Stripe Payment Link, PayPal, Square, …) is shown as a button.
+
+Every invoice email and reminder carries a QR code pointing at the stable
+public page `/s/<token>#pay` — never at a short-lived Checkout URL. The amount
+is always derived server-side from the invoice; a redirect with `?paid=1` is
+cosmetic and the verified webhook remains the proof of payment. The public page
+offers card only (no Direct Debit mandates to unauthenticated payers); open
+banking and live bank feeds are deliberately out of scope for this version.
+
 ---
 
 # **78\. Data Backup**

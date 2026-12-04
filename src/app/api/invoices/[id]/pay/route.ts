@@ -2,9 +2,8 @@ import { NextRequest } from "next/server";
 import { handleApiError, jsonError, jsonOk, readJson } from "@/server/api-utils";
 import { rateLimitHeaders, getClientIp } from "@/server/rate-limit";
 import { requirePortalSession } from "@/server/portal-auth";
-import { createCheckoutSession } from "@/server/stripe/checkout";
 import { getBankTransferDetails } from "@/server/stripe/bank-details";
-import { getStripeClient } from "@/server/stripe";
+import { startInvoicePayment, sumSettledPayments } from "@/server/stripe/invoice-payment";
 import { db } from "@/server/db";
 import { env } from "@/lib/env";
 import { portalInvoiceReturnUrls } from "@/lib/portal-urls";
@@ -14,12 +13,6 @@ const paySchema = z.object({
   paymentMethod: z.enum(["card", "bacs_debit", "bank_transfer"]),
   amountPence: z.number().int().positive().optional(),
 });
-
-function sumPayments(payments: { amountPence: bigint | number; status?: string | null }[]): number {
-  return payments
-    .filter((p) => p.status !== "BOUNCED")
-    .reduce((acc, p) => acc + Number(p.amountPence), 0);
-}
 
 /**
  * POST /api/invoices/[id]/pay
@@ -62,7 +55,7 @@ export async function POST(
     }
 
     const grandTotal = invoice.grandTotalPence !== null ? Number(invoice.grandTotalPence) : 0;
-    const paidPence = sumPayments(invoice.payments);
+    const paidPence = sumSettledPayments(invoice.payments);
     const outstandingPence = Math.max(grandTotal - paidPence, 0);
 
     if (outstandingPence <= 0) {
@@ -98,29 +91,23 @@ export async function POST(
       });
     }
 
-    const stripe = await getStripeClient(ctx.businessId);
-    if (!stripe) {
-      return jsonError("Online payments are not configured for this business", 400);
-    }
-
     // BS-04: return URLs always from the canonical APP_URL — the Origin
     // header is client-controlled for non-browser callers and must not aim
     // the post-payment redirect at a hostile host.
     const { successUrl, cancelUrl } = portalInvoiceReturnUrls(env.appUrl, invoiceId);
 
-    const result = await createCheckoutSession({
+    // Shared with the public share page so both entry points charge the same
+    // server-derived amount with the same idempotency key.
+    const result = await startInvoicePayment({
       businessId: ctx.businessId,
       clientId: ctx.clientId,
-      invoiceId,
-      invoiceNumber: invoice.invoiceNumber,
-      amountPence: paymentAmount,
-      currency: invoice.currency,
-      paymentMethod,
       clientEmail: client.email ?? "",
       clientName: client.name ?? undefined,
+      invoice,
       successUrl,
       cancelUrl,
-      isPartialPayment: paymentAmount < outstandingPence,
+      paymentMethod,
+      amountPence: paymentAmount,
     });
 
     return jsonOk({
@@ -128,7 +115,7 @@ export async function POST(
       sessionId: result.sessionId,
       url: result.url,
       expiresAt: result.expiresAt,
-      amountPence: paymentAmount,
+      amountPence: result.amountPence,
       invoiceNumber: invoice.invoiceNumber,
     });
   } catch (e) {

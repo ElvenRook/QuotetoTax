@@ -81,6 +81,26 @@ describe("businessSettingsUpdateSchema", () => {
     }
   });
 
+  it("accepts a payment link and clears it with an empty string", () => {
+    const set = businessSettingsUpdateSchema.safeParse({
+      paymentLinkUrl: "https://buy.stripe.com/test_abc",
+    });
+    expect(set.success).toBe(true);
+    if (set.success) {
+      expect(set.data.paymentLinkUrl).toBe("https://buy.stripe.com/test_abc");
+    }
+
+    const cleared = businessSettingsUpdateSchema.safeParse({ paymentLinkUrl: "" });
+    expect(cleared.success).toBe(true);
+    if (cleared.success) {
+      expect(cleared.data.paymentLinkUrl).toBeNull();
+    }
+  });
+
+  it("rejects a payment link with a non-http scheme", () => {
+    expect(businessSettingsUpdateSchema.safeParse({ paymentLinkUrl: "javascript:alert(1)" }).success).toBe(false);
+  });
+
   it("accepts invoiceNumberFormat and creditNoteNumberFormat together", () => {
     const result = businessSettingsUpdateSchema.safeParse({
       invoiceNumberFormat: "INV-{SEQ:5}-{YYYY}",

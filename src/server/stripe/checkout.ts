@@ -18,6 +18,9 @@ export interface CreateCheckoutSessionParams {
   successUrl: string;
   cancelUrl: string;
   isPartialPayment?: boolean;
+  /** Stable key so a retried request reuses the same Stripe session instead of
+   *  creating a duplicate charge path. Omitted → a random key is generated. */
+  idempotencyKey?: string;
 }
 
 export interface CheckoutSessionResult {
@@ -88,7 +91,9 @@ export async function createCheckoutSession(
       paymentMethod,
       platformFeeBp: String(feeBp),
     },
-    receipt_email: clientEmail,
+    // Only set a receipt address when we actually have one — Stripe rejects an
+    // empty `receipt_email` and the invoice may have no client email at all.
+    ...(clientEmail ? { receipt_email: clientEmail } : {}),
   };
 
   // Add platform fee if configured
@@ -129,7 +134,7 @@ export async function createCheckoutSession(
     mode: "payment" as const,
     success_url: successUrl,
     cancel_url: cancelUrl,
-    customer_email: clientEmail,
+    ...(clientEmail ? { customer_email: clientEmail } : {}),
     metadata: {
       invoiceId,
       invoiceNumber,
@@ -141,7 +146,8 @@ export async function createCheckoutSession(
     payment_intent_data: paymentIntentData,
   };
 
-  const idempotencyKey = `checkout_${invoiceId}_${Date.now()}_${randomBytes(8).toString("hex")}`;
+  const idempotencyKey =
+    params.idempotencyKey ?? `checkout_${invoiceId}_${Date.now()}_${randomBytes(8).toString("hex")}`;
 
   const session = await stripe.checkout.sessions.create(
     sessionParams as Parameters<typeof stripe.checkout.sessions.create>[0],

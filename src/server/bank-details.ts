@@ -9,6 +9,20 @@ export interface BankTransferDetails {
   instructions: string;
 }
 
+/**
+ * The single reference rule shared by the invoice email, the public payment
+ * page and bank auto-matching: `<configured prefix>/<invoice number>`, falling
+ * back to the invoice number when no prefix is configured. Keeping this pure
+ * lets callers that already hold the settings avoid a second query while still
+ * producing exactly the reference `getBankTransferDetails` would.
+ */
+export function buildPaymentReference(
+  configuredReference: string | null | undefined,
+  invoiceNumber: string,
+): string {
+  return configuredReference ? `${configuredReference}/${invoiceNumber}` : invoiceNumber;
+}
+
 export async function getBankTransferDetails(
   businessId: string,
   invoiceNumber: string,
@@ -21,9 +35,7 @@ export async function getBankTransferDetails(
     return null;
   }
 
-  const paymentReference = settings.bankPaymentReference
-    ? `${settings.bankPaymentReference}/${invoiceNumber}`
-    : invoiceNumber;
+  const paymentReference = buildPaymentReference(settings.bankPaymentReference, invoiceNumber);
 
   return {
     bankName: settings.bankName ?? null,

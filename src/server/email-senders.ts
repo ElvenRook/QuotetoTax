@@ -13,12 +13,16 @@ import { formatPenceAsGBP } from "@/lib/money";
 import {
   type EmailAttachment,
   getTransport,
+  textToHtml,
   emailBreaker,
   emailFailureMessage,
   emailRetryable,
 } from "@/server/email-transport";
 import { fillTemplate, stripHtml } from "@/lib/email-templates";
-import { createShareLink } from "./shares-core";
+import { getBankTransferDetails } from "@/server/bank-details";
+import { buildInvoicePaymentBlock } from "@/server/email-qr";
+import { isHttpUrl } from "@/lib/url";
+import { createShareLink, getOrCreateInvoiceShareLink } from "./shares-core";
 
 // ----------------------------------------------------------------------------
 // Shared helper — eliminates 9x duplicated create → send → update pattern
@@ -31,6 +35,8 @@ interface SendAndRecordOpts {
   to: string;
   subject: string;
   message: string;
+  /** Optional HTML part; plain-text-only senders omit it. */
+  html?: string;
   attachments?: EmailAttachment[];
   throwOnFailure?: boolean;
   logLabel?: string;
@@ -79,6 +85,7 @@ async function sendAndRecord(opts: SendAndRecordOpts): Promise<{ record: { id: s
               to: opts.to,
               subject: opts.subject,
               text: opts.message,
+              html: opts.html,
               attachments: opts.attachments,
             }),
           { attempts: 3, baseDelayMs: 300, maxDelayMs: 2000, isRetryable: emailRetryable },
@@ -435,34 +442,41 @@ export async function sendInvoiceEmail(
 
   const business = await db.business.findFirst({
     where: { id: businessId },
-    select: {
-      name: true,
-      email: true,
-      settings: {
-        select: {
-          bankAccountName: true,
-          bankSortCode: true,
-          bankAccountNumber: true,
-          bankName: true,
-        },
-      },
-    },
+    select: { name: true, email: true, settings: { select: { paymentLinkUrl: true } } },
   });
   if (!business) throw new ApiError("No business profile found", 404);
 
   const to = opts.to?.trim() || invoice.client?.email?.trim() || "";
   if (!to) throw new ApiError("No recipient email address — add one to the client profile.", 400);
 
+  // Payment front door: only an issued, still-unpaid invoice gets a payment
+  // link + QR. Credit notes, drafts, voids and fully paid invoices stay as is.
+  const payable =
+    invoice.type === "INVOICE" &&
+    (invoice.status === "SENT" || invoice.status === "OVERDUE" || invoice.status === "PARTIAL") &&
+    invoice.outstandingPence > 0;
+
   const dueDateFormatted = invoice.dueAt
     ? new Date(invoice.dueAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
     : "";
 
+  // One canonical bank-transfer block (same reference the public share page
+  // shows) so a payment can be auto-matched from the import feed.
+  const bank = await getBankTransferDetails(businessId, invoice.invoiceNumber);
   const bankLines: string[] = [];
-  if (business.settings?.bankName) bankLines.push(`Bank: ${business.settings.bankName}`);
-  if (business.settings?.bankSortCode) bankLines.push(`Sort code: ${business.settings.bankSortCode}`);
-  if (business.settings?.bankAccountNumber) bankLines.push(`Account number: ${business.settings.bankAccountNumber}`);
-  if (business.settings?.bankAccountName) bankLines.push(`Account name: ${business.settings.bankAccountName}`);
+  if (bank) {
+    if (bank.bankName) bankLines.push(`Bank: ${bank.bankName}`);
+    if (bank.sortCode) bankLines.push(`Sort code: ${bank.sortCode}`);
+    if (bank.accountNumber) bankLines.push(`Account number: ${bank.accountNumber}`);
+    if (bank.accountName) bankLines.push(`Account name: ${bank.accountName}`);
+    bankLines.push(`Reference: ${bank.paymentReference}`);
+  }
   const bankDetails = bankLines.length > 0 ? `\n\nPayment details:\n${bankLines.join("\n")}` : "";
+  // Bring-your-own payment page (Stripe Payment Link, PayPal, …) — the same
+  // link the public page shows, so the client can pay by card in one tap.
+  const paymentLink =
+    payable && isHttpUrl(business.settings?.paymentLinkUrl) ? business.settings.paymentLinkUrl : null;
+  const paymentLinkText = paymentLink ? `\n\nPay online: ${paymentLink}` : "";
 
   const vars = {
     INVOICE_NUMBER: invoice.invoiceNumber,
@@ -480,14 +494,51 @@ export async function sendInvoiceEmail(
   );
 
   const pdf = await renderInvoicePdf(ownerId, businessId, invoiceId);
+  const attachments: EmailAttachment[] = [{ filename: `${invoice.invoiceNumber}.pdf`, content: pdf }];
+
+  let text = `${message}${paymentLinkText}`;
+  let html: string | undefined;
+  if (payable) {
+    const base = text;
+    try {
+      const share = await getOrCreateInvoiceShareLink(businessId, invoice.id);
+      const payUrl = `${share.url}#pay`;
+      try {
+        const block = await buildInvoicePaymentBlock({
+          payUrl,
+          invoiceNumber: invoice.invoiceNumber,
+          amountPence: invoice.outstandingPence,
+          businessName: business.name,
+        });
+        text = `${base}${block.textBlock}`;
+        html = `${textToHtml(text)}${block.htmlBlock}`;
+        attachments.push(block.attachment);
+      } catch (qrError) {
+        // A QR failure must never block the invoice email — fall back to a
+        // plain link that every client can still use.
+        log("warn", "invoice_email.payment_qr_failed", {
+          invoiceId: invoice.id,
+          error: qrError instanceof Error ? qrError.message : String(qrError),
+        });
+        text = `${base}\n\nPay invoice ${invoice.invoiceNumber} online: ${payUrl}`;
+        html = textToHtml(text);
+      }
+    } catch (shareError) {
+      log("warn", "invoice_email.payment_link_failed", {
+        invoiceId: invoice.id,
+        error: shareError instanceof Error ? shareError.message : String(shareError),
+      });
+    }
+  }
 
   return sendAndRecord({
     businessId,
     invoiceId: invoice.id,
     to,
     subject,
-    message,
-    attachments: [{ filename: `${invoice.invoiceNumber}.pdf`, content: pdf }],
+    message: text,
+    html,
+    attachments,
     throwOnFailure: true,
     logLabel: "invoice email",
   });
@@ -679,22 +730,32 @@ const subject = stripHtml(`Quotation ${quoteNumber} accepted`);
 /** Send a pre-due reminder to the client. Fire-and-forget: never throws. */
 export async function sendPreDueReminder(
   businessId: string,
-  invoice: { invoiceNumber: string; grandTotalPence: bigint | number; dueAt: Date | null; client?: { email: string | null; name: string; companyName: string | null } | null },
+  invoice: {
+    id: string;
+    invoiceNumber: string;
+    type: "INVOICE" | "CREDIT_NOTE";
+    status: string;
+    currency: string;
+    /** Live balance (gross minus non-bounced payments). */
+    outstandingPence: number;
+    dueAt: Date | null;
+    client?: { email: string | null; name: string; companyName: string | null } | null;
+  },
 ) {
   if (!invoice.client?.email) return;
   if (!invoice.dueAt) return;
 
   const business = await db.business.findFirst({
     where: { id: businessId },
-    select: { name: true },
+    select: { name: true, settings: { select: { paymentLinkUrl: true } } },
   });
   if (!business) return;
 
   const to = invoice.client.email;
-  const amount = formatPenceAsGBP(Number(invoice.grandTotalPence));
+  const amount = formatPenceAsGBP(invoice.outstandingPence);
   const dueDate = invoice.dueAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-const subject = stripHtml(`Reminder: ${invoice.invoiceNumber} due on ${dueDate}`);
-   const message = [
+  const subject = stripHtml(`Reminder: ${invoice.invoiceNumber} due on ${dueDate}`);
+  const message = [
      `Dear ${invoice.client.companyName || invoice.client.name},`,
      "",
      `This is a friendly reminder that invoice ${invoice.invoiceNumber} for ${amount} is due on ${dueDate}.`,
@@ -705,11 +766,56 @@ const subject = stripHtml(`Reminder: ${invoice.invoiceNumber} due on ${dueDate}`
      business.name,
    ].join("\n");
 
+  const payable =
+    invoice.type === "INVOICE" &&
+    (invoice.status === "SENT" || invoice.status === "OVERDUE" || invoice.status === "PARTIAL") &&
+    invoice.outstandingPence > 0;
+  const paymentLink =
+    payable && isHttpUrl(business.settings?.paymentLinkUrl) ? business.settings.paymentLinkUrl : null;
+  const messageWithLink = paymentLink ? `${message}\n\nPay online: ${paymentLink}` : message;
+
+  const attachments: EmailAttachment[] = [];
+  let text = messageWithLink;
+  let html: string | undefined;
+  if (payable) {
+    const base = text;
+    try {
+      const share = await getOrCreateInvoiceShareLink(businessId, invoice.id);
+      const payUrl = `${share.url}#pay`;
+      try {
+        const block = await buildInvoicePaymentBlock({
+          payUrl,
+          invoiceNumber: invoice.invoiceNumber,
+          amountPence: invoice.outstandingPence,
+          businessName: business.name,
+        });
+        text = `${base}${block.textBlock}`;
+        html = `${textToHtml(text)}${block.htmlBlock}`;
+        attachments.push(block.attachment);
+      } catch (qrError) {
+        log("warn", "pre_due_reminder.payment_qr_failed", {
+          invoiceId: invoice.id,
+          error: qrError instanceof Error ? qrError.message : String(qrError),
+        });
+        text = `${base}\n\nPay invoice ${invoice.invoiceNumber} online: ${payUrl}`;
+        html = textToHtml(text);
+      }
+    } catch (shareError) {
+      log("warn", "pre_due_reminder.payment_link_failed", {
+        invoiceId: invoice.id,
+        error: shareError instanceof Error ? shareError.message : String(shareError),
+      });
+    }
+  }
+
   await sendAndRecord({
     businessId,
+    invoiceId: invoice.id,
     to,
     subject,
-    message,
+    message: text,
+    html,
+    attachments,
     throwOnFailure: false,
     logLabel: "pre-due reminder",
   });

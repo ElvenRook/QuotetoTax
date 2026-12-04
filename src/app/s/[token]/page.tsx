@@ -5,6 +5,7 @@ import { formatPenceAsGBP } from "@/lib/money";
 import { ShareAcceptancePanel } from "@/components/share/ShareAcceptancePanel";
 import { VariationShareView } from "@/components/share/VariationShareView";
 import { BankDetailsCard } from "@/components/share/BankDetailsCard";
+import { SharePayPanel } from "@/components/share/SharePayPanel";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 import { parseSpecFields, tradeLabel } from "@/lib/spec";
@@ -56,10 +57,17 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 // GET /s/[token] — public read-only view of a shared quotation or invoice.
-// The token IS the capability: unguessable, expires after 30 days. No auth
-// cookies; renders only what the business chose to share.
-export default async function SharePage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
+// The token IS the capability: unguessable and time-limited (30 days by
+// default; invoice payment links can live up to 180 days to outlive the due
+// date). No auth cookies; renders only what the business chose to share.
+export default async function SharePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<{ paid?: string; cancelled?: string }>;
+}) {
+  const [{ token }, query] = await Promise.all([params, searchParams]);
   let share;
   try {
     share = await getShare(token);
@@ -69,7 +77,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
         <div className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-sm ring-1 ring-gray-200">
           <h1 className="text-xl font-semibold text-gray-900">This link has expired</h1>
           <p className="mt-2 text-sm text-gray-600">
-            Share links are only valid for 30 days. Ask the sender for a fresh link.
+            Share links are time-limited for security. Ask the sender for a fresh link.
           </p>
           <div className="mt-4 flex justify-center">
             <SupportCta email={env.supportEmail} context="this link" />
@@ -82,7 +90,15 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
   const isQuote = share.documentType === "QUOTATION";
   const isCreditNote = share.documentType === "CREDIT_NOTE";
   const isCertificate = share.documentType === "CERTIFICATE";
+  const isInvoice = share.documentType === "INVOICE";
   const currency = share.currency === "GBP" ? "GBP" : share.currency;
+  // Only an issued, still-unpaid invoice can be paid — drafts/voids/paid
+  // invoices never advertise payment options.
+  const payableInvoice =
+    isInvoice &&
+    (share.status === "SENT" || share.status === "OVERDUE" || share.status === "PARTIAL") &&
+    share.outstandingPence !== null &&
+    share.outstandingPence > 0;
 
   // Variations get a dedicated customer view (approve/decline by typed name).
   // The guard also narrows ShareDocumentType below for ShareAcceptancePanel.
@@ -105,6 +121,22 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
             </p>
           )}
         </header>
+
+        {isInvoice && query?.paid === "1" && (
+          <div role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+            <p className="font-semibold">Payment received — thank you.</p>
+            <p className="mt-0.5 text-emerald-700">
+              Your card payment was submitted successfully. It will show on this invoice once{" "}
+              {share.business.name} confirms it — keep this page or your receipt email for your records.
+            </p>
+          </div>
+        )}
+        {isInvoice && query?.cancelled === "1" && (
+          <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            <p className="font-semibold">Card payment cancelled</p>
+            <p className="mt-0.5 text-amber-700">No money has been taken. You can try again below, or pay by bank transfer.</p>
+          </div>
+        )}
 
         <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-200 sm:p-8">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">
@@ -432,14 +464,63 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
             </div>
           )}
 
-          {!isQuote && (share.bankAccountName || share.bankSortCode || share.bankAccountNumber) && (
-            <BankDetailsCard
-              bankAccountName={share.bankAccountName}
-              bankSortCode={share.bankSortCode}
-              bankAccountNumber={share.bankAccountNumber}
-              bankName={share.bankName}
-              reference={share.number}
-            />
+          {isInvoice &&
+            (share.bankAccountName ||
+              share.bankSortCode ||
+              share.bankAccountNumber ||
+              share.paymentLinkUrl ||
+              (payableInvoice && share.cardPaymentAvailable)) && (
+            <section id="pay" className="mt-6 scroll-mt-6 border-t border-gray-100 pt-4">
+              <h2 className="text-sm font-semibold text-gray-900">Pay this invoice</h2>
+              {payableInvoice && share.outstandingPence !== null ? (
+                <p className="mt-1 text-sm text-gray-600">
+                  Amount due{" "}
+                  <span className="font-semibold text-gray-900">
+                    {formatPenceAsGBP(share.outstandingPence)}
+                  </span>
+                  {share.dueAt ? <> · due {formatDate(share.dueAt)}</> : null}
+                </p>
+              ) : (
+                <p className="mt-1 text-sm text-gray-600">
+                  This invoice is {STATUS_LABEL[share.status]?.toLowerCase() ?? "not payable"} — payment details are shown for reference.
+                </p>
+              )}
+              {payableInvoice && share.cardPaymentAvailable && share.outstandingPence !== null && (
+                <SharePayPanel
+                  token={token}
+                  amountPence={share.outstandingPence}
+                  invoiceNumber={share.number}
+                />
+              )}
+              {payableInvoice && !share.cardPaymentAvailable && share.paymentLinkUrl && (
+                <div className="mt-4">
+                  <a
+                    href={share.paymentLinkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                  >
+                    Pay online
+                  </a>
+                  <p className="mt-2 text-xs text-gray-500">
+                    Opens {share.business.name}&apos;s secure payment page. Please quote{" "}
+                    <span className="font-mono">{share.paymentReference ?? share.number}</span> if asked for a reference.
+                  </p>
+                </div>
+              )}
+              <BankDetailsCard
+                bankAccountName={share.bankAccountName}
+                bankSortCode={share.bankSortCode}
+                bankAccountNumber={share.bankAccountNumber}
+                bankName={share.bankName}
+                reference={share.paymentReference ?? share.number}
+              />
+              {(share.bankSortCode || share.bankAccountNumber) && (
+                <p className="mt-2 text-xs text-gray-500">
+                  Please use this reference so your payment can be matched to this invoice automatically.
+                </p>
+              )}
+            </section>
           )}
 
           {isQuote && (share.bankAccountName || share.bankSortCode || share.bankAccountNumber) && (

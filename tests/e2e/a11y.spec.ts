@@ -230,6 +230,38 @@ test.describe("Accessibility (axe, WCAG 2.2 AA)", () => {
           await expectNoSeriousViolations(page, theme);
         });
 
+        test("public invoice share page", async ({ page }) => {
+          test.setTimeout(180_000);
+          const s = stamp();
+          const clientRes = await page.request.post("/api/clients", {
+            data: { name: `A11y share invoice ${s}`, email: `a11y-share-${s}@example.test` },
+          });
+          expect(clientRes.ok(), await clientRes.text()).toBe(true);
+          const clientId = (await clientRes.json()).data.client.id;
+
+          const invoiceRes = await page.request.post("/api/invoices", {
+            data: {
+              clientId,
+              title: `A11y share invoice ${s}`,
+              lineItems: [{ description: "A11y scan works", quantity: 1, unitCostPence: 25_000 }],
+            },
+          });
+          expect(invoiceRes.ok(), await invoiceRes.text()).toBe(true);
+          const invoiceId = (await invoiceRes.json()).data.invoice.id;
+          const sendRes = await page.request.post(`/api/invoices/${invoiceId}/status`, {
+            data: { status: "SENT", issuedAt: new Date().toISOString().slice(0, 10) },
+          });
+          expect(sendRes.ok(), await sendRes.text()).toBe(true);
+
+          const shareRes = await page.request.post(`/api/invoices/${invoiceId}/share`);
+          expect(shareRes.ok(), await shareRes.text()).toBe(true);
+          const shareUrl = new URL((await shareRes.json()).data.share.url, "http://localhost:3100").href;
+
+          await gotoStable(page, shareUrl);
+          await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+          await expectNoSeriousViolations(page, theme);
+        });
+
         test("public variation share page", async ({ page }) => {
           test.setTimeout(180_000);
           await gotoNewQuote(page);

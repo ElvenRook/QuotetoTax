@@ -170,8 +170,8 @@ export function InvoiceEmailPanel({
       </h3>
       <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
         {isChaser
-          ? "Sends the invoice as a PDF attachment."
-          : "Email sends the invoice as a PDF. WhatsApp and SMS share a secure link that stays live for 30 days."}
+          ? "Sends the invoice as a PDF attachment, with a payment link and QR code so the client can pay on their phone."
+          : "Email sends the invoice as a PDF, with a payment link and QR code. WhatsApp and SMS share a secure link that stays live for 30 days."}
       </p>
 
       <div className="mt-2">

@@ -104,6 +104,7 @@ interface BusinessData {
     stripeAccountId: string | null;
     stripeEnabled: boolean;
     bankPaymentReference: string | null;
+    paymentLinkUrl: string | null;
     brandColor: string | null;
   };
 }
@@ -191,6 +192,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
           stripeAccountId: d.settings.stripeAccountId ?? null,
           stripeEnabled: d.settings.stripeEnabled,
           bankPaymentReference: d.settings.bankPaymentReference ?? null,
+          paymentLinkUrl: d.settings.paymentLinkUrl ?? null,
           brandColor: d.settings.brandColor ?? null,
         });
       })
@@ -321,6 +323,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
       stripeAccountId: settings.stripeAccountId || null,
       stripeEnabled: Boolean(settings.stripeEnabled),
       bankPaymentReference: settings.bankPaymentReference || null,
+      paymentLinkUrl: settings.paymentLinkUrl || null,
       brandColor: settings.brandColor || null,
     };
 

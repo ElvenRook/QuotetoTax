@@ -3,6 +3,9 @@ import "server-only";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/errors";
 import { toNum, logoDataUri } from "@/lib/utils";
+import { env } from "@/lib/env";
+import { isHttpUrl } from "@/lib/url";
+import { buildPaymentReference } from "@/server/bank-details";
 import { getShareLink } from "./shares-core";
 import { QUOTE_INCLUDE } from "./quotations-types";
 import { projectVariationForQuote } from "./variations";
@@ -79,6 +82,14 @@ export interface ShareViewDto {
   bankSortCode: string | null;
   bankAccountNumber: string | null;
   bankName: string | null;
+  /** Exact reference the client must use so bank imports auto-match this
+   *  invoice (`bankPaymentReference/invoiceNumber`, else the invoice number). */
+  paymentReference: string | null;
+  /** Business's own payment page (Stripe Payment Link, PayPal, etc.). */
+  paymentLinkUrl: string | null;
+  /** True when the business's connected Stripe account can take a card
+   *  payment for this invoice right now. */
+  cardPaymentAvailable: boolean;
   // Customer acceptance status (quotations only)
   customerAcceptedAt: string | null;
   customerDeclinedAt: string | null;
@@ -294,6 +305,9 @@ export async function getShare(token: string): Promise<ShareViewDto> {
       bankSortCode: settings?.bankSortCode ?? null,
       bankAccountNumber: settings?.bankAccountNumber ?? null,
       bankName: settings?.bankName ?? null,
+      paymentReference: null,
+      paymentLinkUrl: null,
+      cardPaymentAvailable: false,
       customerAcceptedAt: quote.customerAcceptedAt ? quote.customerAcceptedAt.toISOString() : null,
       customerDeclinedAt: quote.customerDeclinedAt ? quote.customerDeclinedAt.toISOString() : null,
       customerDeclineReason: quote.customerDeclineReason ?? null,
@@ -455,6 +469,9 @@ export async function getShare(token: string): Promise<ShareViewDto> {
       bankSortCode: settings?.bankSortCode ?? null,
       bankAccountNumber: settings?.bankAccountNumber ?? null,
       bankName: settings?.bankName ?? null,
+      paymentReference: null,
+      paymentLinkUrl: null,
+      cardPaymentAvailable: false,
       customerAcceptedAt: null,
       customerDeclinedAt: null,
       customerDeclineReason: null,
@@ -508,6 +525,9 @@ export async function getShare(token: string): Promise<ShareViewDto> {
     where: { id: link.invoiceId ?? "", businessId: link.businessId },
     select: {
       invoiceNumber: true,
+      type: true,
+      clientId: true,
+      billToEmail: true,
       title: true,
       status: true,
       currency: true,
@@ -519,7 +539,7 @@ export async function getShare(token: string): Promise<ShareViewDto> {
       grandTotalPence: true,
       description: true,
       revision: true,
-      payments: { select: { amountPence: true } },
+      payments: { select: { amountPence: true, status: true } },
       business: {
         select: {
           name: true,
@@ -542,6 +562,12 @@ export async function getShare(token: string): Promise<ShareViewDto> {
                 bankSortCode: true,
                 bankAccountNumber: true,
                 bankName: true,
+                bankPaymentReference: true,
+                paymentLinkUrl: true,
+                stripeEnabled: true,
+                stripeAccountId: true,
+                stripeChargesEnabled: true,
+                stripeOnboardingStatus: true,
                 defaultTermsAndConditions: true,
                 businessHours: true,
                 brandColor: true,
@@ -566,7 +592,9 @@ export async function getShare(token: string): Promise<ShareViewDto> {
   });
   if (!invoice) throw new ApiError("Document not found", 404);
 
-  const paid = invoice.payments.reduce((acc, p) => acc + Number(p.amountPence), 0);
+  const paid = invoice.payments
+    .filter((p) => p.status !== "BOUNCED")
+    .reduce((acc, p) => acc + Number(p.amountPence), 0);
   const grand = toNum(invoice.grandTotalPence) ?? 0;
   const settings = invoice.business.settings;
   return {
@@ -618,6 +646,20 @@ export async function getShare(token: string): Promise<ShareViewDto> {
     bankSortCode: settings?.bankSortCode ?? null,
     bankAccountNumber: settings?.bankAccountNumber ?? null,
     bankName: settings?.bankName ?? null,
+    paymentReference: buildPaymentReference(settings?.bankPaymentReference, invoice.invoiceNumber),
+    // Only http(s) links are ever rendered as an href on the public page.
+    paymentLinkUrl: isHttpUrl(settings?.paymentLinkUrl) ? settings.paymentLinkUrl : null,
+    // Card checkout needs a connected, charges-enabled Stripe account, a
+    // platform key, and a client to attach the Stripe customer to.
+    cardPaymentAvailable:
+      Boolean(invoice.clientId) &&
+      Boolean(env.stripeSecretKey) &&
+      Boolean(
+        settings?.stripeEnabled &&
+          settings.stripeAccountId &&
+          settings.stripeChargesEnabled &&
+          settings.stripeOnboardingStatus === "active",
+      ),
     customerAcceptedAt: null,
     customerDeclinedAt: null,
     customerDeclineReason: null,
@@ -784,6 +826,9 @@ async function getCertificateShareView(link: { certificateId: string | null; bus
     bankSortCode: null,
     bankAccountNumber: null,
     bankName: null,
+    paymentReference: null,
+    paymentLinkUrl: null,
+    cardPaymentAvailable: false,
     customerAcceptedAt: null,
     customerDeclinedAt: null,
     customerDeclineReason: null,
@@ -942,6 +987,9 @@ async function getVariationShareView(link: ShareLinkRow): Promise<ShareViewDto> 
     bankSortCode: null,
     bankAccountNumber: null,
     bankName: null,
+    paymentReference: null,
+    paymentLinkUrl: null,
+    cardPaymentAvailable: false,
     customerAcceptedAt: variation.acceptedAt ? variation.acceptedAt.toISOString() : null,
     customerDeclinedAt: variation.declinedAt ? variation.declinedAt.toISOString() : null,
     customerDeclineReason: variation.declineReason,

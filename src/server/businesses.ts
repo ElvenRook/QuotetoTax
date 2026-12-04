@@ -142,6 +142,7 @@ export async function updateBusinessSettings(ownerId: string, data: JsonPatch, b
     "bankSortCode",
     "bankAccountNumber",
     "bankName",
+    "paymentLinkUrl",
     "quoteNumberFormat",
     "businessHours",
     "defaultEmailSubject",

@@ -1010,6 +1010,12 @@ For example:
 
 > Here's your invoice.
 
+Every invoice email and payment reminder also includes a **QR code and payment
+link** that opens the invoice's secure online page. The client can scan it with
+their phone and pay by bank transfer, by card (if you have connected Stripe), or
+through your own payment page. Bank transfer is the default; nothing is taken
+from your payment by QuotetoTax.
+
 ### **Payment reminder**
 
 > This is a friendly reminder that your invoice is still outstanding.

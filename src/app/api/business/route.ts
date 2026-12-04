@@ -143,6 +143,7 @@ function splitPatch(body: Record<string, unknown>) {
     "bankSortCode",
     "bankAccountNumber",
     "bankName",
+    "paymentLinkUrl",
     "quoteNumberFormat",
     "businessHours",
     "defaultEmailSubject",

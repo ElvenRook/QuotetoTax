@@ -88,6 +88,28 @@ Settings → *Terms & email* shows the active provider and has a **Send test
 email** button (rate-limited to 5/min). Or send a quotation from its review
 step and watch the send panel.
 
+## Payment links, QR codes and inline images
+
+Invoice emails (the initial send and every pre-due/overdue reminder) carry a
+**payment card**: a QR code and an "Pay online" link. The QR is generated
+server-side with the `qrcode` package and embedded directly in the message as a
+`cid:` inline image — it is never hosted on an external image service, so it
+works offline and in privacy mode.
+
+- **SMTP:** nodemailer attachments with `cid` and `contentDisposition: "inline"`.
+- **Resend:** the same bytes are sent in `attachments[]` with `content_id` +
+  `content_type`, and the HTML references `cid:payment-qr`.
+- The target is always the business's public share page (`/s/<token>#pay`),
+  never a Stripe Checkout URL (those expire in about 24 hours). Invoice links
+  are minted/reused with a lifetime that covers the due date (30–180 days).
+- If QR generation ever fails, the email still sends with a plain payment link.
+- A business can also paste **its own** payment page URL (Stripe Payment Link,
+  PayPal, Square, etc.) under Settings → *Bank details* → *Your own payment
+  link*; it then appears as a button on the share page and in the email text.
+
+Only **issued, unpaid invoices** get this block — quotes, credit notes, drafts,
+voided and fully paid invoices do not.
+
 ## WhatsApp sharing (not email)
 
 The send panels can also share a quotation/invoice as a **link** (30-day

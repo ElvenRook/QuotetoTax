@@ -303,9 +303,12 @@ export async function sweepReminders(businessId: string): Promise<{ remindersSen
           id: true,
           invoiceNumber: true,
           clientId: true,
+          type: true,
+          currency: true,
           dueAt: true,
           grandTotalPence: true,
           status: true,
+          payments: { select: { amountPence: true, status: true } },
           client: { select: CLIENT_CONTACT_SELECT },
         },
       },
@@ -392,9 +395,20 @@ export async function sweepReminders(businessId: string): Promise<{ remindersSen
       }
 
       if (isPreDue) {
+        // Live balance so a partly-paid invoice is reminded for the right
+        // amount (bounced payments never count as paid).
+        const paidPence = (invoice.payments ?? [])
+          .filter((p) => p.status !== "BOUNCED")
+          .reduce((acc, p) => acc + Number(p.amountPence), 0);
+        const outstandingPence = Math.max(0, Number(invoice.grandTotalPence ?? 0) - paidPence);
+
         await sendPreDueReminder(businessId, {
+          id: invoice.id,
           invoiceNumber: invoice.invoiceNumber,
-          grandTotalPence: Number(invoice.grandTotalPence),
+          type: invoice.type ?? "INVOICE",
+          status: invoice.status,
+          currency: invoice.currency ?? "GBP",
+          outstandingPence,
           dueAt: invoice.dueAt,
           client: invoice.client,
         });

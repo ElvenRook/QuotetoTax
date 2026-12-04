@@ -21,6 +21,27 @@ export interface CreateShareLinkInput {
   creditNoteId?: string | null;
   /** PM-3 change order: link approves/declines a JobVariation. */
   variationId?: string | null;
+  /** Override the default 30-day lifetime (bounded by the caller). */
+  ttlDays?: number;
+}
+
+/** Clamp a caller-supplied TTL to a sane range so a bad value can never
+ *  create an immortal or already-dead capability. */
+function normaliseTtlDays(ttlDays: number | undefined): number {
+  if (!ttlDays || !Number.isFinite(ttlDays)) return SHARE_LINK_TTL_DAYS;
+  return Math.min(365, Math.max(1, Math.floor(ttlDays)));
+}
+
+/**
+ * Invoice payment links must outlive the payment terms, otherwise a QR on a
+ * 30-day invoice dies before it is due. Default to `daysUntilDue + 30`,
+ * bounded to 30–180 days.
+ */
+export function invoicePaymentTtlDays(dueAt: Date | null): number {
+  const now = Date.now();
+  const dueMs = dueAt ? new Date(dueAt).getTime() : now;
+  const daysUntilDue = Number.isFinite(dueMs) ? Math.ceil((dueMs - now) / 86_400_000) : 0;
+  return Math.min(180, Math.max(SHARE_LINK_TTL_DAYS, daysUntilDue + SHARE_LINK_TTL_DAYS));
 }
 
 /** Create a share link for one document (tenant-scoped). The returned URL is
@@ -94,7 +115,7 @@ export async function createShareLink(
   }
 
   const token = newToken();
-  const expiresAt = new Date(Date.now() + SHARE_LINK_TTL_DAYS * 86_400_000);
+  const expiresAt = new Date(Date.now() + normaliseTtlDays(opts.ttlDays) * 86_400_000);
   const created = await client.shareLink.create({
     data: {
       businessId,
@@ -108,6 +129,62 @@ export async function createShareLink(
   });
 
   return { token: created.token, expiresAt: created.expiresAt, url: `${env.appUrl}/s/${created.token}` };
+}
+
+/**
+ * Stable capability for paying an invoice. Reuses the newest live invoice
+ * share link when it still has a comfortable margin (reminders shouldn't mint
+ * a new token every time), otherwise creates a fresh one whose lifetime
+ * covers the due date.
+ *
+ * The link is the same read-only share page used elsewhere — this helper only
+ * governs its lifetime and reuse, not what it can do.
+ */
+export async function getOrCreateInvoiceShareLink(
+  businessId: string,
+  invoiceId: string,
+  opts: { bufferDays?: number; maxTtlDays?: number } = {},
+) {
+  const invoice = await db.invoice.findFirst({
+    where: { id: invoiceId, businessId },
+    select: { id: true, dueAt: true, aiWarningsJson: true },
+  });
+  if (!invoice) throw new ApiError("Document not found", 404);
+  if (invoice.aiWarningsJson) {
+    throw new ApiError(
+      "This document contains AI-drafted content that has not been reviewed. Review it before sharing.",
+      409,
+    );
+  }
+
+  const bufferDays = Math.max(0, Math.floor(opts.bufferDays ?? 7));
+  const reuseCutoff = new Date(Date.now() + bufferDays * 86_400_000);
+  const existing = await db.shareLink.findFirst({
+    where: {
+      businessId,
+      invoiceId,
+      documentType: "INVOICE",
+      revokedAt: null,
+      expiresAt: { gt: reuseCutoff },
+    },
+    orderBy: { createdAt: "desc" },
+    select: { token: true, expiresAt: true },
+  });
+  if (existing) {
+    return {
+      token: existing.token,
+      expiresAt: existing.expiresAt,
+      url: `${env.appUrl}/s/${existing.token}`,
+      reused: true,
+    };
+  }
+
+  const ttlDays = Math.min(
+    Math.max(1, opts.maxTtlDays ?? 365),
+    invoicePaymentTtlDays(invoice.dueAt),
+  );
+  const created = await createShareLink(businessId, { invoiceId, ttlDays });
+  return { ...created, reused: false };
 }
 
 /** Resolve a token to its live link — 404s for unknown, revoked or expired

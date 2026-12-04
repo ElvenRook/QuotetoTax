@@ -11,6 +11,7 @@ import {
   jobChecklistFromLineItemsSchema,
   taskBatchDeleteSchema,
   checklistTemplatesSchema,
+  nullableHttpUrl,
 } from "@/lib/validators";
 
 describe("optionalText", () => {
@@ -27,6 +28,25 @@ describe("optionalText", () => {
 
   it("rejects over-long input", () => {
     expect(() => optionalText(3).parse("four")).toThrow();
+  });
+});
+
+describe("nullableHttpUrl", () => {
+  it("accepts absolute http(s) URLs", () => {
+    expect(nullableHttpUrl.parse("https://buy.stripe.com/abc")).toBe("https://buy.stripe.com/abc");
+    expect(nullableHttpUrl.parse("http://pay.example.test/x")).toBe("http://pay.example.test/x");
+  });
+
+  it("clears null/empty and leaves undefined untouched", () => {
+    expect(nullableHttpUrl.parse("")).toBeNull();
+    expect(nullableHttpUrl.parse(null)).toBeNull();
+    expect(nullableHttpUrl.parse(undefined)).toBeUndefined();
+  });
+
+  it("rejects non-http schemes that z.url() would otherwise accept", () => {
+    expect(() => nullableHttpUrl.parse("javascript:alert(1)")).toThrow();
+    expect(() => nullableHttpUrl.parse("data:text/html,<script>")).toThrow();
+    expect(() => nullableHttpUrl.parse("ftp://example.test/file")).toThrow();
   });
 });
 

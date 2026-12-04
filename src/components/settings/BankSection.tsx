@@ -21,6 +21,29 @@ export function BankSection({ settings, setS }: { settings: Record<string, strin
       <p className="text-xs text-gray-500 dark:text-zinc-400">These details are shown on your quotation and invoice PDFs so clients know how to pay by BACS.</p>
 
       <div className="border-t border-slate-100 pt-4 dark:border-zinc-800">
+        <h3 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Your own payment link</h3>
+        <Field
+          label="Payment link (optional)"
+          htmlFor="paymentLinkUrl"
+          hint="Paste a Stripe Payment Link, PayPal, Square or GoCardless URL"
+        >
+          <Input
+            id="paymentLinkUrl"
+            type="url"
+            inputMode="url"
+            value={String(settings.paymentLinkUrl ?? "")}
+            onChange={(e) => setS("paymentLinkUrl", e.target.value)}
+            placeholder="https://buy.stripe.com/…"
+          />
+        </Field>
+        <p className="mt-2 text-xs text-gray-500 dark:text-zinc-400">
+          When set, invoice emails and the public invoice page show a <strong>Pay online</strong> button alongside
+          your bank details. Use a link that lets the client enter the amount — we never take a cut or process the
+          payment ourselves.
+        </p>
+      </div>
+
+      <div className="border-t border-slate-100 pt-4 dark:border-zinc-800">
         <h3 className="text-sm font-semibold text-slate-800 dark:text-zinc-200">Automatic matching</h3>
         <p className="mt-1 text-sm text-text-muted">
           When on, newly imported bank payments whose reference uniquely identifies one invoice — and exactly
