@@ -65,6 +65,23 @@ export function parsePositiveInt(raw: string | undefined, fallback: number): num
   return Number.isInteger(n) && n > 0 ? n : fallback;
 }
 
+/**
+ * Dev-only MFA bypass (`DEV_MFA_BYPASS=1`).
+ *
+ * Local development convenience only: it removes the twoFactor plugin and the
+ * session guards so a dev sign-in does not require an authenticator. The
+ * `NODE_ENV === "development"` check is load-bearing — a stray flag in a
+ * production build, the E2E server (`next dev`, but the flag is blanked in
+ * playwright.config.ts), or the test runner does nothing. Exported as a
+ * function (not an `env` snapshot) so every guard resolves the same rule at
+ * call time and tests can exercise the production clamp with `vi.stubEnv`.
+ */
+export function devMfaBypassEnabled(): boolean {
+  if (process.env.NODE_ENV !== "development") return false;
+  const raw = text("DEV_MFA_BYPASS").toLowerCase();
+  return raw === "1" || raw === "true";
+}
+
 export const env = {
   authSecret: text("BETTER_AUTH_SECRET"),
   appUrl: parseAppUrl(text("APP_URL") || fallbackAppUrl),
@@ -127,6 +144,10 @@ export const env = {
   // A session can never outlive this, regardless of activity (no sliding
   // refresh — better-auth runs with session.disableSessionRefresh).
   sessionMaxAge: parseSessionSeconds(process.env.SESSION_MAX_AGE, 43200),
+
+  // Dev-only escape hatch for local sign-in (see devMfaBypassEnabled). Always
+  // false outside `next dev`; keep DEV_MFA_BYPASS out of every other env file.
+  devMfaBypass: devMfaBypassEnabled(),
 
   // Bank background auto-match (Phase B) — global gate. Dark by default:
   // both this env flag AND the per-business settings toggle must be on for

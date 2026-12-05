@@ -1400,7 +1400,7 @@ Authentication should support:
 * Session management  
 * Logout  
 * Account recovery  
-* **Mandatory MFA** — TOTP enrolment is required for every account (Google/email sign-in both land on the second-factor challenge); FIDO2/passkeys (platform + roaming hardware keys) are an additional primary credential whose user-verified assertion satisfies MFA; single-use backup codes and an operator-run reset (`npm run auth:reset-mfa`, audited) cover recovery. There is no self-service disable and no bypass path for any client  
+* **Mandatory MFA** — TOTP enrolment is required for every account (Google/email sign-in both land on the second-factor challenge); FIDO2/passkeys (platform + roaming hardware keys) are an additional primary credential whose user-verified assertion satisfies MFA; single-use backup codes and an operator-run reset (`npm run auth:reset-mfa`, audited) cover recovery. There is no self-service disable and no production bypass path for any client. Local development only: `DEV_MFA_BYPASS=1` on `next dev` skips the factor (hard-off unless `NODE_ENV=development`; never set in production, and the E2E server blanks it to keep tests on the real flow)  
 * OAuth where supported
 
 Account creation must not be considered complete until required business/account records have been correctly created.

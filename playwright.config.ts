@@ -46,6 +46,10 @@ const databaseUrl = rawDatabaseUrl.includes("-pooler.")
 export default defineConfig({
   testDir: "./tests/e2e",
   globalSetup: "./tests/e2e/global-setup.ts",
+  // Snapshot/restore the seed owner's enrolled authenticator around each run so
+  // a local `npm run test:e2e` never invalidates the developer's Google
+  // Authenticator entry (the dev server shares DATABASE_URL locally).
+  globalTeardown: "./tests/e2e/global-teardown.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
@@ -100,6 +104,11 @@ export default defineConfig({
       // Enable the offline service worker under the e2e server (the prod-only
       // RegisterSW gate otherwise skips it on the local `next dev` server).
       NEXT_PUBLIC_PWA_E2E: "1",
+      // The E2E server must always exercise the real mandatory-MFA flow. The
+      // local :3000 dev server may set DEV_MFA_BYPASS=1 in .env.local; an
+      // explicit blank here wins over Next's .env loading (process env has
+      // precedence), so the bypass can never leak into these runs.
+      DEV_MFA_BYPASS: "",
       // Locally, the :3000 dev server holds `.next`, so the e2e dev server
       // builds into its own dist dir. In CI there is no :3000 conflict, and
       // the production build must use the default distDir that `next start`

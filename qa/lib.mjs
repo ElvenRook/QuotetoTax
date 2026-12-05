@@ -80,6 +80,9 @@ export async function completeMfa(page) {
   if (/\/auth\/setup-2fa/.test(page.url())) return enrolMfa(page);
 
   if (!/\/auth\/two-factor/.test(page.url())) {
+    // Dev-only MFA bypass (DEV_MFA_BYPASS=1 on the :3000 dev server): password
+    // sign-in lands straight in the app with no challenge to complete.
+    if (!/\/auth\//.test(page.url())) return;
     throw new Error(`QA sign-in stopped at ${page.url()} (not the MFA challenge)`);
   }
   const secret = readTotpSecret();

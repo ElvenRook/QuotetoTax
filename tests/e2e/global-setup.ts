@@ -7,6 +7,7 @@ import {
   secretFromOtpauthUri,
   writeOwnerTotpSecret,
 } from "./helpers";
+import { snapshotOwnerMfa } from "./mfa-snapshot";
 
 /**
  * Clear the owner's MFA state so every run enrols a fresh authenticator.
@@ -14,8 +15,11 @@ import {
  * MFA is mandatory and there is no test bypass, so the harness has to own the
  * seed account's authenticator. Leaving a previous run's TOTP secret behind
  * would make enrolment (`TOTP_ALREADY_ENABLED`) and sign-in (unknown secret)
- * non-deterministic. This touches only the seed owner on the dedicated e2e
- * database — never credentials or business data.
+ * non-deterministic. `snapshotOwnerMfa` captures the current factor first and
+ * `globalTeardown` restores it after the run, so locally (where this database
+ * is shared with the :3000 dev server) E2E stops invalidating the developer's
+ * own authenticator entry. This touches only the seed owner on the dedicated
+ * e2e database — never credentials or business data.
  */
 async function resetOwnerMfa(): Promise<void> {
   const url = process.env.DATABASE_URL?.replace("-pooler.", ".");
@@ -88,6 +92,8 @@ async function signInAndEnroll(page: import("@playwright/test").Page, url: strin
  *  with the seeded owner first - otherwise only the auth pages would compile. */
 export default async function globalSetup(config: FullConfig) {
   const url = config.webServer?.url ?? "http://localhost:3100";
+  // Capture the developer's factor before resetOwnerMfa() removes it.
+  await snapshotOwnerMfa();
   await resetOwnerMfa();
 
   const browser = await chromium.launch();

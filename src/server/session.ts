@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth, type Session } from "@/server/auth";
 import { db } from "@/server/db";
-import { env } from "@/lib/env";
+import { env, devMfaBypassEnabled } from "@/lib/env";
 import { getBusinessByOwnerIdOrDefault } from "@/server/businesses";
 import { ApiError, MfaRequiredError } from "@/server/errors";
 import type { Business } from "@prisma/client";
@@ -74,7 +74,9 @@ export async function getSession(opts: GetSessionOptions = {}): Promise<SessionR
   const cached = await auth.api.getSession({ headers: h });
   if (!cached?.session) return null;
 
-  const session = await resolveMfaState(cached, h);
+  // Dev-only bypass (DEV_MFA_BYPASS=1, `next dev` only): there is nothing to
+  // resolve — skip the authoritative re-read and treat the session as verified.
+  const session = devMfaBypassEnabled() ? cached : await resolveMfaState(cached, h);
   if (!session?.session) return null;
 
   // Idle timeout: revoke session if last activity exceeds threshold
@@ -181,6 +183,9 @@ export async function requireApiUser(): Promise<SessionResult> {
 
 /** True when this session has satisfied the second-factor requirement. */
 export function sessionHasMfa(session: Session): boolean {
+  // Dev-only bypass: local sign-in must not need an authenticator. Hard-off
+  // outside `next dev` (see devMfaBypassEnabled) — never a production path.
+  if (devMfaBypassEnabled()) return true;
   return session.session.mfaVerified === true;
 }
 

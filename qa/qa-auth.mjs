@@ -241,9 +241,11 @@ try {
   }
 
   // ---------- 15. Session cookie flags (curl — deterministic) ----------
-  // MFA is mandatory: the password step only returns `twoFactorRedirect`, so
-  // the real session cookie is minted by the second-factor verification. Drive
-  // the whole ceremony with a cookie jar and inspect that response.
+  // MFA is mandatory in the real flow: the password step only returns
+  // `twoFactorRedirect`, so the real session cookie is minted by the
+  // second-factor verification. Drive the whole ceremony with a cookie jar and
+  // inspect that response. Under the dev-only bypass (DEV_MFA_BYPASS=1) the
+  // password step mints the session directly, so inspect that response instead.
   {
     const { execSync } = await import("node:child_process");
     const fs = await import("node:fs");
@@ -257,21 +259,26 @@ try {
       `curl.exe -s -i -c "${jar}" ${headers} -X POST http://localhost:3000/api/auth/sign-in/email --data-binary "@qa/body.json"`,
       { encoding: "utf8", timeout: 30000 },
     );
-    fs.writeFileSync(totpBody, JSON.stringify({ code: currentTotp(readTotpSecret()) }), "utf8");
-    const out = execSync(
-      `curl.exe -s -i -b "${jar}" ${headers} -X POST http://localhost:3000/api/auth/two-factor/verify-totp --data-binary "@${totpBody}"`,
-      { encoding: "utf8", timeout: 30000 },
-    );
-    fs.rmSync(totpBody, { force: true });
+    // Dev MFA bypass: no two_factor cookie, the real session is already minted.
+    const bypassed = /set-cookie:\s*qtt\.session_token=/i.test(signIn);
+    let out = signIn;
+    if (!bypassed) {
+      fs.writeFileSync(totpBody, JSON.stringify({ code: currentTotp(readTotpSecret()) }), "utf8");
+      out = execSync(
+        `curl.exe -s -i -b "${jar}" ${headers} -X POST http://localhost:3000/api/auth/two-factor/verify-totp --data-binary "@${totpBody}"`,
+        { encoding: "utf8", timeout: 30000 },
+      );
+      fs.rmSync(totpBody, { force: true });
+    }
     fs.rmSync(jar, { force: true });
     const setCookieBlock = out.split(/\r?\n/).filter((l) => l.toLowerCase().startsWith("set-cookie")).join("\n");
     const signedIn = /^HTTP\/1\.1 200/m.test(signIn);
-    const verified = /^HTTP\/1\.1 200/m.test(out);
+    const verified = bypassed || /^HTTP\/1\.1 200/m.test(out);
     const hasHttpOnly = /httponly/i.test(setCookieBlock);
     const hasSameSite = /samesite=lax/i.test(setCookieBlock);
     const hasMaxAge12h = /Max-Age=43200/i.test(setCookieBlock);
-    results.push(report(S, "sign-in via curl → 200", signedIn, ""));
-    results.push(report(S, "second factor via curl → 200", verified, out.split(/\r?\n/)[0] || ""));
+    results.push(report(S, bypassed ? "sign-in via curl → 200 (dev MFA bypass)" : "sign-in via curl → 200", signedIn, ""));
+    results.push(report(S, bypassed ? "second factor skipped (DEV_MFA_BYPASS=1)" : "second factor via curl → 200", verified, out.split(/\r?\n/)[0] || ""));
     results.push(report(S, "session cookie is HttpOnly", hasHttpOnly, setCookieBlock.slice(0, 100)));
     results.push(report(S, "session cookie is SameSite=Lax", hasSameSite, setCookieBlock.slice(0, 100)));
     results.push(report(S, "session cookie has 12h absolute Max-Age", hasMaxAge12h, setCookieBlock.slice(0, 100)));

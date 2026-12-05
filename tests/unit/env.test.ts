@@ -1,5 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
-import { env, parseAppUrl, parsePort, parsePositiveInt, parseUserIdAllowlist } from "@/lib/env";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  devMfaBypassEnabled,
+  env,
+  parseAppUrl,
+  parsePort,
+  parsePositiveInt,
+  parseUserIdAllowlist,
+} from "@/lib/env";
 
 describe("env object — D-06 no dead SQLite fallback", () => {
   it("does not expose a databaseUrl field", () => {
@@ -84,5 +91,35 @@ describe("parseUserIdAllowlist", () => {
   it("trims entries, removes blanks, and deduplicates IDs", () => {
     expect(parseUserIdAllowlist(" user-1, ,user-2,user-1 ")).toEqual(["user-1", "user-2"]);
     expect(parseUserIdAllowlist("")).toEqual([]);
+  });
+});
+
+describe("devMfaBypassEnabled — dev-only MFA escape hatch", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is off by default and for unrecognised values", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("DEV_MFA_BYPASS", "");
+    expect(devMfaBypassEnabled()).toBe(false);
+    for (const raw of ["0", "false", "yes", "on"]) {
+      vi.stubEnv("DEV_MFA_BYPASS", raw);
+      expect(devMfaBypassEnabled(), `DEV_MFA_BYPASS=${raw}`).toBe(false);
+    }
+  });
+
+  it("is on for 1/true in development", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("DEV_MFA_BYPASS", "1");
+    expect(devMfaBypassEnabled()).toBe(true);
+    vi.stubEnv("DEV_MFA_BYPASS", "true");
+    expect(devMfaBypassEnabled()).toBe(true);
+  });
+
+  it("is hard-off outside development even when the flag is set", () => {
+    vi.stubEnv("DEV_MFA_BYPASS", "1");
+    for (const nodeEnv of ["production", "test"]) {
+      vi.stubEnv("NODE_ENV", nodeEnv);
+      expect(devMfaBypassEnabled(), `NODE_ENV=${nodeEnv}`).toBe(false);
+    }
   });
 });

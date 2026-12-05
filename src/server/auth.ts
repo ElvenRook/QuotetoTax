@@ -1,13 +1,13 @@
 import "server-only";
 
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { organization, twoFactor } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { createAccessControl } from "better-auth/plugins/access";
 import { nextCookies } from "better-auth/next-js";
 import { db } from "@/server/db";
-import { env, assertEnvOk } from "@/lib/env";
+import { env, assertEnvOk, devMfaBypassEnabled } from "@/lib/env";
 import { sendPasswordResetEmail } from "@/server/email";
 import { log } from "@/lib/log";
 import { networkInterfaces } from "node:os";
@@ -141,6 +141,113 @@ export const roles = {
 
 const isHttps = env.appUrl.startsWith("https://");
 
+// Dev-only convenience: removes the twoFactor plugin (see devMfaBypassEnabled).
+// Computed once at module load like the rest of the auth config.
+const devMfaBypass = devMfaBypassEnabled();
+// Server modules can be evaluated more than once in dev (per-route module
+// graphs), so gate the warning on the process-global to keep the log useful.
+const mfaBypassWarned = globalThis as { __qttDevMfaBypassWarned?: boolean };
+if (devMfaBypass && !mfaBypassWarned.__qttDevMfaBypassWarned) {
+  mfaBypassWarned.__qttDevMfaBypassWarned = true;
+  log("warn", "auth.dev_mfa_bypass_enabled", {
+    hint: "DEV_MFA_BYPASS=1: mandatory MFA is OFF. Development only — ignored in every other NODE_ENV.",
+  });
+}
+
+/**
+ * Full plugin set. `twoFactor` is deliberately first so the dev bypass can drop
+ * exactly that plugin at runtime (`slice(1)`). `pluginTuple` keeps the array a
+ * mutable tuple with each plugin's inferred type: better-auth's plugin
+ * augmentation relies on a tuple (see `InferPluginFieldFromTuple`), and a plain
+ * array variable widens to a union, which erases `twoFactorEnabled`,
+ * `activeOrganizationId` and `activeTeamId` from `Session`.
+ */
+const pluginTuple = <T extends [BetterAuthPlugin, ...BetterAuthPlugin[]]>(plugins: T): T => plugins;
+
+const allAuthPlugins = pluginTuple([
+  // The twoFactor plugin is what refuses to mint a session on password
+  // sign-in (it returns `twoFactorRedirect` instead), so the dev bypass must
+  // omit the plugin itself — flipping only the guards would leave local
+  // sign-in stuck on a challenge that can no longer be completed. Production
+  // and tests always include it (devMfaBypassEnabled clamps on NODE_ENV).
+  twoFactor({
+    issuer: "QuotetoTax",
+    // Google-only accounts have no credential/password row at all. Without
+    // this, /two-factor/enable would demand a password they cannot supply
+    // and mandatory enrolment would be impossible for them. Credential
+    // users are still challenged for their password (shouldRequirePassword
+    // returns true whenever a password hash exists).
+    allowPasswordless: true,
+  }),
+  // FIDO2 / WebAuthn passkeys. userVerification "required" means the
+  // authenticator must prove a local user gesture AND possession of the
+  // key for every ceremony — possession + gesture is two factors, which is
+  // why a verified passkey satisfies MFA (see src/server/session.ts).
+  // authenticatorAttachment is deliberately unset: platform passkeys
+  // (Face ID / Touch ID / Windows Hello) and roaming USB/NFC security keys
+  // are both accepted. residentKey "preferred" enables discoverable
+  // credentials, which is what conditional UI (autofill) relies on.
+  passkey({
+    rpName: "QuotetoTax",
+    authenticatorSelection: {
+      userVerification: "required",
+      residentKey: "preferred",
+    },
+  }),
+  // emailOTP removed: no UI uses it, and its /sign-in/email-otp endpoint
+  // could mint sessions for unverified users (OTP possession auto-promotes
+  // emailVerified, and new users are created pre-verified). Change-email
+  // via OTP was never wired up either. Re-add only with a disableSignUp
+  // gate and a real UI that needs it.
+  organization({
+    ac,
+    roles,
+    teams: { enabled: true },
+    invitationExpiresIn: 48 * 60 * 60, // 48 hours
+    sendInvitationEmail: async (data) => {
+      const { sendTeamInvitationEmail } = await import("@/server/email-senders");
+      const acceptUrl = `${env.appUrl}/auth/accept-invitation?id=${data.id}`;
+      await sendTeamInvitationEmail(
+        data.email,
+        data.organization.name,
+        data.role,
+        acceptUrl,
+        data.invitation.expiresAt,
+      );
+    },
+    organizationHooks: {
+      afterAddTeamMember: async (data) => {
+        const { recountTeamMembers } = await import("@/server/teams");
+        await recountTeamMembers(data.team.id);
+
+        // Notify the new team member
+        try {
+          const { createNotification, NOTIFICATION_TYPES } = await import("@/server/notifications");
+          const memberUser = (data as { member?: { userId?: string }; user?: { id?: string } });
+          const newUserId = memberUser.member?.userId ?? memberUser.user?.id;
+          if (newUserId) {
+            createNotification({
+              userId: newUserId,
+              organizationId: data.team.organizationId,
+              actorId: null,
+              type: NOTIFICATION_TYPES.TEAM_JOINED,
+              title: "You joined the team",
+              body: `You are now a member of ${data.team.name ?? "the team"}.`,
+            });
+          }
+        } catch {
+          // best-effort — don't break the auth hook
+        }
+      },
+      afterRemoveTeamMember: async (data) => {
+        const { recountTeamMembers } = await import("@/server/teams");
+        await recountTeamMembers(data.team.id);
+      },
+    },
+  }),
+  nextCookies(),
+]);
+
 export const auth = betterAuth({
   appName: "QuotetoTax",
   database: prismaAdapter(db, { provider: "postgresql" }),
@@ -264,84 +371,11 @@ export const auth = betterAuth({
           },
         }
       : {},
-  plugins: [
-    twoFactor({
-      issuer: "QuotetoTax",
-      // Google-only accounts have no credential/password row at all. Without
-      // this, /two-factor/enable would demand a password they cannot supply
-      // and mandatory enrolment would be impossible for them. Credential
-      // users are still challenged for their password (shouldRequirePassword
-      // returns true whenever a password hash exists).
-      allowPasswordless: true,
-    }),
-    // FIDO2 / WebAuthn passkeys. userVerification "required" means the
-    // authenticator must prove a local user gesture AND possession of the
-    // key for every ceremony — possession + gesture is two factors, which is
-    // why a verified passkey satisfies MFA (see src/server/session.ts).
-    // authenticatorAttachment is deliberately unset: platform passkeys
-    // (Face ID / Touch ID / Windows Hello) and roaming USB/NFC security keys
-    // are both accepted. residentKey "preferred" enables discoverable
-    // credentials, which is what conditional UI (autofill) relies on.
-    passkey({
-      rpName: "QuotetoTax",
-      authenticatorSelection: {
-        userVerification: "required",
-        residentKey: "preferred",
-      },
-    }),
-    // emailOTP removed: no UI uses it, and its /sign-in/email-otp endpoint
-    // could mint sessions for unverified users (OTP possession auto-promotes
-    // emailVerified, and new users are created pre-verified). Change-email
-    // via OTP was never wired up either. Re-add only with a disableSignUp
-    // gate and a real UI that needs it.
-    organization({
-      ac,
-      roles,
-      teams: { enabled: true },
-      invitationExpiresIn: 48 * 60 * 60, // 48 hours
-      sendInvitationEmail: async (data) => {
-        const { sendTeamInvitationEmail } = await import("@/server/email-senders");
-        const acceptUrl = `${env.appUrl}/auth/accept-invitation?id=${data.id}`;
-        await sendTeamInvitationEmail(
-          data.email,
-          data.organization.name,
-          data.role,
-          acceptUrl,
-          data.invitation.expiresAt,
-        );
-      },
-      organizationHooks: {
-        afterAddTeamMember: async (data) => {
-          const { recountTeamMembers } = await import("@/server/teams");
-          await recountTeamMembers(data.team.id);
-
-          // Notify the new team member
-          try {
-            const { createNotification, NOTIFICATION_TYPES } = await import("@/server/notifications");
-            const memberUser = (data as { member?: { userId?: string }; user?: { id?: string } });
-            const newUserId = memberUser.member?.userId ?? memberUser.user?.id;
-            if (newUserId) {
-              createNotification({
-                userId: newUserId,
-                organizationId: data.team.organizationId,
-                actorId: null,
-                type: NOTIFICATION_TYPES.TEAM_JOINED,
-                title: "You joined the team",
-                body: `You are now a member of ${data.team.name ?? "the team"}.`,
-              });
-            }
-          } catch {
-            // best-effort — don't break the auth hook
-          }
-        },
-        afterRemoveTeamMember: async (data) => {
-          const { recountTeamMembers } = await import("@/server/teams");
-          await recountTeamMembers(data.team.id);
-        },
-      },
-    }),
-    nextCookies(),
-  ],
+  // `slice(1)` drops the twoFactor plugin at runtime; the cast keeps the
+  // tuple type so better-auth's plugin inference still augments Session/User.
+  plugins: devMfaBypass
+    ? (allAuthPlugins.slice(1) as unknown as typeof allAuthPlugins)
+    : allAuthPlugins,
 });
 
 export type Session = typeof auth.$Infer.Session;

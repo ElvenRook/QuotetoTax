@@ -9,6 +9,7 @@ import { guardCheck, guardNote, guardKeyForIp } from "@/server/security-guard";
 import { sendLoginNotificationEmail } from "@/server/email";
 import { validatePasswordComplexity } from "@/lib/password-policy";
 import { MFA_REQUIRED_MSG } from "@/server/errors";
+import { devMfaBypassEnabled } from "@/lib/env";
 
 const { GET: authGet, POST: authPost } = toNextJsHandler(auth);
 
@@ -210,6 +211,10 @@ function toEndpointPath(pathname: string): string {
  * an allowlisted endpoint).
  */
 async function enforceMfa(req: NextRequest, endpoint: string): Promise<NextResponse | null> {
+  // Dev-only bypass: with the twoFactor plugin absent a password sign-in lands
+  // straight in the app, so gating every other auth endpoint would only break
+  // local work (password change, passkey enrolment, org settings).
+  if (devMfaBypassEnabled()) return null;
   if (MFA_PENDING_ALLOWED.has(endpoint)) return null;
 
   const session = await auth.api

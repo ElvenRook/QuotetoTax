@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { authGetSession, sessionDelete, sessionUpdateMany } = vi.hoisted(() => ({
+const { authGetSession, sessionDelete, sessionUpdateMany, envState } = vi.hoisted(() => ({
   authGetSession: vi.fn(),
   sessionDelete: vi.fn(),
   sessionUpdateMany: vi.fn(),
+  envState: { devMfaBypass: false },
 }));
 
 vi.mock("@/server/auth", () => ({
@@ -19,6 +20,7 @@ vi.mock("@/server/db", () => ({
 
 vi.mock("@/lib/env", () => ({
   env: { sessionIdleTimeout: 7200 },
+  devMfaBypassEnabled: () => envState.devMfaBypass,
 }));
 
 vi.mock("@/server/businesses", () => ({
@@ -56,6 +58,7 @@ beforeEach(() => {
   authGetSession.mockReset();
   sessionDelete.mockReset().mockResolvedValue({});
   sessionUpdateMany.mockReset().mockResolvedValue({ count: 1 });
+  envState.devMfaBypass = false;
 });
 
 describe("getSession — idle timeout (central session gate)", () => {
@@ -196,5 +199,20 @@ describe("mandatory MFA gate", () => {
       .mockResolvedValueOnce(makeSession({ mfaVerified: false }))
       .mockResolvedValueOnce(null);
     expect(await getSession({ headers: H() })).toBeNull();
+  });
+});
+
+describe("dev-only MFA bypass", () => {
+  it("treats a pending session as verified when the bypass is on", () => {
+    envState.devMfaBypass = true;
+    expect(sessionHasMfa(makeSession() as never)).toBe(true);
+    expect(() => assertMfaVerifiedApi(makeSession() as never)).not.toThrow();
+  });
+
+  it("skips the authoritative MFA re-read while bypassing", async () => {
+    envState.devMfaBypass = true;
+    authGetSession.mockResolvedValue(makeSession({ mfaVerified: false }));
+    await getSession({ headers: H() });
+    expect(authGetSession).toHaveBeenCalledTimes(1);
   });
 });
