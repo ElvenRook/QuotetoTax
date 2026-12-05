@@ -182,7 +182,13 @@ export function ReceiptsPage() {
 
   const displayError = error || dataError;
 
-  if (loading) {
+  // Only the very first load may blank the page. `useAsyncData` flips `loading`
+  // on every refetch, and the `focus` handler refetches — closing the OS file
+  // dialog fires `focus` before some engines dispatch `change`. Swapping the
+  // tree for a spinner detaches both <input type="file"> elements, so the
+  // in-flight `change` lands on a detached node and the chosen file is dropped
+  // with no error ("pick a file, nothing happens").
+  if (loading && !data) {
     return (
       <div>
         <h1 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">Receipts</h1>

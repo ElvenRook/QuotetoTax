@@ -302,7 +302,9 @@ export function BankImportPage() {
   // Render
   // ---------------------------------------------------------------------------
 
-  if (loading) {
+  // Same as ReceiptsPage: a focus-triggered refetch must not unmount the CSV
+  // input while the OS dialog is closing, or the `change` event is lost.
+  if (loading && !data) {
     return (
       <div>
         <PageHeader title="Bank Imports" description="Import CSV bank statements and match transactions to invoices." icon={<FileSpreadsheet className="size-5" aria-hidden />} />
