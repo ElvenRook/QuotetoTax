@@ -38,10 +38,15 @@ interface ChatCompletionResponse {
   error?: { message?: string };
 }
 
+interface AnthropicResponse {
+  content?: Array<{ type?: string; text?: string }>;
+  error?: { type?: string; message?: string };
+}
+
 export function assertAiConfigured(): void {
   if (!hasConfiguredProviders()) {
     throw new ApiError(
-      "AI assistance is not configured. Add OLLAMA_API_KEY (or AI_PROVIDERS / OPENAI_API_KEY) to your .env file.",
+      "AI assistance is not configured. Add a provider key (OPENAI_API_KEY, ANTHROPIC_API_KEY or OLLAMA_API_KEY) or an AI_PROVIDERS list to your .env file.",
       503,
     );
   }
@@ -94,10 +99,136 @@ class RetryableHttpError extends Error {
   }
 }
 
-/** Try a single provider — returns content string or throws. */
+/**
+ * Anthropic content block (native /v1/messages shape). Data-URL images from the
+ * vision endpoints are converted to base64 blocks; remote URLs pass through.
+ */
+type AnthropicContentBlock =
+  | { type: "text"; text: string }
+  | { type: "image"; source: { type: "base64"; media_type: string; data: string } }
+  | { type: "image"; source: { type: "url"; url: string } };
+
+function anthropicImageBlock(url: string): AnthropicContentBlock | null {
+  if (!url) return null;
+  if (url.startsWith("data:")) {
+    const match = /^data:([^;]+);base64,(.+)$/s.exec(url);
+    if (!match) return null;
+    return { type: "image", source: { type: "base64", media_type: match[1], data: match[2] } };
+  }
+  return { type: "image", source: { type: "url", url } };
+}
+
+/**
+ * Convert our provider-neutral messages to Anthropic's request shape.
+ *
+ * Anthropic takes the system prompt as a top-level `system` string and only
+ * accepts `user` / `assistant` turns. JSON output is requested with an
+ * instruction because Anthropic's API has no `response_format` equivalent.
+ */
+function toAnthropicMessages(
+  messages: ChatMessage[],
+  responseFormat?: "json_object",
+): {
+  system: string | undefined;
+  messages: Array<{ role: "user" | "assistant"; content: string | AnthropicContentBlock[] }>;
+} {
+  let system = "";
+  const mapped: Array<{ role: "user" | "assistant"; content: string | AnthropicContentBlock[] }> = [];
+
+  for (const message of messages) {
+    if (message.role === "system") {
+      const text =
+        typeof message.content === "string"
+          ? message.content
+          : message.content.map((part) => part.text ?? "").join("\n");
+      if (text.trim()) system = system ? `${system}\n\n${text}` : text;
+      continue;
+    }
+    if (typeof message.content === "string") {
+      mapped.push({ role: message.role, content: message.content });
+      continue;
+    }
+    const blocks = message.content
+      .map((part) =>
+        part.type === "image_url"
+          ? anthropicImageBlock(part.image_url?.url ?? "")
+          : part.text
+            ? ({ type: "text", text: part.text } as const)
+            : null,
+      )
+      .filter((block): block is AnthropicContentBlock => block !== null);
+    if (blocks.length > 0) mapped.push({ role: message.role, content: blocks });
+  }
+
+  if (responseFormat === "json_object") {
+    const instruction =
+      "Respond with a single valid JSON object and nothing else (no markdown fences, no commentary).";
+    system = system ? `${system}\n\n${instruction}` : instruction;
+  }
+
+  return { system: system || undefined, messages: mapped };
+}
+
+function buildOpenAiRequest(
+  provider: AiProviderConfig,
+  opts: ChatCompletionOptions,
+): { url: string; init: RequestInit } {
+  const body: Record<string, unknown> = {
+    model: provider.model,
+    messages: opts.messages,
+    temperature: opts.temperature ?? 0.2,
+    max_tokens: opts.maxTokens ?? 1200,
+  };
+  if (opts.responseFormat === "json_object") {
+    body.response_format = { type: "json_object" };
+  }
+  return {
+    url: `${provider.baseUrl}/chat/completions`,
+    init: {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${provider.apiKey}`,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(45_000),
+    },
+  };
+}
+
+function buildAnthropicRequest(
+  provider: AiProviderConfig,
+  opts: ChatCompletionOptions,
+): { url: string; init: RequestInit } {
+  const { system, messages } = toAnthropicMessages(opts.messages, opts.responseFormat);
+  const body: Record<string, unknown> = {
+    model: provider.model,
+    messages,
+    temperature: opts.temperature ?? 0.2,
+    max_tokens: opts.maxTokens ?? 1200,
+  };
+  if (system) body.system = system;
+  // Tolerate a base URL that already ends in /v1.
+  const origin = provider.baseUrl.replace(/\/v1$/, "");
+  return {
+    url: `${origin}/v1/messages`,
+    init: {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": provider.apiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(45_000),
+    },
+  };
+}
+
+/** Try a single provider - returns content string or throws. */
 async function tryProvider(
   provider: AiProviderConfig,
-  body: Record<string, unknown>,
+  opts: ChatCompletionOptions,
 ): Promise<string> {
   const breaker = getBreaker(provider.name);
 
@@ -107,17 +238,13 @@ async function tryProvider(
       () =>
         retry(
           async () => {
+            const request =
+              provider.kind === "anthropic"
+                ? buildAnthropicRequest(provider, opts)
+                : buildOpenAiRequest(provider, opts);
             let r: Response;
             try {
-              r = await fetch(`${provider.baseUrl}/chat/completions`, {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  Authorization: `Bearer ${provider.apiKey}`,
-                },
-                body: JSON.stringify({ ...body, model: provider.model }),
-                signal: AbortSignal.timeout(45_000),
-              });
+              r = await fetch(request.url, request.init);
             } catch (e) {
               throw new RetryableFetchError(e instanceof Error ? e.message : "fetch failed");
             }
@@ -139,6 +266,23 @@ async function tryProvider(
       recordProviderFailure(provider.name);
     }
     throw e;
+  }
+
+  if (provider.kind === "anthropic") {
+    const data = (await res.json()) as AnthropicResponse;
+    if (data.error?.message) {
+      throw new ApiError(`AI service error: ${redactProviderText(data.error.message, provider.baseUrl)}`, 502);
+    }
+    const content = (data.content ?? [])
+      .filter((block) => block.type === "text")
+      .map((block) => block.text ?? "")
+      .join("\n")
+      .trim();
+    if (!content) {
+      throw new ApiError("AI service returned an empty response.", 502);
+    }
+    recordProviderSuccess(provider.name);
+    return content;
   }
 
   const data = (await res.json()) as ChatCompletionResponse;
@@ -165,15 +309,6 @@ async function tryProvider(
 export async function chatCompletion(opts: ChatCompletionOptions): Promise<string> {
   assertAiConfigured();
 
-  const body: Record<string, unknown> = {
-    messages: opts.messages,
-    temperature: opts.temperature ?? 0.2,
-    max_tokens: opts.maxTokens ?? 1200,
-  };
-  if (opts.responseFormat === "json_object") {
-    body.response_format = { type: "json_object" };
-  }
-
   // Collect all available providers for this attempt.
   const tried: Array<{ name: string; baseUrl: string }> = [];
   let lastError: unknown;
@@ -185,7 +320,7 @@ export async function chatCompletion(opts: ChatCompletionOptions): Promise<strin
 
     tried.push({ name: provider.name, baseUrl: provider.baseUrl });
     try {
-      return await tryProvider(provider, body);
+      return await tryProvider(provider, opts);
     } catch (e) {
       lastError = e;
 
@@ -216,12 +351,20 @@ export async function chatCompletion(opts: ChatCompletionOptions): Promise<strin
   if (lastError instanceof RetryableHttpError) {
     const rawBody = await lastError.response.text().catch(() => "");
     let errorCode: string | undefined;
+    let errorType: string | undefined;
     try {
-      errorCode = (JSON.parse(rawBody) as { error?: { code?: string } }).error?.code;
+      const parsed = JSON.parse(rawBody) as { error?: { code?: string; type?: string } };
+      errorCode = parsed.error?.code;
+      errorType = parsed.error?.type;
     } catch {
       // not JSON
     }
-    if (errorCode === "model_not_found") {
+    // OpenAI uses code "model_not_found"; Anthropic reports a not_found_error
+    // whose message names the model.
+    const modelMissing =
+      errorCode === "model_not_found" ||
+      (errorType === "not_found_error" && /model/i.test(rawBody));
+    if (modelMissing) {
       // Try to extract the model name from the error message
       const modelMatch = rawBody.match(/model[`"']?\s*[:=]?\s*[`"']?([^`"'\s,.]+)/i);
       const modelName = modelMatch?.[1] ?? "unknown";

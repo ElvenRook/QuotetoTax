@@ -1,0 +1,166 @@
+# Desktop installer (Windows / macOS)
+
+QuotetoTax ships as a local server plus a desktop launcher: the installer puts
+the app and a pinned Node.js runtime on disk, and the first run downloads
+PostgreSQL 17, initialises a private database in your user folder, applies the
+schema and opens the app in your browser. Nothing else needs to be installed
+first.
+
+Artifacts are built by `.github/workflows/release.yml` on every `v*` tag and
+attached to the GitHub Release with `SHA256SUMS.txt`.
+
+| Platform | Artifact |
+| --- | --- |
+| Windows 10/11 x64 | `QuotetoTax-Setup-<version>-x64.exe` (Inno Setup) |
+| Windows portable | `QuotetoTax-<version>-win-x64-portable.zip` |
+| macOS 13+ Apple Silicon | `QuotetoTax-<version>-arm64.dmg` |
+| macOS 13+ Intel | `QuotetoTax-<version>-x64.dmg` |
+| macOS portable | `QuotetoTax-<version>-darwin-<arch>-portable.tar.gz` |
+
+---
+
+## Using it
+
+1. **Install** the app (Windows: run the setup `.exe`; macOS: open the `.dmg`
+   and drag QuotetoTax to Applications).
+2. **Open QuotetoTax** from the Start menu / Applications. The first run opens
+   `http://127.0.0.1:3333`:
+   - **Database** - recommended: *Install a private PostgreSQL 17*. It downloads
+     the pinned EDB archive once (~316 MB), verifies its SHA256, initialises a
+     cluster on `127.0.0.1` (port 55432 by default), and creates the database.
+     Advanced users can paste an existing `postgresql://` URL instead.
+   - **App port** - 3000 by default; the setup page picks another free port if
+     it is taken.
+   - **AI (optional)** - `None (offline)`, `OpenAI`, `Anthropic` or `OpenRouter`,
+     plus an API key and model. `Test connection` performs one tiny request.
+     Without a key the app uses its built-in offline generator.
+3. **Use it** - the browser opens at `http://localhost:<port>`. Sign up for the
+   first account (the app's normal sign-up flow; MFA enrolment follows).
+
+The launcher keeps running the app in the background. Use the **Stop
+QuotetoTax** shortcut to stop both the app and the managed database.
+
+### Where your data lives
+
+| | Windows | macOS |
+| --- | --- | --- |
+| Install | `%LOCALAPPDATA%\Programs\QuotetoTax` | `QuotetoTax.app` in Applications |
+| Config + database + attachments | `%LOCALAPPDATA%\QuotetoTax` | `~/Library/Application Support/QuotetoTax` |
+| Logs | `<data>\logs` | `~/Library/Application Support/QuotetoTax/logs` |
+
+`QTT_DATA_DIR` overrides the data location (useful for portable installs or
+putting the database on another drive). The config file is `config.env` inside
+the data directory and contains `BETTER_AUTH_SECRET`, the database password and
+any AI key - treat it as a secret. The downloaded PostgreSQL binaries live in
+`<data>/runtime/postgresql`, so the install folder can be replaced by an
+upgrade without touching the database.
+
+**Backups:** copy the data directory or, from a checkout, run `npm run db:backup`
+against the managed database. Uninstalling QuotetoTax removes the program files
+and stops the app; it asks before deleting the data directory (default: keep).
+
+### Upgrading
+
+Install the newer version over the old one. Migrations are applied
+automatically on the next start; the data directory, database and config are
+untouched. PostgreSQL minor versions are updated by replacing the binaries;
+the pinned major (17) stays fixed for the life of this app major.
+
+### Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| Setup page does not open | Run `Start QuotetoTax.cmd` in the install folder (Windows) or `runtime/node/bin/node launcher/main.mjs` (macOS) and read the console. |
+| "Port already in use" | Re-run setup with a different app port, or stop whatever owns the port. |
+| Database will not start | Check `<data>\logs\postgres.log`; the port may be taken or the data directory was moved. |
+| App page is blank / 500 | Check `<data>\logs\app.log`; the launcher restarts migrations on every start. |
+| Virus warning on download | Builds are unsigned today; verify `SHA256SUMS.txt` and use "Run anyway" / right-click → Open. |
+| Forgot the login | The installer does not create accounts; use the app's password reset (requires email config) or the operator recovery scripts in the repo. |
+
+Diagnostics:
+
+```
+runtime\node\node.exe launcher\main.mjs status   # JSON: app health + database state
+runtime\node\node.exe launcher\main.mjs stop     # stop app + managed PostgreSQL
+```
+
+---
+
+## How the bundle is built
+
+```
+npm run build                 # Next standalone + postbuild prune (scripts/prune-standalone.mjs)
+node installer/stage.mjs --target win-x64
+node installer/smoke.mjs --target win-x64
+```
+
+`installer/stage.mjs` produces `installer/build/<target>/bundle`:
+
+```
+app/                        # .next/standalone + .next/static + public + docs guide
+  installer-migrate.mjs     # pg-based Prisma-compatible migration runner
+prisma/                     # schema + migrations (SQL)
+launcher/                   # this installer's Node scripts (no dependencies)
+runtime/node/               # pinned Node.js LTS (manifest)
+runtime-manifest.json       # pinned Node/PostgreSQL URLs + SHA256
+VERSION
+```
+
+PostgreSQL is **not** bundled in the installer; the setup page downloads it
+from the pinned URL in `installer/runtime-manifest.json` and verifies the hash
+before extracting. The same manifest pins the Node runtime that is bundled.
+
+**Migrations without the Prisma CLI:** the bundle ships the app's existing `pg`
+client and `installer/app-migrate.mjs`, which applies `prisma/migrations/*/migration.sql`
+in order and maintains Prisma's `_prisma_migrations` ledger (same table shape,
+same checksums). This keeps the bundle ~100 MB smaller than shipping the Prisma
+CLI and stays compatible with `npm run db:migrate` in a checkout.
+
+### Packaging
+
+- **Windows:** `installer/windows/QuotetoTax.iss` (Inno Setup 6). Per-user
+  install (`PrivilegesRequired=lowest`), shortcuts launch the app through
+  `wscript` so no console window appears, and the uninstaller offers to delete
+  the data directory (default No).
+- **macOS:** `installer/macos/make-dmg.sh` wraps the bundle in `QuotetoTax.app`
+  (LSUIElement, so it opens the browser without a dock icon) and builds a
+  compressed DMG with an Applications shortcut. The EDB macOS PostgreSQL
+  archive is x86_64: on Apple Silicon it runs under Rosetta 2 (installed on
+  first use by macOS).
+
+### Release workflow
+
+`.github/workflows/release.yml` runs on `v*` tags (and manual dispatch):
+
+1. `npm ci`, `prisma generate`, `npm run build` (build-time dummy env only).
+2. Stage the bundle for `win-x64` and both macOS architectures; the pinned
+   runtime archives are cached by manifest hash.
+3. Smoke test: a real managed install in a temp data dir (download PostgreSQL,
+   initdb, migrations, boot, `/api/health`, sign-in page), then stop and delete.
+4. Package the `.exe`, DMGs and portable archives, generate `SHA256SUMS.txt`,
+   and publish the GitHub Release.
+
+Optional signing secrets (the workflow builds unsigned artifacts without them):
+
+| Secret | Purpose |
+| --- | --- |
+| `MACOS_SIGN_IDENTITY` | Developer ID Application identity for `codesign` |
+| `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | `notarytool` submission + stapling |
+| `WINDOWS_CERT_PFX`, `WINDOWS_CERT_PASSWORD` | Not wired yet - Authenticode signing needs `signtool` on the runner |
+
+### Updating pinned runtimes
+
+Edit `installer/runtime-manifest.json` (URL, SHA256, version, `rootDir`) and
+run the workflow. Keep the PostgreSQL major at 17 for the current app major;
+moving to a new major needs a dump/restore migration path, not an in-place
+upgrade.
+
+### Local notes
+
+- The launcher binds the app and setup page to loopback only. LAN access is a
+  deliberate manual change (`HOSTNAME=0.0.0.0` in `config.env`) and is not
+  offered by the setup UI.
+- The setup server accepts only `127.0.0.1` connections and requires a
+  per-launch token embedded in the page URL.
+- AI keys never leave the machine except in requests to the provider the user
+  selected.

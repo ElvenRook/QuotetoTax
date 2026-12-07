@@ -3,7 +3,23 @@ https://github.com/user-attachments/assets/0a7fe301-d6bd-49ec-aa1b-8b75d4160940
 
 **The open-source quoting and invoicing platform built for UK trades and service businesses.**
 
-Stop wrestling with spreadsheets, chasing late payments, and guessing at job costs. QuotetoTax gives you a single place to create professional quotes, convert them to invoices, track payments, and manage clients — all from your phone or laptop.
+Stop wrestling with spreadsheets, chasing late payments, and guessing at job costs. QuotetoTax gives you a single place to create professional quotes, convert them to invoices, track payments, and manage clients - all from your phone or laptop.
+
+---
+
+## Download and install (Windows / macOS)
+
+Free desktop installers are published on the [Releases page](https://github.com/ElvenRook/QuotetoTax/releases/latest):
+
+| Platform | Download | Notes |
+|----------|----------|-------|
+| Windows 10/11 x64 | `QuotetoTax-Setup-<version>-x64.exe` | Per-user install, no admin rights |
+| macOS 13+ (Apple Silicon / Intel) | `QuotetoTax-<version>-arm64.dmg` / `-x64.dmg` | Drag to Applications |
+| Portable (either OS) | `...-portable.zip` / `.tar.gz` | Unzip and run, no installer |
+
+The first run opens a local setup page: it downloads a private PostgreSQL 17 once, creates the database, and asks for an optional AI provider key (OpenAI, Anthropic or OpenRouter). No cloud account or external service is needed - the app runs at `http://localhost:3000`.
+
+The installers are currently **unsigned**: Windows SmartScreen may ask you to confirm ("More info → Run anyway") and macOS may require right-click → Open the first time. Every release publishes `SHA256SUMS.txt` so you can verify the download. See [docs/installer.md](docs/installer.md) for the full guide (data locations, backups, troubleshooting and how releases are built).
 
 ---
 

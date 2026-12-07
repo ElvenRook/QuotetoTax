@@ -12,6 +12,28 @@ vi.mock("@/lib/env", () => ({
 
 // providers.ts reads process.env.AI_PROVIDERS directly for the chain
 const originalProviders = process.env.AI_PROVIDERS;
+const originalAnthropic = {
+  apiKey: process.env.ANTHROPIC_API_KEY,
+  model: process.env.ANTHROPIC_MODEL,
+  baseUrl: process.env.ANTHROPIC_BASE_URL,
+};
+
+// Keep these suites independent of any real Anthropic key in the local .env
+// (otherwise they join the provider chain and change its length/order).
+beforeEach(() => {
+  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.ANTHROPIC_MODEL;
+  delete process.env.ANTHROPIC_BASE_URL;
+});
+afterEach(() => {
+  const restore = (key: string, value: string | undefined) => {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  };
+  restore("ANTHROPIC_API_KEY", originalAnthropic.apiKey);
+  restore("ANTHROPIC_MODEL", originalAnthropic.model);
+  restore("ANTHROPIC_BASE_URL", originalAnthropic.baseUrl);
+});
 
 import { chatCompletion, resetProviderState } from "@/server/ai/provider";
 import { getProviderChain } from "@/server/ai/providers";

@@ -1,0 +1,5 @@
+# Installer build scratch (downloaded runtimes, staged bundles, installers)
+.cache/
+build/
+out/
+*.log

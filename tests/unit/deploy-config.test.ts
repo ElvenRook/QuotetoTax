@@ -14,13 +14,16 @@ describe("local-only deploy config", () => {
     const workflowsDir = path.join(root, ".github/workflows");
     if (!existsSync(workflowsDir)) return; // no workflows at all is also fine
     const files = readdirSync(workflowsDir).filter((f) => f.endsWith(".yml") || f.endsWith(".yaml"));
-    // Quality gates + the HMRC content watcher are the only allowed
-    // workflows. hmrc-watch.yml is schedule-only (contents: read,
+    // Quality gates + the HMRC content watcher + artifact releases are the
+    // only allowed workflows. hmrc-watch.yml is schedule-only (contents: read,
     // issues: write) — it opens a tracking issue, never deploys.
     // strix.yml is the AI pentest gate (code-only scans; holds one
     // spendable LLM key, never app secrets, never a live target).
+    // release.yml only builds desktop installers on v* tags and attaches them
+    // to a GitHub Release (contents: write, no host deploy, no app secrets
+    // beyond optional, unset-by-default signing credentials).
     // Anything else must be a deliberate decision.
-    expect(files.sort()).toEqual(["ci.yml", "hmrc-watch.yml", "security.yml", "strix.yml"]);
+    expect(files.sort()).toEqual(["ci.yml", "hmrc-watch.yml", "release.yml", "security.yml", "strix.yml"]);
     // The gates run lint/typecheck/test/build/audit/secrets only — never
     // deploy/push to a host. Match deploy *tooling* (commands/actions), not
     // the English word in comments.

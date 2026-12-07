@@ -99,6 +99,11 @@ export const env = {
   // only (never NEXT_PUBLIC_*); joined to the provider chain in
   // src/server/ai/providers.ts and sufficient on its own.
   ollamaApiKey: text("OLLAMA_API_KEY"),
+  // Anthropic - native /v1/messages API (not OpenAI-compatible). Joined to
+  // the provider chain in src/server/ai/providers.ts; sufficient on its own.
+  anthropicApiKey: text("ANTHROPIC_API_KEY"),
+  anthropicBaseUrl: text("ANTHROPIC_BASE_URL") || "https://api.anthropic.com",
+  anthropicModel: text("ANTHROPIC_MODEL") || "claude-3-5-haiku-latest",
   // §15 AI-02: daily provider-backed AI budgets (UTC day). Offline generations
   // are deterministic and free — they are never counted. The per-user cap is
   // additional to the per-business cap and applies across a user's businesses.
@@ -203,6 +208,8 @@ export function assertEnvOk(checkMissing = true) {
 export function isAiConfigured(): boolean {
   // Ollama Cloud — one key is enough to enable provider-backed AI.
   if (Boolean(env.ollamaApiKey)) return true;
+  // Anthropic — native API, one key is enough.
+  if (Boolean(env.anthropicApiKey)) return true;
   // Check legacy single-provider
   if (Boolean(env.aiApiKey) && Boolean(env.aiBaseUrl)) return true;
   // Check multi-provider AI_PROVIDERS config

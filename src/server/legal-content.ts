@@ -24,26 +24,27 @@ export type LegalContentSlug =
 const CONTENT_DIR = path.join(process.cwd(), "src", "content", "legal");
 
 /**
- * Fixed slug -> absolute path map. Building every path from literal filenames
- * keeps caller input out of the filesystem path (SAST: no tainted path.join),
- * and the `LegalContentSlug` union keeps the registry closed.
+ * Fixed slug -> filename map. Keeping the directory static and the filename
+ * from a closed literal registry (SAST: no tainted path.join) lets the
+ * bundler trace only `src/content/legal/` into the production output instead
+ * of the whole project. Do not turn this back into a variable directory.
  */
 const CONTENT_FILES: Record<LegalContentSlug, string> = {
-  terms: path.join(CONTENT_DIR, "terms.md"),
-  privacy: path.join(CONTENT_DIR, "privacy.md"),
-  accessibility: path.join(CONTENT_DIR, "accessibility.md"),
-  dpa: path.join(CONTENT_DIR, "dpa.md"),
-  governance: path.join(CONTENT_DIR, "governance.md"),
-  security: path.join(CONTENT_DIR, "security.md"),
-  "incident-response": path.join(CONTENT_DIR, "incident-response.md"),
-  breach: path.join(CONTENT_DIR, "breach.md"),
+  terms: "terms.md",
+  privacy: "privacy.md",
+  accessibility: "accessibility.md",
+  dpa: "dpa.md",
+  governance: "governance.md",
+  security: "security.md",
+  "incident-response": "incident-response.md",
+  breach: "breach.md",
 };
 
 export async function getLegalContent(slug: LegalContentSlug): Promise<string> {
-  const file = CONTENT_FILES[slug];
-  if (!file) throw new Error(`Unknown legal document: ${String(slug)}`);
+  const filename = CONTENT_FILES[slug];
+  if (!filename) throw new Error(`Unknown legal document: ${String(slug)}`);
 
-  const raw = await readFile(file, "utf8");
+  const raw = await readFile(path.join(CONTENT_DIR, filename), "utf8");
 
   return raw
     .replaceAll("{{SUPPORT_EMAIL}}", env.supportEmail)

@@ -25,6 +25,31 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: process.env.NEXT_ALLOWED_DEV_ORIGINS
     ? process.env.NEXT_ALLOWED_DEV_ORIGINS.split(",")
     : [],
+  // Keep runtime data, local backups and test/agent artifacts out of the
+  // per-route server traces. These globs are applied to route bundles only;
+  // the instrumentation trace is produced by Turbopack and is cleaned up
+  // afterwards by scripts/prune-standalone.mjs (run via `postbuild`).
+  outputFileTracingExcludes: {
+    "**": [
+      "./data/**/*",
+      "./backups/**/*",
+      "./certificates/**/*",
+      "./qa-artifacts/**/*",
+      "./test-results/**/*",
+      "./playwright-report/**/*",
+      "./scratch/**/*",
+      "./strix_runs/**/*",
+      "./.next-dev/**/*",
+      "./.next-e2e/**/*",
+    ],
+  },
+  // Files read from disk at request time (both are required in standalone).
+  outputFileTracingIncludes: {
+    "**": [
+      "./src/content/legal/**/*.md",
+      "./docs/getting-started.md",
+    ],
+  },
   async rewrites() {
     return [
       {

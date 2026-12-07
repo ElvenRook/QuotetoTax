@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "node": {
+    "version": "24.23.0",
+    "targets": {
+      "win-x64": {
+        "url": "https://nodejs.org/dist/v24.23.0/node-v24.23.0-win-x64.zip",
+        "sha256": "7f8cb5585b380e593928948c25f94dedea987f5f5a8d51fbbf3b2a1511cc8772",
+        "archive": "zip",
+        "rootDir": "node-v24.23.0-win-x64"
+      },
+      "darwin-x64": {
+        "url": "https://nodejs.org/dist/v24.23.0/node-v24.23.0-darwin-x64.tar.gz",
+        "sha256": "fea7684ed898b204119a840a8283e7062eb61c5a185c1965996d2ebfc36ef666",
+        "archive": "tar.gz",
+        "rootDir": "node-v24.23.0-darwin-x64"
+      },
+      "darwin-arm64": {
+        "url": "https://nodejs.org/dist/v24.23.0/node-v24.23.0-darwin-arm64.tar.gz",
+        "sha256": "fceeebf57c1f4f18aa6aa92114e60e3a55fa8a31210fffac52a2886b24a957c6",
+        "archive": "tar.gz",
+        "rootDir": "node-v24.23.0-darwin-arm64"
+      }
+    }
+  },
+  "postgres": {
+    "version": "17.7-1",
+    "targets": {
+      "win-x64": {
+        "url": "https://get.enterprisedb.com/postgresql/postgresql-17.7-1-windows-x64-binaries.zip",
+        "sha256": "2aacc055d9bac49763ac0164759c13866bc0235123d7ffdbb6a6aaa20dc25d9a",
+        "archive": "zip",
+        "rootDir": "pgsql"
+      },
+      "darwin-x64": {
+        "url": "https://get.enterprisedb.com/postgresql/postgresql-17.7-1-osx-binaries.zip",
+        "sha256": "344e3cbd890fa110d4115b308a9f87ef3f3a3a304cabac5c9f7b861bc98f54b8",
+        "archive": "zip",
+        "rootDir": "pgsql"
+      },
+      "darwin-arm64": {
+        "url": "https://get.enterprisedb.com/postgresql/postgresql-17.7-1-osx-binaries.zip",
+        "sha256": "344e3cbd890fa110d4115b308a9f87ef3f3a3a304cabac5c9f7b861bc98f54b8",
+        "archive": "zip",
+        "rootDir": "pgsql",
+        "requiresRosetta": true
+      }
+    }
+  }
+}

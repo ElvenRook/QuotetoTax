@@ -18,7 +18,13 @@ import { env } from "@/lib/env";
 export interface AiProviderConfig {
   /** Human-readable name for logging. */
   name: string;
-  /** OpenAI-compatible base URL (e.g. "https://openrouter.ai/api/v1"). */
+  /**
+   * Wire protocol. Defaults to "openai" (OpenAI-compatible
+   * `/chat/completions`, which covers OpenAI, OpenRouter, DeepSeek, Ollama,
+   * gateways, ...). "anthropic" uses the native `/v1/messages` shape.
+   */
+  kind?: "openai" | "anthropic";
+  /** OpenAI-compatible base URL, or the Anthropic API origin. */
   baseUrl: string;
   /** API key for this provider. */
   apiKey: string;
@@ -77,14 +83,16 @@ function isProviderHealthy(name: string): boolean {
 /**
  * Build the provider chain from env vars.
  *
- * Priority order (Ollama is appended after any configured providers, so
- * existing chains keep their exact order; on its own it becomes the chain):
- * 1. AI_PROVIDERS JSON array (if set)
+ * Priority order (extra providers are appended after any configured chain, so
+ * existing chains keep their exact order; on its own one becomes the chain):
+ * 1. AI_PROVIDERS JSON array (if set; optional `kind: "anthropic"`)
  * 2. Legacy single-provider OPENAI_API_KEY / OPENAI_BASE_URL / AI_MODEL
- * 3. Ollama Cloud — OLLAMA_API_KEY (https://ollama.com/v1), model
+ * 3. Ollama Cloud - OLLAMA_API_KEY (https://ollama.com/v1), model
  *    OLLAMA_MODEL or phi4-mini (local tag; set OLLAMA_MODEL to a cloud model
  *    when using Ollama Cloud)
- * 4. Empty array (offline-only mode)
+ * 4. Anthropic - ANTHROPIC_API_KEY (native /v1/messages), model
+ *    ANTHROPIC_MODEL or claude-3-5-haiku-latest
+ * 5. Empty array (offline-only mode)
  */
 export function getProviderChain(): AiProviderConfig[] {
   const raw = process.env.AI_PROVIDERS?.trim();
@@ -95,8 +103,9 @@ export function getProviderChain(): AiProviderConfig[] {
       if (Array.isArray(parsed) && parsed.length > 0) {
         chain = (parsed as Array<Partial<AiProviderConfig>>)
           .filter((p) => p.baseUrl && p.apiKey && p.model)
-          .map((p, i) => ({
+          .map((p, i): AiProviderConfig => ({
             name: p.name ?? `provider-${i + 1}`,
+            kind: p.kind === "anthropic" ? "anthropic" : "openai",
             baseUrl: p.baseUrl!.replace(/\/$/, ""),
             apiKey: p.apiKey!,
             model: p.model!,
@@ -105,7 +114,7 @@ export function getProviderChain(): AiProviderConfig[] {
           .sort((a, b) => a.priority - b.priority);
       }
     } catch {
-      // Malformed JSON — fall through to legacy.
+      // Malformed JSON - fall through to legacy.
     }
   }
 
@@ -114,6 +123,7 @@ export function getProviderChain(): AiProviderConfig[] {
     chain = [
       {
         name: "default",
+        kind: "openai",
         baseUrl: env.aiBaseUrl.replace(/\/$/, ""),
         apiKey: env.aiApiKey,
         model: env.aiModel,
@@ -122,7 +132,7 @@ export function getProviderChain(): AiProviderConfig[] {
     ];
   }
 
-  // Ollama Cloud — joined next to whatever is configured (tried last; sole
+  // Ollama Cloud - joined next to whatever is configured (tried last; sole
   // provider when it is the only key present).
   const ollamaApiKey = process.env.OLLAMA_API_KEY?.trim();
   if (ollamaApiKey) {
@@ -131,9 +141,27 @@ export function getProviderChain(): AiProviderConfig[] {
       ...(chain ?? []),
       {
         name: "ollama-cloud",
+        kind: "openai",
         baseUrl: "https://ollama.com/v1",
         apiKey: ollamaApiKey,
         model: process.env.OLLAMA_MODEL?.trim() || "phi4-mini",
+        priority: nextPriority,
+      },
+    ];
+  }
+
+  // Anthropic - native /v1/messages API (not OpenAI-compatible).
+  const anthropicApiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  if (anthropicApiKey) {
+    const nextPriority = chain && chain.length > 0 ? Math.max(...chain.map((p) => p.priority)) + 1 : 1;
+    chain = [
+      ...(chain ?? []),
+      {
+        name: "anthropic",
+        kind: "anthropic",
+        baseUrl: (process.env.ANTHROPIC_BASE_URL?.trim() || "https://api.anthropic.com").replace(/\/$/, ""),
+        apiKey: anthropicApiKey,
+        model: process.env.ANTHROPIC_MODEL?.trim() || "claude-3-5-haiku-latest",
         priority: nextPriority,
       },
     ];

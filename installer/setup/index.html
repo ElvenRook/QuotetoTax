@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>QuotetoTax setup</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --ink: #17202e;
+    --muted: #5b6c86;
+    --line: #dfe4ec;
+    --accent: #1d4ed8;
+    --accent-ink: #ffffff;
+    --ok: #0f7a4d;
+    --bad: #b42318;
+    --soft: #eef2ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1420;
+      --panel: #151d2b;
+      --ink: #eef2f8;
+      --muted: #a7b4c9;
+      --line: #263248;
+      --accent: #7aa2ff;
+      --accent-ink: #08101f;
+      --ok: #6ee7b7;
+      --bad: #fda4af;
+      --soft: #1b2740;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
+  header { margin-bottom: 24px; }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  p.lede { margin: 0; color: var(--muted); }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px;
+    margin-top: 16px;
+  }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  .field { margin-top: 14px; }
+  .field:first-child { margin-top: 0; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  input[type="text"], input[type="password"], input[type="number"], select {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+  }
+  input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    outline-offset: 2px;
+  }
+  .choices { display: grid; gap: 10px; }
+  .choice {
+    display: flex; gap: 10px; align-items: flex-start;
+    border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+    cursor: pointer;
+  }
+  .choice input { margin-top: 3px; }
+  .choice strong { display: block; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+  button {
+    font: inherit; font-weight: 600; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--line); background: transparent; color: inherit;
+    padding: 10px 14px;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  button:disabled { opacity: 0.55; cursor: not-allowed; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 20px; }
+  .status { margin-top: 12px; font-size: 14px; }
+  .status.ok { color: var(--ok); }
+  .status.bad { color: var(--bad); }
+  .progress { margin-top: 16px; }
+  .bar { height: 10px; border-radius: 999px; background: var(--soft); overflow: hidden; }
+  .bar > span { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.25s ease; }
+  pre.log {
+    margin: 12px 0 0; max-height: 240px; overflow: auto; padding: 12px;
+    background: var(--soft); border-radius: 8px; font-size: 12px; line-height: 1.45;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .pill { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; background: var(--soft); color: var(--muted); }
+  [hidden] { display: none !important; }
+  .done-box { text-align: center; padding: 8px 0; }
+  .done-box a.primary-link {
+    display: inline-block; margin-top: 10px; background: var(--accent); color: var(--accent-ink);
+    padding: 11px 18px; border-radius: 8px; text-decoration: none; font-weight: 700;
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="pill">QuotetoTax installer</span>
+    <h1 style="margin-top:10px">Set up QuotetoTax on this computer</h1>
+    <p class="lede">Everything runs locally. PostgreSQL is downloaded once and verified; the Node.js runtime ships with the installer. Nothing else needs installing first.</p>
+  </header>
+
+  <form id="setup" novalidate>
+    <section class="card" aria-labelledby="db-heading">
+      <h2 id="db-heading">1. Database</h2>
+      <div class="choices">
+        <label class="choice">
+          <input type="radio" name="db-mode" value="managed" checked />
+          <span><strong>Install a private PostgreSQL 17</strong>
+            <span class="hint">Recommended. Downloads ~316 MB once, listens on localhost only, stores data in your user folder.</span></span>
+        </label>
+        <label class="choice">
+          <input type="radio" name="db-mode" value="url" />
+          <span><strong>Use an existing PostgreSQL database</strong>
+            <span class="hint">Advanced. Paste a postgres:// connection URL you control.</span></span>
+        </label>
+      </div>
+      <div class="field" id="db-url-field" hidden>
+        <label for="db-url">Database URL</label>
+        <input id="db-url" type="text" autocomplete="off" spellcheck="false" placeholder="postgresql://user:password@localhost:5432/quotetotax" />
+      </div>
+      <div class="field">
+        <label for="port">App port</label>
+        <input id="port" type="number" min="1" max="65535" value="3000" inputmode="numeric" />
+        <p class="hint">The app opens at http://localhost:3000. Change it if something else already uses that port.</p>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="ai-heading">
+      <h2 id="ai-heading">2. AI assistance <span class="pill">optional</span></h2>
+      <p class="hint" style="margin-top:0">Without a key, QuotetoTax uses its built-in offline generator. With a key, quotes and job notes can be drafted by your chosen provider. The key stays on this computer.</p>
+      <div class="row">
+        <div class="field">
+          <label for="ai-provider">Provider</label>
+          <select id="ai-provider">
+            <option value="none">None (offline)</option>
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic</option>
+            <option value="openrouter">OpenRouter</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ai-model">Model</label>
+          <input id="ai-model" type="text" spellcheck="false" placeholder="default" disabled />
+        </div>
+      </div>
+      <div class="field" id="ai-key-field" hidden>
+        <label for="ai-key">API key</label>
+        <input id="ai-key" type="password" autocomplete="off" spellcheck="false" />
+        <p class="hint">Stored in your QuotetoTax config file. Never uploaded anywhere except the provider you choose.</p>
+      </div>
+      <div class="actions">
+        <button type="button" id="test-ai" disabled>Test connection</button>
+        <span id="ai-status" class="status" role="status"></span>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button type="submit" class="primary" id="install">Install QuotetoTax</button>
+      <span id="form-status" class="status" role="status"></span>
+    </div>
+  </form>
+
+  <section class="card" id="progress-card" hidden aria-labelledby="progress-heading">
+    <h2 id="progress-heading">Installing…</h2>
+    <div class="progress">
+      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bar-role"><span id="bar"></span></div>
+      <pre class="log" id="log" aria-live="polite"></pre>
+    </div>
+  </section>
+
+  <section class="card done-box" id="done-card" hidden>
+    <h2>QuotetoTax is ready</h2>
+    <p class="hint">The app is running. Keep this window open or close it - your data is saved in your user folder.</p>
+    <a class="primary-link" id="open-app" href="http://localhost:3000">Open QuotetoTax</a>
+  </section>
+
+  <section class="card" id="error-card" hidden>
+    <h2 style="color:var(--bad)">Installation stopped</h2>
+    <p id="error-text" class="status bad" role="alert"></p>
+    <p class="hint">Fix the issue and press Install again: the setup reuses anything it already downloaded, so the retry carries on from where it stopped.</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  const TOKEN = "{{TOKEN}}";
+  const api = (path, options = {}) =>
+    fetch(`/api/${path}?token=${encodeURIComponent(TOKEN)}`, {
+      ...options,
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    }).then(async (response) => {
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
+      return body;
+    });
+
+  const $ = (id) => document.getElementById(id);
+  const form = $("setup");
+  const provider = $("ai-provider");
+  const model = $("ai-model");
+  const keyField = $("ai-key-field");
+  const keyInput = $("ai-key");
+  const testButton = $("test-ai");
+  const aiStatus = $("ai-status");
+  const formStatus = $("form-status");
+  const installButton = $("install");
+  const progressCard = $("progress-card");
+  const doneCard = $("done-card");
+  const errorCard = $("error-card");
+  const log = $("log");
+  const bar = $("bar");
+  const barRole = $("bar-role");
+  let pollTimer = null;
+
+  const defaults = {
+    openai: { model: "gpt-4o-mini", placeholder: "gpt-4o-mini" },
+    anthropic: { model: "claude-3-5-haiku-latest", placeholder: "claude-3-5-haiku-latest" },
+    openrouter: { model: "openai/gpt-4o-mini", placeholder: "openai/gpt-4o-mini" },
+  };
+
+  function syncAi() {
+    const chosen = provider.value;
+    const offline = chosen === "none";
+    keyField.hidden = offline;
+    testButton.disabled = offline;
+    model.disabled = offline;
+    aiStatus.textContent = "";
+    aiStatus.className = "status";
+    if (offline) {
+      keyInput.value = "";
+      model.value = "";
+      model.placeholder = "default";
+      return;
+    }
+    model.placeholder = defaults[chosen].placeholder;
+    if (!model.value || Object.values(defaults).some((d) => d.model === model.value)) {
+      model.value = defaults[chosen].model;
+    }
+  }
+
+  provider.addEventListener("change", syncAi);
+
+  document.querySelectorAll('input[name="db-mode"]').forEach((radio) =>
+    radio.addEventListener("change", () => {
+      const managed = document.querySelector('input[name="db-mode"]:checked').value === "managed";
+      $("db-url-field").hidden = managed;
+    }),
+  );
+
+  testButton.addEventListener("click", async () => {
+    testButton.disabled = true;
+    aiStatus.textContent = "Testing…";
+    aiStatus.className = "status";
+    try {
+      const body = await api("test-ai", {
+        method: "POST",
+        body: JSON.stringify({ provider: provider.value, apiKey: keyInput.value, model: model.value }),
+      });
+      aiStatus.textContent = body.result.message;
+      aiStatus.className = body.result.ok ? "status ok" : "status bad";
+    } catch (error) {
+      aiStatus.textContent = error.message;
+      aiStatus.className = "status bad";
+    } finally {
+      testButton.disabled = provider.value === "none";
+    }
+  });
+
+  function render(state) {
+    if (state.logs?.length) {
+      log.textContent = state.logs.join("\n");
+      log.scrollTop = log.scrollHeight;
+    }
+    const percent = state.percent ?? null;
+    if (percent !== null) {
+      bar.style.width = `${percent}%`;
+      barRole.setAttribute("aria-valuenow", String(percent));
+    }
+    if (state.status === "done") {
+      doneCard.hidden = false;
+      progressCard.hidden = true;
+      if (state.result?.url) $("open-app").href = state.result.url;
+      installButton.disabled = true;
+      formStatus.textContent = "";
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    if (state.status === "error") {
+      errorCard.hidden = false;
+      $("error-text").textContent = state.error || "Unknown error.";
+      installButton.disabled = false;
+      installButton.textContent = "Install QuotetoTax";
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  async function poll() {
+    try {
+      const body = await api("progress");
+      render(body.state);
+    } catch {
+      // The setup server may be closing after success; the app URL still works.
+    }
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    formStatus.textContent = "";
+    formStatus.className = "status";
+    aiStatus.textContent = "";
+    const mode = document.querySelector('input[name="db-mode"]:checked').value;
+    const payload = {
+      port: Number($("port").value || 3000),
+      database: { mode, url: mode === "url" ? $("db-url").value.trim() : "" },
+      ai: {
+        provider: provider.value,
+        apiKey: keyInput.value,
+        model: model.value,
+      },
+    };
+    installButton.disabled = true;
+    formStatus.textContent = "Starting…";
+    try {
+      await api("install", { method: "POST", body: JSON.stringify(payload) });
+      progressCard.hidden = false;
+      errorCard.hidden = true;
+      formStatus.textContent = "";
+      installButton.textContent = "Installing…";
+      poll();
+      pollTimer = setInterval(poll, 1000);
+    } catch (error) {
+      formStatus.textContent = error.message;
+      formStatus.className = "status bad";
+      installButton.disabled = false;
+    }
+  });
+
+  syncAi();
+  api("state")
+    .then((body) => {
+      if (body.existing?.port) $("port").value = body.existing.port;
+      if (body.existing?.aiProvider && body.existing.aiProvider !== "none") {
+        provider.value = body.existing.aiProvider;
+        syncAi();
+      }
+      // Reloading mid-install resumes the progress view instead of stranding
+      // the user on a form whose Install button would 409.
+      const status = body.state?.status;
+      if (status === "running") {
+        progressCard.hidden = false;
+        installButton.disabled = true;
+        installButton.textContent = "Installing…";
+        render(body.state);
+        pollTimer = setInterval(poll, 1000);
+      } else if (status === "done") {
+        render(body.state);
+      }
+    })
+    .catch(() => {});
+})();
+</script>
+</body>
+</html>
