@@ -245,6 +245,15 @@ describe("packaging configures", () => {
     expect(workflow).toMatch(/uses: actions\/checkout@[a-f0-9]{40}/);
   });
 
+  it("publishes to the public downloads repo, not the private source repo", () => {
+    // The source repo is private, so its own release assets 404 for visitors.
+    const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "release.yml"), "utf8");
+    expect(workflow).toContain("ElvenRook/QuotetoTax-releases");
+    expect(workflow).toContain("secrets.RELEASES_TOKEN");
+    expect(workflow).toMatch(/repository: \$\{\{ steps\.target\.outputs\.repository \}\}/);
+    expect(workflow).not.toContain("generate_release_notes: true");
+  });
+
   it("has the npm scripts the docs point at", () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as {
       scripts: Record<string, string>;

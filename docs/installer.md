@@ -7,7 +7,9 @@ schema and opens the app in your browser. Nothing else needs to be installed
 first.
 
 Artifacts are built by `.github/workflows/release.yml` on every `v*` tag and
-attached to the GitHub Release with `SHA256SUMS.txt`.
+attached to a release in the public downloads repository
+([`ElvenRook/QuotetoTax-releases`](https://github.com/ElvenRook/QuotetoTax-releases))
+with `SHA256SUMS.txt`.
 
 | Platform | Artifact |
 | --- | --- |
@@ -138,7 +140,22 @@ CLI and stays compatible with `npm run db:migrate` in a checkout.
 3. Smoke test: a real managed install in a temp data dir (download PostgreSQL,
    initdb, migrations, boot, `/api/health`, sign-in page), then stop and delete.
 4. Package the `.exe`, DMGs and portable archives, generate `SHA256SUMS.txt`,
-   and publish the GitHub Release.
+   and publish the release.
+
+The source repository is **private**, so a release published there is not
+downloadable by the public (anonymous asset URLs return 404). The workflow
+therefore publishes to the public downloads repository,
+[`ElvenRook/QuotetoTax-releases`](https://github.com/ElvenRook/QuotetoTax-releases),
+which holds only built binaries:
+
+- Create a **fine-grained personal access token** scoped to
+  `ElvenRook/QuotetoTax-releases` with `Contents: read and write` (nothing else).
+- Store it in this repository as the secret `RELEASES_TOKEN`.
+- Without that secret the publish step still succeeds but writes the release to
+  this private repository and logs a warning, so tags never break CI.
+
+Users download from
+`https://github.com/ElvenRook/QuotetoTax-releases/releases/latest`.
 
 Optional signing secrets (the workflow builds unsigned artifacts without them):
 

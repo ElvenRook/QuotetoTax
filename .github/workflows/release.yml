@@ -1,8 +1,10 @@
 name: release
 
 # Tag-driven release: v1.2.3 -> QuotetoTax-Setup-1.2.3-x64.exe, macOS DMGs and
-# portable archives, published to GitHub Releases with SHA256 sums.
-# Manual runs build the artifacts without publishing.
+# portable archives, published to the public downloads repository
+# (ElvenRook/QuotetoTax-releases) with SHA256 sums - the source repo is private,
+# so its own releases are not downloadable by the public. Manual runs build the
+# artifacts without publishing.
 
 on:
   push:
@@ -147,11 +149,15 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: publish release
+    name: publish downloads
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - name: Resolve version
+        id: version
+        run: echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
       - name: Download artifacts
         uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
         with:
@@ -164,9 +170,54 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      # The source repository is private, so a release published here returns
+      # 404 to anyone without access. Publish the binaries to the public
+      # downloads repository instead, using a fine-grained PAT stored as
+      # RELEASES_TOKEN (Contents: read and write on that repository only).
+      # Without the secret the job still succeeds, but the release lands here
+      # and stays private.
+      - name: Choose publish target
+        id: target
+        env:
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -n "$RELEASES_TOKEN" ]; then
+            echo "repository=ElvenRook/QuotetoTax-releases" >> "$GITHUB_OUTPUT"
+            echo "token=$RELEASES_TOKEN" >> "$GITHUB_OUTPUT"
+          else
+            echo "repository=${{ github.repository }}" >> "$GITHUB_OUTPUT"
+            echo "token=${{ github.token }}" >> "$GITHUB_OUTPUT"
+            echo "::warning::RELEASES_TOKEN is not set, so the release is private. Add it to publish to QuotetoTax-releases."
+          fi
+
       - name: Publish
         uses: softprops/action-gh-release@01570a1f39cb168c169c802c3bceb9e93fb10974 # v2.1.0
         with:
+          repository: ${{ steps.target.outputs.repository }}
+          token: ${{ steps.target.outputs.token }}
+          tag_name: v${{ steps.version.outputs.value }}
+          name: QuotetoTax ${{ steps.version.outputs.value }}
+          body: |
+            ## QuotetoTax ${{ steps.version.outputs.value }}
+
+            Free, self-contained installers. Nothing to pre-install: the first run downloads a
+            private PostgreSQL 17 (SHA256-verified), creates the database, applies migrations and
+            opens the app at `http://localhost:3000`. No account required; AI assistance is
+            optional (OpenAI, Anthropic or OpenRouter key) and everything works offline without one.
+
+            | Platform | Download |
+            |---|---|
+            | Windows 10/11 x64 | `QuotetoTax-Setup-${{ steps.version.outputs.value }}-x64.exe` (per-user, no admin rights) |
+            | macOS (Apple Silicon) | `QuotetoTax-${{ steps.version.outputs.value }}-arm64.dmg` |
+            | macOS (Intel) | `QuotetoTax-${{ steps.version.outputs.value }}-x64.dmg` |
+            | Portable - Windows | `QuotetoTax-${{ steps.version.outputs.value }}-win-x64-portable.zip` |
+            | Portable - macOS | `QuotetoTax-${{ steps.version.outputs.value }}-darwin-arm64-portable.tar.gz` / `-darwin-x64-portable.tar.gz` |
+
+            Verify a download with `sha256sum -c SHA256SUMS.txt` (or `Get-FileHash` on Windows).
+
+            The builds are **unsigned**: Windows SmartScreen may show "More info -> Run anyway",
+            and macOS needs right-click -> Open the first time. Data lives in
+            `%LOCALAPPDATA%\QuotetoTax` (Windows) or `~/Library/Application Support/QuotetoTax`
+            (macOS) and is kept on uninstall.
           files: dist/*
-          generate_release_notes: true
           fail_on_unmatched_files: true
