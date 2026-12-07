@@ -9,7 +9,7 @@ Stop wrestling with spreadsheets, chasing late payments, and guessing at job cos
 
 ## Download and install (Windows / macOS)
 
-Free desktop installers are published on the [Downloads page](https://github.com/ElvenRook/QuotetoTax-releases/releases/latest) (binaries only; this repository holds the source):
+Free desktop installers are published on the [Releases page](https://github.com/ElvenRook/QuotetoTax/releases/latest):
 
 | Platform | Download | Notes |
 |----------|----------|-------|

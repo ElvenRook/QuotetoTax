@@ -245,13 +245,15 @@ describe("packaging configures", () => {
     expect(workflow).toMatch(/uses: actions\/checkout@[a-f0-9]{40}/);
   });
 
-  it("publishes to the public downloads repo, not the private source repo", () => {
-    // The source repo is private, so its own release assets 404 for visitors.
+  it("publishes releases with the repository's own token", () => {
+    // The repo is public, so GITHUB_TOKEN can create the release and upload the
+    // installers - no personal access token or cross-repo secret is needed.
     const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "release.yml"), "utf8");
-    expect(workflow).toContain("ElvenRook/QuotetoTax-releases");
-    expect(workflow).toContain("secrets.RELEASES_TOKEN");
-    expect(workflow).toMatch(/repository: \$\{\{ steps\.target\.outputs\.repository \}\}/);
+    expect(workflow).toContain("contents: write");
+    expect(workflow).not.toContain("RELEASES_TOKEN");
+    expect(workflow).not.toContain("QuotetoTax-releases");
     expect(workflow).not.toContain("generate_release_notes: true");
+    expect(workflow).toContain("SHA256SUMS.txt");
   });
 
   it("has the npm scripts the docs point at", () => {

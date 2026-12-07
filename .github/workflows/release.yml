@@ -1,10 +1,8 @@
 name: release
 
 # Tag-driven release: v1.2.3 -> QuotetoTax-Setup-1.2.3-x64.exe, macOS DMGs and
-# portable archives, published to the public downloads repository
-# (ElvenRook/QuotetoTax-releases) with SHA256 sums - the source repo is private,
-# so its own releases are not downloadable by the public. Manual runs build the
-# artifacts without publishing.
+# portable archives, published to GitHub Releases with SHA256 sums.
+# Manual runs build the artifacts without publishing.
 
 on:
   push:
@@ -170,31 +168,13 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      # The source repository is private, so a release published here returns
-      # 404 to anyone without access. Publish the binaries to the public
-      # downloads repository instead, using a fine-grained PAT stored as
-      # RELEASES_TOKEN (Contents: read and write on that repository only).
-      # Without the secret the job still succeeds, but the release lands here
-      # and stays private.
-      - name: Choose publish target
-        id: target
-        env:
-          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-        run: |
-          if [ -n "$RELEASES_TOKEN" ]; then
-            echo "repository=ElvenRook/QuotetoTax-releases" >> "$GITHUB_OUTPUT"
-            echo "token=$RELEASES_TOKEN" >> "$GITHUB_OUTPUT"
-          else
-            echo "repository=${{ github.repository }}" >> "$GITHUB_OUTPUT"
-            echo "token=${{ github.token }}" >> "$GITHUB_OUTPUT"
-            echo "::warning::RELEASES_TOKEN is not set, so the release is private. Add it to publish to QuotetoTax-releases."
-          fi
-
+      # The repository is public, so the workflow's own token can publish the
+      # release and upload the installers directly - no PAT or cross-repo
+      # secret is involved. `permissions.contents: write` at the top of this
+      # file is what authorises it.
       - name: Publish
         uses: softprops/action-gh-release@01570a1f39cb168c169c802c3bceb9e93fb10974 # v2.1.0
         with:
-          repository: ${{ steps.target.outputs.repository }}
-          token: ${{ steps.target.outputs.token }}
           tag_name: v${{ steps.version.outputs.value }}
           name: QuotetoTax ${{ steps.version.outputs.value }}
           body: |
