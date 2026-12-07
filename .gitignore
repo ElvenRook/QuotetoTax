@@ -77,6 +77,8 @@ test-ids.txt
 .env.local
 .env.*.local
 .envrc
+# Dotenv file consumed by `gh secret set -f` (docs/installer.md); same rules as .env
+.github-secrets.env
 *.pem
 *.key
 *.crt

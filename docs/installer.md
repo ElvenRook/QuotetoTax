@@ -160,6 +160,43 @@ Optional signing secrets (the workflow builds unsigned artifacts without them):
 | `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | `notarytool` submission + stapling |
 | `WINDOWS_CERT_PFX`, `WINDOWS_CERT_PASSWORD` | Not wired yet - Authenticode signing needs `signtool` on the runner |
 
+### GitHub Actions secrets
+
+CI needs **no** secrets: `ci.yml` starts its own PostgreSQL service and uses
+literal throwaway values. Only these are read by workflows, and all are
+optional:
+
+| Secret | Read by |
+| --- | --- |
+| `STRIX_LLM`, `LLM_API_KEY` | `strix.yml` (AI pentest, currently paused) |
+| `MACOS_SIGN_IDENTITY`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | `release.yml` macOS signing/notarisation |
+
+Set them from a dotenv file rather than typing each one:
+
+```bash
+# .github-secrets.env  (git-ignored; never commit it)
+STRIX_LLM=openai/beam:cloud
+LLM_API_KEY=...
+```
+
+```bash
+gh secret set -f .github-secrets.env          # all keys in the file, repo-level
+gh secret set STRIX_LLM --body "openai/beam:cloud"   # or one at a time
+gh secret list                                # verify (values are hidden)
+```
+
+`gh secret set -f` uploads **every** key in the file, so point it at a file that
+contains only what a workflow consumes — do not feed it the app's `.env`:
+`DATABASE_URL`, `RESEND_API_KEY`, `ANTHROPIC_API_KEY` and friends are runtime
+configuration (read by the server at boot), not CI secrets. Nothing in
+`.github/workflows/` references them, and putting them in Actions only widens
+their exposure. For local development they belong in `.env.local`; on an
+installed machine the setup page writes them to `config.env` in the data dir.
+
+Secret scanning and push protection are enabled on the repository, so a commit
+that adds a provider key is rejected before it reaches the remote, and a leaked
+one raises an alert under Security → Secret scanning.
+
 ### Updating pinned runtimes
 
 Edit `installer/runtime-manifest.json` (URL, SHA256, version, `rootDir`) and
