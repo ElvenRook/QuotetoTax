@@ -145,6 +145,13 @@ The job publishes with the repository's own `GITHUB_TOKEN` (see
 needed. Users download from
 `https://github.com/ElvenRook/QuotetoTax/releases/latest`.
 
+If no run starts after a tag push, check that push-triggered workflows are
+firing at all (push to `main` and look for the CI run). After a deleted
+repository is restored, GitHub can leave the push → Actions hook unarmed:
+`workflow_dispatch` still works, and toggling Settings → Actions → General →
+"Allow all actions and reusable workflows" off and on re-arms it. Recovering a
+deleted repository also drops its Actions **secrets** — re-add them afterwards.
+
 Optional signing secrets (the workflow builds unsigned artifacts without them):
 
 | Secret | Purpose |
