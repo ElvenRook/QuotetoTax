@@ -65,6 +65,11 @@ Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\launcher\start-hidden.vbs"""; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
+; Upgrades install over the running app, which would otherwise keep serving the
+; build it loaded at boot. Stop it before opening the new one (no-op on a first
+; install). The launcher also detects a stale build id on its own, so a failed
+; stop here still gets corrected when it starts.
+Filename: "{app}\runtime\node\node.exe"; Parameters: """{app}\launcher\main.mjs"" stop"; WorkingDir: "{app}"; Flags: runhidden skipifdoesntexist
 Filename: "{app}\runtime\node\node.exe"; Parameters: """{app}\launcher\main.mjs"""; WorkingDir: "{app}"; Description: "Open QuotetoTax setup"; Flags: postinstall nowait runhidden skipifsilent
 
 [UninstallRun]

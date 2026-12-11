@@ -275,6 +275,45 @@ describe("packaging configures", () => {
   });
 });
 
+describe("upgrade restarts a stale server", () => {
+  it("compares the running build id with the installed bundle", () => {
+    expect(installMod.isStaleBuild("abc", "abc")).toBe(false);
+    expect(installMod.isStaleBuild("abc", "def")).toBe(true);
+    // A server from <= 0.1.2 reports no build id: restart once to pick it up.
+    expect(installMod.isStaleBuild(undefined, "def")).toBe(true);
+    expect(installMod.isStaleBuild(null, "def")).toBe(true);
+    // Unknown installed bundle (older layout): never force a restart loop.
+    expect(installMod.isStaleBuild("abc", "")).toBe(false);
+    expect(installMod.isStaleBuild(undefined, "")).toBe(false);
+  });
+
+  it("reads the BUILD_ID of the installed bundle", () => {
+    const dir = tempDir("qtt-buildid-");
+    fs.mkdirSync(path.join(dir, "app", ".next"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "app", ".next", "BUILD_ID"), "build-123\n");
+    expect(installMod.readInstalledBuildId({ appDir: path.join(dir, "app") })).toBe("build-123");
+    expect(installMod.readInstalledBuildId({ appDir: path.join(dir, "missing") })).toBe("");
+  });
+
+  it("stops the previous build before opening the new one", () => {
+    const iss = fs.readFileSync(path.join(root, "installer", "windows", "QuotetoTax.iss"), "utf8");
+    const stopIndex = iss.indexOf('launcher\\main.mjs"" stop');
+    const openIndex = iss.indexOf('launcher\\main.mjs"""; WorkingDir: "{app}"; Description');
+    expect(stopIndex).toBeGreaterThan(-1);
+    expect(openIndex).toBeGreaterThan(stopIndex);
+    // A RunOnceId in [Run] would skip the stop on every upgrade after the first.
+    const runSection = iss.slice(iss.indexOf("[Run]"), iss.indexOf("[UninstallRun]"));
+    expect(runSection).not.toContain("RunOnceId");
+  });
+
+  it("reports the booted build on the health probe", () => {
+    const route = fs.readFileSync(path.join(root, "src", "app", "api", "health", "route.ts"), "utf8");
+    expect(route).toContain("buildId");
+    const instrumentation = fs.readFileSync(path.join(root, "src", "instrumentation.ts"), "utf8");
+    expect(instrumentation).toContain("captureBuildId");
+  });
+});
+
 describe("local account recovery", () => {
   it("hashes passwords in the format Better Auth verifies", async () => {
     const { verifyPassword } = await import("@better-auth/utils/password");

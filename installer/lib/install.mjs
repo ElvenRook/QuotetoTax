@@ -224,6 +224,38 @@ export async function migrate({ paths, config, onLog = () => {} }) {
   });
 }
 
+/** BUILD_ID of the bundle currently installed in `paths.appDir`. */
+export function readInstalledBuildId(paths) {
+  try {
+    return fs.readFileSync(path.join(paths.appDir, ".next", "BUILD_ID"), "utf8").trim();
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Whether the healthy server on the port is a different build than the one now
+ * on disk - i.e. an in-place upgrade left the previous process running.
+ *
+ *  - no installed BUILD_ID (older bundle layout): leave it alone
+ *  - no reported buildId (server <= 0.1.2): restart once to pick up the fix
+ *  - otherwise: restart whenever the ids differ
+ */
+export function isStaleBuild(runningBuildId, installedBuildId) {
+  if (!installedBuildId) return false;
+  if (!runningBuildId) return true;
+  return runningBuildId !== installedBuildId;
+}
+
+async function waitForPortFree(port, timeoutMs = 15_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await isPortFree(port)) return true;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return isPortFree(port);
+}
+
 export function isAppRunning(paths) {
   try {
     const pid = Number(fs.readFileSync(paths.pidFile, "utf8").trim());
@@ -245,13 +277,30 @@ function rotateLog(file, maxBytes = 5 * 1024 * 1024) {
 
 export async function startApp({ paths, config, onLog = () => {} }) {
   const port = Number(config.PORT);
+  let staleBuild = false;
   try {
     const response = await fetch(`http://127.0.0.1:${port}/api/health`, {
       signal: AbortSignal.timeout(2500),
     });
-    if (response.ok) return { started: false, port };
+    if (response.ok) {
+      const health = await response.json().catch(() => null);
+      staleBuild = isStaleBuild(health?.buildId, readInstalledBuildId(paths));
+      if (!staleBuild) return { started: false, port };
+    }
   } catch {
     // Not running - start it.
+  }
+  if (staleBuild) {
+    // An upgrade replaced the files under a running server. It keeps serving
+    // the build it loaded at boot, so stop it and start the new one.
+    onLog("QuotetoTax was updated - restarting the app…");
+    stopApp(paths);
+    if (!(await waitForPortFree(port))) {
+      throw new Error(
+        `QuotetoTax is still running an older build on port ${port} and could not be stopped. ` +
+          "Stop QuotetoTax from the Start menu, then open it again.",
+      );
+    }
   }
   if (isAppRunning(paths)) {
     onLog("App process exists but is not answering yet; waiting for health…");

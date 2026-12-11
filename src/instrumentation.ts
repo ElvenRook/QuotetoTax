@@ -8,6 +8,12 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // Pin the build this process booted from, before any request is served.
+    // The desktop launcher uses it to detect (and restart) a server left over
+    // from a previous in-place upgrade.
+    const { captureBuildId } = await import("./server/build-id");
+    captureBuildId();
+
     const { ensureSentryInit } = await import("./server/error-reporting");
     ensureSentryInit();
 

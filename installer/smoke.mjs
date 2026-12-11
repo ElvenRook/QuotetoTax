@@ -83,6 +83,38 @@ async function main() {
   }
   console.log(`[smoke] health OK: ${JSON.stringify(body)}`);
 
+  // Upgrade detection: an in-place upgrade replaces the bundle while the old
+  // server keeps running. `start` must notice the changed BUILD_ID, stop the
+  // stale process and serve the new build instead of the one it booted from.
+  const buildIdFile = path.join(staged, "app", ".next", "BUILD_ID");
+  const originalBuildId = fs.readFileSync(buildIdFile, "utf8").trim();
+  if (body.buildId !== originalBuildId) {
+    throw new Error(`health buildId ${JSON.stringify(body.buildId)} does not match the bundle (${originalBuildId})`);
+  }
+  const pidBefore = fs.readFileSync(path.join(dataDir, "app.pid"), "utf8").trim();
+  const upgradedBuildId = `smoke-upgrade-${Date.now()}`;
+  fs.writeFileSync(buildIdFile, `${upgradedBuildId}\n`);
+  let restart;
+  try {
+    restart = await run(nodeBin, ["launcher/main.mjs", "start", "--data-dir", dataDir], {
+      cwd: staged,
+      env: { ...process.env, QTT_NO_BROWSER: "1", QTT_CACHE_DIR: path.join(repoRoot, "installer", ".cache") },
+    });
+  } finally {
+    fs.writeFileSync(buildIdFile, `${originalBuildId}\n`);
+  }
+  if (!/restarting the app/i.test(restart.stdout)) {
+    throw new Error(`upgrade start did not restart the app:\n${restart.stdout}`);
+  }
+  const upgradedHealth = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(15_000) });
+  const upgradedBody = await upgradedHealth.json();
+  if (upgradedBody.buildId !== upgradedBuildId) {
+    throw new Error(`restarted app still reports build ${JSON.stringify(upgradedBody.buildId)}`);
+  }
+  const pidAfter = fs.readFileSync(path.join(dataDir, "app.pid"), "utf8").trim();
+  if (pidAfter === pidBefore) throw new Error("the app was not restarted (pid unchanged) after an upgrade");
+  console.log(`[smoke] upgrade restart verified (${pidBefore} -> ${pidAfter})`);
+
   const signin = await fetch(`http://127.0.0.1:${port}/auth/signin`, { signal: AbortSignal.timeout(20_000) });
   if (!signin.ok) throw new Error(`/auth/signin returned ${signin.status}`);
   const html = await signin.text();

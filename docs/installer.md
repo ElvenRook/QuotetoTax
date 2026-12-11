@@ -81,10 +81,20 @@ recovered locally from the launcher (see Troubleshooting).
 
 ### Upgrading
 
-Install the newer version over the old one. Migrations are applied
-automatically on the next start; the data directory, database and config are
-untouched. PostgreSQL minor versions are updated by replacing the binaries;
-the pinned major (17) stays fixed for the life of this app major.
+Install the newer version over the old one. Your data directory, database,
+attachments and `config.env` are never touched — the installer only replaces
+the program files under `%LOCALAPPDATA%\Programs\QuotetoTax`
+(`~/Applications/QuotetoTax.app` on macOS). Migrations are applied
+automatically on the next start. PostgreSQL minor versions are updated by
+replacing the binaries; the pinned major (17) stays fixed for the life of this
+app major.
+
+From **0.1.3** an upgrade also restarts the app by itself: the running server
+reports a build id on `/api/health`, and the launcher compares it with the
+bundle on disk, stopping the previous process and starting the new one when
+they differ. Before 0.1.3 an upgrade could leave the old server running (it
+keeps serving the build it loaded at boot), which showed as stale UI — notably
+the "email verification is not configured" banner after upgrading from 0.1.1.
 
 ### Troubleshooting
 
@@ -94,6 +104,7 @@ the pinned major (17) stays fixed for the life of this app major.
 | "Port already in use" | Re-run setup with a different app port, or stop whatever owns the port. |
 | Database will not start | Check `<data>\logs\postgres.log`; the port may be taken or the data directory was moved. |
 | App page is blank / 500 | Check `<data>\logs\app.log`; the launcher restarts migrations on every start. |
+| After upgrading, the app still shows the old version (e.g. sign-up blocked by "email verification is not configured") | The previous server was still running. Stop QuotetoTax (Start menu → **Stop QuotetoTax**) and open it again. Fixed automatically from 0.1.3. |
 | Virus warning on download | Builds are unsigned today; verify `SHA256SUMS.txt` and use "Run anyway" / right-click → Open. |
 | Forgot the password | No email is sent by a desktop install. Recover locally with the launcher: `runtime\node\node.exe launcher\main.mjs reset-password --email you@example.com` (Windows) or `./runtime/node/bin/node launcher/main.mjs reset-password --email you@example.com` (macOS). It prompts for the new password (12+ characters) and signs out existing sessions. Add `--reset-mfa` if the authenticator app is lost too, then re-enrol at the next sign-in. |
 
