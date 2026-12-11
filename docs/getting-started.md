@@ -100,7 +100,11 @@ counts as your second factor.
 
 # **3\. Verify Your Email**
 
-After signing up, check your email.
+On a **desktop install** this step does not apply: QuotetoTax runs entirely on
+your own machine, so there is no verification email to wait for. Your account
+is ready immediately, you are signed in, and two-factor setup comes next.
+
+On a **hosted deployment**, after signing up, check your email.
 
 You may receive an email asking you to confirm your address.
 
