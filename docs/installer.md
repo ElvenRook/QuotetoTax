@@ -34,8 +34,11 @@ attached to the GitHub Release with `SHA256SUMS.txt`.
    - **AI (optional)** - `None (offline)`, `OpenAI`, `Anthropic` or `OpenRouter`,
      plus an API key and model. `Test connection` performs one tiny request.
      Without a key the app uses its built-in offline generator.
-3. **Use it** - the browser opens at `http://localhost:<port>`. Sign up for the
-   first account (the app's normal sign-up flow; MFA enrolment follows).
+3. **Use it** - the browser opens at `http://localhost:<port>`. Create the
+   first account on the normal sign-up page. A desktop install has no mail
+   server, so the account is created already verified and signed in - no
+   verification email or SMTP settings are needed. MFA enrolment (authenticator
+   app or passkey) follows immediately.
 
 The launcher keeps running the app in the background. Use the **Stop
 QuotetoTax** shortcut to stop both the app and the managed database.
@@ -59,6 +62,23 @@ upgrade without touching the database.
 against the managed database. Uninstalling QuotetoTax removes the program files
 and stops the app; it asks before deleting the data directory (default: keep).
 
+### Accounts and email
+
+A desktop install runs entirely on your machine, so it has no email transport
+by design. The installer writes `QTT_INSTALLER=1`, and the app treats that as a
+local deployment: accounts created on the sign-up page are marked verified
+immediately and signed in (the mandatory MFA enrolment still applies), and
+sign-up is always available because there is no inbox to verify against.
+
+This is different from a hosted deployment, which must have SMTP (`EMAIL_*`) or
+`RESEND_API_KEY` + `EMAIL_FROM` configured before sign-up is offered -
+`requireEmailVerification` stays on there. Adding those values to `config.env`
+on a desktop install does not turn verification back on, but it does enable
+password-reset links, notification email and team invitations.
+
+There is no mail server to send a reset link from, so a forgotten password is
+recovered locally from the launcher (see Troubleshooting).
+
 ### Upgrading
 
 Install the newer version over the old one. Migrations are applied
@@ -75,13 +95,14 @@ the pinned major (17) stays fixed for the life of this app major.
 | Database will not start | Check `<data>\logs\postgres.log`; the port may be taken or the data directory was moved. |
 | App page is blank / 500 | Check `<data>\logs\app.log`; the launcher restarts migrations on every start. |
 | Virus warning on download | Builds are unsigned today; verify `SHA256SUMS.txt` and use "Run anyway" / right-click → Open. |
-| Forgot the login | The installer does not create accounts; use the app's password reset (requires email config) or the operator recovery scripts in the repo. |
+| Forgot the password | No email is sent by a desktop install. Recover locally with the launcher: `runtime\node\node.exe launcher\main.mjs reset-password --email you@example.com` (Windows) or `./runtime/node/bin/node launcher/main.mjs reset-password --email you@example.com` (macOS). It prompts for the new password (12+ characters) and signs out existing sessions. Add `--reset-mfa` if the authenticator app is lost too, then re-enrol at the next sign-in. |
 
 Diagnostics:
 
 ```
 runtime\node\node.exe launcher\main.mjs status   # JSON: app health + database state
 runtime\node\node.exe launcher\main.mjs stop     # stop app + managed PostgreSQL
+runtime\node\node.exe launcher\main.mjs reset-password --email you@example.com
 ```
 
 ---

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   devMfaBypassEnabled,
+  emailVerificationRequired,
   env,
+  isInstallerManaged,
   parseAppUrl,
   parsePort,
   parsePositiveInt,
@@ -91,6 +93,33 @@ describe("parseUserIdAllowlist", () => {
   it("trims entries, removes blanks, and deduplicates IDs", () => {
     expect(parseUserIdAllowlist(" user-1, ,user-2,user-1 ")).toEqual(["user-1", "user-2"]);
     expect(parseUserIdAllowlist("")).toEqual([]);
+  });
+});
+
+describe("isInstallerManaged — managed desktop install marker", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is on for 1/true (QTT_INSTALLER, written by the installer)", () => {
+    for (const raw of ["1", "true", "TRUE"]) {
+      vi.stubEnv("QTT_INSTALLER", raw);
+      expect(isInstallerManaged(), `QTT_INSTALLER=${raw}`).toBe(true);
+    }
+  });
+
+  it("is off when unset or set to anything else", () => {
+    vi.stubEnv("QTT_INSTALLER", "");
+    expect(isInstallerManaged()).toBe(false);
+    for (const raw of ["0", "false", "yes", "installer"]) {
+      vi.stubEnv("QTT_INSTALLER", raw);
+      expect(isInstallerManaged(), `QTT_INSTALLER=${raw}`).toBe(false);
+    }
+  });
+
+  it("only skips email verification for installer-managed installs", () => {
+    vi.stubEnv("QTT_INSTALLER", "1");
+    expect(emailVerificationRequired()).toBe(false);
+    vi.stubEnv("QTT_INSTALLER", "");
+    expect(emailVerificationRequired()).toBe(true);
   });
 });
 

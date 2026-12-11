@@ -98,7 +98,7 @@ describe("VerifyEmailForm copy", () => {
 
 describe("SignUpForm copy", () => {
   it("makes no email-send claim of its own", () => {
-    render(<SignUpForm emailConfigured />);
+    render(<SignUpForm emailConfigured emailVerificationRequired />);
 
     expect(screen.getByRole("heading", { name: "Create your account" })).toBeTruthy();
     expect(screen.queryByText(/check your inbox/i)).toBeNull();
@@ -109,7 +109,7 @@ describe("SignUpForm copy", () => {
 
   it("blocks sign-up loudly when email is not configured", async () => {
     const user = userEvent.setup();
-    render(<SignUpForm emailConfigured={false} />);
+    render(<SignUpForm emailConfigured={false} emailVerificationRequired />);
 
     expect(screen.getByText(/Email verification is not configured/)).toBeTruthy();
 
@@ -126,7 +126,7 @@ describe("SignUpForm copy", () => {
 
   it("shows the exact complexity message client-side for a weak password", async () => {
     const user = userEvent.setup();
-    render(<SignUpForm emailConfigured />);
+    render(<SignUpForm emailConfigured emailVerificationRequired />);
 
     await user.type(screen.getByLabelText("Your name"), "Jamie Example");
     await user.type(screen.getByLabelText("Email"), "jamie@example.com");
@@ -142,5 +142,24 @@ describe("SignUpForm copy", () => {
     // Blocked before any network round-trip.
     expect(signUpEmail).not.toHaveBeenCalled();
     expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it("skips verification on an installer-managed desktop install and lands on the dashboard", async () => {
+    signUpEmail.mockResolvedValue({ error: null });
+    const user = userEvent.setup();
+    render(<SignUpForm emailConfigured={false} emailVerificationRequired={false} />);
+
+    // No banner and no block: there is no mail server to configure.
+    expect(screen.queryByText(/Email verification is not configured/)).toBeNull();
+
+    await user.type(screen.getByLabelText("Your name"), "Jamie Example");
+    await user.type(screen.getByLabelText("Email"), "jamie@example.com");
+    await user.type(screen.getByLabelText("Password"), "SecureP@ssw0rd123");
+    await user.type(screen.getByLabelText("Confirm password"), "SecureP@ssw0rd123");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    await vi.waitFor(() => expect(nav.push).toHaveBeenCalledWith("/dashboard"));
+    expect(signUpEmail).toHaveBeenCalledTimes(1);
+    expect(nav.push).not.toHaveBeenCalledWith(expect.stringContaining("/auth/verify-email"));
   });
 });

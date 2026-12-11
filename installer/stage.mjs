@@ -65,6 +65,9 @@ copy(
   path.join(bundle, "app", "docs", "getting-started.md"),
 );
 copy(path.join(repoRoot, "installer", "app-migrate.mjs"), path.join(bundle, "app", "installer-migrate.mjs"));
+// Local account recovery (launcher `reset-password`); runs in the app dir so
+// `pg` resolves from the standalone node_modules, like the migrate runner.
+copy(path.join(repoRoot, "installer", "app-reset-password.mjs"), path.join(bundle, "app", "installer-reset-password.mjs"));
 
 // The Prisma client is part of the standalone trace; keep a fallback copy for
 // builds where tracing misses a generated file.

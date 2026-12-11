@@ -88,6 +88,45 @@ async function main() {
   const html = await signin.text();
   if (!/sign in/i.test(html)) throw new Error("/auth/signin did not render a sign-in page");
 
+  // First-run sign-up must work without email configuration: desktop installs
+  // skip verification. This is the regression that blocked a v0.1.x install.
+  const email = "smoke@example.com";
+  const origin = `http://localhost:${port}`;
+  const jsonHeaders = { "Content-Type": "application/json", Origin: origin };
+  const signUp = await fetch(`${origin}/api/auth/sign-up/email`, {
+    method: "POST",
+    headers: jsonHeaders,
+    body: JSON.stringify({ name: "Smoke Test", email, password: "SmokeTestP@ss123" }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const signUpBody = await signUp.json().catch(() => ({}));
+  if (!signUp.ok) throw new Error(`sign-up failed: HTTP ${signUp.status} ${JSON.stringify(signUpBody)}`);
+  if (signUpBody?.user?.emailVerified !== true) {
+    throw new Error(`desktop sign-up did not mark the account verified: ${JSON.stringify(signUpBody)}`);
+  }
+  console.log("[smoke] first-run sign-up works without email verification");
+
+  // Local recovery: reset the password through the shipped launcher command,
+  // then prove the new credential is accepted and the old one is refused.
+  const newPassword = "RecoveredP@ss456";
+  await run(
+    nodeBin,
+    ["launcher/main.mjs", "reset-password", "--email", email, "--password-stdin", "--data-dir", dataDir],
+    { cwd: staged, env: process.env, input: `${newPassword}\n` },
+  );
+  const signIn = (password) =>
+    fetch(`${origin}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ email, password }),
+      signal: AbortSignal.timeout(20_000),
+    });
+  const withNew = await signIn(newPassword);
+  if (!withNew.ok) throw new Error(`sign-in with the reset password failed: HTTP ${withNew.status}`);
+  const withOld = await signIn("SmokeTestP@ss123");
+  if (withOld.ok) throw new Error("the old password still signs in after a reset");
+  console.log("[smoke] password recovery works");
+
   const config = fs.readFileSync(path.join(dataDir, "config.env"), "utf8");
   for (const required of ["BETTER_AUTH_SECRET=", "DATABASE_URL=", "STORAGE_DIR="]) {
     if (!config.includes(required)) throw new Error(`config.env is missing ${required}`);

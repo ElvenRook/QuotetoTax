@@ -228,6 +228,31 @@ export function isAiConfigured(): boolean {
   return false;
 }
 
+/**
+ * Managed desktop install marker (`QTT_INSTALLER=1`, written by the installer
+ * into `config.env`).
+ *
+ * A desktop install runs the whole stack on the user's own machine: there is
+ * no mail server to deliver a verification link to, and the only account is
+ * the person sitting in front of it. Email verification therefore stays off
+ * there (accounts are created verified), while hosted deployments keep the
+ * mandatory verification flow. Resolved at call time so tests can stub it.
+ */
+export function isInstallerManaged(): boolean {
+  const raw = text("QTT_INSTALLER").toLowerCase();
+  return raw === "1" || raw === "true";
+}
+
+/**
+ * Whether sign-up must prove ownership of the email address before the account
+ * can be used. Always true for hosted deployments (they must configure email
+ * before sign-up is offered); false for installer-managed desktop installs,
+ * which have no transport and no second party to verify against.
+ */
+export function emailVerificationRequired(): boolean {
+  return !isInstallerManaged();
+}
+
 export function isEmailConfigured(): boolean {
   if (env.emailProvider === "e2e") {
     // Test-only stub transport — always "configured", never opens a socket.

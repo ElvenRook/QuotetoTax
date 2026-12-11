@@ -18,6 +18,7 @@ const installMod = await load("installer/lib/install.mjs");
 const configMod = await load("installer/lib/config.mjs");
 const manifestMod = await load("installer/lib/runtime-manifest.mjs");
 const migrateMod = await load("installer/app-migrate.mjs");
+const passwordMod = await load("installer/lib/password.mjs");
 const postgresMod = await load("installer/lib/postgres.mjs");
 
 const tempDirs: string[] = [];
@@ -271,6 +272,30 @@ describe("packaging configures", () => {
     const guide = fs.readFileSync(path.join(root, "docs", "installer.md"), "utf8");
     expect(guide).toContain("installer/runtime-manifest.json");
     expect(guide).toContain("config.env");
+  });
+});
+
+describe("local account recovery", () => {
+  it("hashes passwords in the format Better Auth verifies", async () => {
+    const { verifyPassword } = await import("@better-auth/utils/password");
+    const hash = await passwordMod.hashPassword("SecureP@ssw0rd123");
+    // Better Auth's own hash shape: 16-byte hex salt + 64-byte scrypt key.
+    expect(hash).toMatch(/^[0-9a-f]{32}:[0-9a-f]{128}$/);
+    expect(await verifyPassword(hash, "SecureP@ssw0rd123")).toBe(true);
+    expect(await verifyPassword(hash, "SecureP@ssw0rd124")).toBe(false);
+  });
+
+  it("ships and documents the launcher recovery command", () => {
+    const launcher = fs.readFileSync(path.join(root, "installer", "main.mjs"), "utf8");
+    expect(launcher).toContain('command === "reset-password"');
+    expect(launcher).toContain("QTT_RESET_PASSWORD");
+    const stage = fs.readFileSync(path.join(root, "installer", "stage.mjs"), "utf8");
+    expect(stage).toContain("app-reset-password.mjs");
+    const recovery = fs.readFileSync(path.join(root, "installer", "app-reset-password.mjs"), "utf8");
+    expect(recovery).toContain('"providerId"');
+    expect(recovery).toContain('"twoFactor"');
+    const guide = fs.readFileSync(path.join(root, "docs", "installer.md"), "utf8");
+    expect(guide).toContain("reset-password --email");
   });
 });
 

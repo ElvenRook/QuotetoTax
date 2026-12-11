@@ -13,7 +13,13 @@ import { validatePasswordComplexity } from "@/lib/password-policy";
 
 const turnstileEnabled = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
 
-export default function SignUpForm({ emailConfigured }: { emailConfigured: boolean }) {
+export default function SignUpForm({
+  emailConfigured,
+  emailVerificationRequired,
+}: {
+  emailConfigured: boolean;
+  emailVerificationRequired: boolean;
+}) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -24,6 +30,9 @@ export default function SignUpForm({ emailConfigured }: { emailConfigured: boole
   const [widgetKey, setWidgetKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  // Hosted deployments gate sign-up on a working verification transport;
+  // installer-managed desktop installs have no mail server and skip the step.
+  const verificationUnavailable = emailVerificationRequired && !emailConfigured;
 
   function validate(): string | null {
     if (!name.trim()) return "Please enter your name.";
@@ -47,7 +56,7 @@ export default function SignUpForm({ emailConfigured }: { emailConfigured: boole
     // without one the account would be created but permanently unverifiable.
     // Fail loudly here instead of claiming success and showing "check your
     // inbox" when no send ever happened.
-    if (!emailConfigured) {
+    if (verificationUnavailable) {
       setError("Account emails are not configured on this server yet — contact your administrator to enable sign-up.");
       return;
     }
@@ -68,7 +77,13 @@ export default function SignUpForm({ emailConfigured }: { emailConfigured: boole
         setWidgetKey((k) => k + 1);
         return;
       }
-      router.push(`/auth/verify-email?email=${encodeURIComponent(email)}`);
+      // Desktop installs are auto-signed-in and verified, so there is no inbox
+      // to check; the MFA guard sends them to enrolment from /dashboard.
+      if (emailVerificationRequired) {
+        router.push(`/auth/verify-email?email=${encodeURIComponent(email)}`);
+      } else {
+        router.push("/dashboard");
+      }
       router.refresh();
     });
   }
@@ -79,7 +94,7 @@ export default function SignUpForm({ emailConfigured }: { emailConfigured: boole
       title="Create your account"
       subtitle="Set up your account, then add your business details."
     >
-      {!emailConfigured ? (
+      {verificationUnavailable ? (
         <p role="status" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
           Email verification is not configured on this server yet — new accounts can&apos;t be
           verified, so sign-up is disabled. Contact your administrator.

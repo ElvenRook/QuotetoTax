@@ -17,7 +17,7 @@ Free desktop installers are published on the [Releases page](https://github.com/
 | macOS 13+ (Apple Silicon / Intel) | `QuotetoTax-<version>-arm64.dmg` / `-x64.dmg` | Drag to Applications |
 | Portable (either OS) | `...-portable.zip` / `.tar.gz` | Unzip and run, no installer |
 
-The first run opens a local setup page: it downloads a private PostgreSQL 17 once, creates the database, and asks for an optional AI provider key (OpenAI, Anthropic or OpenRouter). No cloud account or external service is needed - the app runs at `http://localhost:3000`.
+The first run opens a local setup page: it downloads a private PostgreSQL 17 once, creates the database, and asks for an optional AI provider key (OpenAI, Anthropic or OpenRouter). No cloud account or external service is needed - the app runs at `http://localhost:3000`, and the first account you create on the sign-up page is ready immediately (no email or SMTP setup).
 
 The installers are currently **unsigned**: Windows SmartScreen may ask you to confirm ("More info → Run anyway") and macOS may require right-click → Open the first time. Every release publishes `SHA256SUMS.txt` so you can verify the download. See [docs/installer.md](docs/installer.md) for the full guide (data locations, backups, troubleshooting and how releases are built).
 

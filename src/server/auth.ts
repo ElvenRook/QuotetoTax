@@ -7,7 +7,7 @@ import { passkey } from "@better-auth/passkey";
 import { createAccessControl } from "better-auth/plugins/access";
 import { nextCookies } from "better-auth/next-js";
 import { db } from "@/server/db";
-import { env, assertEnvOk, devMfaBypassEnabled } from "@/lib/env";
+import { env, assertEnvOk, devMfaBypassEnabled, isInstallerManaged } from "@/lib/env";
 import { sendPasswordResetEmail } from "@/server/email";
 import { log } from "@/lib/log";
 import { networkInterfaces } from "node:os";
@@ -144,6 +144,11 @@ const isHttps = env.appUrl.startsWith("https://");
 // Dev-only convenience: removes the twoFactor plugin (see devMfaBypassEnabled).
 // Computed once at module load like the rest of the auth config.
 const devMfaBypass = devMfaBypassEnabled();
+// Installer-managed desktop installs have no mail server (see
+// isInstallerManaged). Sign-up there is first-run account creation on the
+// user's own machine, so the verification loop is short-circuited instead of
+// leaving the only account permanently unverifiable.
+const installerManaged = isInstallerManaged();
 // Server modules can be evaluated more than once in dev (per-route module
 // graphs), so gate the warning on the process-global to keep the log useful.
 const mfaBypassWarned = globalThis as { __qttDevMfaBypassWarned?: boolean };
@@ -257,11 +262,26 @@ export const auth = betterAuth({
   // buildTrustedOrigins gates both on NODE_ENV so production trusts only the
   // canonical APP_URL.
   trustedOrigins: buildTrustedOrigins(env.appUrl, getDevLanOrigins()),
+  // Desktop installs (QTT_INSTALLER=1) mark the account verified at creation.
+  // There is no transport to deliver the link and no second party to verify
+  // against, so leaving emailVerified=false would make the session guards
+  // (src/server/session.ts) bounce every page to /auth/verify-email forever.
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user) =>
+          installerManaged ? { data: { ...user, emailVerified: true } } : undefined,
+      },
+    },
+  },
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 12,
     maxPasswordLength: 128,
-    requireEmailVerification: true,
+    // Hosted deployments must verify the address before the account works.
+    // Desktop installs cannot send the link (no SMTP/Resend configured and no
+    // third party to verify against), so they create accounts already usable.
+    requireEmailVerification: !installerManaged,
     autoSignIn: true,
     sendResetPassword: async ({ user, token }) => {
       try {

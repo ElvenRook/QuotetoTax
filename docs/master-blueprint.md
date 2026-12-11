@@ -1394,7 +1394,7 @@ A malicious user must never be able to change an ID in a request and retrieve an
 Authentication should support:
 
 * Secure registration  
-* Email verification  
+* Email verification - required for hosted deployments: sign-up stays blocked until an SMTP or Resend transport is configured. Installer-managed desktop installs (`QTT_INSTALLER=1`) have no mail server, so their first account is created already verified and signed in, then mandatory MFA enrolment follows; local recovery is `launcher/main.mjs reset-password`  
 * Secure login  
 * Password reset  
 * Session management  

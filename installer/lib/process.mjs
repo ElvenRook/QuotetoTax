@@ -11,8 +11,9 @@ export function run(command, args, options = {}) {
       windowsHide: true,
       // Daemonising tools (pg_ctl) can leave a grandchild holding inherited
       // pipes, so callers may pass file descriptors instead of "pipe".
-      stdio: options.stdio ?? ["ignore", "pipe", "pipe"],
+      stdio: options.stdio ?? [options.input !== undefined ? "pipe" : "ignore", "pipe", "pipe"],
     });
+    if (options.input !== undefined) child.stdin?.end(String(options.input));
     let stdout = "";
     let stderr = "";
     child.stdout?.on("data", (chunk) => {

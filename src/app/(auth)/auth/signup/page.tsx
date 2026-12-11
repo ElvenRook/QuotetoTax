@@ -1,6 +1,11 @@
 import SignUpForm from "@/components/auth/SignUpForm";
-import { isEmailConfigured } from "@/lib/env";
+import { emailVerificationRequired, isEmailConfigured } from "@/lib/env";
 
 export default function SignUpPage() {
-  return <SignUpForm emailConfigured={isEmailConfigured()} />;
+  return (
+    <SignUpForm
+      emailVerificationRequired={emailVerificationRequired()}
+      emailConfigured={isEmailConfigured()}
+    />
+  );
 }

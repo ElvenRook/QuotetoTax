@@ -22,6 +22,7 @@ import {
 import { loadManifest, targetFor } from "./lib/runtime-manifest.mjs";
 import { readEnvFile } from "./lib/config.mjs";
 import {
+  appEnvFromConfig,
   ensureManagedDatabaseRunning,
   installManagedDatabase,
   loadOrCreateSecrets,
@@ -31,6 +32,7 @@ import {
   validateSetupInput,
 } from "./lib/install.mjs";
 import { clusterStatus, stopCluster } from "./lib/postgres.mjs";
+import { run } from "./lib/process.mjs";
 import { createSetupServer } from "./setup/server.mjs";
 
 const argv = process.argv.slice(2);
@@ -188,6 +190,103 @@ async function runStop() {
   say(stopped ? "App stopped." : "App was not running.");
 }
 
+/**
+ * Read one line from the terminal without echoing it.
+ *
+ * `--password-stdin` exists for scripts; interactive use never puts the
+ * password in argv (visible in the process list) or shell history.
+ */
+function promptHidden(label) {
+  if (!process.stdin.isTTY) {
+    throw new Error("Run this in a terminal, or pipe the password with --password-stdin.");
+  }
+  process.stderr.write(label);
+  process.stdin.setRawMode(true);
+  process.stdin.resume();
+  return new Promise((resolve) => {
+    let value = "";
+    const finish = (result) => {
+      process.stdin.setRawMode(false);
+      process.stdin.pause();
+      process.stdin.off("data", onData);
+      process.stderr.write("\n");
+      resolve(result);
+    };
+    const onData = (chunk) => {
+      for (const char of chunk.toString("utf8")) {
+        if (char === "\r" || char === "\n") return finish(value);
+        if (char === "\u0003") {
+          // Ctrl+C
+          process.stdin.setRawMode(false);
+          process.stderr.write("\n");
+          process.exit(130);
+        }
+        if (char === "\u007f" || char === "\b") {
+          value = value.slice(0, -1);
+          continue;
+        }
+        value += char;
+      }
+    };
+    process.stdin.on("data", onData);
+  });
+}
+
+function readStdin() {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    process.stdin.on("data", (chunk) => chunks.push(chunk));
+    process.stdin.on("end", () => resolve(Buffer.concat(chunks).toString("utf8").replace(/\r?\n$/, "")));
+    process.stdin.on("error", reject);
+  });
+}
+
+async function runResetPassword() {
+  const config = readConfigOrNull();
+  if (!config) {
+    throw new Error("QuotetoTax is not set up yet - run `start` first.");
+  }
+  const email = option("email");
+  if (!email) {
+    throw new Error("Pass the account email: reset-password --email you@example.com");
+  }
+
+  const fromStdin = hasFlag("password-stdin");
+  const password = fromStdin ? await readStdin() : await promptHidden("New password: ");
+  if (password.length < 12) throw new Error("The new password must be at least 12 characters.");
+  if (!fromStdin) {
+    const confirm = await promptHidden("Confirm new password: ");
+    if (confirm !== password) throw new Error("The passwords did not match.");
+  }
+
+  requireApp();
+  const manifest = loadBundleManifest();
+  const target = targetFor();
+  await ensureManagedDatabaseRunning({
+    manifest,
+    target,
+    paths,
+    config,
+    onLog: (line) => say(line),
+  });
+  const script = path.join(paths.appDir, "installer-reset-password.mjs");
+  if (!fs.existsSync(script)) {
+    throw new Error(`The recovery script is missing from ${paths.appDir}. Reinstall QuotetoTax.`);
+  }
+  await run(process.execPath, [script], {
+    cwd: paths.appDir,
+    env: {
+      ...appEnvFromConfig(config, paths),
+      QTT_RESET_EMAIL: email,
+      QTT_RESET_PASSWORD: password,
+      QTT_RESET_MFA: hasFlag("reset-mfa") ? "1" : "",
+    },
+    onStdout: (line) => line.trim() && say(line.trim()),
+    onStderr: (line) => line.trim() && say(line.trim()),
+  });
+  say("Password reset. Sign in with the new password (MFA still applies unless --reset-mfa was used).");
+}
+
 async function runStatus() {
   const config = readConfigOrNull();
   let app = { running: false, health: null };
@@ -226,6 +325,8 @@ async function main() {
         "        [--ai-provider none|openai|anthropic|openrouter --ai-key KEY --ai-model MODEL]",
         "  node launcher/main.mjs stop       stop the app + managed PostgreSQL",
         "  node launcher/main.mjs status     print JSON health",
+        "  node launcher/main.mjs reset-password --email you@example.com",
+        "        [--password-stdin] [--reset-mfa]   recover a local account (no email needed)",
         "",
         "Common flags: --data-dir DIR, --no-open",
       ].join("\n"),
@@ -243,6 +344,10 @@ async function main() {
   }
   if (command === "status") {
     await runStatus();
+    return;
+  }
+  if (command === "reset-password") {
+    await runResetPassword();
     return;
   }
   if (command !== "start") {
