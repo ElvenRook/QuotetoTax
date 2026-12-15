@@ -44,6 +44,10 @@ describe("buildInvoicePaymentBlock", () => {
     expect(block.textBlock).toContain("£1,234.56");
     expect(block.htmlBlock).toContain("x=1&amp;y=2");
     expect(block.htmlBlock).not.toContain('x=1&y=2"');
+    // Separated from the previous sentence by a blank line.
+    expect(block.textBlock.startsWith("\n\nPay invoice INV-00001 online:")).toBe(true);
+    // The URL is also visible as plain text, not only behind the link text.
+    expect(block.htmlBlock).toContain(`>${URL.replace(/&/g, "&amp;")}</p>`);
   });
 
   it("escapes invoice numbers and business names in the HTML", async () => {

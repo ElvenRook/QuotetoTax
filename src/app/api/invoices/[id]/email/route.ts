@@ -38,7 +38,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       message: parsed.data.message ?? undefined,
       isChaser: parsed.data.isChaser,
     };
-    const { record } = await sendInvoiceEmail(session.user.id, businessId, id, opts);
+    const { record, payment } = await sendInvoiceEmail(session.user.id, businessId, id, opts);
 
     await writeAudit({
       action: "invoice.email.sent",
@@ -49,7 +49,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       ip: getClientIp(req),
     });
 
-    return jsonOk({ emailRecord: record });
+    return jsonOk({ emailRecord: record, payment });
   } catch (e) {
     return handleApiError(e);
   }

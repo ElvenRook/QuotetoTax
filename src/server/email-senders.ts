@@ -19,6 +19,7 @@ import {
   emailBreaker,
   emailFailureMessage,
   emailRetryable,
+  smtpFailureMessage,
 } from "@/server/email-transport";
 import { appendSentCopy } from "@/server/email-imap";
 import {
@@ -26,10 +27,10 @@ import {
   markBusinessEmailError,
   markBusinessEmailVerified,
 } from "@/server/email-config";
-import { fillTemplate, stripHtml } from "@/lib/email-templates";
+import { fillTemplate, resolveDocumentEmailCopy, stripHtml } from "@/lib/email-templates";
 import { getBankTransferDetails } from "@/server/bank-details";
 import { buildInvoicePaymentBlock } from "@/server/email-qr";
-import { isHttpUrl } from "@/lib/url";
+import { isHttpUrl, isPubliclyReachableUrl } from "@/lib/url";
 import { createShareLink, getOrCreateInvoiceShareLink } from "./shares-core";
 
 // ----------------------------------------------------------------------------
@@ -248,7 +249,12 @@ export async function sendTestEmail(
       error: e instanceof Error ? e.message : String(e),
       code: (e as { code?: string })?.code,
     });
-    throw e;
+    // Surface the real rejection (bad App Password, unknown host, timeout…)
+    // instead of the generic 500 handleApiError gives a raw transport error,
+    // and record it so Settings → Email shows "Last problem".
+    const message = send.name === "smtp" ? smtpFailureMessage(e) : emailFailureMessage(e);
+    if (handle.source === "business") await markBusinessEmailError(businessId, message);
+    throw new ApiError(message, 502);
   }
 }
 
@@ -584,14 +590,24 @@ export async function sendInvoiceEmail(
   };
   const isCreditNote = invoice.type === "CREDIT_NOTE";
   const docLabel = isCreditNote ? "credit note" : "invoice";
-  const subject = stripHtml(fillTemplate(opts.subject?.trim() || `${docLabel.charAt(0).toUpperCase() + docLabel.slice(1)} ${invoice.invoiceNumber}`, vars));
-  const message = fillTemplate(
-    opts.message?.trim() || `Dear {CLIENT_NAME},\n\nPlease find attached our ${docLabel} {INVOICE_NUMBER} for {AMOUNT}${dueDateFormatted ? `, due on {DUE_DATE}` : ""}.${bankDetails}\n\nKind regards,\n{BUSINESS_NAME}`,
+  const defaultSubject = `${docLabel.charAt(0).toUpperCase() + docLabel.slice(1)} ${invoice.invoiceNumber}`;
+  // Guard against a quotation template leaking into an invoice email (the
+  // panel used to fill business quotation defaults here, sending "Your
+  // quotation {QUOTE_NUMBER}" with a literal {SIGN_URL}).
+  const defaultMessage = `Dear {CLIENT_NAME},\n\nPlease find attached our ${docLabel} {INVOICE_NUMBER} for {AMOUNT}${dueDateFormatted ? `, due on {DUE_DATE}` : ""}.${bankDetails}\n\nKind regards,\n{BUSINESS_NAME}`;
+  const { subject, message } = resolveDocumentEmailCopy({
+    subject: opts.subject,
+    message: opts.message,
+    defaultSubject,
+    defaultMessage,
     vars,
-  );
+  });
 
   const pdf = await renderInvoicePdf(ownerId, businessId, invoiceId);
   const attachments: EmailAttachment[] = [{ filename: `${invoice.invoiceNumber}.pdf`, content: pdf }];
+
+  type PaymentInfo = { included: boolean; reason: "not-public" | "error" | null; message: string | null };
+  let payment: PaymentInfo = { included: false, reason: null, message: null };
 
   let text = `${message}${paymentLinkText}`;
   let html: string | undefined;
@@ -600,35 +616,63 @@ export async function sendInvoiceEmail(
     try {
       const share = await getOrCreateInvoiceShareLink(businessId, invoice.id);
       const payUrl = `${share.url}#pay`;
-      try {
-        const block = await buildInvoicePaymentBlock({
-          payUrl,
-          invoiceNumber: invoice.invoiceNumber,
-          amountPence: invoice.outstandingPence,
-          businessName: business.name,
-        });
-        text = `${base}${block.textBlock}`;
-        html = `${textToHtml(text)}${block.htmlBlock}`;
-        attachments.push(block.attachment);
-      } catch (qrError) {
-        // A QR failure must never block the invoice email — fall back to a
-        // plain link that every client can still use.
-        log("warn", "invoice_email.payment_qr_failed", {
+      if (!isPubliclyReachableUrl(payUrl)) {
+        // A localhost/LAN link or QR is unusable on the recipient's phone —
+        // send the invoice without it and tell the sender why.
+        log("warn", "invoice_email.payment_link_not_public", {
           invoiceId: invoice.id,
-          error: qrError instanceof Error ? qrError.message : String(qrError),
+          appUrl: env.appUrl,
         });
-        text = `${base}\n\nPay invoice ${invoice.invoiceNumber} online: ${payUrl}`;
-        html = textToHtml(text);
+        payment = {
+          included: false,
+          reason: "not-public",
+          message: `The email was sent without a payment link or QR code because this app's public address (${env.appUrl}) isn't reachable from the internet. Set APP_URL to your public https address to include them.`,
+        };
+        if (html === undefined) html = textToHtml(base);
+      } else {
+        try {
+          const block = await buildInvoicePaymentBlock({
+            payUrl,
+            invoiceNumber: invoice.invoiceNumber,
+            amountPence: invoice.outstandingPence,
+            businessName: business.name,
+          });
+          text = `${base}${block.textBlock}`;
+          // Render the HTML from `base` only once — the card repeats the link,
+          // so feeding it `text` would show the payment block twice.
+          html = `${textToHtml(base)}${block.htmlBlock}`;
+          attachments.push(block.attachment);
+          payment = { included: true, reason: null, message: null };
+        } catch (qrError) {
+          // A QR failure must never block the invoice email — fall back to a
+          // plain link that every client can still use.
+          log("warn", "invoice_email.payment_qr_failed", {
+            invoiceId: invoice.id,
+            error: qrError instanceof Error ? qrError.message : String(qrError),
+          });
+          text = `${base}\n\nPay invoice ${invoice.invoiceNumber} online: ${payUrl}`;
+          html = textToHtml(text);
+          payment = {
+            included: true,
+            reason: null,
+            message: "The QR code couldn't be generated, so the email carries a plain payment link instead.",
+          };
+        }
       }
     } catch (shareError) {
       log("warn", "invoice_email.payment_link_failed", {
         invoiceId: invoice.id,
         error: shareError instanceof Error ? shareError.message : String(shareError),
       });
+      payment = {
+        included: false,
+        reason: "error",
+        message: "The payment link could not be generated, so the email was sent without a payment link or QR code.",
+      };
     }
   }
 
-  return sendAndRecord({
+  const result = await sendAndRecord({
     businessId,
     invoiceId: invoice.id,
     to,
@@ -639,6 +683,7 @@ export async function sendInvoiceEmail(
     throwOnFailure: true,
     logLabel: "invoice email",
   });
+  return { ...result, payment };
 }
 
 // ---------------------------------------------------------------------------

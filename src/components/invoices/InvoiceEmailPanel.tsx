@@ -9,6 +9,7 @@ import { Input, Textarea } from "@/components/ui/inputs";
 import { clientApi, errorMessage } from "@/lib/client-api";
 import { useEmailDefaults } from "@/components/quote/useEmailDefaults";
 import { toE164 } from "@/lib/phone";
+import { formatPenceAsGBP } from "@/lib/money";
 import type { InvoiceDto } from "@/server/invoices";
 import { shareText } from "@/lib/email-templates";
 
@@ -33,14 +34,22 @@ export function InvoiceEmailPanel({
   const [sent, setSent] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [sendingSms, setSendingSms] = useState(false);
-  const { applyDefaults, markSubjectTouched, markMessageTouched } = useEmailDefaults();
+  const [paymentNote, setPaymentNote] = useState<string | null>(null);
+  const { applyDefaults, markSubjectTouched, markMessageTouched } = useEmailDefaults({ kind: "invoice" });
 
   // Fill from business settings, but never clobber an AI-drafted chaser or
   // anything the user has typed. Chasers keep their reminder-flavoured defaults.
   useEffect(() => {
     if (isChaser || chaserSuggestion) return;
     applyDefaults(
-      { INVOICE_NUMBER: invoice.invoiceNumber, CLIENT_NAME: invoice.client?.companyName || invoice.client?.name || "there" },
+      {
+        INVOICE_NUMBER: invoice.invoiceNumber,
+        CLIENT_NAME: invoice.client?.companyName || invoice.client?.name || "there",
+        AMOUNT: formatPenceAsGBP(invoice.outstandingPence ?? 0),
+        DUE_DATE: invoice.dueAt
+          ? new Date(invoice.dueAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
+          : "",
+      },
       setSubject,
       setMessage,
     );
@@ -50,13 +59,18 @@ export function InvoiceEmailPanel({
     setSending(true);
     setError(null);
     setSent(null);
+    setPaymentNote(null);
     try {
-      const data = await clientApi<{ emailRecord: { status: string; id: string } }>(`/api/invoices/${invoice.id}/email`, {
+      const data = await clientApi<{
+        emailRecord: { status: string; id: string };
+        payment?: { included: boolean; message?: string | null };
+      }>(`/api/invoices/${invoice.id}/email`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ to: to || null, subject: subject || null, message: message || null, isChaser: isChaser || false }),
       });
       setSent(data.emailRecord?.status ?? "SENT");
+      setPaymentNote(data.payment && !data.payment.included ? (data.payment.message ?? null) : null);
     } catch (e) {
       setError(errorMessage(e, "Could not send the email"));
     } finally {
@@ -194,6 +208,11 @@ export function InvoiceEmailPanel({
       {sent ? (
         <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-xs text-green-700">
           Email sent — status: {sent}.
+        </p>
+      ) : null}
+      {paymentNote ? (
+        <p role="status" className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          {paymentNote}
         </p>
       ) : null}
 

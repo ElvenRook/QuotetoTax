@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clientApi } from "@/lib/client-api";
-import { fillTemplate } from "@/lib/email-templates";
+import { fillTemplate, looksLikeQuotationTemplate } from "@/lib/email-templates";
 
 interface EmailDefaults {
   subject: string | null;
@@ -16,7 +16,8 @@ interface EmailDefaults {
  * message fields — but never clobbers text the user (or the AI) has already
  * put there.
  */
-export function useEmailDefaults() {
+export function useEmailDefaults(options: { kind?: "quotation" | "invoice" } = {}) {
+  const kind = options.kind ?? "quotation";
   const [defaults, setDefaults] = useState<EmailDefaults | null>(null);
   const subjectTouched = useRef(false);
   const messageTouched = useRef(false);
@@ -45,10 +46,20 @@ export function useEmailDefaults() {
       if (!defaults) return;
       const allVars = { ...vars };
       if (defaults.businessName) allVars.BUSINESS_NAME = defaults.businessName;
-      if (!subjectTouched.current && defaults.subject) setSubject(fillTemplate(defaults.subject, allVars));
-      if (!messageTouched.current && defaults.message) setMessage(fillTemplate(defaults.message, allVars));
+      // The stored defaults are quotation templates. Applying them to an
+      // invoice email sent out "Your quotation {QUOTE_NUMBER}" with a literal
+      // {SIGN_URL} instead of invoice details — skip them for invoices and let
+      // the server build the proper invoice body.
+      const skipForInvoice = (template: string | null) =>
+        kind === "invoice" && !!template && looksLikeQuotationTemplate(template);
+      if (!subjectTouched.current && defaults.subject && !skipForInvoice(defaults.subject)) {
+        setSubject(fillTemplate(defaults.subject, allVars));
+      }
+      if (!messageTouched.current && defaults.message && !skipForInvoice(defaults.message)) {
+        setMessage(fillTemplate(defaults.message, allVars));
+      }
     },
-    [defaults],
+    [defaults, kind],
   );
 
   return {

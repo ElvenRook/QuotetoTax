@@ -64,15 +64,15 @@ export async function buildInvoicePaymentBlock(
       ? formatPenceAsGBP(amountPence)
       : null;
 
-  const textBlock = [
-    "",
-    "",
+  // Keep the blank-line separator: filtering empty strings out of the array
+  // used to glue this block onto the end of the previous sentence
+  // ("…where available.Pay invoice INV-…").
+  const textLines = [
     `Pay invoice ${invoiceNumber} online: ${payUrl}`,
     "Scan the QR code in this email to pay on your phone.",
     amountLabel ? `Amount due when this email was sent: ${amountLabel}.` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  ].filter(Boolean);
+  const textBlock = `\n\n${textLines.join("\n")}`;
 
   const htmlBlock = `
 <div style="margin:24px 0 0;padding:16px;border:1px solid #e5e7eb;border-radius:12px;text-align:center;">
@@ -80,6 +80,7 @@ export async function buildInvoicePaymentBlock(
   <p style="margin:0 0 12px;font-size:13px;color:#4b5563;">Scan the QR code with your phone, or use the link below.</p>
   <img src="cid:${PAYMENT_QR_CID}" width="180" height="180" alt="QR code to pay invoice ${safeNumber}" style="display:block;margin:0 auto;border:0;" />
   <p style="margin:12px 0 0;font-size:14px;"><a href="${safeUrl}" style="color:#047857;font-weight:600;">Pay online / view payment details</a></p>
+  <p style="margin:6px 0 0;font-size:12px;color:#6b7280;word-break:break-all;">${safeUrl}</p>
   <p style="margin:6px 0 0;font-size:12px;color:#6b7280;">${amountLabel ? `Amount due when this email was sent: ${escapeHtml(amountLabel)}.` : `From ${safeBusiness}.`}</p>
 </div>`.trim();
 
