@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ShieldEllipsis, Sparkles, CalendarDays, Bell, Users, Clock, CreditCard, Monitor, Plug, ChevronDown, ImagePlus, ClipboardList, KeyRound } from "lucide-react";
+import { Building2, SlidersHorizontal, FileText, Landmark, Check, ShieldCheck, ShieldEllipsis, Sparkles, CalendarDays, Bell, Users, Clock, CreditCard, Monitor, Plug, ChevronDown, ImagePlus, ClipboardList, KeyRound, Mail } from "lucide-react";
 import { Card, Spinner } from "@/components/ui/display";
 import { COPYRIGHT_NOTICE } from "@/lib/copyright";
 import { APP_VERSION } from "@/lib/version";
@@ -372,6 +372,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
           <div className="mt-4 space-y-1 border-t border-slate-100 pt-4 dark:border-zinc-800">
             <p className="px-1 text-xs font-medium uppercase tracking-wider text-text-muted">Account & access</p>
             {([
+              ["/settings/email", "Email", Mail],
               ["/settings/security", "Account security", ShieldCheck],
               ["/settings/sessions", "Sessions", Monitor],
               ["/settings/team", "Team", Users],
@@ -427,6 +428,7 @@ export function Settings({ canManageAppBranding = false }: { canManageAppBrandin
           <div className="mt-3 border-t border-slate-100 pt-3 dark:border-zinc-800">
             <p className="px-3 pb-1 text-xs font-medium uppercase tracking-wider text-text-muted">Account & access</p>
             {([
+              ["/settings/email", "Email", Mail],
               ["/settings/security", "Account security", ShieldCheck],
               ["/settings/sessions", "Sessions", Monitor],
               ["/settings/team", "Team", Users],

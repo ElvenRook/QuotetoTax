@@ -4,6 +4,7 @@ import { ApiError } from "@/server/errors";
 vi.mock("@/lib/env", () => ({
   env: { webhookSecret: "wh-secret", appUrl: "http://localhost:3000" },
   isEmailConfigured: () => false,
+  isInstallerManaged: () => false,
   assertEnvOk: () => {},
 }));
 
@@ -16,6 +17,11 @@ vi.mock("@/server/db", () => ({
     },
     attachment: {
       findMany: vi.fn().mockResolvedValue([]),
+    },
+    // No stored per-business account in these unit tests: the senders fall
+    // back to the (unconfigured) instance transport.
+    businessEmailConfig: {
+      findUnique: vi.fn().mockResolvedValue(null),
     },
   },
 }));

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireOrg } from "@/server/org";
 import { authorizeOrg } from "@/server/authorize-org";
 import { sendTestEmail } from "@/server/email";
+import { markBusinessEmailVerified } from "@/server/email-config";
 import { handleApiError, jsonOk, readJson, jsonError, getClientIp } from "@/server/api-utils";
 import { rateLimitHeaders } from "@/server/rate-limit";
 import { writeAudit } from "@/server/audit";
@@ -11,7 +12,8 @@ const testEmailSchema = z.object({
   to: z.string().email("Enter a valid email address"),
 });
 
-// POST /api/settings/test-email — send a test email through the configured provider
+// POST /api/settings/test-email — send a test email through this business's
+// configured provider (or the instance fallback).
 export async function POST(req: NextRequest) {
   try {
     const orgCtx = await requireOrg();
@@ -26,18 +28,19 @@ export async function POST(req: NextRequest) {
       return jsonError("Please check the recipient address", 400, parsed.error.flatten().fieldErrors);
     }
 
-    await sendTestEmail(parsed.data.to);
+    const result = await sendTestEmail(businessId, parsed.data.to);
+    if (result.source === "business") await markBusinessEmailVerified(businessId);
 
     await writeAudit({
       action: "settings.test_email.sent",
       userId: session.user.id,
       businessId,
-      metadata: { to: parsed.data.to },
+      metadata: { to: parsed.data.to, source: result.source },
       ip: getClientIp(req),
     });
 
-    return jsonOk({ sent: true });
+    return jsonOk({ sent: true, provider: result.provider, source: result.source });
   } catch (e) {
-    return handleApiError(e);
+    return handleApiError(e, { url: "/api/settings/test-email", method: "POST" });
   }
 }

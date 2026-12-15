@@ -64,20 +64,28 @@ and stops the app; it asks before deleting the data directory (default: keep).
 
 ### Accounts and email
 
-A desktop install runs entirely on your machine, so it has no email transport
-by design. The installer writes `QTT_INSTALLER=1`, and the app treats that as a
-local deployment: accounts created on the sign-up page are marked verified
-immediately and signed in (the mandatory MFA enrolment still applies), and
-sign-up is always available because there is no inbox to verify against.
+A desktop install runs entirely on your machine. The installer writes
+`QTT_INSTALLER=1`, and the app treats that as a local deployment: accounts
+created on the sign-up page are marked verified immediately and signed in (the
+mandatory MFA enrolment still applies), and sign-up is always available because
+there is no inbox to verify against.
+
+Document email (quotations, invoices, reminders) is configured in the app at
+**Settings → Email**: choose Gmail, Outlook or Custom, enter the business email
+address and password (an app password for Gmail), and save. It works
+immediately - there is nothing to add to `config.env` and no restart. A LAN mail
+relay is allowed on a desktop install; standard ports only (25, 143, 465, 587,
+993, 2525).
 
 This is different from a hosted deployment, which must have SMTP (`EMAIL_*`) or
 `RESEND_API_KEY` + `EMAIL_FROM` configured before sign-up is offered -
-`requireEmailVerification` stays on there. Adding those values to `config.env`
-on a desktop install does not turn verification back on, but it does enable
-password-reset links, notification email and team invitations.
+`requireEmailVerification` stays on there. The instance-level `EMAIL_*` values
+remain the fallback for business email and are still what account mail (password
+reset, email verification) uses.
 
 There is no mail server to send a reset link from, so a forgotten password is
-recovered locally from the launcher (see Troubleshooting).
+recovered locally from the launcher (see Troubleshooting); the Forgot password
+page shows the exact command.
 
 ### Upgrading
 

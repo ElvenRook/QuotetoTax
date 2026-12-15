@@ -1,10 +1,16 @@
 import "server-only";
 
 import nodemailer, { type Transporter } from "nodemailer";
-import { env, isEmailConfigured } from "@/lib/env";
+import { env, isEmailConfigured, isInstallerManaged } from "@/lib/env";
 import { escapeHtml } from "@/lib/email-templates";
 import { CircuitBreaker, CircuitOpenError } from "@/lib/circuit-breaker";
 import { COPYRIGHT_NOTICE } from "@/lib/copyright";
+import {
+  getBusinessEmailConfig,
+  getBusinessEmailConfigSafe,
+  type ResolvedBusinessEmailConfig,
+} from "@/server/email-config";
+import { resolveMailHost } from "@/server/network-guard";
 
 // ----------------------------------------------------------------------------
 // Transport abstraction — SMTP (any provider) or HTTP API (Resend)
@@ -61,17 +67,24 @@ export function appendCopyrightFooter(text: string): string {
   return `${text.replace(/\s+$/, "")}\n\n—\n${COPYRIGHT_NOTICE}`;
 }
 
+/** The text/HTML pair every transport sends, with the copyright footer applied.
+ *  Exported so the IMAP Sent-copy path stores byte-identical content. */
+export function withCopyrightFooterPayload(message: EmailMessage): { text: string; html?: string } {
+  const text = appendCopyrightFooter(message.text);
+  // Only custom HTML needs an explicit footer — when it is absent the
+  // transports derive HTML from `text`, which already includes it.
+  const html = message.html
+    ? `${message.html}\n<p style="margin:24px 0 0;color:#6b7280;font-size:12px;line-height:1.5;">—<br>${escapeHtml(COPYRIGHT_NOTICE)}</p>`
+    : undefined;
+  return { text, html };
+}
+
 /** Wraps a transport so every message it sends carries the footer. */
 function withCopyrightFooter(transport: EmailTransport): EmailTransport {
   return {
     name: transport.name,
     send: (message) => {
-      const text = appendCopyrightFooter(message.text);
-      // Only custom HTML needs an explicit footer — when it is absent the
-      // transports derive HTML from `text`, which already includes it.
-      const html = message.html
-        ? `${message.html}\n<p style="margin:24px 0 0;color:#6b7280;font-size:12px;line-height:1.5;">—<br>${escapeHtml(COPYRIGHT_NOTICE)}</p>`
-        : undefined;
+      const { text, html } = withCopyrightFooterPayload(message);
       return transport.send({ ...message, text, html });
     },
   };
@@ -89,13 +102,42 @@ export function getTransport(): EmailTransport | null {
  *  Zoho, generic). Requires EMAIL_USER / EMAIL_PASS. */
 function smtpTransport(): EmailTransport | null {
   if (!env.emailUser || !env.emailPass) return null;
-  const useSecure = env.emailPort === 465;
-  const nodemailerTransport: Transporter = nodemailer.createTransport({
+  return createSmtpTransport({
     host: env.emailHost,
     port: env.emailPort,
+    secure: env.emailPort === 465,
+    user: env.emailUser,
+    pass: env.emailPass,
+    from: env.emailFrom || env.emailUser,
+  });
+}
+
+interface SmtpSettings {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  pass: string;
+  from: string;
+  replyTo?: string | null;
+  /** Env-only escape hatch (SMTP_INSECURE_TLS). Business configs always validate. */
+  rejectUnauthorized?: boolean;
+  /**
+   * Host name certificates are issued for, when `host` is a pre-resolved IP.
+   * Business SMTP resolves DNS once (SSRF guard) and connects to the address,
+   * so SNI/certificate validation must still use the provider's host name.
+   */
+  servername?: string;
+}
+
+function createSmtpTransport(settings: SmtpSettings): EmailTransport {
+  const useSecure = settings.secure || settings.port === 465;
+  const nodemailerTransport: Transporter = nodemailer.createTransport({
+    host: settings.host,
+    port: settings.port,
     secure: useSecure,
     requireTLS: !useSecure, // enforce STARTTLS on port 587
-    auth: { user: env.emailUser, pass: env.emailPass },
+    auth: { user: settings.user, pass: settings.pass },
     connectionTimeout: 30_000,
     greetingTimeout: 15_000,
     socketTimeout: 30_000,
@@ -106,7 +148,8 @@ function smtpTransport(): EmailTransport | null {
       // Certificate validation stays ON unless explicitly disabled (audit
       // S-05). Set SMTP_INSECURE_TLS=true only for dev/self-hosted relays
       // with invalid certs — never for production SMTP.
-      rejectUnauthorized: env.smtpInsecureTls,
+      rejectUnauthorized: settings.rejectUnauthorized ?? true,
+      ...(settings.servername ? { servername: settings.servername } : {}),
     },
   });
   return {
@@ -114,7 +157,8 @@ function smtpTransport(): EmailTransport | null {
     async send(message) {
       try {
         const sent = await nodemailerTransport.sendMail({
-          from: env.emailFrom || env.emailUser,
+          from: settings.from,
+          replyTo: settings.replyTo ?? undefined,
           to: message.to,
           subject: message.subject,
           text: message.text,
@@ -289,5 +333,158 @@ export function emailStatus(): { configured: boolean; provider: string; host: st
     provider: env.emailProvider,
     host: env.emailProvider === "resend" ? "api.resend.com" : env.emailProvider === "e2e" ? "e2e-stub" : env.emailHost,
     from: env.emailFrom || "",
+  };
+}
+
+// ----------------------------------------------------------------------------
+// Per-business transport (Settings → Email), with env fallback
+// ----------------------------------------------------------------------------
+
+export interface BusinessTransportHandle {
+  transport: EmailTransport;
+  config: ResolvedBusinessEmailConfig | null;
+  source: "business" | "environment";
+}
+
+const businessTransportCache = new Map<string, { key: string; transport: EmailTransport }>();
+const BUSINESS_TRANSPORT_CACHE_MAX = 200;
+
+/** One-off SMTP credential check for the settings page (no pool, no send). */
+export async function verifySmtpConnection(settings: {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  pass: string;
+}): Promise<void> {
+  const resolved = await resolveMailHost(settings.host, { allowPrivate: isInstallerManaged() });
+  const useSecure = settings.secure || settings.port === 465;
+  const transporter = nodemailer.createTransport({
+    host: resolved.address,
+    port: settings.port,
+    secure: useSecure,
+    requireTLS: !useSecure,
+    auth: { user: settings.user, pass: settings.pass },
+    connectionTimeout: 15_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
+    tls: { rejectUnauthorized: true, servername: resolved.host },
+  });
+  try {
+    await transporter.verify();
+  } finally {
+    transporter.close();
+  }
+}
+
+/** Human-readable SMTP failure for the settings UI (no credentials echoed). */
+export function smtpFailureMessage(error: unknown): string {
+  const err = error as { code?: string; responseCode?: number; response?: string; message?: string };
+  if (err?.responseCode === 535 || err?.code === "EAUTH") {
+    return "The mail server rejected the username or password.";
+  }
+  if (err?.code === "ENOTFOUND" || err?.code === "EDNS") {
+    return "The mail server host name could not be found.";
+  }
+  if (err?.code === "ECONNREFUSED") {
+    return "The mail server refused the connection. Check the host and port.";
+  }
+  if (err?.code === "ETIMEDOUT" || err?.code === "ESOCKET" || err?.code === "ECONNECTION") {
+    return "The connection to the mail server timed out. Check the host and port.";
+  }
+  return String(err?.response || err?.message || "Could not connect to the mail server.").slice(0, 300);
+}
+
+
+function formatFrom(name: string | null, email: string): string {
+  return name ? `${name} <${email}>` : email;
+}
+
+/** SMTP transport built from a stored business config. Passwords are already
+ *  decrypted by `getBusinessEmailConfig`. The host is resolved here (SSRF
+ *  guard) and certificate validation still uses the provider's host name. */
+export async function businessSmtpTransport(
+  config: ResolvedBusinessEmailConfig,
+): Promise<EmailTransport | null> {
+  if (!config.smtpPass) return null;
+  const resolved = await resolveMailHost(config.smtpHost, { allowPrivate: isInstallerManaged() });
+  return withCopyrightFooter(
+    createSmtpTransport({
+      host: resolved.address,
+      port: config.smtpPort,
+      secure: config.smtpSecure,
+      user: config.smtpUser,
+      pass: config.smtpPass,
+      from: formatFrom(config.fromName, config.fromEmail),
+      replyTo: config.replyTo,
+      rejectUnauthorized: true,
+      servername: resolved.host,
+    }),
+  );
+}
+
+/**
+ * The transport a business's document mail should use. A stored, enabled
+ * config wins; otherwise the instance-wide EMAIL_* transport is used (hosted
+ * deployments, and desktop installs configured through config.env).
+ */
+export async function getTransportForBusiness(
+  businessId: string,
+): Promise<BusinessTransportHandle | null> {
+  const config = await getBusinessEmailConfig(businessId);
+  if (config && config.enabled) {
+    const key = `${config.id}:${config.updatedAt.getTime()}`;
+    const cached = businessTransportCache.get(businessId);
+    if (cached?.key === key) return { transport: cached.transport, config, source: "business" };
+    const transport = await businessSmtpTransport(config);
+    if (!transport) return null;
+    if (businessTransportCache.size >= BUSINESS_TRANSPORT_CACHE_MAX) businessTransportCache.clear();
+    businessTransportCache.set(businessId, { key, transport });
+    return { transport, config, source: "business" };
+  }
+  const transport = getTransport();
+  return transport ? { transport, config: null, source: "environment" } : null;
+}
+
+export interface BusinessEmailStatus {
+  configured: boolean;
+  source: "business" | "environment" | "none";
+  provider: string;
+  host: string;
+  from: string;
+  fromName: string;
+  imap: boolean;
+  lastVerifiedAt: string | null;
+  lastError: string | null;
+}
+
+/** Status shown in Settings → Email, including an unreadable stored config. */
+export async function emailStatusForBusiness(businessId: string): Promise<BusinessEmailStatus> {
+  const safe = await getBusinessEmailConfigSafe(businessId);
+  if (safe) {
+    const resolved = await getBusinessEmailConfig(businessId);
+    return {
+      configured: safe.enabled && Boolean(resolved?.smtpPass),
+      source: "business",
+      provider: safe.provider.toLowerCase(),
+      host: safe.smtpHost,
+      from: safe.fromEmail,
+      fromName: safe.fromName,
+      imap: safe.imapEnabled,
+      lastVerifiedAt: safe.lastVerifiedAt,
+      lastError: safe.lastError,
+    };
+  }
+  const instance = emailStatus();
+  return {
+    configured: instance.configured,
+    source: instance.configured ? "environment" : "none",
+    provider: instance.provider,
+    host: instance.host,
+    from: instance.from,
+    fromName: "",
+    imap: false,
+    lastVerifiedAt: null,
+    lastError: null,
   };
 }

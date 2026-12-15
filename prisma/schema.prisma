@@ -73,6 +73,16 @@ enum EmailStatus {
   FAILED
 }
 
+// Mail provider family shown in Settings -> Email. The names are the preset
+// families, not the protocol: Gmail and Outlook pins the well-known hosts,
+// CUSTOM lets a business point at any SMTP/IMAP server (cPanel, Zoho, Fastmail,
+// a company relay). The transport is always SMTP(+IMAP).
+enum EmailProviderKind {
+  GMAIL
+  OUTLOOK
+  CUSTOM
+}
+
 enum CalendarEventStatus {
   SCHEDULED
   EN_ROUTE
@@ -530,6 +540,7 @@ model Business {
   deletedAt      DateTime?
 
   settings                 BusinessSettings?
+  emailConfig              BusinessEmailConfig?
   clients                  Client[]
   quotations               Quotation[]
   invoices                 Invoice[]
@@ -1302,6 +1313,49 @@ model EmailRecord {
   @@index([invoiceId])
   @@index([providerMessageId])
   @@index([organizationId])
+}
+
+// Per-business outbound mail. Takes effect immediately (no restart, no env
+// edit) and overrides the instance-wide EMAIL_* config for this business's
+// quote/invoice/reminder/receipt sends. Account-level mail (password reset,
+// verification) has no business context and keeps using EMAIL_*.
+//
+// Passwords are AES-256-GCM ciphertext (`iv:tag:ciphertext`, base64) derived
+// from BETTER_AUTH_SECRET - the same scheme as OAuth tokens. Never return them
+// to a client; the API exposes `hasPassword` only.
+model BusinessEmailConfig {
+  id         String            @id @default(cuid())
+  businessId String            @unique
+  business   Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  provider   EmailProviderKind @default(CUSTOM)
+  enabled    Boolean           @default(true)
+
+  fromName  String?
+  fromEmail String
+  replyTo   String?
+
+  smtpHost   String
+  smtpPort   Int     @default(587)
+  smtpSecure Boolean @default(false)
+  smtpUser   String
+  smtpPass   String // encrypted
+
+  // Optional: verify credentials and/or store a copy of sent mail in the
+  // provider's Sent folder. Absent when the business doesn't want IMAP.
+  imapEnabled  Boolean @default(false)
+  imapHost     String?
+  imapPort     Int?
+  imapSecure   Boolean @default(true)
+  imapUser     String?
+  imapPass     String? // encrypted
+  imapSaveSent Boolean @default(false)
+
+  lastVerifiedAt DateTime?
+  lastError      String?
+  lastErrorAt    DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model ShareLink {

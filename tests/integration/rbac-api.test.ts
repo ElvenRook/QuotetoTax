@@ -50,6 +50,14 @@ vi.mock("@/server/auth", () => ({
   },
 }));
 
+// The settings → email routes resolve SMTP/IMAP host names (SSRF guard). Keep
+// the suite hermetic: pretend every host resolves to a public address.
+vi.mock("@/server/network-guard", () => ({
+  resolveMailHost: vi.fn(async (host: string) => ({ host, address: "203.0.113.10", family: 4 })),
+  isPrivateAddress: vi.fn(() => false),
+  allowPrivateMailHosts: vi.fn(() => false),
+}));
+
 // ---------------------------------------------------------------------------
 // 3. Dynamic imports — AFTER env overrides + mocks
 // ---------------------------------------------------------------------------
@@ -70,6 +78,7 @@ let exportRoute: typeof import("@/app/api/privacy/export/route");
 let auditRoute: typeof import("@/app/api/audit/route");
 let sessionMod: typeof import("@/server/session");
 let eventsRoute: typeof import("@/app/api/events/route");
+let emailSettingsRoute: typeof import("@/app/api/settings/email/route");
 
 // Seed fixtures
 interface RbacFixtures {
@@ -156,6 +165,7 @@ beforeAll(async () => {
     auditRoute,
     sessionMod,
     eventsRoute,
+    emailSettingsRoute,
   ] = await Promise.all([
     import("@/server/db").then((m) => m.db),
     import("@/server/rbac"),
@@ -171,6 +181,7 @@ beforeAll(async () => {
     import("@/app/api/audit/route"),
     import("@/server/session"),
     import("@/app/api/events/route"),
+    import("@/app/api/settings/email/route"),
   ]);
 
   // ---- Seed two tenants with multiple role members -----------------------
@@ -417,6 +428,11 @@ describe("authorize() — permission matrix", () => {
       expect(() => authorizeMod.authorize(role, "tax:read")).not.toThrow();
       expect(() => authorizeMod.authorize(role, "tax:update")).toThrow("Forbidden");
     });
+
+    it("can configure the business email account (owner/admin only)", () => {
+      expect(() => authorizeMod.authorize(role, "email:configure")).not.toThrow();
+      expect(() => authorizeMod.authorize(role, "email:test")).not.toThrow();
+    });
   });
 
   // ---- member -------------------------------------------------------------
@@ -452,6 +468,11 @@ describe("authorize() — permission matrix", () => {
       expect(() => authorizeMod.authorize(role, "settings:create")).toThrow("Forbidden");
       expect(() => authorizeMod.authorize(role, "settings:update")).toThrow("Forbidden");
       expect(() => authorizeMod.authorize(role, "settings:delete")).toThrow("Forbidden");
+    });
+
+    it("CANNOT configure or test the business email account", () => {
+      expect(() => authorizeMod.authorize(role, "email:configure")).toThrow("Forbidden");
+      expect(() => authorizeMod.authorize(role, "email:test")).toThrow("Forbidden");
     });
 
     it("can create/read/update calendar events", () => {
@@ -1437,5 +1458,82 @@ describe("GET /api/audit (R-03)", () => {
     expect(signin.some((i: { userEmail: string | null }) => i.userEmail === "rbac-owner-b@test.test")).toBe(false);
     // No cross-tenant business rows leak either.
     expect(body.data.items.every((i: { userEmail: string | null }) => i.userEmail !== "rbac-owner-b@test.test")).toBe(true);
+  });
+});
+
+describe("Settings → Email API (email:configure)", () => {
+  const EMAIL_PAYLOAD = {
+    provider: "GMAIL",
+    fromName: "RBAC Owner",
+    fromEmail: "owner@email-rbac.test",
+    smtpHost: "smtp.example.com",
+    smtpPort: 587,
+    smtpSecure: false,
+    smtpUser: "owner@email-rbac.test",
+    smtpPass: "mailbox-secret",
+    imapEnabled: false,
+  };
+
+  it("member cannot read the email settings (settings:read)", async () => {
+    sessionFor(fixtures.memberA, fixtures.orgA);
+    const res = await emailSettingsRoute.GET();
+    expect(res.status).toBe(403);
+  });
+
+  it("member cannot save the email account (email:configure)", async () => {
+    sessionFor(fixtures.memberA, fixtures.orgA);
+    const res = await emailSettingsRoute.PUT(
+      makeReq("PUT", "http://localhost/api/settings/email", EMAIL_PAYLOAD) as never,
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it("admin can save and the response never carries the password", async () => {
+    sessionFor(fixtures.adminA, fixtures.orgA);
+    const put = await emailSettingsRoute.PUT(
+      makeReq("PUT", "http://localhost/api/settings/email", EMAIL_PAYLOAD) as never,
+    );
+    expect(put.status).toBe(200);
+    const putBody = await put.json();
+    expect(putBody.data.config.hasPassword).toBe(true);
+    expect(JSON.stringify(putBody)).not.toContain("mailbox-secret");
+
+    const row = await db.businessEmailConfig.findUniqueOrThrow({
+      where: { businessId: fixtures.businessA },
+    });
+    expect(row.smtpPass).not.toBe("mailbox-secret");
+
+    const get = await emailSettingsRoute.GET();
+    expect(get.status).toBe(200);
+    const getBody = await get.json();
+    expect(getBody.data.config.hasPassword).toBe(true);
+    expect(getBody.data.canEdit).toBe(true);
+    expect(JSON.stringify(getBody)).not.toContain("mailbox-secret");
+    expect(JSON.stringify(getBody)).not.toContain(row.smtpPass);
+  });
+
+  it("another tenant cannot read or delete the stored account", async () => {
+    sessionFor(fixtures.ownerB, fixtures.orgB);
+    const get = await emailSettingsRoute.GET();
+    expect(get.status).toBe(200);
+    const body = await get.json();
+    expect(body.data.config).toBeNull();
+
+    const del = await emailSettingsRoute.DELETE(makeReq("DELETE", "http://localhost/api/settings/email") as never);
+    expect(del.status).toBe(200);
+    expect((await del.json()).data.deleted).toBe(false);
+
+    const stillThere = await db.businessEmailConfig.findUnique({
+      where: { businessId: fixtures.businessA },
+    });
+    expect(stillThere).not.toBeNull();
+  });
+
+  it("owner can delete the business email account", async () => {
+    sessionFor(fixtures.ownerA, fixtures.orgA);
+    const del = await emailSettingsRoute.DELETE(makeReq("DELETE", "http://localhost/api/settings/email") as never);
+    expect(del.status).toBe(200);
+    expect((await del.json()).data.deleted).toBe(true);
+    expect(await db.businessEmailConfig.findUnique({ where: { businessId: fixtures.businessA } })).toBeNull();
   });
 });

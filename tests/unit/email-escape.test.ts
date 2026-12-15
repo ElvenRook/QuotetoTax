@@ -13,6 +13,7 @@ const envMock = vi.hoisted(() => ({
     authSecret: "test-secret",
   },
   isEmailConfigured: () => true,
+  isInstallerManaged: () => false,
 }));
 
 type SendArgs = { to: string; subject: string; text: string };
@@ -29,6 +30,10 @@ const dbMock = vi.hoisted(() => ({
     create: vi.fn(),
     update: vi.fn(),
   },
+  // No stored per-business account: sends use the stubbed instance transport.
+  businessEmailConfig: {
+    findUnique: vi.fn().mockResolvedValue(null),
+  },
 }));
 
 vi.mock("@/lib/env", () => envMock);
@@ -42,6 +47,11 @@ vi.mock("@/server/email-transport", async (importOriginal) => {
   return {
     ...actual,
     getTransport: () => ({ name: "smtp", send: sendMock }),
+    getTransportForBusiness: async () => ({
+      transport: { name: "smtp", send: sendMock },
+      config: null,
+      source: "environment" as const,
+    }),
   };
 });
 

@@ -13,11 +13,19 @@ import { formatPenceAsGBP } from "@/lib/money";
 import {
   type EmailAttachment,
   getTransport,
+  getTransportForBusiness,
   textToHtml,
+  withCopyrightFooterPayload,
   emailBreaker,
   emailFailureMessage,
   emailRetryable,
 } from "@/server/email-transport";
+import { appendSentCopy } from "@/server/email-imap";
+import {
+  emailNotConfiguredMessage,
+  markBusinessEmailError,
+  markBusinessEmailVerified,
+} from "@/server/email-config";
 import { fillTemplate, stripHtml } from "@/lib/email-templates";
 import { getBankTransferDetails } from "@/server/bank-details";
 import { buildInvoicePaymentBlock } from "@/server/email-qr";
@@ -52,13 +60,14 @@ interface SendAndRecordOpts {
 async function sendAndRecord(opts: SendAndRecordOpts & { throwOnFailure: true }): Promise<{ record: { id: string; businessId: string; to: string; status: string; sentAt: Date | null; providerMessageId: string | null; createdAt: Date; updatedAt: Date } }>;
 async function sendAndRecord(opts: SendAndRecordOpts & { throwOnFailure?: false }): Promise<{ record: { id: string; businessId: string; to: string; status: string; sentAt: Date | null; providerMessageId: string | null; createdAt: Date; updatedAt: Date } } | null>;
 async function sendAndRecord(opts: SendAndRecordOpts): Promise<{ record: { id: string; businessId: string; to: string; status: string; sentAt: Date | null; providerMessageId: string | null; createdAt: Date; updatedAt: Date } } | null> {
-  const send = getTransport();
-  if (!send) {
+  const handle = await getTransportForBusiness(opts.businessId);
+  if (!handle) {
     if (opts.throwOnFailure) {
-      throw new ApiError("Email sending is not configured for this instance.", 503);
+      throw new ApiError(emailNotConfiguredMessage(), 503);
     }
     return null;
   }
+  const send = handle.transport;
 
   const biz = await db.business.findUnique({ where: { id: opts.businessId }, select: { organizationId: true } });
 
@@ -101,6 +110,50 @@ async function sendAndRecord(opts: SendAndRecordOpts): Promise<{ record: { id: s
         providerMessageId: sent.providerMessageId,
       },
     });
+
+    if (handle.source === "business") {
+      await markBusinessEmailVerified(opts.businessId);
+    }
+
+    // Optional: keep a copy in the business's own Sent folder. Best-effort —
+    // a missing Sent folder must never turn a successful send into an error.
+    if (handle.config?.imapSaveSent && handle.config.imapHost && handle.config.imapPass) {
+      try {
+        const payload = withCopyrightFooterPayload({
+          to: opts.to,
+          subject: opts.subject,
+          text: opts.message,
+          html: opts.html,
+          attachments: opts.attachments,
+        });
+        await appendSentCopy(
+          {
+            host: handle.config.imapHost,
+            port: handle.config.imapPort ?? 993,
+            secure: handle.config.imapSecure,
+            user: handle.config.imapUser ?? handle.config.smtpUser,
+            pass: handle.config.imapPass,
+          },
+          {
+            from: handle.config.fromName
+              ? `${handle.config.fromName} <${handle.config.fromEmail}>`
+              : handle.config.fromEmail,
+            replyTo: handle.config.replyTo,
+            to: opts.to,
+            subject: opts.subject,
+            text: payload.text,
+            html: payload.html,
+            attachments: opts.attachments,
+          },
+        );
+      } catch (e) {
+        log("warn", "email.sent_copy_failed", {
+          businessId: opts.businessId,
+          error: e instanceof Error ? e.message : String(e),
+        });
+      }
+    }
+
     return { record: updated };
   } catch (e) {
     try {
@@ -110,6 +163,14 @@ async function sendAndRecord(opts: SendAndRecordOpts): Promise<{ record: { id: s
       });
     } catch (updateErr) {
       log("error", "email.record_update_failed", { recordId: record.id, error: updateErr instanceof Error ? updateErr.message : String(updateErr) });
+    }
+    // Surface the last problem in Settings → Email (business accounts only;
+    // the env fallback has no row to annotate).
+    if (handle.source === "business") {
+      await markBusinessEmailError(
+        opts.businessId,
+        e instanceof Error ? e.message : "Could not send the email.",
+      );
     }
     if (opts.throwOnFailure) {
       throw new ApiError(emailFailureMessage(e), 502);
@@ -124,11 +185,16 @@ async function sendAndRecord(opts: SendAndRecordOpts): Promise<{ record: { id: s
 // ----------------------------------------------------------------------------
 
 /**
- * Send a plain test email to prove the configured provider works.
+ * Send a plain test email through a business's configured provider (or the
+ * instance-wide fallback) to prove it works.
  */
-export async function sendTestEmail(to: string): Promise<void> {
-  const send = getTransport();
-  if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
+export async function sendTestEmail(
+  businessId: string,
+  to: string,
+): Promise<{ provider: string; source: "business" | "environment" }> {
+  const handle = await getTransportForBusiness(businessId);
+  if (!handle) throw new ApiError(emailNotConfiguredMessage(), 503);
+  const send = handle.transport;
   try {
     await emailBreaker.call(
       () =>
@@ -143,7 +209,38 @@ export async function sendTestEmail(to: string): Promise<void> {
         ),
       emailRetryable,
     );
-    log("info", "email.test_sent", { to, provider: send.name });
+    if (handle.config?.imapSaveSent && handle.config.imapHost && handle.config.imapPass) {
+      try {
+        const payload = withCopyrightFooterPayload({
+          to,
+          subject: "Test email from QuotetoTax",
+          text: "If you can read this, your email provider is configured correctly.",
+        });
+        await appendSentCopy(
+          {
+            host: handle.config.imapHost,
+            port: handle.config.imapPort ?? 993,
+            secure: handle.config.imapSecure,
+            user: handle.config.imapUser ?? handle.config.smtpUser,
+            pass: handle.config.imapPass,
+          },
+          {
+            from: handle.config.fromName
+              ? `${handle.config.fromName} <${handle.config.fromEmail}>`
+              : handle.config.fromEmail,
+            replyTo: handle.config.replyTo,
+            to,
+            subject: "Test email from QuotetoTax",
+            text: payload.text,
+            html: payload.html,
+          },
+        );
+      } catch (e) {
+        log("warn", "email.test_sent_copy_failed", { error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    log("info", "email.test_sent", { to, provider: send.name, source: handle.source });
+    return { provider: send.name, source: handle.source };
   } catch (e) {
     log("error", "email.test_send_failed", {
       to,
@@ -329,8 +426,8 @@ export async function sendQuoteEmail(
   opts: { to?: string; subject?: string; message?: string } = {},
 ) {
   const quote = await getQuoteForOwner(ownerId, businessId, quotationId);
-  const send = getTransport();
-  if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
+  const send = await getTransportForBusiness(businessId);
+  if (!send) throw new ApiError(emailNotConfiguredMessage(), 503);
   if (quote.aiWarningsJson) {
     throw new ApiError("This quotation contains AI-drafted content that has not been reviewed. Review it before sending.", 409);
   }
@@ -427,8 +524,8 @@ export async function sendInvoiceEmail(
   opts: { to?: string; subject?: string; message?: string; isChaser?: boolean } = {},
 ) {
   const invoice = await getInvoiceForOwner(ownerId, businessId, invoiceId);
-  const send = getTransport();
-  if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
+  const send = await getTransportForBusiness(businessId);
+  if (!send) throw new ApiError(emailNotConfiguredMessage(), 503);
   if (invoice.aiWarningsJson) {
     throw new ApiError("This invoice contains AI-drafted content that has not been reviewed. Review it before sending.", 409);
   }
@@ -833,8 +930,8 @@ export async function sendQuoteFollowUp(
   opts: { to?: string; message?: string } = {},
 ) {
   const quote = await getQuoteForOwner(ownerId, businessId, quotationId);
-  const send = getTransport();
-  if (!send) throw new ApiError("Email sending is not configured for this instance.", 503);
+  const send = await getTransportForBusiness(businessId);
+  if (!send) throw new ApiError(emailNotConfiguredMessage(), 503);
   if (quote.status !== "SENT") throw new ApiError("Follow-up can only be sent for quotations with SENT status.", 409);
 
   const business = await db.business.findFirst({

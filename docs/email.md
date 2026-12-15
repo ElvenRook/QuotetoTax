@@ -1,16 +1,45 @@
-# Email sending — provider setup
+# Email sending - provider setup
 
 Quotation Master sends email (password resets, quotation/invoice PDFs) through
-one of three transports, chosen per instance with `EMAIL_PROVIDER`:
+the business's own mailbox (Settings → Email) or, if none is saved, through one
+of three instance-level transports chosen with `EMAIL_PROVIDER`:
 
-- **`smtp`** (default) — any SMTP account: Gmail, Outlook.com, Microsoft 365,
+- **`smtp`** (default) - any SMTP account: Gmail, Outlook.com, Microsoft 365,
   iCloud, Yahoo, Zoho, Proton, or your web host's mail server.
-- **`resend`** — the Resend HTTP API. Use this when SMTP auth is blocked
+- **`resend`** - the Resend HTTP API. Use this when SMTP auth is blocked
   (common with Microsoft 365) or you don't have an SMTP account at all.
-- **`e2e`** — test-only stub (Playwright): reports as configured and "sends"
+- **`e2e`** - test-only stub (Playwright): reports as configured and "sends"
   without any network I/O. Never set this in production.
 
-## Option A — SMTP
+## Settings → Email (recommended for most users)
+
+Owners and admins connect the business's own mailbox at **Settings → Email**:
+
+- **Gmail** - a 16-character App Password (2-Step Verification required); hosts
+  are pinned to `smtp.gmail.com:465` and `imap.gmail.com:993`.
+- **Outlook / Microsoft 365** - the mailbox password; the form warns when the
+  tenant may have retired SMTP AUTH.
+- **Custom** - any other provider or your own relay, with editable SMTP/IMAP
+  host, port and security.
+
+The account is stored per business and encrypted with AES-256-GCM (same key
+scheme as OAuth tokens), and takes effect immediately - no restart. Quotation,
+invoice and reminder email is sent through it, and the From address is the
+business's own. The instance-level `EMAIL_*` variables below stay the fallback,
+and are still what **account** mail (password reset, email verification) uses:
+those flows run before any business is known.
+
+Safety rails on the user-supplied hosts: only standard mail ports (25, 143,
+465, 587, 993, 2525) are accepted, and the host must resolve to a public
+address. Desktop installs (`QTT_INSTALLER=1`) may also reach a LAN relay; link-
+local and cloud-metadata ranges stay blocked everywhere.
+
+IMAP is optional. When enabled it verifies the mailbox credentials and can
+append a copy of every sent document to the provider's Sent folder. The copy is
+best-effort - a missing Sent folder never turns a successful send into an
+error.
+
+## Option A - SMTP
 
 | Provider | Host | Port | Credentials |
 | --- | --- | --- | --- |
@@ -84,9 +113,10 @@ SMTP has no delivery webhooks — statuses stay `SENT`.
 
 ## Verifying your setup
 
-Settings → *Terms & email* shows the active provider and has a **Send test
-email** button (rate-limited to 5/min). Or send a quotation from its review
-step and watch the send panel.
+Settings → **Email** shows the active account and offers **Test connection**
+(SMTP AUTH, plus IMAP when enabled) and **Send test email** (rate-limited to
+5/min). Settings → *Terms & email* shows a compact status with a link to it.
+Or send a quotation from its review step and watch the send panel.
 
 ## Payment links, QR codes and inline images
 

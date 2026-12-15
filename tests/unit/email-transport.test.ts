@@ -1,272 +1,186 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+/**
+ * Business SMTP transport wiring (Settings → Email).
+ *
+ * Nodemailer itself is mocked: this test pins what the app hands it — the
+ * resolved address (SSRF guard), SNI/certificate name, STARTTLS enforcement,
+ * auth, From/Reply-To, HTML derivation, inline attachments and the copyright
+ * footer. The real socket behaviour belongs to nodemailer.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const envMock = vi.hoisted(() => ({
+vi.mock("server-only", () => ({}));
+vi.mock("@/server/db", () => ({ db: {} }));
+vi.mock("@/lib/env", () => ({
   env: {
     emailProvider: "smtp",
-    emailHost: "smtp.gmail.com",
+    emailHost: "smtp.env.test",
     emailPort: 587,
-    emailUser: "user@example.com",
-    emailPass: "secret",
-    emailFrom: "user@example.com",
+    emailUser: "",
+    emailPass: "",
+    emailFrom: "",
     resendApiKey: "",
+    authSecret: "test-secret",
   },
-  isEmailConfigured: () => true,
+  isEmailConfigured: () => false,
+  isInstallerManaged: () => false,
+}));
+vi.mock("@/server/email-config", () => ({
+  getBusinessEmailConfig: vi.fn(),
+  getBusinessEmailConfigSafe: vi.fn(),
+  emailNotConfiguredMessage: () => "not configured",
+}));
+vi.mock("@/server/network-guard", () => ({
+  resolveMailHost: vi.fn(async (host: string) => ({
+    host,
+    address: "203.0.113.10",
+    family: 4,
+  })),
 }));
 
-vi.mock("@/lib/env", () => envMock);
-vi.mock("@/server/db", () => ({ db: {} }));
-vi.mock("@/server/quotations", () => ({ getQuoteForOwner: vi.fn() }));
-vi.mock("@/server/invoices", () => ({ getInvoiceForOwner: vi.fn() }));
-vi.mock("@/server/business-id", () => ({ requireBusinessId: vi.fn() }));
-vi.mock("@/server/pdf", () => ({ renderQuotePdf: vi.fn(), renderInvoicePdf: vi.fn() }));
+const { sendMail, verify, close, createTransport } = vi.hoisted(() => {
+  const sendMail = vi.fn(async (_message?: unknown) => ({ messageId: "<test@quotetotax>" }));
+  const verify = vi.fn(async () => true);
+  const close = vi.fn();
+  const createTransport = vi.fn((_options?: unknown) => ({ sendMail, verify, close }));
+  return { sendMail, verify, close, createTransport };
+});
 
-import { buildTransport, emailRetryable, emailFailureMessage, textToHtml } from "@/server/email";
-import { CircuitOpenError } from "@/lib/circuit-breaker";
-import { escapeHtml, stripHtml, fillTemplate } from "@/lib/email-templates";
+vi.mock("nodemailer", () => ({ default: { createTransport } }));
+
+import { businessSmtpTransport, smtpFailureMessage } from "@/server/email-transport";
+import type { ResolvedBusinessEmailConfig } from "@/server/email-config";
+
+function config(overrides: Partial<ResolvedBusinessEmailConfig> = {}): ResolvedBusinessEmailConfig {
+  return {
+    id: "cfg-1",
+    businessId: "biz-1",
+    provider: "GMAIL",
+    enabled: true,
+    fromName: "Smith & Sons",
+    fromEmail: "accounts@smith.example",
+    replyTo: null,
+    smtpHost: "smtp.gmail.com",
+    smtpPort: 587,
+    smtpSecure: false,
+    smtpUser: "accounts@smith.example",
+    smtpPass: "app-password",
+    imapEnabled: false,
+    imapHost: null,
+    imapPort: null,
+    imapSecure: true,
+    imapUser: null,
+    imapPass: null,
+    imapSaveSent: false,
+    lastVerifiedAt: null,
+    lastError: null,
+    lastErrorAt: null,
+    updatedAt: new Date("2026-12-11T10:00:00Z"),
+    ...overrides,
+  };
+}
+
+function transportOptions(): Record<string, unknown> {
+  const call = createTransport.mock.calls.at(-1)?.[0] as Record<string, unknown> | undefined;
+  return call ?? {};
+}
 
 beforeEach(() => {
-  envMock.env.emailProvider = "smtp";
-  envMock.env.emailUser = "user@example.com";
-  envMock.env.emailPass = "secret";
-  envMock.env.emailFrom = "user@example.com";
-  envMock.env.resendApiKey = "";
+  sendMail.mockClear();
+  verify.mockClear();
+  close.mockClear();
+  createTransport.mockClear();
 });
 
-describe("buildTransport — provider selection", () => {
-  it("builds an SMTP transport when EMAIL_USER/PASS are set", () => {
-    const t = buildTransport("smtp");
-    expect(t).not.toBeNull();
-    expect(t?.name).toBe("smtp");
+describe("businessSmtpTransport", () => {
+  it("connects to the resolved address but keeps the provider's name for TLS", async () => {
+    const transport = await businessSmtpTransport(config());
+    expect(transport).not.toBeNull();
+
+    const options = transportOptions();
+    expect(options.host).toBe("203.0.113.10");
+    expect(options.port).toBe(587);
+    expect(options.secure).toBe(false);
+    expect(options.requireTLS).toBe(true);
+    expect(options.auth).toEqual({ user: "accounts@smith.example", pass: "app-password" });
+    expect(options.tls).toMatchObject({ rejectUnauthorized: true, servername: "smtp.gmail.com" });
   });
 
-  it("returns null for SMTP without credentials", () => {
-    envMock.env.emailUser = "";
-    envMock.env.emailPass = "";
-    expect(buildTransport("smtp")).toBeNull();
+  it("uses implicit TLS on port 465", async () => {
+    await businessSmtpTransport(config({ smtpPort: 465, smtpSecure: true }));
+    const options = transportOptions();
+    expect(options.secure).toBe(true);
+    expect(options.requireTLS).toBe(false);
   });
 
-  it("builds a Resend transport when RESEND_API_KEY + EMAIL_FROM are set", () => {
-    envMock.env.emailProvider = "resend";
-    envMock.env.emailUser = "";
-    envMock.env.emailPass = "";
-    envMock.env.resendApiKey = "re_123";
-    envMock.env.emailFrom = "quotes@example.com";
-    const t = buildTransport("resend");
-    expect(t).not.toBeNull();
-    expect(t?.name).toBe("resend");
+  it("returns null without a password", async () => {
+    expect(await businessSmtpTransport(config({ smtpPass: "" }))).toBeNull();
+    expect(createTransport).not.toHaveBeenCalled();
   });
 
-  it("returns null for Resend without an API key", () => {
-    envMock.env.emailProvider = "resend";
-    expect(buildTransport("resend")).toBeNull();
+  it("sends from the business name and address with Reply-To", async () => {
+    const transport = await businessSmtpTransport(config({ replyTo: "replies@smith.example" }));
+    await transport!.send({ to: "client@example.com", subject: "Quote QT-00001", text: "Hello there" });
+
+    const message = sendMail.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(message.from).toBe("Smith & Sons <accounts@smith.example>");
+    expect(message.replyTo).toBe("replies@smith.example");
+    expect(message.to).toBe("client@example.com");
+    expect(message.subject).toBe("Quote QT-00001");
+    expect(String(message.text)).toContain("Hello there");
+    expect(String(message.text)).toContain("All rights reserved");
+    // No custom HTML: the transport derives an HTML rendition from the text.
+    expect(String(message.html)).toContain("Hello there");
   });
 
-  it("returns null for Resend without a verified-domain sender", () => {
-    envMock.env.emailProvider = "resend";
-    envMock.env.resendApiKey = "re_123";
-    envMock.env.emailFrom = "";
-    expect(buildTransport("resend")).toBeNull();
+  it("falls back to the bare address when no from-name is set", async () => {
+    const transport = await businessSmtpTransport(config({ fromName: null }));
+    await transport!.send({ to: "client@example.com", subject: "S", text: "T" });
+    expect((sendMail.mock.calls.at(-1)?.[0] as { from: string }).from).toBe("accounts@smith.example");
   });
 
-  it("builds the e2e stub transport when EMAIL_PROVIDER=e2e (no credentials needed)", async () => {
-    envMock.env.emailProvider = "e2e";
-    envMock.env.emailUser = "";
-    envMock.env.emailPass = "";
-    const t = buildTransport("e2e");
-    expect(t).not.toBeNull();
-    expect(t?.name).toBe("e2e-stub");
-    const result = await t!.send({ to: "to@example.com", subject: "s", text: "b" });
-    expect(result.providerMessageId).toMatch(/^e2e-/);
-  });
-});
+  it("keeps custom HTML and marks CID images inline", async () => {
+    const transport = await businessSmtpTransport(config());
+    await transport!.send({
+      to: "client@example.com",
+      subject: "S",
+      text: "T",
+      html: "<p>Custom</p>",
+      attachments: [
+        { filename: "logo.png", content: Buffer.from("x"), contentType: "image/png", cid: "logo" },
+        { filename: "quote.pdf", content: Buffer.from("y"), contentType: "application/pdf" },
+      ],
+    });
 
-describe("emailRetryable — transient vs permanent", () => {
-  it("retries socket errors (SMTP)", () => {
-    const err = new Error("socket hang up");
-    (err as { code?: string }).code = "ECONNRESET";
-    expect(emailRetryable(err)).toBe(true);
-  });
-
-  it("retries fetch network failures via cause.code", () => {
-    const err = new TypeError("fetch failed");
-    (err as { cause?: { code?: string } }).cause = { code: "ECONNREFUSED" };
-    expect(emailRetryable(err)).toBe(true);
+    const message = sendMail.mock.calls.at(-1)?.[0] as {
+      html?: string;
+      attachments?: Array<{ contentDisposition: string }>;
+    };
+    expect(message.html).toContain("<p>Custom</p>");
+    expect(message.html).toContain("All rights reserved");
+    expect(message.attachments?.map((a) => a.contentDisposition)).toEqual(["inline", "attachment"]);
   });
 
-  it("retries SMTP 4xx replies but not 5xx", () => {
-    const four = new Error("421 busy");
-    (four as { responseCode?: number }).responseCode = 421;
-    expect(emailRetryable(four)).toBe(true);
-
-    const five = new Error("550 rejected");
-    (five as { responseCode?: number }).responseCode = 550;
-    expect(emailRetryable(five)).toBe(false);
-  });
-
-  it("retries Resend 429 and 5xx but not other 4xx", () => {
-    const tooMany = new Error("rate limited");
-    (tooMany as { status?: number }).status = 429;
-    expect(emailRetryable(tooMany)).toBe(true);
-
-    const server = new Error("boom");
-    (server as { status?: number }).status = 500;
-    expect(emailRetryable(server)).toBe(true);
-
-    const auth = new Error("unauthorized");
-    (auth as { status?: number }).status = 401;
-    expect(emailRetryable(auth)).toBe(false);
-
-    const invalid = new Error("invalid from");
-    (invalid as { status?: number }).status = 422;
-    expect(emailRetryable(invalid)).toBe(false);
-  });
-
-  it("never counts a CircuitOpenError as retryable", () => {
-    expect(emailRetryable(new CircuitOpenError(5_000))).toBe(false);
+  it("returns the provider message id", async () => {
+    const transport = await businessSmtpTransport(config());
+    const result = await transport!.send({ to: "client@example.com", subject: "S", text: "T" });
+    expect(result.providerMessageId).toBe("<test@quotetotax>");
   });
 });
 
-describe("emailFailureMessage — user-facing failure text", () => {
-  it("tells the user to wait during a breaker outage", () => {
-    const msg = emailFailureMessage(new CircuitOpenError(5_000));
-    expect(msg).toContain("temporarily unavailable");
+describe("smtpFailureMessage", () => {
+  it("explains rejected credentials", () => {
+    expect(smtpFailureMessage({ code: "EAUTH", responseCode: 535 })).toMatch(/rejected the username or password/i);
+    expect(smtpFailureMessage({ responseCode: 535 })).toMatch(/rejected/i);
   });
 
-  it("points at credentials for 4xx provider rejections", () => {
-    const err = new Error("unauthorized");
-    (err as { status?: number }).status = 401;
-    expect(emailFailureMessage(err)).toContain("credentials");
+  it("explains DNS, refused and timeout failures", () => {
+    expect(smtpFailureMessage({ code: "ENOTFOUND" })).toMatch(/could not be found/i);
+    expect(smtpFailureMessage({ code: "ECONNREFUSED" })).toMatch(/refused/i);
+    expect(smtpFailureMessage({ code: "ETIMEDOUT" })).toMatch(/timed out/i);
   });
 
-  it("gives a generic message otherwise", () => {
-    expect(emailFailureMessage(new Error("connection refused"))).toContain("credentials");
-  });
-});
-
-// ----------------------------------------------------------------------------
-// Template injection tests — verify all user-supplied content is sanitized
-// ----------------------------------------------------------------------------
-
-describe("escapeHtml — XSS prevention", () => {
-  it("escapes HTML tags", () => {
-    expect(escapeHtml("<script>alert(1)</script>")).toBe("&lt;script&gt;alert(1)&lt;/script&gt;");
-  });
-
-  it("escapes double quotes", () => {
-    expect(escapeHtml('" onmouseover="alert(1)')).toBe("&quot; onmouseover=&quot;alert(1)");
-  });
-
-  it("escapes single quotes", () => {
-    expect(escapeHtml("'; alert(1); '")).toBe("&#39;; alert(1); &#39;");
-  });
-
-  it("escapes ampersands", () => {
-    expect(escapeHtml("&lt;")).toBe("&amp;lt;");
-  });
-
-  it("handles empty string", () => {
-    expect(escapeHtml("")).toBe("");
-  });
-
-  it("handles plain text unchanged", () => {
-    expect(escapeHtml("Hello World")).toBe("Hello World");
-  });
-
-  it("prevents script injection in client name", () => {
-    const name = "<img src=x onerror=alert(1)>";
-    expect(escapeHtml(name)).not.toContain("<img");
-    expect(escapeHtml(name)).toContain("&lt;img");
-  });
-});
-
-describe("stripHtml — subject line sanitization", () => {
-  it("strips script tags", () => {
-    expect(stripHtml("<script>alert(1)</script>")).toBe("alert(1)");
-  });
-
-  it("strips all HTML tags", () => {
-    expect(stripHtml("Hello <b>World</b>")).toBe("Hello World");
-  });
-
-  it("strips HTML tags including attribute injections", () => {
-    const input = 'test" onclick="alert(1)<script>bad</script>';
-    expect(stripHtml(input)).toBe('test" onclick="alert(1)bad');
-  });
-
-  it("handles plain text unchanged", () => {
-    expect(stripHtml("Plain subject")).toBe("Plain subject");
-  });
-
-  it("handles empty string", () => {
-    expect(stripHtml("")).toBe("");
-  });
-});
-
-describe("fillTemplate — injection resistance", () => {
-  it("does not evaluate HTML in template variables", () => {
-    const result = fillTemplate("Dear {CLIENT_NAME},", { CLIENT_NAME: "<script>alert(1)</script>" });
-    expect(result).toBe("Dear <script>alert(1)</script>,");
-  });
-
-  it("leaves unknown tokens untouched", () => {
-    const result = fillTemplate("Hello {UNKNOWN}", {});
-    expect(result).toBe("Hello {UNKNOWN}");
-  });
-
-  it("replaces known tokens with user values", () => {
-    const result = fillTemplate("Dear {CLIENT_NAME}", { CLIENT_NAME: "Alice" });
-    expect(result).toBe("Dear Alice");
-  });
-
-  it("does not execute template expressions", () => {
-    const result = fillTemplate("{NAME}", { NAME: "${process.env.SECRET}" });
-    expect(result).toBe("${process.env.SECRET}");
-  });
-});
-
-describe("textToHtml — URL auto-linking safety", () => {
-  it("does not put attacker-controlled content inside href attributes", () => {
-    const text = 'Visit https://example.com" onclick="alert(1)';
-    const html = textToHtml(text);
-    expect(html).not.toContain('href="https://example.com" onclick');
-  });
-
-  it("does not auto-link javascript: URLs", () => {
-    const text = "Check javascript:alert(1)";
-    const html = textToHtml(text);
-    expect(html).not.toContain('href="javascript:');
-    expect(html).toContain("javascript:alert(1)");
-  });
-
-  it("escapes HTML in text before auto-linking", () => {
-    const text = "<script>alert(1)</script>";
-    const html = textToHtml(text);
-    expect(html).not.toContain("<script>");
-    expect(html).toContain("&lt;script&gt;");
-  });
-
-  it("converts newlines to <br>", () => {
-    const html = textToHtml("Line 1\nLine 2");
-    expect(html).toContain("<br>");
-  });
-
-  it("single-escapes query separators in auto-linked URLs", () => {
-    const html = textToHtml(
-      "https://quotetotax.test/api/auth/verify-email?token=t1&callbackURL=%2Fdashboard",
-    );
-    expect(html).toContain(
-      'href="https://quotetotax.test/api/auth/verify-email?token=t1&amp;callbackURL=%2Fdashboard"',
-    );
-    expect(html).toContain(
-      ">https://quotetotax.test/api/auth/verify-email?token=t1&amp;callbackURL=%2Fdashboard<",
-    );
-    expect(html).not.toContain("&amp;amp;");
-  });
-
-  it("escapes plain ampersands once outside URLs and inside hrefs", () => {
-    const html = textToHtml("Tom & Jerry visited https://quotetotax.test/pricing?plan=pro&ref=email");
-    expect(html).toContain("Tom &amp; Jerry");
-    expect(html).toContain('href="https://quotetotax.test/pricing?plan=pro&amp;ref=email"');
-    expect(html).not.toContain("&amp;amp;");
+  it("falls back to the server response and truncates it", () => {
+    expect(smtpFailureMessage({ response: "550 relay denied" })).toContain("550 relay denied");
+    expect(smtpFailureMessage({ message: "x".repeat(600) }).length).toBeLessThanOrEqual(300);
   });
 });

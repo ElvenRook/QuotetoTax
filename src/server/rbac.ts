@@ -16,6 +16,7 @@ export const MATRIX: Record<AppRole, Permission[]> = {
     "receipt:*", "vat:*", "cis:*", "tax:*", "recurringInvoice:*", "floorPlan:*",
     "audit:*", "notification:*", "certificate:*", "timeTracking:*",
     "worker:*",
+    "email:configure",
     "email:test",
     // Visibility — owner sees everything
     "dashboard:visibility", "quotations:visibility", "invoices:visibility",
@@ -34,6 +35,7 @@ export const MATRIX: Record<AppRole, Permission[]> = {
     "recurringInvoice:*", "floorPlan:*",
     "audit:read", "notification:*", "certificate:*", "timeTracking:*",
     "worker:*",
+    "email:configure",
     "email:test",
     // Visibility — admin sees everything by default
     "dashboard:visibility", "quotations:visibility", "invoices:visibility",
