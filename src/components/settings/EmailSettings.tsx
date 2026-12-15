@@ -247,7 +247,9 @@ export function EmailSettings({
       setNotice(`Test email sent to ${testTo.trim()}. Check the inbox (and the spam folder).`);
       setStatus((current) => ({ ...current, lastVerifiedAt: new Date().toISOString(), lastError: null }));
     } catch (e) {
-      setError(errorMessage(e, "Could not send the test email."));
+      const message = errorMessage(e, "Could not send the test email.");
+      setError(message);
+      setStatus((current) => ({ ...current, lastError: message }));
     } finally {
       setSending(false);
     }

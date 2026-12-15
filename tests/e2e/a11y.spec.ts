@@ -166,6 +166,7 @@ test.describe("Accessibility (axe, WCAG 2.2 AA)", () => {
         "/cis",
         "/vat",
         "/settings",
+        "/settings/email",
         "/settings/security",
         "/dashboard/tax-quarters",
       ].filter((r) => (APP_SCREENS as readonly string[]).includes(r));

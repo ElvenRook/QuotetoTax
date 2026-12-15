@@ -65,7 +65,7 @@ export default function ApiDocsPage() {
               <p>
                 Every request (except <code>/health</code>) needs an API key sent as a Bearer token:
               </p>
-              <pre className="overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100">
+              <pre className="overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600" tabIndex={0}>
                 {`Authorization: Bearer ${API_KEY_PREFIX}xxxx…`}
               </pre>
               <ul className="list-disc space-y-1.5 pl-5">
@@ -102,7 +102,7 @@ export default function ApiDocsPage() {
 
           <section>
             <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">Response envelope</h2>
-            <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100">
+            <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600" tabIndex={0}>
 {`// success
 { "data": { … } }
 
@@ -117,7 +117,7 @@ export default function ApiDocsPage() {
 
           <section>
             <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">Quick start</h2>
-            <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100">
+            <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600" tabIndex={0}>
               {API_CURL_EXAMPLE}
             </pre>
           </section>
@@ -153,7 +153,7 @@ export default function ApiDocsPage() {
                     <summary className="cursor-pointer text-xs font-medium text-primary-700 dark:text-primary-400">
                       Example response
                     </summary>
-                    <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100">
+                    <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600" tabIndex={0}>
                       {JSON.stringify({ data: ep.responseExample }, null, 2)}
                     </pre>
                   </details>
@@ -164,7 +164,7 @@ export default function ApiDocsPage() {
 
           <section>
             <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">Error codes</h2>
-            <div className="mt-3 overflow-x-auto">
+            <div className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600" tabIndex={0}>
               <table className="w-full min-w-[28rem] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-zinc-700">

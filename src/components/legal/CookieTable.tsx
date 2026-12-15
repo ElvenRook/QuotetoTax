@@ -28,7 +28,10 @@ export function CookieTable({
   rows: StorageRow[];
 }): ReactNode {
   return (
-    <div className="-mx-1 overflow-x-auto px-1">
+    <div
+      className="-mx-1 overflow-x-auto px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+      tabIndex={0}
+    >
       <table className="w-full min-w-[36rem] border-collapse text-left text-xs">
         <caption className="mb-2 text-left text-xs font-medium text-slate-500 dark:text-zinc-400">
           {caption}

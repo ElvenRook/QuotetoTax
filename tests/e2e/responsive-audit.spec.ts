@@ -18,8 +18,12 @@ const VIEWPORTS = [
 ];
 
 
-test("responsive audit at 320/375/390/640/768 across all main screens", async ({ page }) => {
+test("responsive audit at 320/375/390/640/768 across all main screens", async ({ page }, testInfo) => {
   test.skip(!!process.env.CI, "local audit tool — CI runs the standard suite");
+  // Emulates every viewport in one page, so running it on all six browser
+  // projects adds no coverage and starves the shared e2e server (it timed out
+  // when six copies ran together).
+  test.skip(testInfo.project.name !== "chromium", "local audit tool — run with --project=chromium");
   test.setTimeout(900_000);
   const issues: string[] = [];
   const record = async (label: string, fn: () => Promise<void>) => {

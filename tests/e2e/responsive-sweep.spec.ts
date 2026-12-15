@@ -26,8 +26,9 @@ const shellState = (page: import("@playwright/test").Page) =>
     };
   });
 
-test("responsive sweep at 320/414/1024/1440 across all main screens", async ({ page }) => {
-  test.skip(!!process.env.CI, "local audit tool — CI runs the standard suite");
+test("responsive sweep at 320/414/1024/1440 across all main screens", async ({ page }, testInfo) => {
+  test.skip(!!process.env.CI, "local audit tool - CI runs the standard suite");
+  test.skip(testInfo.project.name !== "chromium", "local audit tool - run with --project=chromium");
   test.setTimeout(900_000);
   const issues: string[] = [];
   const record = async (label: string, fn: () => Promise<void>) => {
@@ -106,8 +107,9 @@ test("responsive sweep at 320/414/1024/1440 across all main screens", async ({ p
   expect(issues, `responsive sweep issues:\n${issues.join("\n")}`).toEqual([]);
 });
 
-test("app shell flips cleanly at the lg (1024px) breakpoint", async ({ page }) => {
-  test.skip(!!process.env.CI, "local audit tool — CI runs the standard suite");
+test("app shell flips cleanly at the lg (1024px) breakpoint", async ({ page }, testInfo) => {
+  test.skip(!!process.env.CI, "local audit tool - CI runs the standard suite");
+  test.skip(testInfo.project.name !== "chromium", "local audit tool - run with --project=chromium");
   await signIn(page);
   for (const [width, mode] of [
     [1023, "mobile"],

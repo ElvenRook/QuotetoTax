@@ -174,7 +174,7 @@ export default async function SharePage({
                   <li key={i} className="flex items-baseline justify-between gap-4 py-2.5 text-sm">
                     <span className="min-w-0 flex-1 truncate text-gray-700">
                       {item.description}
-                      <span className="ml-2 text-xs text-gray-400">
+                      <span className="ml-2 text-xs text-gray-500">
                         {item.quantity} × {item.unit || "unit"}
                       </span>
                     </span>

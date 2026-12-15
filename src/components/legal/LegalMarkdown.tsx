@@ -22,8 +22,16 @@ export function LegalMarkdown({ content }: { content: string }) {
               {children}
             </a>
           ),
+          pre: ({ children }) => (
+            <pre
+              className="my-4 overflow-x-auto rounded-lg bg-slate-100 p-3 text-xs text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:bg-zinc-800 dark:text-zinc-200"
+              tabIndex={0}
+            >
+              {children}
+            </pre>
+          ),
           table: ({ children }) => (
-            <div className="my-4 overflow-x-auto">
+            <div className="my-4 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600" tabIndex={0}>
               <table className="w-full min-w-[30rem] border-collapse text-left">{children}</table>
             </div>
           ),

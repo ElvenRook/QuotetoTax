@@ -36,10 +36,10 @@ interface Expense {
 }
 
 const OCR_STATUS_CONFIG: Record<string, { label: string; icon: typeof Clock; color: string }> = {
-  PENDING: { label: "Pending", icon: Clock, color: "text-amber-700 bg-amber-50" },
-  PROCESSING: { label: "Processing", icon: Clock, color: "text-blue-600 bg-blue-50" },
-  COMPLETE: { label: "Complete", icon: CheckCircle, color: "text-emerald-700 bg-emerald-50" },
-  FAILED: { label: "Failed", icon: AlertCircle, color: "text-red-600 bg-red-50" },
+  PENDING: { label: "Pending", icon: Clock, color: "text-amber-700 bg-amber-50 dark:bg-amber-950 dark:text-amber-300" },
+  PROCESSING: { label: "Processing", icon: Clock, color: "text-blue-700 bg-blue-50 dark:bg-blue-950 dark:text-blue-300" },
+  COMPLETE: { label: "Complete", icon: CheckCircle, color: "text-emerald-700 bg-emerald-50 dark:bg-emerald-950 dark:text-emerald-300" },
+  FAILED: { label: "Failed", icon: AlertCircle, color: "text-red-700 bg-red-50 dark:bg-red-950 dark:text-red-300" },
 };
 
 function formatFileSize(bytes: number): string {

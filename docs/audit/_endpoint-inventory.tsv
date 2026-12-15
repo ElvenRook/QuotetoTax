@@ -169,7 +169,9 @@
 /api/self-assessment/{taxYear}/savings	GET,POST,PUT,DELETE	org	src/app/api/self-assessment/[taxYear]/savings/route.ts
 /api/self-assessment/{taxYear}/tax-identity	GET,PUT	org	src/app/api/self-assessment/[taxYear]/tax-identity/route.ts
 /api/self-assessment/{taxYear}/tax-pack	GET	org,zod	src/app/api/self-assessment/[taxYear]/tax-pack/route.ts
+/api/settings/email	GET,PUT,DELETE	org,zod,json-body	src/app/api/settings/email/route.ts
 /api/settings/email-status	GET		src/app/api/settings/email-status/route.ts
+/api/settings/email/test	POST	org,zod,json-body	src/app/api/settings/email/test/route.ts
 /api/settings/integrations/{provider}	GET,POST,DELETE	org,zod,json-body	src/app/api/settings/integrations/[provider]/route.ts
 /api/settings/integrations	GET	org	src/app/api/settings/integrations/route.ts
 /api/settings/sms-config	GET,POST,DELETE	org,zod,json-body	src/app/api/settings/sms-config/route.ts

@@ -507,7 +507,6 @@ export function SecuritySettings() {
                   <div className="flex shrink-0 gap-1">
                     <Button
                       type="button"
-                      size="sm"
                       variant="ghost"
                       aria-label={`Rename ${label}`}
                       disabled={busyPasskeyId === passkey.id}
@@ -516,7 +515,6 @@ export function SecuritySettings() {
                     />
                     <Button
                       type="button"
-                      size="sm"
                       variant="ghost"
                       aria-label={`Remove ${label}`}
                       loading={busyPasskeyId === passkey.id}

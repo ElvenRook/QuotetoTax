@@ -9,11 +9,13 @@ import path from "node:path";
 // e2e BETTER_AUTH_SECRET below would be baked in as the process default.
 //
 // Path order mirrors Next.js's own precedence (.env.local wins over .env).
-// The dev server (:3000) and the e2e server (:3100) share DATABASE_URL, and
-// TOTP secrets / OAuth tokens are encrypted with BETTER_AUTH_SECRET. If the
-// two processes disagree, every `twoFactor` row written by one is
-// undecryptable by the other (`Error: invalid tag` on verify-totp), so this
-// MUST resolve the same secret the dev server uses.
+// The e2e setup script pushes + seeds TEST_DATABASE_URL (qtt_dev), so the
+// runner and webServer must prefer that too — otherwise they hit the dev
+// server's DATABASE_URL (qtt_dev_clean) while the schema push/seed went to a
+// different database, and the developer's real data leaks into tests.
+// BETTER_AUTH_SECRET is still loaded from the same files; TOTP secrets and
+// OAuth tokens are encrypted with it, so it must match the value the setup
+// script uses for the seed hash.
 loadDotenv({
   path: [
     path.resolve(__dirname, ".env.local"),
@@ -31,7 +33,7 @@ const E2E_AUTH_SECRET =
 const authSecret =
   process.env.BETTER_AUTH_SECRET || E2E_AUTH_SECRET;
 
-const rawDatabaseUrl = process.env.DATABASE_URL;
+const rawDatabaseUrl = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL;
 if (!rawDatabaseUrl) {
   throw new Error(
     "DATABASE_URL is required for e2e (set it in .env or the CI job environment)."
@@ -42,6 +44,10 @@ if (!rawDatabaseUrl) {
 const databaseUrl = rawDatabaseUrl.includes("-pooler.")
   ? rawDatabaseUrl.replace("-pooler.", ".")
   : rawDatabaseUrl;
+// globalSetup, a11y's newestPortalToken() and test helpers read DATABASE_URL
+// straight from the process env — point them at the same database as the
+// webServer (CI sets DATABASE_URL directly and has no TEST_DATABASE_URL).
+process.env.DATABASE_URL = databaseUrl;
 
 export default defineConfig({
   testDir: "./tests/e2e",
